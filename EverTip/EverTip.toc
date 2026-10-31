@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: EverTip
+## Notes: Flat dark tooltips with exact 1px borders for the Ever Suite.
+## Author: Ken Gordon
+## Version: 0.1.0
+## Dependencies: EverCore
+
+Skin.lua
+Core.lua

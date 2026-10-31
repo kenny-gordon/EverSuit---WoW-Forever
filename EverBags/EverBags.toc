@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: EverBags
+## Notes: Flat single-matrix bag replacement for the Ever Suite.
+## Author: Ken Gordon
+## Version: 0.1.0
+## Dependencies: EverCore
+
+Slot.lua
+Container.lua
+Core.lua

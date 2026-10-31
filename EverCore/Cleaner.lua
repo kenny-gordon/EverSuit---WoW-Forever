@@ -22,6 +22,16 @@ C.groups = {
     bars     = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight",
                  "MultiBarLeft", "MultiBarRight", "StanceBar", "PetActionBar" },
     bags     = { "BagsBar", "MicroMenu" },
+
+    -- Blizzard bag frames. Separate group from "bags" (bag bar + micro menu)
+    -- so a module can hide the grid without touching the bar and vice versa.
+    containerFrames = { "ContainerFrame1",  "ContainerFrame2",  "ContainerFrame3",
+                        "ContainerFrame4",  "ContainerFrame5",  "ContainerFrame6",
+                        "ContainerFrame7",  "ContainerFrame8",  "ContainerFrame9",
+                        "ContainerFrame10", "ContainerFrame11", "ContainerFrame12",
+                        "ContainerFrame13",
+                        "ContainerFrameCombinedBags", "ContainerFrameContainer",
+                        "ContainerFrameSettingsDropdown" },
 }
 
 local hidden = CreateFrame("Frame")

@@ -1,6 +1,8 @@
 -- EverFrames: setup, settings, and slash commands (/ef).
--- Covers solo (Player, Pet, Target, Target-of-Target, Focus), party (party1-4),
--- raid (raid1-40), and boss (boss1-5) frames.
+-- Solo: player, target, targettarget, focus, pet.
+-- Party and Raid are built here only when EverHeal is NOT installed, so
+-- installing EverHeal does not produce duplicate group grids.
+-- Boss frames are always EverFrames' job.
 local ADDON, EF = ...
 local EC = _G.EverCore
 
@@ -37,8 +39,17 @@ local function MakeUnits(prefix, count)
     return t
 end
 
+-- True when EverHeal is installed. Checked at Setup time so addon load
+-- order does not matter (EverHeal can load before or after EverFrames).
+local function HealIsLoaded()
+    local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+    if not fn then return false end
+    local ok, loaded = pcall(fn, "EverHeal")
+    return ok and loaded and true or false
+end
+
 ---------------------------------------------------------------------------
--- Group builder: one movable container holding a column/grid of unit frames.
+-- Group builder
 ---------------------------------------------------------------------------
 local function BuildGroup(key, units, cfg, driver, opts)
     local Px = EC.Px
@@ -83,6 +94,7 @@ local function Setup()
     if EF.ready or InCombatLockdown() then return end
     local db = EC:GetModuleDB("EverFrames", defaults)
     EF.db = db
+    local healPresent = HealIsLoaded()
 
     for _, unit in ipairs(singles) do
         local cfg = db.frames[unit]
@@ -99,21 +111,27 @@ local function Setup()
         end
     end
 
-    -- Party: shown only when in a party (not a raid).
-    EF.groups.Party = BuildGroup("Party", MakeUnits("party", 4), db.party,
-        "[group:raid] hide; [group:party] show; hide",
-        { fadeRange = true, roster = true })
-
-    -- Raid: shown only when in a raid.
-    EF.groups.Raid = BuildGroup("Raid", MakeUnits("raid", 40), db.raid,
-        "[group:raid] show; hide",
-        { fadeRange = true, roster = true })
+    -- Party and Raid belong to EverHeal when it is installed. EverFrames
+    -- builds them only as a fallback for players running EverFrames alone.
+    if not healPresent then
+        EF.groups.Party = BuildGroup("Party", MakeUnits("party", 4), db.party,
+            "[group:raid] hide; [group:party] show; hide",
+            { fadeRange = true, roster = true })
+        EF.groups.Raid = BuildGroup("Raid", MakeUnits("raid", 40), db.raid,
+            "[group:raid] show; hide",
+            { fadeRange = true, roster = true })
+    end
 
     -- Boss: each frame appears when its boss unit exists.
     EF.groups.Boss = BuildGroup("Boss", MakeUnits("boss", 5), db.boss, nil, { boss = true })
 
     if db.hideBlizzard then
-        for _, group in ipairs({ "player", "pet", "target", "focus", "party", "raid", "boss" }) do
+        local groups = { "player", "pet", "target", "focus", "boss" }
+        if not healPresent then
+            groups[#groups + 1] = "party"
+            groups[#groups + 1] = "raid"
+        end
+        for _, group in ipairs(groups) do
             EC.Cleaner:Hide(group)
         end
     end
@@ -212,7 +230,7 @@ SlashCmdList["EVERFRAMES"] = function(msg)
         ResetPositions()
     else
         EC:Print("EverFrames commands:")
-        print("  /ef unlock - preview all frames (solo, party, raid, boss) and drag them")
+        print("  /ef unlock - preview frames and drag them")
         print("  /ef lock   - lock frames")
         print("  /ef reset  - reset positions")
     end

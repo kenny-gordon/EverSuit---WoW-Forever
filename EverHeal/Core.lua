@@ -1,27 +1,32 @@
--- EverHeal: setup, raid container, click-cast wiring, and /eh commands.
--- 40 cells laid out in a movable secure container, shown only in a raid.
+-- EverHeal: setup, party and raid containers, click-cast wiring, /eh commands.
+-- Party container: player + party1-4, shown in solo and party (hidden in raid).
+-- Raid container: raid1-40, shown only in raid.
+-- In solo, only the player cell exists, so party container = single self-heal.
 -- All secure-attribute work happens out of combat; combat-time changes queue.
 local ADDON, EH = ...
 local EC = _G.EverCore
 _G.EverHeal = EH
 
+local RAID_UNITS = {}
+for i = 1, 40 do RAID_UNITS[i] = "raid" .. i end
+
+local PARTY_UNITS = { "player", "party1", "party2", "party3", "party4" }
+
+local PARTY_DRIVER = "[group:raid] hide; show"
+local RAID_DRIVER  = "[group:raid] show; hide"
+
 local defaults = {
     hideBlizzard = true,
-    grid = {
-        width     = 72,
-        height    = 36,
-        spacing   = 2,
-        perColumn = 5,
-        fontSize  = 10,
-        point     = "CENTER",
-        relPoint  = "CENTER",
-        x         = 0,
-        y         = 0,
+    partyGrid = {
+        width = 120, height = 36, spacing = 2, perColumn = 5, fontSize = 10,
+        point = "LEFT", relPoint = "LEFT", x = 30, y = 0,
     },
-    bindings = {},   -- [combo] = { type = ..., spell/item/macro/macrotext = ... }
+    grid = {
+        width = 72, height = 36, spacing = 2, perColumn = 5, fontSize = 10,
+        point = "CENTER", relPoint = "CENTER", x = 0, y = 0,
+    },
+    bindings = {},
 }
-
-local RAID_SIZE = 40
 
 ---------------------------------------------------------------------------
 -- Position helpers
@@ -37,9 +42,49 @@ local function _SavePosition(f, cfg)
 end
 
 function EH:SavePosition()
-    if EH.container and EH.db then
-        _SavePosition(EH.container, EH.db.grid)
+    if not EH.db then return end
+    if EH.partyContainer then _SavePosition(EH.partyContainer, EH.db.partyGrid) end
+    if EH.raidContainer  then _SavePosition(EH.raidContainer,  EH.db.grid)      end
+end
+
+---------------------------------------------------------------------------
+-- Container builder
+---------------------------------------------------------------------------
+local function BuildContainer(key, units, cfg, driver)
+    local Px = EC.Px
+    local perColumn = cfg.perColumn or 5
+    local cols = math.ceil(#units / perColumn)
+    local w, h, sp = Px(cfg.width), Px(cfg.height), Px(cfg.spacing or 2)
+
+    local container = CreateFrame("Frame", "EverHeal" .. key .. "Container", UIParent)
+    container:SetSize(cols * w + (cols - 1) * sp,
+                      perColumn * h + (perColumn - 1) * sp)
+    container:SetMovable(true)
+    container:SetClampedToScreen(true)
+    ApplyPosition(container, cfg)
+    container:Hide()
+
+    for i, unit in ipairs(units) do
+        local col = math.floor((i - 1) / perColumn)
+        local row = (i - 1) % perColumn
+        local cellName = "EverHeal" .. key .. i
+        local cell = EH:CreateCell(unit, i, container, cfg, cellName)
+        cell:SetPoint("TOPLEFT", container, "TOPLEFT",
+            col * (w + sp), -row * (h + sp))
+        cell.container = container
+        cell.previewClass = EH.PREVIEW_CLASSES[((i - 1) % #EH.PREVIEW_CLASSES) + 1]
+        cell.previewPct = 35 + ((i * 17) % 66)
+        EH.cells[#EH.cells + 1] = cell
+        EH.ClickCast:Apply(cell)
+        RegisterUnitWatch(cell)
     end
+
+    if driver then
+        RegisterStateDriver(container, "visibility", driver)
+    else
+        container:Show()
+    end
+    return container
 end
 
 ---------------------------------------------------------------------------
@@ -49,45 +94,20 @@ local function Setup()
     if EH.ready or InCombatLockdown() then return end
     local db = EC:GetModuleDB("EverHeal", defaults)
     EH.db = db
-    local cfg = db.grid
-    local Px = EC.Px
 
-    local perColumn = cfg.perColumn or 5
-    local cols = math.ceil(RAID_SIZE / perColumn)
-    local w, h, sp = Px(cfg.width), Px(cfg.height), Px(cfg.spacing or 2)
+    -- Party: shown solo and in party, hidden in raid.
+    EH.partyContainer = BuildContainer("Party", PARTY_UNITS, db.partyGrid, PARTY_DRIVER)
 
-    local container = CreateFrame("Frame", "EverHealContainer", UIParent)
-    container:SetSize(cols * w + (cols - 1) * sp,
-                      perColumn * h + (perColumn - 1) * sp)
-    container:SetMovable(true)
-    container:SetClampedToScreen(true)
-    ApplyPosition(container, cfg)
-    container:Hide()
-    EH.container = container
-
-    for i = 1, RAID_SIZE do
-        local unit = "raid" .. i
-        local col  = math.floor((i - 1) / perColumn)
-        local row  = (i - 1) % perColumn
-        local cell = EH:CreateCell(unit, i, container, cfg)
-        cell:SetPoint("TOPLEFT", container, "TOPLEFT",
-            col * (w + sp), -row * (h + sp))
-        cell.container = container
-        cell.previewClass = EH.PREVIEW_CLASSES[((i - 1) % #EH.PREVIEW_CLASSES) + 1]
-        cell.previewPct   = 35 + ((i * 17) % 66)
-        EH.cells[i] = cell
-        EH.ClickCast:Apply(cell)
-        RegisterUnitWatch(cell)
-    end
-
-    RegisterStateDriver(container, "visibility", "[group:raid] show; hide")
+    -- Raid: shown only in raid.
+    EH.raidContainer = BuildContainer("Raid", RAID_UNITS, db.grid, RAID_DRIVER)
 
     if db.hideBlizzard then
+        EC.Cleaner:Hide("party")
         EC.Cleaner:Hide("raid")
     end
 
     EH.ready = true
-    EC:Print("EverHeal ready. /eh for commands.")
+    EC:Print("EverHeal ready (party + raid). /eh for commands.")
 end
 
 EC:On("PLAYER_LOGIN", Setup)
@@ -115,26 +135,33 @@ local function SetUnlocked(state)
         return
     end
     EH.unlocked = state
-    local container = EH.container
 
     if state then
-        UnregisterStateDriver(container, "visibility")
-        container:Show()
-        for _, cell in ipairs(EH.cells) do
+        UnregisterStateDriver(EH.partyContainer, "visibility")
+        UnregisterStateDriver(EH.raidContainer,  "visibility")
+        EH.partyContainer:Show()
+        EH.raidContainer:Show()
+    end
+
+    for _, cell in ipairs(EH.cells) do
+        if state then
             cell.preview = true
             UnregisterUnitWatch(cell)
             cell:Show()
             EH.UpdateCell(cell)
-        end
-    else
-        for _, cell in ipairs(EH.cells) do
+        else
             cell.preview = false
             RegisterUnitWatch(cell)
             if cell:IsShown() then EH.UpdateCell(cell) end
         end
-        RegisterStateDriver(container, "visibility", "[group:raid] show; hide")
     end
-    EC:Print(state and "EverHeal unlocked: drag any cell, then /eh lock."
+
+    if not state then
+        RegisterStateDriver(EH.partyContainer, "visibility", PARTY_DRIVER)
+        RegisterStateDriver(EH.raidContainer,  "visibility", RAID_DRIVER)
+    end
+
+    EC:Print(state and "EverHeal unlocked: drag either grid, then /eh lock."
                    or "EverHeal locked.")
 end
 
@@ -143,12 +170,14 @@ local function ResetPositions()
         EC:Print("EverHeal: can't reset in combat.")
         return
     end
-    if not EH.db or not EH.container then return end
-    local d = defaults.grid
-    local cfg = EH.db.grid
-    cfg.point, cfg.relPoint, cfg.x, cfg.y = d.point, d.relPoint, d.x, d.y
-    ApplyPosition(EH.container, cfg)
-    EC:Print("EverHeal position reset.")
+    if not EH.db then return end
+    local function reset(cfg, d, frame)
+        cfg.point, cfg.relPoint, cfg.x, cfg.y = d.point, d.relPoint, d.x, d.y
+        if frame then ApplyPosition(frame, cfg) end
+    end
+    reset(EH.db.partyGrid, defaults.partyGrid, EH.partyContainer)
+    reset(EH.db.grid,      defaults.grid,      EH.raidContainer)
+    EC:Print("EverHeal positions reset.")
 end
 
 ---------------------------------------------------------------------------
@@ -231,17 +260,17 @@ SlashCmdList["EVERHEAL"] = function(msg)
         for _, line in ipairs(EH.ClickCast:List()) do print("  " .. line) end
     elseif cmd == "hideblizzard" then
         EH.db.hideBlizzard = not EH.db.hideBlizzard
-        EC:Print("Hide Blizzard raid frames: " .. tostring(EH.db.hideBlizzard)
+        EC:Print("Hide Blizzard party/raid frames: " .. tostring(EH.db.hideBlizzard)
             .. " (takes effect on /reload).")
     else
         EC:Print("EverHeal v" .. (EC.version or "dev") .. " commands:")
-        print("  /eh unlock          - preview the grid and drag it into place")
-        print("  /eh lock            - lock the grid")
-        print("  /eh reset           - reset grid position")
+        print("  /eh unlock          - preview party + raid grids and drag them")
+        print("  /eh lock            - lock the grids")
+        print("  /eh reset           - reset both grid positions")
         print("  /eh bind <combo> <type> [value]  - add a click-cast binding")
         print("  /eh unbind <combo>  - remove a binding")
         print("  /eh bindings        - list current bindings")
-        print("  /eh hideblizzard    - toggle hiding Blizzard raid frames")
+        print("  /eh hideblizzard    - toggle hiding Blizzard party/raid frames")
         print("")
         print("  Examples:")
         print("    /eh bind shift-left spell Flash Heal")

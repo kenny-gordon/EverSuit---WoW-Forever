@@ -23,11 +23,21 @@ end
 local APIS = {
     "C_Spell.GetSpellInfo", "GetSpellInfo", "C_DamageMeter", "C_Traits", "C_CurveUtil",
     "C_AddOns.GetAddOnMetadata", "C_ClassColor", "C_UnitAuras", "C_NamePlate",
-    "C_Item", "C_Container.GetContainerNumSlots", "issecretvalue",
+    "C_Item", "issecretvalue",
     "GetPhysicalScreenSize", "UnitDetailedThreatSituation", "hooksecurefunc",
     "LibStub", "RAID_CLASS_COLORS", "UISpecialFrames", "import", "require",
     "UnitHealthMissing", "UnitHealthPercent", "AbbreviateNumbers", "AbbreviateLargeNumbers",
     "BreakUpLargeNumbers", "RegisterUnitWatch", "PowerBarColor", "FACTION_BAR_COLORS",
+
+    -- Container / bags (added for EverBags)
+    "C_Container",
+    "C_Container.GetContainerNumSlots", "C_Container.GetContainerItemInfo",
+    "C_Container.GetContainerItemCooldown", "C_Container.GetContainerItemLink",
+    "C_Container.GetContainerItemQuestInfo", "C_Container.PickupContainerItem",
+    "C_Container.SplitContainerItem", "C_Container.UseContainerItem",
+    "C_Container.SortBags", "C_Container.GetSortBagsRightClick",
+    "GetContainerNumSlots", "GetContainerItemInfo", "PickupContainerItem",
+    "ToggleAllBags",
 }
 
 local TEMPLATES = {

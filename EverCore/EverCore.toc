@@ -8,8 +8,8 @@
 
 Core.lua
 Util.lua
-UnitFrame.lua
 Database.lua
 Media.lua
+UnitFrame.lua
 Cleaner.lua
 Probe.lua
