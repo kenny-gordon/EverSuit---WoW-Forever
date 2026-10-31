@@ -1,0 +1,219 @@
+-- EverFrames: setup, settings, and slash commands (/ef).
+-- Covers solo (Player, Pet, Target, Target-of-Target, Focus), party (party1-4),
+-- raid (raid1-40), and boss (boss1-5) frames.
+local ADDON, EF = ...
+local EC = _G.EverCore
+
+local defaults = {
+    hideBlizzard = true,
+    frames = {
+        player       = { point = "CENTER", relPoint = "CENTER", x = -260, y = -220, width = 280, height = 36, powerHeight = 4 },
+        target       = { point = "CENTER", relPoint = "CENTER", x = 260,  y = -220, width = 280, height = 36, powerHeight = 4 },
+        targettarget = { point = "CENTER", relPoint = "CENTER", x = 260,  y = -270, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        pet          = { point = "CENTER", relPoint = "CENTER", x = -260, y = -270, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        focus        = { point = "CENTER", relPoint = "CENTER", x = 0,    y = -300, width = 220, height = 30, powerHeight = 4 },
+    },
+    party = { point = "LEFT",    relPoint = "LEFT",    x = 30,  y = 0,   width = 170, height = 40, powerHeight = 3, spacing = 2, fontSize = 11 },
+    raid  = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 30,  y = -40, width = 96,  height = 38, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 10 },
+    boss  = { point = "RIGHT",   relPoint = "RIGHT",   x = -30, y = 150, width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
+}
+
+local singles = { "player", "pet", "target", "targettarget", "focus" }
+local groupOrder = { "Party", "Raid", "Boss" }
+
+local function ApplyPosition(f, cfg)
+    f:ClearAllPoints()
+    f:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x, cfg.y)
+end
+
+local function SavePosition(f, cfg)
+    local point, _, relPoint, x, y = f:GetPoint()
+    cfg.point, cfg.relPoint, cfg.x, cfg.y = point, relPoint, x, y
+end
+
+local function MakeUnits(prefix, count)
+    local t = {}
+    for i = 1, count do t[i] = prefix .. i end
+    return t
+end
+
+---------------------------------------------------------------------------
+-- Group builder: one movable container holding a column/grid of unit frames.
+---------------------------------------------------------------------------
+local function BuildGroup(key, units, cfg, driver, opts)
+    local Px = EC.Px
+    local perColumn = (key == "Raid") and (cfg.perColumn or 5) or #units
+    if key ~= "Raid" then perColumn = #units end
+    local cols = math.ceil(#units / perColumn)
+    local w, h, sp = Px(cfg.width), Px(cfg.height), Px(cfg.spacing or 2)
+
+    local c = CreateFrame("Frame", "EverFrames" .. key .. "Container", UIParent)
+    c:SetSize(cols * w + (cols - 1) * sp, perColumn * h + (perColumn - 1) * sp)
+    c:SetMovable(true)
+    c:SetClampedToScreen(true)
+    ApplyPosition(c, cfg)
+    c.OnMoved = function(self) SavePosition(self, cfg) end
+
+    local g = { container = c, frames = {}, driver = driver, cfg = cfg }
+
+    for i, unit in ipairs(units) do
+        local f = EF:CreateUnitFrame(unit, "EverFrames" .. key .. i, cfg, c, opts)
+        local col = math.floor((i - 1) / perColumn)
+        local row = (i - 1) % perColumn
+        f:SetPoint("TOPLEFT", c, "TOPLEFT", col * (w + sp), -row * (h + sp))
+        f.container = c
+        f.previewClass = EF.PREVIEW_CLASSES[((i - 1) % #EF.PREVIEW_CLASSES) + 1]
+        f.previewPct = 35 + ((i * 17) % 66)
+        g.frames[i] = f
+        RegisterUnitWatch(f)
+    end
+
+    if driver then
+        RegisterStateDriver(c, "visibility", driver)
+    else
+        c:Show()
+    end
+    return g
+end
+
+---------------------------------------------------------------------------
+-- Setup
+---------------------------------------------------------------------------
+local function Setup()
+    if EF.ready or InCombatLockdown() then return end
+    local db = EC:GetModuleDB("EverFrames", defaults)
+    EF.db = db
+
+    for _, unit in ipairs(singles) do
+        local cfg = db.frames[unit]
+        local fname = "EverFrames" .. (unit:gsub("^%l", string.upper))
+        local f = EF:CreateUnitFrame(unit, fname, cfg)
+        ApplyPosition(f, cfg)
+        f.OnMoved = function(self) SavePosition(self, cfg) end
+        EF.frames[unit] = f
+
+        if unit == "player" then
+            f:Show()
+        else
+            RegisterUnitWatch(f)
+        end
+    end
+
+    -- Party: shown only when in a party (not a raid).
+    EF.groups.Party = BuildGroup("Party", MakeUnits("party", 4), db.party,
+        "[group:raid] hide; [group:party] show; hide",
+        { fadeRange = true, roster = true })
+
+    -- Raid: shown only when in a raid.
+    EF.groups.Raid = BuildGroup("Raid", MakeUnits("raid", 40), db.raid,
+        "[group:raid] show; hide",
+        { fadeRange = true, roster = true })
+
+    -- Boss: each frame appears when its boss unit exists.
+    EF.groups.Boss = BuildGroup("Boss", MakeUnits("boss", 5), db.boss, nil, { boss = true })
+
+    if db.hideBlizzard then
+        for _, group in ipairs({ "player", "pet", "target", "focus", "party", "raid", "boss" }) do
+            EC.Cleaner:Hide(group)
+        end
+    end
+
+    EF.ready = true
+end
+
+EC:On("PLAYER_LOGIN", Setup)
+EC:On("PLAYER_REGEN_ENABLED", Setup) -- if we logged in during combat
+
+---------------------------------------------------------------------------
+-- Unlock / lock (preview mode)
+---------------------------------------------------------------------------
+local function SetUnlocked(state)
+    if InCombatLockdown() then
+        EC:Print("EverFrames: can't change lock state in combat.")
+        return
+    end
+    EF.unlocked = state
+
+    for _, unit in ipairs(singles) do
+        local f = EF.frames[unit]
+        if f then
+            f.preview = state
+            if unit ~= "player" then
+                if state then
+                    UnregisterUnitWatch(f)
+                    f:Show()
+                else
+                    RegisterUnitWatch(f)
+                end
+            end
+            if state or f:IsShown() then EF.UpdateAll(f) end
+        end
+    end
+
+    for _, key in ipairs(groupOrder) do
+        local g = EF.groups[key]
+        if g then
+            if g.driver then
+                if state then
+                    UnregisterStateDriver(g.container, "visibility")
+                    g.container:Show()
+                else
+                    RegisterStateDriver(g.container, "visibility", g.driver)
+                end
+            end
+            for _, f in ipairs(g.frames) do
+                f.preview = state
+                if state then
+                    UnregisterUnitWatch(f)
+                    f:Show()
+                    EF.UpdateAll(f)
+                else
+                    RegisterUnitWatch(f)
+                    if f:IsShown() then EF.UpdateAll(f) end
+                end
+            end
+        end
+    end
+
+    EC:Print(state and "EverFrames unlocked: drag any frame (groups move together), then /ef lock."
+                   or "EverFrames locked.")
+end
+
+local function ResetPositions()
+    if InCombatLockdown() then
+        EC:Print("EverFrames: can't reset in combat.")
+        return
+    end
+    local function reset(cfg, d, frame)
+        cfg.point, cfg.relPoint, cfg.x, cfg.y = d.point, d.relPoint, d.x, d.y
+        if frame then ApplyPosition(frame, cfg) end
+    end
+    for _, unit in ipairs(singles) do
+        reset(EF.db.frames[unit], defaults.frames[unit], EF.frames[unit])
+    end
+    for _, key in ipairs(groupOrder) do
+        local k = key:lower()
+        local g = EF.groups[key]
+        reset(EF.db[k], defaults[k], g and g.container)
+    end
+    EC:Print("EverFrames positions reset.")
+end
+
+SLASH_EVERFRAMES1 = "/ef"
+SlashCmdList["EVERFRAMES"] = function(msg)
+    msg = (msg or ""):lower():match("^%s*(%S*)") or ""
+    if not EF.ready then
+        EC:Print("EverFrames isn't ready yet (are you in combat?).")
+    elseif msg == "unlock" then
+        SetUnlocked(true)
+    elseif msg == "lock" then
+        SetUnlocked(false)
+    elseif msg == "reset" then
+        ResetPositions()
+    else
+        EC:Print("EverFrames commands:")
+        print("  /ef unlock - preview all frames (solo, party, raid, boss) and drag them")
+        print("  /ef lock   - lock frames")
+        print("  /ef reset  - reset positions")
+    end
+end

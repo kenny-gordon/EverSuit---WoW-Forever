@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: EverPlates
+## Notes: Flat, threat-colored nameplates for the Ever Suite.
+## Author: Ken Gordon
+## Version: 0.1.0
+## Dependencies: EverCore
+
+Core.lua
+Plate.lua
