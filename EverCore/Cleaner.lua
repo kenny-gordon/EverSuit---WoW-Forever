@@ -41,8 +41,9 @@ hidden:Hide()
 C.hiddenParent = hidden
 
 local pending, originals, requested = {}, {}, {}
+-- These groups keep their events while hidden so a native fallback still updates.
 local unitGroups = {player = true, target = true, targettarget = true, focus = true,
-    focustarget = true, pet = true, boss = true, party = true, raid = true}
+    focustarget = true, pet = true, boss = true, party = true, raid = true, castbar = true}
 local unitNames = {}
 for group in pairs(unitGroups) do
     for _, name in ipairs(C.groups[group]) do unitNames[name] = true end

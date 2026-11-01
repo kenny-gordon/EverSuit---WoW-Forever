@@ -57,7 +57,11 @@ check(text.text == "<secret>", "restricted power uses native scaled percentage")
 __units.player.power = nil
 
 check(not CompactRaidFrameManager.EverKilled, "native raid management controls retained")
-check(not PlayerCastingBarFrame.EverKilled, "native player casting retained")
+if EverFrames and EverFrames.db.castbar.enabled and EC.CastBar:IsSupported() then
+    check(PlayerCastingBarFrame.EverKilled and EverFrames.castOwner:IsShown(), "Ever player cast bar replaces native casting")
+else
+    check(not PlayerCastingBarFrame.EverKilled, "native player casting retained")
+end
 if __missingCastAPI and EverFrames then
     check(not TargetFrame.EverKilled and not FocusFrame.EverKilled, "missing cast API retains native target/focus")
 end

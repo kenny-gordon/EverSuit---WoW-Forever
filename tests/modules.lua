@@ -5,6 +5,87 @@ local function check(value, message) __checks = __checks + 1; assert(value, mess
 local ui = Minimap and Minimap.mocked
 if __inCombat then __inCombat = false; __fire("PLAYER_REGEN_ENABLED") end
 
+if EverFrames and EverFrames.ready then
+    local EF = EverFrames
+    local d = EF.db
+    check(d.frames.player.point == "BOTTOM" and d.frames.target.x == -d.frames.player.x,
+        "player and target flank the action bars")
+    check(d.frames.target.auras.playerDebuffs, "target shows only the player's debuffs by default")
+    local f = EF.frames.player
+    if f then
+        -- Health colour modes.
+        local saved = f.cfg.healthColor
+        f.cfg.healthColor = "dark"
+        EC.UnitFrame.UpdateColor(f)
+        local r = f.health:GetStatusBarColor()
+        check(math.abs(r - 0.16) < 0.001, "dark health mode uses a dark bar")
+        f.cfg.healthColor = "gradient"
+        __units.player.health = 20
+        EC.UnitFrame.UpdateColor(f)
+        local gr, gg = f.health:GetStatusBarColor()
+        check(gr > gg, "low health gradient leans red")
+        __units.player.health = __secret
+        EC.UnitFrame.UpdateColor(f)
+        check(f.health:GetStatusBarColor() ~= nil, "restricted health falls back to unit colour")
+        __units.player.health = 80
+        f.cfg.healthColor = saved
+        EC.UnitFrame.UpdateColor(f)
+
+        -- Combat and resting indicators.
+        EF:UpdateIndicators()
+        check(f.indicators and not f.indicators.combat:IsShown(), "combat icon hidden out of combat")
+        __resting = true
+        __fire("PLAYER_UPDATE_RESTING")
+        check(f.indicators.resting:IsShown(), "resting icon shows in rest areas")
+        __resting = false
+        __fire("PLAYER_UPDATE_RESTING")
+        check(not f.indicators.resting:IsShown(), "resting icon hides when leaving rest")
+
+        -- Out-of-combat fader.
+        local target, health = __units.target, __units.player.health
+        __units.target, __units.player.health = nil, 100
+        d.fader.enabled = true
+        EF:ApplyExtras()
+        check(math.abs(f.baseAlpha - d.fader.alpha / 100) < 0.001, "idle player frame fades")
+        EC.UnitFrame.UpdateStatus(f)
+        check(math.abs(f.alpha - d.fader.alpha / 100) < 0.001, "status updates keep the faded alpha")
+        __units.target = target
+        __fire("PLAYER_TARGET_CHANGED")
+        check(f.baseAlpha == 1, "a target restores the player frame")
+        d.fader.enabled = false
+        EF:ApplyExtras()
+        check(f.baseAlpha == nil, "disabling the fader restores full opacity")
+        __units.player.health = health
+    end
+    -- Standalone cast bar.
+    if d.castbar.enabled and EC.CastBar:IsSupported() then
+        local owner = EF.castOwner
+        check(owner:IsShown() and owner.castBar, "standalone cast bar is built")
+        __casts.player = {name = "Frostbolt", icon = 1, start = 9000, finish = 11000}
+        EC.CastBar:Update(owner.castBar)
+        check(owner.castBar:IsShown() and owner.castBar.label.text == "Frostbolt", "standalone cast bar shows player casts")
+        __casts.player = nil
+        EC.CastBar:Update(owner.castBar)
+        check(not owner.castBar:IsShown(), "standalone cast bar hides when idle")
+        d.castbar.enabled = false
+        EF:ApplyExtras()
+        check(not owner:IsShown() and not PlayerCastingBarFrame.EverKilled, "disabling the cast bar restores native casting")
+        d.castbar.enabled = true
+        EF:ApplyExtras()
+        check(PlayerCastingBarFrame.EverKilled, "re-enabling hides native casting again")
+    elseif EF.castOwner then
+        check(not EF.castOwner:IsShown() and not PlayerCastingBarFrame.EverKilled, "missing cast API keeps native casting")
+    end
+end
+
+-- "Only my debuffs" queries the PLAYER filter.
+local targetFrame = EverFrames and EverFrames.frames.target
+if targetFrame and targetFrame.auras and not targetFrame.preview and EC.Auras:IsSupported() then
+    __lastAuraFilter = nil
+    EC.Auras:Update(targetFrame.auras)
+    check(__lastAuraFilter == "HARMFUL|PLAYER", "target debuffs use the player filter")
+end
+
 if EverBars then
     local EB = EverBars
     check(EC:IsModuleReady("EverBars"), "EverBars is ready")

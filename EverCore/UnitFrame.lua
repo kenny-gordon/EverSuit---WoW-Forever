@@ -182,6 +182,24 @@ function UF.UpdateColor(self)
     else
         r, g, b = UF.UnitColor(self.unit)
     end
+    local mode = self.cfg and self.cfg.healthColor
+    if mode == "dark" then
+        -- ElvUI-style dark bar; missing health reveals the unit color.
+        self.health:SetStatusBarColor(0.16, 0.16, 0.16)
+        if self.health.bg then self.health.bg:SetColorTexture(r * 0.75, g * 0.75, b * 0.75, 1) end
+        return
+    elseif mode == "gradient" then
+        local pct = self.preview and (self.previewPct or 70) / 100
+        if not pct then
+            local hp, maxHP = EC.SafeNumber(UnitHealth(self.unit)), EC.SafeNumber(UnitHealthMax(self.unit))
+            if hp and maxHP and maxHP > 0 then pct = hp / maxHP end
+        end
+        if pct then
+            if pct > 0.5 then r, g, b = (1 - pct) * 2, 1, 0
+            else r, g, b = 1, pct * 2, 0 end
+            r, g, b = r * 0.8 + 0.1, g * 0.7 + 0.1, 0.1
+        end
+    end
     self.health:SetStatusBarColor(r, g, b)
     if self.health.bg then
         local dr, dg, db = EC.Darken(r, g, b, 0.22)
@@ -207,6 +225,7 @@ function UF.UpdateHealth(self)
     local valueOK = UF.Try("health value", health.SetValue, health, hp)
     local textOK = UF.SetValueText(self.missing, d.healthFormat, d.numberStyle, unit)
     if not rangeOK or not valueOK or textOK == false then UF.Unavailable(self, "Health display") end
+    if self.cfg and self.cfg.healthColor == "gradient" then UF.UpdateColor(self) end
 end
 
 function UF.UpdatePower(self)
@@ -266,7 +285,8 @@ end
 function UF.UpdateStatus(self)
     local d = self.details or UF.defaults
     self.name:SetTextColor(1, 1, 1)
-    self:SetAlpha(1)
+    -- baseAlpha lets a module fader dim the frame without fighting status alpha.
+    self:SetAlpha(self.baseAlpha or 1)
     local unit = self.unit
     local function read(api, fn)
         local ok, value = UF.Try(api, fn or _G[api], unit)

@@ -23,9 +23,13 @@ if __inCombat then
     __fire("PLAYER_REGEN_ENABLED")
     __fire("PLAYER_ENTERING_WORLD")
 end
-check(EverSuiteDB.schema == 2, "database migrated to schema 2")
+check(EverSuiteDB.schema == 3, "database migrated to schema 3")
 if __migration then
     local profile = EverSuiteDB.profiles.Default
+    local frames = profile.EverFrames.frames
+    check(frames.player.point == "BOTTOM" and frames.player.x == -310 and frames.player.y == 250,
+        "stock player frame moves to the bottom layout")
+    check(frames.target.point == "CENTER" and frames.target.x == 200, "custom target frame position is untouched")
     check(profile.EverHeal == nil and profile.EverTip == nil, "old module keys removed")
     check(profile.EverTips.fontSize == 16 and profile.EverTips.smallFontSize == 9, "new settings win and legacy gaps merge")
     check(EverSuiteDB.global.EverTips.fontSize == 17 and EverSuiteDB.global.EverTip == nil, "global settings migrate")

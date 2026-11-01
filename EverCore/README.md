@@ -109,6 +109,30 @@ and its [Classic level/classification handling](https://github.com/Backupiseasy/
 Ever uses independently written code with EverCore's existing information,
 aura and skin helpers; no third-party addon code or assets are bundled.
 
+## EverFrames
+The default layout follows ElvUI: player and target flank the action bars from
+the bottom of the screen, with target-of-target and pet beside them, focus above
+on the left, party/raid on the left edge and boss frames on the right. Profiles
+still on the old centred positions move automatically (schema 3); custom positions
+are never touched.
+
+- **Standalone player cast bar** (on by default): a flat bar centred above the
+  action bars that replaces Blizzard's player cast bar. It previews and drags
+  with `/ef unlock`. If the cast API is missing, the native bar stays.
+- **Health colour** per frame: class/reaction (default), *Dark* (ElvUI style,
+  where lost health reveals the unit colour) or a red-to-green *Health gradient*
+  (class colour when health is restricted).
+- **Combat and resting icons** on the player frame.
+- **Out-of-combat fader** (off by default, like ElvUI's smart fade and Shadowed
+  Unit Frames' combat fader). Player and pet fade when you are idle at full
+  health with no target, and return in combat, while casting, when hurt or on
+  mouseover.
+- **Only my debuffs**: a shared aura option, on by default for the target frame.
+
+Research: [ElvUI](https://github.com/tukui-org/ElvUI) and
+[Shadowed Unit Frames](https://github.com/Shadowed/ShadowedUnitFrames). The code
+is written independently; no third-party code or assets are bundled.
+
 ## Buffs and debuffs
 EverCore provides shared, event-driven aura rows for EverFrames, EverHeals and
 EverPlates. Each frame/grid section has buff and debuff counts (0-40 each), icon

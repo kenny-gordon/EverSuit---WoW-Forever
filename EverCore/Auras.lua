@@ -5,7 +5,7 @@ EC.Auras = A
 
 A.defaults = {
     buffCount = 3, debuffCount = 3, iconSize = 12,
-    showCooldown = true, showDurationText = false, showStacks = true,
+    showCooldown = true, showDurationText = false, showStacks = true, playerDebuffs = false,
 }
 local warnings = {}
 local function Warn(key, message)
@@ -52,7 +52,7 @@ local function Tooltip(slot)
     if fn and (EC.IsSecret(slot.instanceID) or slot.instanceID ~= nil) then
         ok = Try("tooltip", fn, GameTooltip, row.unit, slot.instanceID)
     elseif GameTooltip.SetUnitAura then
-        ok = Try("tooltip", GameTooltip.SetUnitAura, GameTooltip, row.unit, slot.index, slot.filter)
+        ok = Try("tooltip", GameTooltip.SetUnitAura, GameTooltip, row.unit, slot.index, slot.queryFilter or slot.filter)
     else
         Warn("tooltip", "Aura tooltips are unavailable on this client.")
     end
@@ -100,7 +100,7 @@ function A:Update(row)
         if row.owner.preview then
             ok, data = true, { icon = 136243, applications = slot.index, duration = 0 }
         elseif available then
-            ok, data = Try("query", C_UnitAuras.GetAuraDataByIndex, row.unit, slot.index, slot.filter)
+            ok, data = Try("query", C_UnitAuras.GetAuraDataByIndex, row.unit, slot.index, slot.queryFilter or slot.filter)
         end
         if not ok or EC.IsSecret(data) then
             available = false
@@ -237,6 +237,7 @@ function A:Configure(owner, unit, cfg, above)
         for index = 1, group[2] do
             local slot = pool[index] or CreateSlot(row, group[1], index)
             pool[index] = slot
+            slot.queryFilter = group[1] == "HARMFUL" and settings.playerDebuffs and "HARMFUL|PLAYER" or nil
             slot.cooldown:SetHideCountdownNumbers(not settings.showDurationText)
             EC.Media:SetFont(slot.stack, math.max(8, settings.iconSize - 3), "OUTLINE")
             row.slots[#row.slots + 1] = slot
@@ -269,4 +270,6 @@ function A:AppendOptions(list, path, hidden, apply)
     add({ type = "toggle", key = "showDurationText", label = "Aura time text",
         desc = "Native countdown text; requires aura cooldowns to be enabled." })
     add({ type = "toggle", key = "showStacks", label = "Aura stack counts" })
+    add({ type = "toggle", key = "playerDebuffs", label = "Only my debuffs",
+        desc = "Shows only debuffs you applied, as ElvUI does on target frames." })
 end

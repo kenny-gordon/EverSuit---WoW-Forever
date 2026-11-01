@@ -8,16 +8,21 @@ local EC = _G.EverCore
 local defaults = {
     hideBlizzard = true,
     frames = {
-        player       = { point = "CENTER", relPoint = "CENTER", x = -260, y = -220, width = 280, height = 36, powerHeight = 4 },
-        target       = { point = "CENTER", relPoint = "CENTER", x = 260,  y = -220, width = 280, height = 36, powerHeight = 4 },
-        targettarget = { point = "CENTER", relPoint = "CENTER", x = 260,  y = -270, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
-        pet          = { point = "CENTER", relPoint = "CENTER", x = -260, y = -270, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
-        focus        = { point = "CENTER", relPoint = "CENTER", x = 0,    y = -300, width = 220, height = 30, powerHeight = 4 },
-        focustarget  = { point = "CENTER", relPoint = "CENTER", x = 0,    y = -350, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        player       = { point = "BOTTOM", relPoint = "BOTTOM", x = -310, y = 250, width = 280, height = 36, powerHeight = 4 },
+        target       = { point = "BOTTOM", relPoint = "BOTTOM", x = 310,  y = 250, width = 280, height = 36, powerHeight = 4 },
+        targettarget = { point = "BOTTOM", relPoint = "BOTTOM", x = 380,  y = 218, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        pet          = { point = "BOTTOM", relPoint = "BOTTOM", x = -380, y = 218, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        focus        = { point = "BOTTOM", relPoint = "BOTTOM", x = -340, y = 400, width = 220, height = 30, powerHeight = 4 },
+        focustarget  = { point = "BOTTOM", relPoint = "BOTTOM", x = -150, y = 403, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
     },
     party = { point = "LEFT",    relPoint = "LEFT",    x = 30,  y = 0,   width = 170, height = 40, powerHeight = 3, spacing = 2, fontSize = 11 },
     raid  = { point = "LEFT",    relPoint = "LEFT",    x = 30,  y = 0,   width = 96,  height = 38, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 10 },
     boss  = { point = "RIGHT",   relPoint = "RIGHT",   x = -30, y = 150, width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
+    -- ElvUI-style standalone player cast bar above the action bar block.
+    castbar = { enabled = true, point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 232, width = 300, height = 18,
+                showIcon = true, showTime = true },
+    indicators = { combat = true, resting = true },
+    fader = { enabled = false, alpha = 30 },
 }
 
 local singles = { "player", "pet", "target", "targettarget", "focus", "focustarget" }
@@ -32,8 +37,13 @@ end
 for unit, cfg in pairs(defaults.frames) do
     InformationDefaults(cfg, unit == "target" or unit == "focus")
     cfg.cast.above = true
+    cfg.healthColor = "class"
 end
-for _, key in ipairs(groupOrder) do InformationDefaults(defaults[key:lower()], key == "Boss") end
+defaults.frames.target.auras.playerDebuffs = true
+for _, key in ipairs(groupOrder) do
+    InformationDefaults(defaults[key:lower()], key == "Boss")
+    defaults[key:lower()].healthColor = "class"
+end
 
 local function ApplyPosition(f, cfg)
     EC.Layout:Place(f, cfg)
@@ -211,6 +221,7 @@ local function ApplyNow(scope)
     for _, key in ipairs(groupOrder) do
         if not scope or scope == GROUPS[key].db then ApplyGroup(key) end
     end
+    if not scope or scope == "extras" then EF:ApplyExtras() end
 end
 
 -- Applies saved settings to live frames. scope: "frames.<unit>", "party", "raid", "boss" or nil (all).
@@ -292,6 +303,7 @@ local function SetUnlocked(state, quiet, group)
         end
     end
 
+    EF:SetExtrasUnlocked(state)
     if not quiet then
         EC:PrintAs("EverFrames", state and "Unlocked: drag any frame (groups move together), then /ef lock."
                                        or "Locked.")
@@ -315,6 +327,7 @@ local function ResetPositions()
         local g = EF.groups[key]
         reset(EF.db[k], defaults[k], g and g.container)
     end
+    reset(EF.db.castbar, defaults.castbar, EF.castOwner)
     EC:PrintAs("EverFrames", "Positions reset.")
 end
 
@@ -324,6 +337,11 @@ end
 local FRAME_LABELS = {
     player = "Player", target = "Target", targettarget = "Target of target",
     pet = "Pet", focus = "Focus", focustarget = "Focus target",
+}
+
+local HEALTH_COLORS = {
+    { value = "class", label = "Class / reaction" }, { value = "dark", label = "Dark" },
+    { value = "gradient", label = "Health gradient" },
 }
 
 local function SizeOptions(list, label, path, d, extra)
@@ -349,6 +367,8 @@ local function SizeOptions(list, label, path, d, extra)
         add({ type = "range", key = path .. ".perColumn", label = "Frames per column", min = 1, max = 40,
               default = d.perColumn })
     end
+    add({ type = "select", key = path .. ".healthColor", label = "Health color", default = "class",
+          values = HEALTH_COLORS, desc = "Dark bars show the unit color as health is lost (ElvUI style)." })
     EC.UnitFrame.AppendOptions(list, path, hidden, nil, apply)
     EC.CastBar:AppendOptions(list, path .. ".cast", hidden, apply)
     EC.Auras:AppendOptions(list, path .. ".auras", hidden, apply)
@@ -374,6 +394,25 @@ local function BuildOptions()
             { label = "Preview raid", width = 140, func = function() SetUnlocked(true, false, "raid") end },
         } },
     }
+    local function extras() EF:ApplySettings("extras") end
+    for _, opt in ipairs({
+        { type = "header", label = "Player cast bar" },
+        { type = "toggle", key = "castbar.enabled", label = "Standalone cast bar",
+          desc = "Replaces the Blizzard player cast bar with a flat bar above the action bars." },
+        { type = "range", key = "castbar.width", label = "Cast bar width", min = 100, max = 600, default = defaults.castbar.width },
+        { type = "range", key = "castbar.height", label = "Cast bar height", min = 10, max = 40, default = defaults.castbar.height },
+        { type = "toggle", key = "castbar.showIcon", label = "Cast bar spell icon" },
+        { type = "toggle", key = "castbar.showTime", label = "Cast bar remaining time" },
+        { type = "header", label = "Indicators and fading" },
+        { type = "toggle", key = "indicators.combat", label = "Combat icon on player frame" },
+        { type = "toggle", key = "indicators.resting", label = "Resting icon on player frame" },
+        { type = "toggle", key = "fader.enabled", label = "Fade player and pet out of combat",
+          desc = "Full opacity in combat, with a target, while casting, when hurt or on mouseover." },
+        { type = "range", key = "fader.alpha", label = "Faded opacity (%)", min = 0, max = 100, default = defaults.fader.alpha },
+    }) do
+        opt.apply = extras
+        list[#list + 1] = opt
+    end
     for _, unit in ipairs({ "player", "target", "targettarget", "pet", "focus", "focustarget" }) do
         SizeOptions(list, FRAME_LABELS[unit], "frames." .. unit, defaults.frames[unit])
     end

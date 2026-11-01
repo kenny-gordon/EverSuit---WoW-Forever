@@ -5,7 +5,7 @@ local ADDON, EC = ...
 local DB = {}
 EC.Database = DB
 
-local SCHEMA = 2
+local SCHEMA = 3
 local moduleNames = { EverHeal = "EverHeals", EverTip = "EverTips" }
 
 -- Add migrations here as the schema changes: [n] = function(db) ... end
@@ -35,6 +35,32 @@ migrations[2] = function(db)
     end
     RenameModules(db.global)
     for _, profile in pairs(db.profiles) do RenameModules(profile) end
+end
+
+-- Moves a saved anchor only while it still matches a former stock default.
+local function MoveStock(cfg, old, new)
+    if type(cfg) ~= "table" or cfg.point ~= old[1] or (cfg.relPoint or cfg.point) ~= old[1]
+        or cfg.x ~= old[2] or cfg.y ~= old[3] then return end
+    cfg.point, cfg.relPoint, cfg.x, cfg.y = new[1], new[1], new[2], new[3]
+end
+DB.MoveStock = MoveStock
+
+-- Suite layout v2: unit frames sit beside the bottom action bar block.
+migrations[3] = function(db)
+    local moves = {
+        player       = { { "CENTER", -260, -220 }, { "BOTTOM", -310, 250 } },
+        target       = { { "CENTER", 260, -220 },  { "BOTTOM", 310, 250 } },
+        targettarget = { { "CENTER", 260, -270 },  { "BOTTOM", 380, 218 } },
+        pet          = { { "CENTER", -260, -270 }, { "BOTTOM", -380, 218 } },
+        focus        = { { "CENTER", 0, -300 },    { "BOTTOM", -340, 400 } },
+        focustarget  = { { "CENTER", 0, -350 },    { "BOTTOM", -150, 403 } },
+    }
+    for _, profile in pairs(db.profiles) do
+        local frames = type(profile.EverFrames) == "table" and profile.EverFrames.frames
+        if type(frames) == "table" then
+            for unit, move in pairs(moves) do MoveStock(frames[unit], move[1], move[2]) end
+        end
+    end
 end
 
 function DB:Init()

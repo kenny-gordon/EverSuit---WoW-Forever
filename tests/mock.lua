@@ -18,6 +18,7 @@ function GetBuildInfo() return "1.60.1", "70450" end
 function GetRealmName() return "TestRealm" end
 function time() return 12345 end
 function UnitExists(unit) return __units[unit] ~= nil end
+function IsResting() return __resting or false end
 function UnitIsUnit(a, b) return a == b end
 function UnitHealth(unit) return (__units[unit] or {}).health or 0 end
 function UnitHealthMax(unit) return (__units[unit] or {}).maximum or 100 end
@@ -141,7 +142,8 @@ __auras = {
 C_UnitAuras = {
     GetAuraDataByIndex = function(_, index, filter)
         if __auraError then error("aura query unavailable") end
-        return __auras[filter][index]
+        __lastAuraFilter = filter
+        return __auras[filter:match("^(%u+)")][index]
     end,
     GetAuraDuration = function(unit, id) __durationCall = {unit, id}; return __durationObject end,
 }
@@ -408,7 +410,9 @@ function __seedLegacy()
                     bindings = {["shift-left"] = {type = "spell", spell = "Flash Heal"}} },
                 EverTip = {fontSize = 14, smallFontSize = 9},
                 EverTips = {fontSize = 16},
-                EverFrames = {raid = {point = "TOPLEFT", relPoint = "TOPLEFT", x = 30, y = -40}},
+                EverFrames = {raid = {point = "TOPLEFT", relPoint = "TOPLEFT", x = 30, y = -40},
+                    frames = {player = {point = "CENTER", relPoint = "CENTER", x = -260, y = -220},
+                              target = {point = "CENTER", relPoint = "CENTER", x = 200, y = -220}}},
             },
             Other = { EverHeal = {grid = {point = "LEFT", relPoint = "LEFT", x = 99, y = 123}},
                 EverTip = {enabled = false} },
