@@ -187,6 +187,16 @@ progress colors, hover text and tooltips are retained; no replacement XP/rep
 values are calculated. Other modes selected by Blizzard's tracking manager remain
 available. Older clients' native XP/reputation frames are supported as well.
 
+**Fading** (Bartender4/Dominos style) sets side bars, pet bar, stance bar,
+micro menu and bag buttons to **Always shown**, **Show on mouseover** or
+**Show in combat or on mouseover**. The micro menu and bag buttons fade by
+default for a cleaner screen; EverPanel's bag readout still opens bags.
+Fading only changes opacity, so faded buttons stay clickable and bound, and it
+keeps working in combat. Dragging a spell or item and native Edit Mode show
+every bar. **Faded opacity** sets how visible faded groups remain.
+**Blue icons when out of power** tints abilities you cannot afford; the red
+range tint takes priority and both survive Blizzard's usable refreshes.
+
 Native Edit Mode temporarily releases EverBars' geometry and optional-bar
 visibility, then resumes the configured Ever layout after the editor exits.
 Native edits are retained for returning to Blizzard layout. EverBars never writes

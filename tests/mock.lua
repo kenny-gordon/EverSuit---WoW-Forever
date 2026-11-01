@@ -284,6 +284,7 @@ function M:Hide()
     if self.scripts.OnHide then self.scripts.OnHide(self) end
 end
 function M:IsShown() return self.shown end
+function M:IsMouseOver() return self.mouseOver or false end
 function M:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
 function M:SetShown(state) if state then self:Show() else self:Hide() end end
 function M:SetEnabled(state) self.enabled = state end

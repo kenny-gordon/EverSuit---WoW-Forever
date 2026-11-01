@@ -140,6 +140,8 @@ function Settings.SetValue(key, value)
     frame:SetShown(value)
 end
 function ActionButton_UpdateRangeIndicator() end
+function IsUsableAction(action) return not (__unusable and __unusable[action]), __unusable and __unusable[action] or false end
+function GetCursorInfo() return __cursorInfo end
 function QuickKeybindFrame_Open() __quickBindOpened = (__quickBindOpened or 0) + 1 end
 
 -- Native tracking controls retain ownership of values, labels and tooltips.

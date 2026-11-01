@@ -244,6 +244,48 @@ StatusTrackingBarManager, Settings.GetSetting = nativeManager, getSetting
 GetCVar, SetCVar = oldGet, oldSet
 nativeManager:Show()
 
+-- Fading and power tint.
+local side = MultiBarRight or CreateFrame("Frame", "MultiBarRight", UIParent)
+local micro = MicroMenu or CreateFrame("Frame", "MicroMenu", UIParent)
+side:SetAlpha(1); micro:SetAlpha(1)
+db.fade.sideBars, db.fade.microMenu, db.fadeOpacity = "always", "mouseover", 0
+EB:UpdateFade()
+check(micro:GetAlpha() == 0 and side:GetAlpha() == 1, "micro menu fades by default while side bars stay shown")
+micro.mouseOver = true
+EB:UpdateFade()
+check(micro:GetAlpha() == 1, "hovering a faded group shows it")
+micro.mouseOver = nil
+set("fade.sideBars", "combat")
+check(side:GetAlpha() == 0, "combat fading hides side bars out of combat")
+__inCombat = true
+EB:UpdateFade()
+check(side:GetAlpha() == 1, "combat fading shows side bars in combat without protected calls")
+__inCombat = false
+__cursorInfo = "spell"
+EB:UpdateFade()
+check(side:GetAlpha() == 1 and micro:GetAlpha() == 1, "dragging a spell reveals faded bars")
+__cursorInfo = nil
+set("fadeOpacity", 40)
+check(math.abs(side:GetAlpha() - 0.4) < 0.0001, "faded opacity is configurable")
+L.editMode = true
+EB:UpdateFade()
+check(side:GetAlpha() == 1 and micro:GetAlpha() == 1, "Edit Mode restores full visibility")
+L.editMode = nil
+set("fade.sideBars", "always")
+set("fade.microMenu", "always")
+check(side:GetAlpha() == 1 and micro:GetAlpha() == 1, "always-shown restores the native alpha")
+__unusable = {[2] = true}
+ActionButton2:UpdateUsable()
+check(ActionButton2.icon.vertex[3] == 1 and ActionButton2.icon.vertex[1] < 0.5, "unaffordable abilities are tinted blue")
+ActionButton1:UpdateUsable()
+check(ActionButton1.icon.vertex[1] == 1, "affordable abilities keep their native color")
+ActionButton_UpdateRangeIndicator(ActionButton2, true, false)
+ActionButton2:UpdateUsable()
+check(ActionButton2.icon.vertex[1] > 0.8 and ActionButton2.icon.vertex[3] < 0.5, "range tint survives native usable refreshes")
+ActionButton_UpdateRangeIndicator(ActionButton2, true, true)
+check(ActionButton2.icon.vertex[3] == 1, "returning to range re-applies the power tint")
+__unusable = nil
+
 for key in pairs(db) do db[key] = nil end
 for key, value in pairs(saved) do db[key] = value end
 EB:Apply()

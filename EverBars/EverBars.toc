@@ -1,9 +1,10 @@
 ## Interface: 16001
 ## Title: EverBars
-## Notes: Compact native action bars with square icons, XP/reputation tracking, short hotkeys and range tint.
+## Notes: Compact native action bars with square icons, XP/reputation tracking, mouseover fading, short hotkeys and range/power tint.
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore
 
 Core.lua
 Layout.lua
+Fade.lua

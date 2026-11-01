@@ -16,6 +16,9 @@ local defaults = {
     shortHotkeys = true,
     showMacroNames = false,
     rangeColor = true,
+    powerColor = true,
+    fadeOpacity = 0,
+    fade = { sideBars = "always", petBar = "always", stanceBar = "always", microMenu = "mouseover", bagBar = "mouseover" },
     hotkeyFontSize = 10,
     countFontSize = 11,
     nameFontSize = 9,
@@ -125,6 +128,22 @@ local function OnRange(button, checksRange, inRange)
     end
 end
 
+-- Blizzard's usable refresh resets the icon color, so range and power tints
+-- are reapplied afterwards.
+function EB.UpdateUsable(button)
+    local icon = button and Part(button, "icon")
+    if not icon or not EB.active or not button.EverBarsSkinned then return end
+    if button.EverBarsOutOfRange and EB.db.rangeColor then
+        icon:SetVertexColor(0.85, 0.2, 0.2)
+        return
+    end
+    if not EB.db.powerColor or type(IsUsableAction) ~= "function" then return end
+    local action = button.action or (button.GetAttribute and button:GetAttribute("action"))
+    if type(action) ~= "number" then return end
+    local ok, _, noPower = pcall(IsUsableAction, action)
+    if ok and noPower and not EC.IsSecret(noPower) then icon:SetVertexColor(0.35, 0.45, 1) end
+end
+
 ---------------------------------------------------------------------------
 -- Button skin
 ---------------------------------------------------------------------------
@@ -179,6 +198,7 @@ function EB:SkinButton(button)
             FlatState(checked, c[1], c[2], c[3], 0.35)
             if checked then EC.Skin.ColorTexture(checked, UI.colors.accent, 0.35) end
         end
+        if type(button.UpdateUsable) == "function" then hooksecurefunc(button, "UpdateUsable", EB.UpdateUsable) end
         if hotkey and not hotkey.EverBarsHooked then
             hotkey.EverBarsHooked = true
             hooksecurefunc(hotkey, "SetText", UpdateHotkey)
@@ -228,6 +248,7 @@ local function ApplyNow()
     EB.found = found
     ApplyArt()
     EB:ApplyLayout()
+    EB:ApplyFade()
 end
 
 function EB:Apply()
@@ -259,6 +280,15 @@ EC:On("DISPLAY_SIZE_CHANGED", function() if EB.ready then EB:QueueLayout() end e
 -- Commands and settings
 ---------------------------------------------------------------------------
 local function Apply() EB:Apply() end
+local FADE_MODES = {
+    { value = "always", label = "Always shown" },
+    { value = "mouseover", label = "Show on mouseover" },
+    { value = "combat", label = "Show in combat or on mouseover" },
+}
+local function FadeSelect(key, label)
+    return { type = "select", key = "fade." .. key, label = label, values = FADE_MODES,
+             apply = function() EB:UpdateFade() end }
+end
 local RESTORE_NOTE = "Blizzard's button art returns after a UI reload."
 local function NeedsReload(value) return not value and #EB.buttons > 0 end
 
@@ -317,6 +347,8 @@ EC:RegisterModule("EverBars", {
         { type = "toggle", key = "hideArt", label = "Hide bar art", apply = Apply,
           desc = "Hides the end caps and decorative bar backgrounds." },
         { type = "toggle", key = "rangeColor", label = "Red icons when out of range", apply = Apply },
+        { type = "toggle", key = "powerColor", label = "Blue icons when out of power", apply = Apply,
+          desc = "Tints abilities you cannot afford, as Bartender4 does. Range tint takes priority." },
         { type = "header", label = "Layout" },
         { type = "toggle", key = "cleanLayout", label = "Use compact centered layout", apply = Apply,
           desc = "Centers up to three 12-button rows, with visible pet/stance bars above them. Turn off to restore Blizzard positions and bar visibility. Side bars and secure paging keep their native behaviour." },
@@ -341,6 +373,15 @@ EC:RegisterModule("EverBars", {
           default = defaults.progressHeight, apply = Apply },
         { type = "range", key = "progressSpacing", label = "Progress strip spacing", min = 0, max = 12,
           default = defaults.progressSpacing, apply = Apply },
+        { type = "header", label = "Fading" },
+        { type = "text", text = "Faded bars stay clickable and keep their keybinds. Dragging a spell or item shows every bar." },
+        FadeSelect("sideBars", "Side bars"),
+        FadeSelect("petBar", "Pet bar"),
+        FadeSelect("stanceBar", "Stance bar"),
+        FadeSelect("microMenu", "Micro menu"),
+        FadeSelect("bagBar", "Bag buttons"),
+        { type = "range", key = "fadeOpacity", label = "Faded opacity (%)", min = 0, max = 100,
+          default = defaults.fadeOpacity, apply = function() EB:UpdateFade() end },
         { type = "header", label = "Text" },
         { type = "toggle", key = "showHotkeys", label = "Show hotkeys", apply = Apply },
         { type = "toggle", key = "shortHotkeys", label = "Short hotkeys",
