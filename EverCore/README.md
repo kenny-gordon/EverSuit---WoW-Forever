@@ -148,6 +148,29 @@ durations use native duration objects where available, never addon arithmetic.
 Missing aura APIs are reported and native nameplate auras are retained/restored
 when the replacement cannot query them.
 
+## EverHeals
+EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frames:
+
+- **Placement:** both grids sit bottom-left at `12,210`, just above the chat
+  dock, and grow upward. Party cells stack vertically. Raid groups are rows of
+  five 80×34 cells, about the width of the chat frame.
+- **Layout options:** *Arrange cells* (vertical or horizontal), *Grow* (up or
+  down) and *Cells per column / row*. Settings schema 4 moves grids from the old
+  stock `LEFT 30,0` position. Grids you had already moved keep their
+  column-down shape.
+- **Highlights:** the cell border shows the most urgent state: dispellable
+  debuff (tinted by type) > aggro (red) > your target (white). Mouseover
+  brightens the cell. By default only debuffs you can dispel are shown (the
+  `HARMFUL|RAID` filter). Each highlight can be turned off per grid.
+- **Buffs:** "Only my buffs" is on by default for the grids (`HELPFUL|PLAYER`),
+  so the cells show your HoTs and shields rather than every raid buff.
+- **Health colour:** class colour by default.
+
+Research: [Grid2](https://github.com/michaelnpsp/Grid2),
+[Cell](https://github.com/enderneko/Cell) and
+[ElvUI](https://github.com/tukui-org/ElvUI). The code is written
+independently; no third-party code or assets are bundled.
+
 ## EverPanel
 EverPanel is an independent EverCore-dependent information bar, written for the
 suite rather than copied from

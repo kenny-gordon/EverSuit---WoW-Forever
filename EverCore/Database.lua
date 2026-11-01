@@ -5,7 +5,7 @@ local ADDON, EC = ...
 local DB = {}
 EC.Database = DB
 
-local SCHEMA = 3
+local SCHEMA = 4
 local moduleNames = { EverHeal = "EverHeals", EverTip = "EverTips" }
 
 -- Add migrations here as the schema changes: [n] = function(db) ... end
@@ -59,6 +59,26 @@ migrations[3] = function(db)
         local frames = type(profile.EverFrames) == "table" and profile.EverFrames.frames
         if type(frames) == "table" then
             for unit, move in pairs(moves) do MoveStock(frames[unit], move[1], move[2]) end
+        end
+    end
+end
+
+-- Suite layout v3: EverHeals grids move above the chat dock and grow up (ElvUI).
+-- Grids the player already moved keep their former column-down shape.
+migrations[4] = function(db)
+    for _, profile in pairs(db.profiles) do
+        local heals = type(profile.EverHeals) == "table" and profile.EverHeals
+        if heals then
+            for _, key in ipairs({ "partyGrid", "grid" }) do
+                local cfg = heals[key]
+                if type(cfg) == "table" then
+                    MoveStock(cfg, { "LEFT", 30, 0 }, { "BOTTOMLEFT", 12, 210 })
+                    if cfg.point ~= nil and cfg.point ~= "BOTTOMLEFT" or cfg.x ~= nil and cfg.x ~= 12 then
+                        cfg.orientation = cfg.orientation or "vertical"
+                        cfg.growth = cfg.growth or "down"
+                    end
+                end
+            end
         end
     end
 end

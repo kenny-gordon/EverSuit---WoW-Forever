@@ -86,6 +86,54 @@ if targetFrame and targetFrame.auras and not targetFrame.preview and EC.Auras:Is
     check(__lastAuraFilter == "HARMFUL|PLAYER", "target debuffs use the player filter")
 end
 
+if EverHeals and EverHeals.ready and EverHeals.partyContainer then
+    local EH = EverHeals
+    check(EH.defaults.grid.point == "BOTTOMLEFT" and EH.defaults.grid.orientation == "horizontal"
+        and EH.defaults.grid.growth == "up" and EH.defaults.partyGrid.growth == "up", "grids default above the chat dock")
+    check(EH.db.partyGrid.auras.playerBuffs, "heal grids show only your buffs by default")
+    local cell = EH.partyContainer.cells[1]
+    check(cell.auras == nil or cell.auras.slots[1].queryFilter == "HELPFUL|PLAYER", "buff slots query your own auras")
+
+    -- Raid groups as rows growing up.
+    local raid, cfg = EH.raidContainer, EH.db.grid
+    if raid and cfg.orientation == "horizontal" and cfg.growth == "up" then
+        local w, sp = EC.Px(cfg.width), EC.Px(cfg.spacing)
+        local p2, p6 = raid.cells[2].points.BOTTOMLEFT, raid.cells[6].points.BOTTOMLEFT
+        check(p2 and math.abs(p2.x - (w + sp)) < 1e-6 and p2.y == 0, "raid group members sit side by side")
+        check(p6 and p6.x == 0 and p6.y > 0, "the next raid group sits above the first")
+    end
+
+    -- Highlights: dispel > aggro > target.
+    local layer, wasShown = cell.indicators, cell.shown
+    cell.shown = true
+    __auras.HARMFUL[1].dispelName = "Magic"
+    EH:UpdateIndicators(cell)
+    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex and not __auraError then
+        check(layer.dispel == "Magic" and layer.wash:IsShown(), "dispellable debuffs tint the cell")
+        check(__lastAuraFilter == "HARMFUL|RAID", "only debuffs you can dispel by default")
+    else
+        check(not layer.dispel and not layer.wash:IsShown(), "no dispel tint without the aura API")
+    end
+    __auras.HARMFUL[1].dispelName = nil
+    EH:UpdateIndicators(cell)
+    check(not layer.wash:IsShown() and layer.borderColor and layer.borderColor[1] == 1 and layer.borderColor[2] < 0.5, "aggro shows a red border")
+    local threat, isUnit = UnitThreatSituation, UnitIsUnit
+    UnitThreatSituation = function() return 0 end
+    UnitIsUnit = function(a, b) return a == b or a == "player" and b == "target" end
+    EH:UpdateIndicators(cell)
+    check(layer.borderColor and layer.borderColor[1] == 1 and layer.borderColor[2] == 1, "your target gets a white border")
+    EC.Options:SetOption("EverHeals", "partyGrid.highlights.target", false)
+    check(not layer.borderColor, "target border can be turned off")
+    EC.Options:SetOption("EverHeals", "partyGrid.highlights.target", true)
+    UnitThreatSituation, UnitIsUnit = threat, isUnit
+    cell.scripts.OnEnter(cell)
+    check(layer.hover:IsShown(), "mouseover highlights the cell")
+    cell.scripts.OnLeave(cell)
+    check(not layer.hover:IsShown(), "the highlight clears on leave")
+    cell.shown = wasShown
+    EH:UpdateIndicators(cell)
+end
+
 if EverBars then
     local EB = EverBars
     check(EC:IsModuleReady("EverBars"), "EverBars is ready")

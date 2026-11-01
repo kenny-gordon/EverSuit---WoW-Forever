@@ -1,11 +1,12 @@
 ## Interface: 16001
 ## Title: EverHeals
-## Notes: 40-man secure click-casting raid grid for the Ever Suite.
+## Notes: Party and 40-man raid grids with click-casting, dispel, aggro and target highlights for the Ever Suite.
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore
 
 Cell.lua
+Indicators.lua
 ClickCast.lua
 Bindings.lua
 Core.lua

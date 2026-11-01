@@ -23,7 +23,7 @@ if __inCombat then
     __fire("PLAYER_REGEN_ENABLED")
     __fire("PLAYER_ENTERING_WORLD")
 end
-check(EverSuiteDB.schema == 3, "database migrated to schema 3")
+check(EverSuiteDB.schema == 4, "database migrated to schema 4")
 if __migration then
     local profile = EverSuiteDB.profiles.Default
     local frames = profile.EverFrames.frames
@@ -37,6 +37,8 @@ if __migration then
     check(EverSuiteDB.profiles.Other.EverTips.enabled == false, "inactive profile disabled flag survives")
     check(profile.EverHeals.grid.width == 86 and profile.EverHeals.hideBlizzard == false, "dimensions and toggles survive rename")
     check(profile.EverHeals.bindings["shift-left"].spell == "Flash Heal", "saved click binding survives rename")
+    check(profile.EverHeals.partyGrid.orientation == "vertical" and profile.EverHeals.partyGrid.growth == "down"
+        and profile.EverHeals.partyGrid.x == 60, "moved heal grids keep their column-down shape")
     if __migration == "stock" then
         check(samePosition(profile.EverHeals.grid, profile.EverHeals.partyGrid), "stock raid position follows saved party location")
     else
@@ -91,7 +93,8 @@ if EverHeals then
         check(not cell.EHpending, "queued clicks apply after combat")
         local height = EC.Px(EverHeals.db.partyGrid.height + EC.Auras:GetHeight(EverHeals.db.partyGrid))
         local _, _, _, _, y = EverHeals.cells[2]:GetPoint()
-        near(y, -height - EC.Px(EverHeals.db.partyGrid.spacing), "healing row spacing reserves aura footprint")
+        local step = height + EC.Px(EverHeals.db.partyGrid.spacing)
+        near(y, EverHeals.db.partyGrid.growth == "up" and step or -step, "healing row spacing reserves aura footprint")
     end
     SlashCmdList.EVERHEALS("reset")
     check(samePosition(EverHeals.db.grid, EverHeals.db.partyGrid), "heals reset restores matching anchors")

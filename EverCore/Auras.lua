@@ -5,7 +5,7 @@ EC.Auras = A
 
 A.defaults = {
     buffCount = 3, debuffCount = 3, iconSize = 12,
-    showCooldown = true, showDurationText = false, showStacks = true, playerDebuffs = false,
+    showCooldown = true, showDurationText = false, showStacks = true, playerDebuffs = false, playerBuffs = false,
 }
 local warnings = {}
 local function Warn(key, message)
@@ -237,7 +237,8 @@ function A:Configure(owner, unit, cfg, above)
         for index = 1, group[2] do
             local slot = pool[index] or CreateSlot(row, group[1], index)
             pool[index] = slot
-            slot.queryFilter = group[1] == "HARMFUL" and settings.playerDebuffs and "HARMFUL|PLAYER" or nil
+            slot.queryFilter = group[1] == "HARMFUL" and settings.playerDebuffs and "HARMFUL|PLAYER"
+                or group[1] == "HELPFUL" and settings.playerBuffs and "HELPFUL|PLAYER" or nil
             slot.cooldown:SetHideCountdownNumbers(not settings.showDurationText)
             EC.Media:SetFont(slot.stack, math.max(8, settings.iconSize - 3), "OUTLINE")
             row.slots[#row.slots + 1] = slot
@@ -272,4 +273,6 @@ function A:AppendOptions(list, path, hidden, apply)
     add({ type = "toggle", key = "showStacks", label = "Aura stack counts" })
     add({ type = "toggle", key = "playerDebuffs", label = "Only my debuffs",
         desc = "Shows only debuffs you applied, as ElvUI does on target frames." })
+    add({ type = "toggle", key = "playerBuffs", label = "Only my buffs",
+        desc = "Shows only buffs you cast, such as your heals over time (Grid2 / VuhDo style)." })
 end

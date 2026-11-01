@@ -16,6 +16,7 @@ EH.PREVIEW_CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST",
 -- Kept as a local name so external callers (EH.UpdateCell(cell)) keep working.
 function EH.UpdateCell(self)
     UF.UpdateAll(self)
+    EH:UpdateIndicators(self)
 end
 
 ---------------------------------------------------------------------------
@@ -61,6 +62,7 @@ function EH:ConfigureCell(f, cfg)
     end
 
     UF.Configure(f, cfg)
+    f.highlights = EC.MergeDefaults(EC.DeepCopy(cfg.highlights or {}), EH.highlightDefaults)
     if f:IsShown() then EH.UpdateCell(f) end
     return f
 end
@@ -106,18 +108,20 @@ function EH:CreateCell(unit, index, parent, cfg, cellName)
 
     -- Text overlay (name + missing health); the rest is applied by ConfigureCell.
     f.name, f.missing = UF.BuildTextOverlay(f, health, cfg)
+    EH:BuildIndicators(f)
     EH:RegisterCellEvents(f)
     f:SetScript("OnEvent", UF.OnEvent)
     f:SetScript("OnShow", EH.UpdateCell)
 
     -- Tooltip
     f:SetScript("OnEnter", function(self)
+        EH:SetHover(self, true)
         if self.preview then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         pcall(GameTooltip.SetUnit, GameTooltip, self.unit)
         GameTooltip:Show()
     end)
-    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f:SetScript("OnLeave", function(self) EH:SetHover(self, false); GameTooltip:Hide() end)
 
     -- Drag (unlocked only, out of combat only)
     f:RegisterForDrag("LeftButton")

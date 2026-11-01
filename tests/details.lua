@@ -113,7 +113,8 @@ if __detailMode then
         if EverHeals then cells, cfg = EverHeals.cells, EverHeals.db.partyGrid
         elseif EverFrames then cells, cfg = EverFrames.groups.Party.frames, EverFrames.db.party end
         local _, _, _, _, y = cells[2]:GetPoint()
-        near(y, -EC.Px(cfg.height + UF.ExtraHeight(cfg) + cfg.spacing), "grid spacing includes text, casts and all aura rows")
+        local step = EC.Px(cfg.height + UF.ExtraHeight(cfg) + cfg.spacing)
+        near(y, cfg.growth == "up" and step or -step, "grid spacing includes text, casts and all aura rows")
         __absorb = __secret
         UF.OnEvent(frame, "UNIT_ABSORB_AMOUNT_CHANGED")
         check(frame.info.text == "<secret>", "restricted absorbs are native formatted")

@@ -15,19 +15,24 @@ local PARTY_DRIVER = "[group:raid] hide; [group:party] show; hide"
 local SOLO_PARTY_DRIVER = "[group:raid] hide; show"
 local RAID_DRIVER  = "[group:raid] show; hide"
 
+-- ElvUI-style defaults: both grids sit bottom-left above the chat dock and grow
+-- up. Party is one column; raid groups are rows of five, as wide as the chat.
 local defaults = {
     hideBlizzard = true,
     partyGrid = {
         width = 120, height = 36, spacing = 2, perColumn = 5, fontSize = 10,
-        point = "LEFT", relPoint = "LEFT", x = 30, y = 0,
+        point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 12, y = 210,
+        orientation = "vertical", growth = "up",
         showSolo = false,
     },
     grid = {
-        width = 72, height = 36, spacing = 2, perColumn = 5, fontSize = 10,
-        point = "LEFT", relPoint = "LEFT", x = 30, y = 0,
+        width = 80, height = 34, spacing = 2, perColumn = 5, fontSize = 10,
+        point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 12, y = 210,
+        orientation = "horizontal", growth = "up",
     },
     bindings = {},
 }
+EH.defaults = defaults
 
 local function Owns(capability)
     return EC:OwnsCapability("EverHeals", capability)
@@ -38,6 +43,9 @@ for _, cfg in ipairs({ defaults.partyGrid, defaults.grid }) do
     cfg.details = EC.DeepCopy(EC.UnitFrame.defaults)
     cfg.cast = EC.DeepCopy(EC.CastBar.defaults)
     cfg.powerHeight, cfg.display, cfg.nativeFallback = 0, "ever", true
+    cfg.auras.playerBuffs = true
+    cfg.healthColor = "class"
+    cfg.highlights = EC.DeepCopy(EH.highlightDefaults)
 end
 
 ---------------------------------------------------------------------------
@@ -87,16 +95,23 @@ end
 local function LayoutContainer(container, cfg, configure)
     local Px = EC.Px
     local cells = container.cells
-    local perColumn = cfg.perColumn or 5
-    local cols = math.ceil(#cells / perColumn)
+    local perLine = cfg.perColumn or 5
+    local lines = math.ceil(#cells / perLine)
+    local horizontal, up = cfg.orientation == "horizontal", cfg.growth == "up"
+    local cols, rows = horizontal and perLine or lines, horizontal and lines or perLine
     local w, h, sp = Px(cfg.width), Px(cfg.height + EC.UnitFrame.ExtraHeight(cfg)), Px(cfg.spacing or 2)
-    container:SetSize(cols * w + (cols - 1) * sp, perColumn * h + (perColumn - 1) * sp)
+    container:SetSize(cols * w + (cols - 1) * sp, rows * h + (rows - 1) * sp)
     for i, cell in ipairs(cells) do
         if configure then EH:ConfigureCell(cell, cfg) end
-        local col = math.floor((i - 1) / perColumn)
-        local row = (i - 1) % perColumn
+        local line, pos = math.floor((i - 1) / perLine), (i - 1) % perLine
+        local col, row = line, pos
+        if horizontal then col, row = pos, line end
         cell:ClearAllPoints()
-        cell:SetPoint("TOPLEFT", container, "TOPLEFT", col * (w + sp), -row * (h + sp))
+        if up then
+            cell:SetPoint("BOTTOMLEFT", container, "BOTTOMLEFT", col * (w + sp), row * (h + sp))
+        else
+            cell:SetPoint("TOPLEFT", container, "TOPLEFT", col * (w + sp), -row * (h + sp))
+        end
     end
 end
 
@@ -357,11 +372,25 @@ local function GridOptions(list, label, path, d, maxPerColumn)
     add({ type = "range", key = path .. ".width", label = "Cell width", min = 30, max = 400, default = d.width })
     add({ type = "range", key = path .. ".height", label = "Cell height", min = 10, max = 120, default = d.height })
     add({ type = "range", key = path .. ".spacing", label = "Spacing", min = 0, max = 20, default = d.spacing })
-    add({ type = "range", key = path .. ".perColumn", label = "Cells per column", min = 1,
+    add({ type = "select", key = path .. ".orientation", label = "Arrange cells",
+        values = { { value = "vertical", label = "In columns" }, { value = "horizontal", label = "In rows (raid groups)" } } })
+    add({ type = "select", key = path .. ".growth", label = "Grow",
+        values = { { value = "up", label = "Up from the anchor" }, { value = "down", label = "Down from the anchor" } } })
+    add({ type = "range", key = path .. ".perColumn", label = "Cells per column / row", min = 1,
           max = maxPerColumn, default = d.perColumn })
     add({ type = "range", key = path .. ".fontSize", label = "Font size", min = 6, max = 24, default = d.fontSize })
     add({ type = "range", key = path .. ".powerHeight", label = "Power bar height", min = 0, max = 12,
         default = 0, desc = "0 hides the bar; power text can still be shown." })
+    add({ type = "select", key = path .. ".healthColor", label = "Health color",
+        values = { { value = "class", label = "Class" }, { value = "dark", label = "Dark (ElvUI)" },
+                   { value = "gradient", label = "Health gradient" } } })
+    add({ type = "header", label = label .. " highlights" })
+    add({ type = "toggle", key = path .. ".highlights.dispel", label = "Dispellable debuffs",
+        desc = "Tints the cell and colors its border by debuff type, like Grid2 and Cell." })
+    add({ type = "toggle", key = path .. ".highlights.dispelOnlyMine", label = "Only debuffs I can dispel" })
+    add({ type = "toggle", key = path .. ".highlights.aggro", label = "Aggro border" })
+    add({ type = "toggle", key = path .. ".highlights.target", label = "Target border" })
+    add({ type = "toggle", key = path .. ".highlights.mouseover", label = "Mouseover highlight" })
     EC.UnitFrame.AppendOptions(list, path, hidden, nil, apply)
     EC.CastBar:AppendOptions(list, path .. ".cast", hidden, apply)
     EC.Auras:AppendOptions(list, path .. ".auras", hidden, apply)
