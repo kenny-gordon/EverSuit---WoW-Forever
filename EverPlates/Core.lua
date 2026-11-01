@@ -28,7 +28,10 @@ end
 local function Setup()
     if EP.ready or InCombatLockdown() then return end
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then
-        EC:Print("EverPlates: C_NamePlate is not available on this client.")
+        if not EP.warned then
+            EP.warned = true
+            EC:PrintAs("EverPlates", "C_NamePlate is not available on this client.")
+        end
         return
     end
     EP.db = EC:GetModuleDB("EverPlates", defaults)
@@ -51,26 +54,53 @@ local function Setup()
 
     EC:On("PLAYER_ENTERING_WORLD", RefreshAll)
     RefreshAll()
-    EC:Print("EverPlates loaded.")
 end
 
 EC:On("PLAYER_LOGIN", Setup)
 EC:On("PLAYER_REGEN_ENABLED", Setup)
 
-SLASH_EVERPLATES1 = "/ep"
-SlashCmdList["EVERPLATES"] = function(msg)
-    msg = (msg or ""):lower():match("^%s*(%S*)") or ""
-    if not EP.ready then
-        EC:Print("EverPlates not ready (in combat or C_NamePlate missing).")
-    elseif msg == "threat" then
-        EP.db.threatColor = not EP.db.threatColor
-        EC:Print("Threat coloring: " .. tostring(EP.db.threatColor))
-        RefreshAll()
-    elseif msg == "reload" then
-        EC:Print("Refreshed " .. RefreshAll() .. " plates.")
-    else
-        EC:Print("EverPlates commands:")
-        print("  /ep threat - toggle threat-based coloring")
-        print("  /ep reload - reskin all visible nameplates")
-    end
+---------------------------------------------------------------------------
+-- Commands (/ever plates, /ep) and settings
+---------------------------------------------------------------------------
+local function ApplyLayout() EP:ApplyLayout() end
+
+local function ToggleThreat()
+    EP.db.threatColor = not EP.db.threatColor
+    EC:PrintAs("EverPlates", "Threat coloring: " .. tostring(EP.db.threatColor))
+    RefreshAll()
+    if EC.Options then EC.Options:Refresh() end
 end
+
+EC:RegisterModule("EverPlates", {
+    command  = "plates",
+    shortcut = "/ep",
+    desc     = "Flat nameplates with threat coloring.",
+    order    = 30,
+    isReady  = function() return EP.ready end,
+    notReady = "Not ready (in combat or C_NamePlate missing).",
+    db       = function() return EP.db end,
+    commands = {
+        { name = "threat", desc = "toggle threat-based coloring", run = ToggleThreat },
+        { name = "reload", desc = "reskin all visible nameplates", run = function()
+            EC:PrintAs("EverPlates", "Refreshed " .. RefreshAll() .. " plates.")
+        end },
+    },
+    options = {
+        { type = "header", label = "Coloring" },
+        { type = "toggle", key = "threatColor", label = "Threat coloring",
+          desc = "Colors enemy bars by your threat: red when tanking or pulling aggro, "
+              .. "orange when high, yellow when low. Players always use class colors.",
+          apply = function() RefreshAll() end },
+        { type = "header", label = "Size" },
+        { type = "range", key = "width", label = "Width", min = 40, max = 300, default = defaults.width,
+          apply = ApplyLayout },
+        { type = "range", key = "height", label = "Height", min = 4, max = 40, default = defaults.height,
+          apply = ApplyLayout },
+        { type = "range", key = "nameFontSize", label = "Name font size", min = 6, max = 24,
+          default = defaults.nameFontSize, apply = ApplyLayout },
+        { type = "buttons", buttons = {
+            { label = "Refresh plates", func = function() RefreshAll() end,
+              desc = "Reskins every visible nameplate." },
+        } },
+    },
+})

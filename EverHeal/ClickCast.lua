@@ -165,6 +165,7 @@ function EH.ClickCast:Set(combo, action)
     if not normalized or not IsValidAction(action) then return false end
     EH.db.bindings[normalized] = action
     self:ApplyAll()
+    if EC.Options then EC.Options:Refresh() end
     return true
 end
 
@@ -174,7 +175,62 @@ function EH.ClickCast:Clear(combo)
     if not normalized or not EH.db.bindings[normalized] then return false end
     EH.db.bindings[normalized] = nil
     self:ApplyAll()
+    if EC.Options then EC.Options:Refresh() end
     return true
+end
+
+-- Rewrites saved binding keys into canonical form ("Left-Shift" -> "shift-left")
+-- and drops unusable entries, so the list and unbind always match.
+function EH.ClickCast:Normalize()
+    local db = EH.db and EH.db.bindings
+    if not db then return end
+    local clean = {}
+    for combo, action in pairs(db) do
+        local _, _, _, normalized = self:ParseCombo(combo)
+        if normalized and IsValidAction(action) then clean[normalized] = action end
+    end
+    for combo in pairs(db) do db[combo] = nil end
+    for combo, action in pairs(clean) do db[combo] = action end
+end
+
+-- Validates a binding typed as text (chat command or options editor) and saves it.
+-- Returns ok, message. `atype` may also be "macrotext" (stored as a macro action).
+local BIND_TYPES = {
+    target = true, togglemenu = true,
+    spell = true, item = true, macro = true, macrotext = true,
+}
+local NEEDS_VALUE = { spell = true, item = true, macro = true, macrotext = true }
+
+function EH.ClickCast:Bind(combo, atype, value)
+    atype = (atype or ""):lower()
+    if value == "" then value = nil end
+    if not BIND_TYPES[atype] then
+        return false, "Unknown type '" .. atype
+            .. "'. Use target, togglemenu, spell, item, macro or macrotext."
+    end
+    local _, _, _, normalized = self:ParseCombo(combo)
+    if not normalized then
+        return false, "Invalid click combo '" .. tostring(combo)
+            .. "'. Use left, right or middle with optional shift-, ctrl- and alt-."
+    end
+    if NEEDS_VALUE[atype] and not value then
+        return false, "'" .. atype .. "' needs a value."
+    end
+    if not NEEDS_VALUE[atype] then value = nil end
+
+    local action = { type = atype }
+    if atype == "macrotext" then
+        action.type = "macro"
+        action.macrotext = value
+    elseif value then
+        action[atype] = value
+    end
+    if not self:Set(normalized, action) then
+        return false, "EverHeal isn't ready yet."
+    end
+    local msg = "Bound " .. normalized .. " -> " .. self:Describe(action) .. "."
+    if InCombatLockdown() then msg = msg .. " Applies after combat." end
+    return true, msg
 end
 
 function EH.ClickCast:Get(combo)
@@ -184,28 +240,52 @@ function EH.ClickCast:Get(combo)
     return EH.db.bindings[normalized] or DEFAULTS[normalized]
 end
 
--- Human-readable list of active bindings, used by /eh bindings.
-function EH.ClickCast:List()
-    local out = {}
-    local bindings = {}
-    for combo, action in pairs(DEFAULTS) do bindings[combo] = action end
+-- "spell Flash Heal", "macrotext /cast ...", "target"
+function EH.ClickCast:Describe(action)
+    if action.type == "macro" and action.macrotext then
+        return "macrotext " .. action.macrotext
+    end
+    local v = action.spell or action.item or action.macro
+    return action.type .. (v and (" " .. tostring(v)) or "")
+end
+
+-- Active bindings sorted by button, then modifiers:
+-- { { combo = "shift-left", action = {...}, isDefault = false }, ... }
+function EH.ClickCast:Entries()
+    local bindings, defaults = {}, {}
+    for combo, action in pairs(DEFAULTS) do
+        bindings[combo] = action
+        defaults[combo] = true
+    end
     local db = EH.db and EH.db.bindings
     if db then
         for combo, action in pairs(db) do
             local _, _, _, normalized = self:ParseCombo(combo)
             if normalized and IsValidAction(action) then
                 bindings[normalized] = action
+                defaults[normalized] = nil
             end
         end
     end
 
-    local function addRow(combo, action)
-        local v = action.spell or action.item or action.macrotext
-                  or action.macro or ""
-        out[#out + 1] = string.format("%-16s -> %s%s",
-            combo, action.type, v ~= "" and (" " .. v) or "")
+    local prefixRank = {}
+    for i, p in ipairs(ALL_PREFIXES) do prefixRank[p] = i end
+    local out = {}
+    for combo, action in pairs(bindings) do
+        local prefix, num = self:ParseCombo(combo)
+        out[#out + 1] = { combo = combo, action = action, isDefault = defaults[combo] or false,
+                          rank = num * 100 + (prefixRank[prefix] or 99) }
     end
-    for combo, action in pairs(bindings) do addRow(combo, action) end
-    table.sort(out)
+    table.sort(out, function(a, b) return a.rank < b.rank end)
+    return out
+end
+
+-- Human-readable list of active bindings, used by /eh bindings.
+function EH.ClickCast:List()
+    local out = {}
+    for _, e in ipairs(self:Entries()) do
+        out[#out + 1] = string.format("%-16s -> %s%s", e.combo, self:Describe(e.action),
+            e.isDefault and "  (default)" or "")
+    end
     return out
 end

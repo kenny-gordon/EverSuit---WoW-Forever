@@ -87,6 +87,7 @@ end)
 if type(ToggleAllBags) == "function" then
     pcall(hooksecurefunc, "ToggleAllBags", function()
         if not EB.window then return end
+        EB.shownForMove = nil
         if EB.window:IsShown() then
             EB.window:Hide()
         else
@@ -99,85 +100,148 @@ end
 ---------------------------------------------------------------------------
 -- Commands
 ---------------------------------------------------------------------------
-local function SetUnlocked(state)
+local function SetUnlocked(state, quiet)
     if InCombatLockdown() then
-        EC:Print("EverBags: can't change lock state in combat.")
+        EC:PrintAs("EverBags", "Can't change lock state in combat.")
         return
     end
     EB.unlocked = state
-    EC:Print(state and "EverBags unlocked: drag the window, then /eb lock."
-                   or  "EverBags locked.")
+    -- The window has to be visible to be dragged; close it again on lock
+    -- only if unlocking is what opened it.
+    if state and EB.window and not EB.window:IsShown() then
+        EB:Rebuild()
+        EB.window:Show()
+        EB.shownForMove = true
+    elseif not state and EB.shownForMove then
+        EB.shownForMove = nil
+        if EB.window then EB.window:Hide() end
+    end
+    if not quiet then
+        EC:PrintAs("EverBags", state and "Unlocked: drag the window, then /eb lock." or "Locked.")
+    end
 end
 
 local function ResetPosition()
     if InCombatLockdown() then
-        EC:Print("EverBags: can't reset in combat.")
+        EC:PrintAs("EverBags", "Can't reset in combat.")
         return
     end
     if not EB.db then return end
     EB.db.point, EB.db.relPoint = defaults.point, defaults.relPoint
     EB.db.x, EB.db.y = defaults.x, defaults.y
     if EB.window then ApplyPosition(EB.window, EB.db) end
-    EC:Print("EverBags position reset.")
+    EC:PrintAs("EverBags", "Position reset.")
 end
 
 local function SortBags()
     if C_Container and C_Container.SortBags then
         pcall(C_Container.SortBags)
-    elseif SortBags then
-        pcall(SortBags)
+    elseif _G.SortBags then
+        pcall(_G.SortBags)
     else
-        EC:Print("EverBags: no sort API on this client.")
+        EC:PrintAs("EverBags", "No sort API on this client.")
     end
 end
 
-SLASH_EVERBAGS1 = "/eb"
-SlashCmdList["EVERBAGS"] = function(msg)
-    msg = (msg or ""):lower():match("^%s*(%S*)") or ""
-    if not EB.db then EC:Print("EverBags isn't ready.") return end
-
-    if msg == "toggle" then
-        if not EB.window then return end
-        if EB.window:IsShown() then EB.window:Hide()
-        else EB:Rebuild(); EB.window:Show() end
-    elseif msg == "unlock" then
-        if EB.window and not EB.window:IsShown() then EB.window:Show() end
-        SetUnlocked(true)
-    elseif msg == "lock" then
-        SetUnlocked(false)
-    elseif msg == "reset" then
-        ResetPosition()
-    elseif msg == "sort" then
-        SortBags()
-    elseif msg == "compact" then
-        EB.db.compact = not EB.db.compact
-        EC:Print("One-bag compression: " .. tostring(EB.db.compact))
-        if EB.window and EB.window:IsShown() then EB:Rebuild() end
-    elseif msg == "hideblizzard" then
-        EB.db.hideBlizzard = not EB.db.hideBlizzard
-        EC:Print("Hide Blizzard bag UI: " .. tostring(EB.db.hideBlizzard)
-            .. " (takes effect on /reload).")
-    elseif msg == "diag" then
-        EC:Print("EverBags diagnostics:")
-        for bag = 0, 5 do
-            local ok, n = pcall(C_Container.GetContainerNumSlots, bag)
-            print(string.format("  bag %d: %s", bag,
-                ok and tostring(n or 0) or "unavailable"))
-        end
-        print("  C_Container.SortBags:                " .. tostring(C_Container.SortBags ~= nil))
-        print("  GetContainerItemQuestInfo:           " .. tostring(C_Container.GetContainerItemQuestInfo ~= nil))
-        print("  GetContainerItemCooldown:            " .. tostring(C_Container.GetContainerItemCooldown ~= nil))
-        print("  SetContainerItemNewItemByID:         " .. tostring(C_Container.SetContainerItemNewItemByID ~= nil))
-        print("  ITEM_QUALITY_COLORS:                 " .. tostring(ITEM_QUALITY_COLORS ~= nil))
+local function ToggleWindow()
+    if not EB.window then
+        EC:PrintAs("EverBags", "The bag window is disabled. Enable it on the EverBags options page.")
+        return
+    end
+    EB.shownForMove = nil
+    if EB.window:IsShown() then
+        EB.window:Hide()
     else
-        EC:Print("EverBags v" .. (EC.version or "dev") .. " commands:")
-        print("  /eb toggle         - open or close the bag window")
-        print("  /eb unlock         - allow dragging the window")
-        print("  /eb lock           - lock the window")
-        print("  /eb reset          - reset position to default")
-        print("  /eb sort           - sort all bags")
-        print("  /eb compact        - toggle one-bag compression")
-        print("  /eb hideblizzard   - toggle hiding Blizzard bags (needs /reload)")
-        print("  /eb diag           - print bag slot counts and API availability")
+        EB:Rebuild()
+        EB.window:Show()
     end
 end
+
+local function ToggleCompact()
+    EB.db.compact = not EB.db.compact
+    EC:PrintAs("EverBags", "One-bag compression: " .. tostring(EB.db.compact))
+    if EB.window and EB.window:IsShown() then EB:Rebuild() end
+    if EC.Options then EC.Options:Refresh() end
+end
+
+local function ToggleHideBlizzard()
+    EB.db.hideBlizzard = not EB.db.hideBlizzard
+    EC:PrintAs("EverBags", "Hide Blizzard bag UI: " .. tostring(EB.db.hideBlizzard)
+        .. " (takes effect on /reload).")
+    if EC.Options then
+        EC.Options:MarkReload()
+        EC.Options:Refresh()
+    end
+end
+
+local function Diagnostics()
+    EC:PrintAs("EverBags", "Diagnostics:")
+    for bag = 0, 5 do
+        local ok, n = pcall(C_Container.GetContainerNumSlots, bag)
+        print(string.format("  bag %d: %s", bag,
+            ok and tostring(n or 0) or "unavailable"))
+    end
+    print("  C_Container.SortBags:                " .. tostring(C_Container.SortBags ~= nil))
+    print("  GetContainerItemQuestInfo:           " .. tostring(C_Container.GetContainerItemQuestInfo ~= nil))
+    print("  GetContainerItemCooldown:            " .. tostring(C_Container.GetContainerItemCooldown ~= nil))
+    print("  SetContainerItemNewItemByID:         " .. tostring(C_Container.SetContainerItemNewItemByID ~= nil))
+    print("  ITEM_QUALITY_COLORS:                 " .. tostring(ITEM_QUALITY_COLORS ~= nil))
+end
+
+-- Spacing and slots per row are read on every layout; slots are secure
+-- buttons, so re-layout waits until combat ends.
+local function LiveLayout()
+    if EB.window and not InCombatLockdown() then EB:Layout() end
+end
+
+EC:RegisterModule("EverBags", {
+    command  = "bags",
+    shortcut = "/eb",
+    desc     = "One flat bag window with compact sorting.",
+    order    = 50,
+    isReady  = function() return EB.db ~= nil end,
+    notReady = "Not ready.",
+    db       = function() return EB.db end,
+    setMoveMode = function(state, quiet)
+        if EB.window then SetUnlocked(state, quiet) end
+    end,
+    commands = {
+        { name = "toggle",       desc = "open or close the bag window", run = ToggleWindow },
+        { name = "unlock",       desc = "allow dragging the window", run = function() SetUnlocked(true) end },
+        { name = "lock",         desc = "lock the window", run = function() SetUnlocked(false) end },
+        { name = "reset",        desc = "reset position to default", run = ResetPosition },
+        { name = "sort",         desc = "sort all bags", run = SortBags },
+        { name = "compact",      desc = "toggle one-bag compression", run = ToggleCompact },
+        { name = "hideblizzard", desc = "toggle hiding Blizzard bags (needs /reload)", run = ToggleHideBlizzard },
+        { name = "diag",         desc = "print bag slot counts and API availability", run = Diagnostics },
+    },
+    options = {
+        { type = "header", label = "General" },
+        { type = "toggle", key = "enabled", label = "Use the EverBags window", reload = true },
+        { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard bags", reload = true },
+        { type = "toggle", key = "compact", label = "One-bag compression",
+          desc = "Shows items first and empty slots last, as one combined bag.",
+          apply = function()
+              if EB.window and EB.window:IsShown() then EB:Rebuild() end
+          end },
+        { type = "buttons", buttons = {
+            { label = "Open bags", func = ToggleWindow },
+            { label = "Sort", func = SortBags },
+            { label = "Unlock", func = function() SetUnlocked(true) end },
+            { label = "Lock", func = function() SetUnlocked(false) end },
+        } },
+        { type = "buttons", buttons = {
+            { label = "Reset position", width = 150, confirm = "Click again to reset",
+              func = ResetPosition },
+        } },
+        { type = "header", label = "Layout" },
+        { type = "range", key = "perRow", label = "Slots per row", min = 4, max = 24,
+          default = defaults.perRow, apply = LiveLayout },
+        { type = "range", key = "spacing", label = "Spacing", min = 0, max = 12,
+          default = defaults.spacing, apply = LiveLayout },
+        { type = "range", key = "slotSize", label = "Slot size", min = 20, max = 64,
+          default = defaults.slotSize, reload = true },
+        { type = "range", key = "fontSize", label = "Count font size", min = 6, max = 20,
+          default = defaults.fontSize, reload = true },
+    },
+})

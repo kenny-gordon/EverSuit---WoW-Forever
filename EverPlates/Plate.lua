@@ -68,6 +68,17 @@ end
 ---------------------------------------------------------------------------
 -- Skinning
 ---------------------------------------------------------------------------
+EP.frames = {} -- every overlay created, so layout changes apply live
+
+-- Re-applies size and name font to every overlay after a settings change.
+function EP:ApplyLayout()
+    if not self.db then return end
+    for _, f in ipairs(self.frames) do
+        f:SetSize(EC.Px(self.db.width), EC.Px(self.db.height))
+        EC.Media:SetFont(f.name, self.db.nameFontSize or 11, "OUTLINE")
+    end
+end
+
 function EP:SkinPlate(plate, unit)
     if not plate or not unit then return end
     local uf = plate.UnitFrame
@@ -111,6 +122,7 @@ function EP:SkinPlate(plate, unit)
             EP:UpdatePlate(frame)
         end)
         plate.EverFrame = f
+        self.frames[#self.frames + 1] = f
     end
 
     self.platesByUnit = self.platesByUnit or {}

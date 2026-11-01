@@ -94,6 +94,7 @@ local function Setup()
     if EH.ready or InCombatLockdown() then return end
     local db = EC:GetModuleDB("EverHeal", defaults)
     EH.db = db
+    EH.ClickCast:Normalize()
 
     -- Party: shown solo and in party, hidden in raid.
     EH.partyContainer = BuildContainer("Party", PARTY_UNITS, db.partyGrid, PARTY_DRIVER)
@@ -107,7 +108,6 @@ local function Setup()
     end
 
     EH.ready = true
-    EC:Print("EverHeal ready (party + raid). /eh for commands.")
 end
 
 EC:On("PLAYER_LOGIN", Setup)
@@ -125,13 +125,13 @@ end)
 ---------------------------------------------------------------------------
 -- Unlock / lock (preview mode)
 ---------------------------------------------------------------------------
-local function SetUnlocked(state)
+local function SetUnlocked(state, quiet)
     if InCombatLockdown() then
-        EC:Print("EverHeal: can't change lock state in combat.")
+        EC:PrintAs("EverHeal", "Can't change lock state in combat.")
         return
     end
     if not EH.ready then
-        EC:Print("EverHeal isn't ready yet (are you in combat?).")
+        EC:PrintAs("EverHeal", "Not ready yet (are you in combat?).")
         return
     end
     EH.unlocked = state
@@ -161,13 +161,14 @@ local function SetUnlocked(state)
         RegisterStateDriver(EH.raidContainer,  "visibility", RAID_DRIVER)
     end
 
-    EC:Print(state and "EverHeal unlocked: drag either grid, then /eh lock."
-                   or "EverHeal locked.")
+    if not quiet then
+        EC:PrintAs("EverHeal", state and "Unlocked: drag either grid, then /eh lock." or "Locked.")
+    end
 end
 
 local function ResetPositions()
     if InCombatLockdown() then
-        EC:Print("EverHeal: can't reset in combat.")
+        EC:PrintAs("EverHeal", "Can't reset in combat.")
         return
     end
     if not EH.db then return end
@@ -177,110 +178,108 @@ local function ResetPositions()
     end
     reset(EH.db.partyGrid, defaults.partyGrid, EH.partyContainer)
     reset(EH.db.grid,      defaults.grid,      EH.raidContainer)
-    EC:Print("EverHeal positions reset.")
+    EC:PrintAs("EverHeal", "Positions reset.")
 end
 
 ---------------------------------------------------------------------------
--- Slash commands
+-- Commands (/ever heal, /eh) and settings
 ---------------------------------------------------------------------------
-local VALID_TYPES = {
-    target = true, togglemenu = true,
-    spell = true, item = true, macro = true, macrotext = true,
-}
-
 local function CmdBind(rest)
     local combo, atype, value = rest:match("^(%S+)%s+(%S+)%s*(.*)$")
     if not combo or not atype then
-        EC:Print("Usage: /eh bind <combo> <type> [value]")
-        EC:Print("  combo: left | right | middle, optionally prefixed with shift-/ctrl-/alt-")
-        EC:Print("  type:  target | togglemenu | spell | item | macro | macrotext")
+        EC:PrintAs("EverHeal", "Usage: /eh bind <combo> <type> [value]")
+        print("  combo: left | right | middle, optionally prefixed with shift-/ctrl-/alt-")
+        print("  type:  target | togglemenu | spell | item | macro | macrotext")
         return
     end
-    atype = atype:lower()
-    value = value ~= "" and value or nil
-
-    if not VALID_TYPES[atype] then
-        EC:Print("EverHeal: unknown type '" .. atype .. "'.")
-        return
-    end
-    local _, _, _, normalized = EH.ClickCast:ParseCombo(combo)
-    if not normalized then
-        EC:Print("EverHeal: invalid click combo '" .. combo .. "'.")
-        EC:Print("  Use left, right, or middle with optional shift-, ctrl-, and alt- modifiers.")
-        return
-    end
-    if (atype == "spell" or atype == "item" or atype == "macro" or atype == "macrotext")
-        and not value then
-        EC:Print("EverHeal: '" .. atype .. "' needs a value.")
-        return
-    end
-
-    local action = { type = atype }
-    if atype == "macrotext" then
-        action.type = "macro"
-        action.macrotext = value
-    elseif atype == "spell" or atype == "item" or atype == "macro" then
-        action[atype] = value
-    end
-
-    if EH.ClickCast:Set(normalized, action) then
-        EC:Print("Bound " .. normalized .. " -> " .. atype
-            .. (value and (" " .. value) or "") .. ".")
-    end
+    local _, msg = EH.ClickCast:Bind(combo, atype, value)
+    EC:PrintAs("EverHeal", msg)
 end
 
 local function CmdUnbind(combo)
     if not combo or combo == "" then
-        EC:Print("Usage: /eh unbind <combo>")
+        EC:PrintAs("EverHeal", "Usage: /eh unbind <combo>")
         return
     end
     if EH.ClickCast:Clear(combo) then
-        EC:Print("Cleared binding for " .. combo .. ".")
+        EC:PrintAs("EverHeal", "Cleared binding for " .. combo:lower() .. ".")
     else
-        EC:Print("No custom binding on " .. combo .. ".")
+        EC:PrintAs("EverHeal", "No custom binding on " .. combo .. ".")
     end
 end
 
-SLASH_EVERHEAL1 = "/eh"
-SlashCmdList["EVERHEAL"] = function(msg)
-    local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
-    cmd = (cmd or ""):lower()
-
-    if not EH.ready and cmd ~= "" then
-        EC:Print("EverHeal isn't ready yet (are you in combat?).")
-        return
+local function GridOptions(list, label, path, d, maxPerColumn)
+    list[#list + 1] = { type = "header", label = label }
+    local function add(opt)
+        opt.reload = true
+        list[#list + 1] = opt
     end
-
-    if cmd == "unlock" then
-        SetUnlocked(true)
-    elseif cmd == "lock" then
-        SetUnlocked(false)
-    elseif cmd == "reset" then
-        ResetPositions()
-    elseif cmd == "bind" then
-        CmdBind(rest)
-    elseif cmd == "unbind" then
-        CmdUnbind(rest)
-    elseif cmd == "bindings" then
-        EC:Print("EverHeal click-cast bindings:")
-        for _, line in ipairs(EH.ClickCast:List()) do print("  " .. line) end
-    elseif cmd == "hideblizzard" then
-        EH.db.hideBlizzard = not EH.db.hideBlizzard
-        EC:Print("Hide Blizzard party/raid frames: " .. tostring(EH.db.hideBlizzard)
-            .. " (takes effect on /reload).")
-    else
-        EC:Print("EverHeal v" .. (EC.version or "dev") .. " commands:")
-        print("  /eh unlock          - preview party + raid grids and drag them")
-        print("  /eh lock            - lock the grids")
-        print("  /eh reset           - reset both grid positions")
-        print("  /eh bind <combo> <type> [value]  - add a click-cast binding")
-        print("  /eh unbind <combo>  - remove a binding")
-        print("  /eh bindings        - list current bindings")
-        print("  /eh hideblizzard    - toggle hiding Blizzard party/raid frames")
-        print("")
-        print("  Examples:")
-        print("    /eh bind shift-left spell Flash Heal")
-        print("    /eh bind ctrl-right item Healthstone")
-        print("    /eh bind left target")
-    end
+    add({ type = "range", key = path .. ".width", label = "Cell width", min = 30, max = 400, default = d.width })
+    add({ type = "range", key = path .. ".height", label = "Cell height", min = 10, max = 120, default = d.height })
+    add({ type = "range", key = path .. ".spacing", label = "Spacing", min = 0, max = 20, default = d.spacing })
+    add({ type = "range", key = path .. ".perColumn", label = "Cells per column", min = 1,
+          max = maxPerColumn, default = d.perColumn })
+    add({ type = "range", key = path .. ".fontSize", label = "Font size", min = 6, max = 24, default = d.fontSize })
 end
+
+local function BuildOptions()
+    local list = {
+        { type = "header", label = "General" },
+        { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard party and raid frames",
+          reload = true },
+        { type = "buttons", buttons = {
+            { label = "Unlock", func = function() SetUnlocked(true) end,
+              desc = "Preview both grids and drag them into place." },
+            { label = "Lock", func = function() SetUnlocked(false) end },
+            { label = "Reset positions", confirm = "Click again to reset", width = 160,
+              func = ResetPositions },
+        } },
+    }
+    GridOptions(list, "Party grid", "partyGrid", defaults.partyGrid, 5)
+    GridOptions(list, "Raid grid", "grid", defaults.grid, 40)
+    list[#list + 1] = { type = "header", label = "Click-casting" }
+    list[#list + 1] = { type = "text", text = "Pick modifiers, a mouse button and an action, then "
+        .. "Add. Left-click targets and right-click opens the unit menu unless you bind over them." }
+    list[#list + 1] = { type = "custom", build = function(parent, width)
+        return EH:BuildBindingEditor(parent, width)
+    end }
+    return list
+end
+
+EC:RegisterModule("EverHeal", {
+    command  = "heal",
+    shortcut = "/eh",
+    desc     = "Party and raid grids with click-casting.",
+    order    = 20,
+    isReady  = function() return EH.ready end,
+    db       = function() return EH.db end,
+    setMoveMode = SetUnlocked,
+    commands = {
+        { name = "unlock",   desc = "preview party + raid grids and drag them",
+          run = function() SetUnlocked(true) end },
+        { name = "lock",     desc = "lock the grids", run = function() SetUnlocked(false) end },
+        { name = "reset",    desc = "reset both grid positions", run = ResetPositions },
+        { name = "bind",     usage = "<combo> <type> [value]", desc = "add a click-cast binding",
+          run = CmdBind },
+        { name = "unbind",   usage = "<combo>", desc = "remove a binding", run = CmdUnbind },
+        { name = "bindings", desc = "list current bindings", run = function()
+            EC:PrintAs("EverHeal", "Click-cast bindings:")
+            for _, line in ipairs(EH.ClickCast:List()) do print("  " .. line) end
+        end },
+        { name = "hideblizzard", desc = "toggle hiding Blizzard party/raid frames", run = function()
+            EH.db.hideBlizzard = not EH.db.hideBlizzard
+            EC:PrintAs("EverHeal", "Hide Blizzard party/raid frames: " .. tostring(EH.db.hideBlizzard)
+                .. " (takes effect on /reload).")
+            if EC.Options then
+                EC.Options:MarkReload()
+                EC.Options:Refresh()
+            end
+        end },
+    },
+    examples = {
+        "/eh bind shift-left spell Flash Heal",
+        "/eh bind ctrl-right item Healthstone",
+        "/eh bind left target",
+    },
+    options = BuildOptions(),
+})

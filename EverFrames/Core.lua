@@ -145,9 +145,9 @@ EC:On("PLAYER_REGEN_ENABLED", Setup) -- if we logged in during combat
 ---------------------------------------------------------------------------
 -- Unlock / lock (preview mode)
 ---------------------------------------------------------------------------
-local function SetUnlocked(state)
+local function SetUnlocked(state, quiet)
     if InCombatLockdown() then
-        EC:Print("EverFrames: can't change lock state in combat.")
+        EC:PrintAs("EverFrames", "Can't change lock state in combat.")
         return
     end
     EF.unlocked = state
@@ -193,13 +193,15 @@ local function SetUnlocked(state)
         end
     end
 
-    EC:Print(state and "EverFrames unlocked: drag any frame (groups move together), then /ef lock."
-                   or "EverFrames locked.")
+    if not quiet then
+        EC:PrintAs("EverFrames", state and "Unlocked: drag any frame (groups move together), then /ef lock."
+                                       or "Locked.")
+    end
 end
 
 local function ResetPositions()
     if InCombatLockdown() then
-        EC:Print("EverFrames: can't reset in combat.")
+        EC:PrintAs("EverFrames", "Can't reset in combat.")
         return
     end
     local function reset(cfg, d, frame)
@@ -214,24 +216,80 @@ local function ResetPositions()
         local g = EF.groups[key]
         reset(EF.db[k], defaults[k], g and g.container)
     end
-    EC:Print("EverFrames positions reset.")
+    EC:PrintAs("EverFrames", "Positions reset.")
 end
 
-SLASH_EVERFRAMES1 = "/ef"
-SlashCmdList["EVERFRAMES"] = function(msg)
-    msg = (msg or ""):lower():match("^%s*(%S*)") or ""
-    if not EF.ready then
-        EC:Print("EverFrames isn't ready yet (are you in combat?).")
-    elseif msg == "unlock" then
-        SetUnlocked(true)
-    elseif msg == "lock" then
-        SetUnlocked(false)
-    elseif msg == "reset" then
-        ResetPositions()
-    else
-        EC:Print("EverFrames commands:")
-        print("  /ef unlock - preview frames and drag them")
-        print("  /ef lock   - lock frames")
-        print("  /ef reset  - reset positions")
+---------------------------------------------------------------------------
+-- Commands and settings (shared Ever options window, /ever frames, /ef)
+---------------------------------------------------------------------------
+local FRAME_LABELS = {
+    player = "Player", target = "Target", targettarget = "Target of target",
+    pet = "Pet", focus = "Focus",
+}
+
+local function SizeOptions(list, label, path, d, extra)
+    list[#list + 1] = { type = "header", label = label, hidden = extra and extra.hidden }
+    local function add(opt)
+        opt.reload = true
+        opt.hidden = extra and extra.hidden
+        list[#list + 1] = opt
+    end
+    add({ type = "range", key = path .. ".width", label = "Width", min = 40, max = 600, default = d.width })
+    add({ type = "range", key = path .. ".height", label = "Height", min = 10, max = 120, default = d.height })
+    add({ type = "range", key = path .. ".powerHeight", label = "Power bar height", min = 0, max = 12,
+          default = d.powerHeight, desc = "0 hides the power bar." })
+    add({ type = "range", key = path .. ".fontSize", label = "Font size", min = 6, max = 24,
+          default = d.fontSize or 12 })
+    if extra and extra.spacing then
+        add({ type = "range", key = path .. ".spacing", label = "Spacing", min = 0, max = 20,
+              default = d.spacing })
+    end
+    if extra and extra.perColumn then
+        add({ type = "range", key = path .. ".perColumn", label = "Frames per column", min = 1, max = 40,
+              default = d.perColumn })
     end
 end
+
+local function BuildOptions()
+    local healHidden = function() return HealIsLoaded() end
+    local list = {
+        { type = "header", label = "General" },
+        { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard unit frames", reload = true,
+          desc = "Hides the default frames that EverFrames replaces." },
+        { type = "buttons", buttons = {
+            { label = "Unlock", func = function() SetUnlocked(true) end,
+              desc = "Preview every frame and drag them into place." },
+            { label = "Lock", func = function() SetUnlocked(false) end },
+            { label = "Reset positions", confirm = "Click again to reset", width = 160,
+              func = ResetPositions },
+        } },
+    }
+    for _, unit in ipairs({ "player", "target", "targettarget", "pet", "focus" }) do
+        SizeOptions(list, FRAME_LABELS[unit], "frames." .. unit, defaults.frames[unit])
+    end
+    list[#list + 1] = { type = "header", label = "Party and raid",
+        hidden = function() return not HealIsLoaded() end }
+    list[#list + 1] = { type = "text", hidden = function() return not HealIsLoaded() end,
+        text = "EverHeal is installed, so it handles party and raid frames. "
+            .. "Set them up on the EverHeal page." }
+    SizeOptions(list, "Party", "party", defaults.party, { spacing = true, hidden = healHidden })
+    SizeOptions(list, "Raid", "raid", defaults.raid, { spacing = true, perColumn = true, hidden = healHidden })
+    SizeOptions(list, "Boss", "boss", defaults.boss, { spacing = true })
+    return list
+end
+
+EC:RegisterModule("EverFrames", {
+    command  = "frames",
+    shortcut = "/ef",
+    desc     = "Player, target, focus, pet and boss frames.",
+    order    = 10,
+    isReady  = function() return EF.ready end,
+    db       = function() return EF.db end,
+    setMoveMode = SetUnlocked,
+    commands = {
+        { name = "unlock", desc = "preview frames and drag them", run = function() SetUnlocked(true) end },
+        { name = "lock",   desc = "lock frames",                  run = function() SetUnlocked(false) end },
+        { name = "reset",  desc = "reset positions",              run = ResetPositions },
+    },
+    options = BuildOptions(),
+})

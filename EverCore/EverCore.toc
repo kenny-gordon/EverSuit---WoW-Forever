@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: EverCore
-## Notes: Shared engine for the Ever Suite: database, media, pixel helpers, and the Blizzard UI cleaner.
+## Notes: Shared engine for the Ever Suite: database, media, pixel helpers, the Blizzard UI cleaner, and the shared /ever options window.
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## SavedVariables: EverSuiteDB
@@ -13,3 +13,5 @@ Media.lua
 UnitFrame.lua
 Cleaner.lua
 Probe.lua
+Widgets.lua
+Options.lua

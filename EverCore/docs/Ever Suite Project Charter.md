@@ -32,7 +32,7 @@ Every feature must serve at least one of these, and none may be compromised for 
 
 | Module | Purpose | Reference for architecture only |
 | --- | --- | --- |
-| EverCore | Master database (`EverSuiteDB`), shared media registration, hiding default Blizzard UI | n/a |
+| EverCore | Master database (`EverSuiteDB`), shared media registration, hiding default Blizzard UI, one options window (`/ever`), one command namespace and suite-wide move mode | n/a |
 | EverFrames | Player, Target, Focus and Boss unit frames | Shadow Unit Frames |
 | EverHeal | 40-man secure click-casting raid grid | HealBot |
 | EverBars | Flat, borderless action bars with stance paging | Bartender4 |

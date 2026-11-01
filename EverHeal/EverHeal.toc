@@ -7,4 +7,5 @@
 
 Cell.lua
 ClickCast.lua
+Bindings.lua
 Core.lua

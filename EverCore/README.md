@@ -1,10 +1,27 @@
 # EverCore
 
-Shared engine for the Ever Suite (WoW: Forever, Interface 16001).
+Shared engine for the Ever Suite (WoW: Forever, Interface 16001). Every Ever
+module depends on EverCore and nothing else, so you can install one module or
+the whole suite.
 
 ## Install
-Copy the `EverCore` folder into `World of Warcraft\_forever_\Interface\AddOns\`.
-The folder name must match `EverCore.toc` exactly.
+Copy the `EverCore` folder into `World of Warcraft\_forever_\Interface\AddOns\`,
+plus any Ever modules you want. The folder name must match `EverCore.toc` exactly.
+
+## Commands
+| Command | What it does |
+| --- | --- |
+| `/ever` | Open the Ever options window (one page per installed module) |
+| `/ever unlock`, `/ever lock` | Move mode for every installed module at once |
+| `/ever <module> <cmd>` | Run a module command, e.g. `/ever heal bind shift-left spell Flash Heal` |
+| `/ever <module> help` | List a module's commands |
+| `/ever probe` | Report which APIs and frames exist on this client |
+| `/ever db` | Show saved-variable persistence status |
+| `/ever reset` | Reset this character's profile (then `/reload`) |
+
+Module shortcuts still work: `/ef` (frames), `/eh` (heal), `/ep` (plates),
+`/et` (tip), `/eb` (bags). The options window is also listed under
+**Options > AddOns > Ever Suite**.
 
 ## First test
 1. Log in with `/console scriptErrors 1` enabled.
@@ -19,7 +36,37 @@ local db = EC:GetModuleDB("EverFrames", { scale = 1 })       -- per-profile, def
 EC.Skin.Flat(frame, {0.08,0.08,0.08,1}, {0,0,0,1})           -- flat bg + exact 1px border
 EC.Cleaner:Hide("player")                                    -- hide the Blizzard player frame
 local hp = EC.SafeNumber(UnitHealth("player"), 0)            -- secret-value safe
+EC:PrintAs("EverFrames", "Positions reset.")                 -- tagged chat line
 ```
+
+Register the module once so it joins `/ever`, the options window and move mode.
+EverCore creates the shortcut slash command for you.
+```lua
+EC:RegisterModule("EverFrames", {
+    command  = "frames",                 -- /ever frames <cmd>
+    shortcut = "/ef",                    -- optional standalone command
+    desc     = "Player, target, focus, pet and boss frames.",
+    order    = 10,                       -- sidebar and help order
+    isReady  = function() return EF.ready end,
+    db       = function() return EF.db end,   -- root for option keys
+    setMoveMode = function(state, quiet) end, -- used by /ever unlock and lock
+    commands = {
+        { name = "reset", desc = "reset positions", run = function(rest) end },
+    },
+    options = {
+        { type = "header", label = "Player" },
+        { type = "range", key = "frames.player.width", label = "Width",
+          min = 40, max = 600, reload = true },
+        { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard frames",
+          reload = true },
+    },
+})
+```
+Option types: `header`, `text`, `toggle`, `range`, `select`, `buttons` and
+`custom`. See `Options.lua` for the fields. Use `apply = function(value) end`
+for settings that can update live, and `reload = true` for settings read when
+frames are built; the window then offers a **Reload UI** button. The shared
+flat controls in `Widgets.lua` (`EC.UI`) are available for custom pages.
 
 ## Notes
 - No libraries are bundled yet. LibSharedMedia-3.0 is used if another addon provides it.

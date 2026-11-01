@@ -60,28 +60,63 @@ EC:On("PLAYER_LOGIN", function()
     C_Timer.After(0, SkinAll)
 end)
 
-SLASH_EVERTIP1 = "/et"
-SlashCmdList["EVERTIP"] = function(msg)
-    msg = (msg or ""):lower():match("^%s*(%S*)") or ""
-    if not ET.db then EC:Print("EverTip isn't ready.") return end
-
-    if msg == "scan" then
-        EC:Print("Reskinned " .. SkinAll() .. " tooltip frame(s).")
-
-    elseif msg == "font" then
-        ET.db.replaceFont = not ET.db.replaceFont
-        EC:Print("Replace tooltip font: " .. tostring(ET.db.replaceFont)
-            .. " (takes effect on /reload).")
-
-    elseif msg == "toggle" then
-        ET.db.enabled = not ET.db.enabled
-        EC:Print("EverTip enabled: " .. tostring(ET.db.enabled)
-            .. " (takes effect on /reload).")
-
-    else
-        EC:Print("EverTip v" .. (EC.version or "dev") .. " commands:")
-        print("  /et scan   - reskin every known tooltip frame")
-        print("  /et font   - toggle Ever font override for tooltip text")
-        print("  /et toggle - enable/disable EverTip (requires /reload)")
+---------------------------------------------------------------------------
+-- Commands (/ever tip, /et) and settings
+---------------------------------------------------------------------------
+local function ToggleSetting(key, label)
+    ET.db[key] = not ET.db[key]
+    EC:PrintAs("EverTip", label .. ": " .. tostring(ET.db[key]) .. " (takes effect on /reload).")
+    if EC.Options then
+        EC.Options:MarkReload()
+        EC.Options:Refresh()
     end
 end
+
+-- Font size changes apply right away when EverTip is already styling fonts.
+local function LiveFonts()
+    if ET.ready then ApplyFonts(ET.db) end
+end
+
+local function Reskin()
+    EC:PrintAs("EverTip", "Reskinned " .. SkinAll() .. " tooltip frame(s).")
+end
+
+EC:RegisterModule("EverTip", {
+    command  = "tip",
+    shortcut = "/et",
+    desc     = "Flat tooltips with the Ever font.",
+    order    = 40,
+    isReady  = function() return ET.db ~= nil end,
+    notReady = "Not ready.",
+    db       = function() return ET.db end,
+    commands = {
+        { name = "scan",   desc = "reskin every known tooltip frame", run = Reskin },
+        { name = "font",   desc = "toggle Ever font override for tooltip text",
+          run = function() ToggleSetting("replaceFont", "Replace tooltip font") end },
+        { name = "toggle", desc = "enable/disable EverTip (requires /reload)",
+          run = function() ToggleSetting("enabled", "EverTip enabled") end },
+    },
+    options = {
+        { type = "header", label = "General" },
+        { type = "toggle", key = "enabled", label = "Skin tooltips", reload = true,
+          desc = "Applies the flat Ever style to Blizzard tooltips." },
+        { type = "toggle", key = "replaceFont", label = "Use the Ever font", reload = true,
+          desc = "Replaces tooltip text fonts with the EverFont." },
+        { type = "header", label = "Fonts" },
+        { type = "range", key = "fontSize", label = "Text size", min = 8, max = 24,
+          default = defaults.fontSize, apply = LiveFonts },
+        { type = "range", key = "smallFontSize", label = "Small text size", min = 6, max = 20,
+          default = defaults.smallFontSize, apply = LiveFonts },
+        { type = "select", key = "fontFlags", label = "Outline", default = defaults.fontFlags,
+          values = {
+              { value = "",             label = "None" },
+              { value = "OUTLINE",      label = "Outline" },
+              { value = "THICKOUTLINE", label = "Thick outline" },
+          },
+          apply = LiveFonts },
+        { type = "buttons", buttons = {
+            { label = "Reskin tooltips", width = 150, func = Reskin,
+              desc = "Re-applies the skin to every known tooltip frame." },
+        } },
+    },
+})
