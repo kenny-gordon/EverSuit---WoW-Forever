@@ -1,0 +1,356 @@
+-- EverBars: flat, borderless styling for the client's action bars.
+-- Direction follows Masque/ElvUI button skins and Bartender4/Dominos
+-- quality-of-life (short hotkeys, range tint, tidy art); written from scratch.
+-- Blizzard keeps secure buttons, paging, keybinds and progress information.
+-- Layout and skin changes wait for combat to end.
+local ADDON, EB = ...
+local EC = _G.EverCore
+_G.EverBars = EB
+local UI = EC.UI
+
+local defaults = {
+    enabled = true,
+    flatButtons = true,
+    hideArt = true,
+    showHotkeys = true,
+    shortHotkeys = true,
+    showMacroNames = false,
+    rangeColor = true,
+    hotkeyFontSize = 10,
+    countFontSize = 11,
+    nameFontSize = 9,
+    cleanLayout = true,
+    rows = 3,
+    buttonSize = 32,
+    buttonSpacing = 4,
+    rowSpacing = 6,
+    bottomOffset = 40,
+    manageProgress = true,
+    showXP = true,
+    showRep = true,
+    progressHeight = 12,
+    progressSpacing = 4,
+}
+
+local BAR_BUTTONS = {
+    { prefix = "ActionButton", count = 12 },
+    { prefix = "MultiBarBottomLeftButton", count = 12 },
+    { prefix = "MultiBarBottomRightButton", count = 12 },
+    { prefix = "MultiBarRightButton", count = 12 },
+    { prefix = "MultiBarLeftButton", count = 12 },
+    { prefix = "MultiBar5Button", count = 12 },
+    { prefix = "MultiBar6Button", count = 12 },
+    { prefix = "MultiBar7Button", count = 12 },
+    { prefix = "StanceButton", count = 10 },
+    { prefix = "PetActionButton", count = 10 },
+}
+
+-- Decorative art only; names missing on this client are skipped.
+local ART = { "MainActionBar.EndCaps", "MainActionBar.BorderArt", "MainMenuBar.EndCaps", "MainMenuBar.BorderArt",
+    "MainMenuBarArtFrame.LeftEndCap", "MainMenuBarArtFrame.RightEndCap", "MainMenuBarArtFrameBackground",
+    "MainMenuBarLeftEndCap", "MainMenuBarRightEndCap", "StanceBar.BackgroundArt" }
+
+-- Ornate button layers that the flat style replaces.
+local HIDDEN_LAYERS = { "NormalTexture", "SlotArt", "SlotBackground", "FloatingBG", "Border", "IconMask" }
+
+EB.buttons = {}
+
+local function Resolve(path)
+    local obj = _G
+    for part in path:gmatch("[^%.]+") do
+        if type(obj) ~= "table" then return nil end
+        obj = obj[part]
+    end
+    return obj
+end
+
+local function Part(button, key)
+    local name = button:GetName()
+    return button[key] or (name and _G[name .. key])
+end
+
+---------------------------------------------------------------------------
+-- Hotkeys
+---------------------------------------------------------------------------
+local HOTKEY_REPLACEMENTS = {
+    { "SHIFT%-", "S" }, { "CTRL%-", "C" }, { "ALT%-", "A" }, { "META%-", "M" },
+    { "Mouse Button ", "M" }, { "Middle Mouse", "M3" }, { "Mouse Wheel Up", "WU" },
+    { "Mouse Wheel Down", "WD" }, { "Num Pad ", "N" }, { "Spacebar", "Spc" },
+    { "Page Up", "PU" }, { "Page Down", "PD" }, { "Insert", "Ins" }, { "Delete", "Del" },
+    { "Home", "Hm" }, { "Backspace", "BS" }, { "Capslock", "Cap" },
+}
+
+function EB.ShortHotkey(text)
+    if type(text) ~= "string" or EC.IsSecret(text) then return text end
+    for _, r in ipairs(HOTKEY_REPLACEMENTS) do text = text:gsub(r[1], r[2]) end
+    -- The client's abbreviated form ("s-1", "c-2") becomes "S1", "C2".
+    text = text:gsub("^([sca])%-", string.upper)
+    return text
+end
+
+local function UpdateHotkey(hotkey)
+    if not hotkey or hotkey.EverBarsSetting then return end
+    local db = EB.db
+    local on = EB.active and db
+    local text = hotkey:GetText()
+    if type(text) == "string" and not EC.IsSecret(text) then
+        if text ~= hotkey.EverBarsRenderedText then hotkey.EverBarsOriginalText = text end
+    end
+    hotkey:SetAlpha((not on or db.showHotkeys) and 1 or 0)
+    local original = hotkey.EverBarsOriginalText
+    if not original or type(text) ~= "string" or EC.IsSecret(text) then return end
+    local display = on and db.shortHotkeys and EB.ShortHotkey(original) or original
+    if display ~= text then
+        hotkey.EverBarsSetting = true
+        hotkey:SetText(display)
+        hotkey.EverBarsSetting = nil
+    end
+    hotkey.EverBarsRenderedText = display
+end
+
+---------------------------------------------------------------------------
+-- Range tint: the whole icon turns red when the target is out of range.
+---------------------------------------------------------------------------
+local function OnRange(button, checksRange, inRange)
+    local icon = button and Part(button, "icon")
+    if not icon or not button.EverBarsSkinned then return end
+    if EC.IsSecret(checksRange) or EC.IsSecret(inRange) then return end
+    if EB.active and EB.db.rangeColor and checksRange and not inRange then
+        icon:SetVertexColor(0.85, 0.2, 0.2)
+        button.EverBarsOutOfRange = true
+    elseif button.EverBarsOutOfRange then
+        button.EverBarsOutOfRange = nil
+        if type(button.UpdateUsable) == "function" then pcall(button.UpdateUsable, button)
+        else icon:SetVertexColor(1, 1, 1) end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Button skin
+---------------------------------------------------------------------------
+local function FlatState(texture, r, g, b, a)
+    if texture and texture.SetColorTexture then
+        texture:SetColorTexture(r, g, b, a)
+        texture:ClearAllPoints()
+        texture:SetAllPoints(texture:GetParent())
+    end
+end
+
+function EB:SkinButton(button)
+    if not button or (button.IsForbidden and button:IsForbidden()) then return end
+    local db, flat = self.db, self.active and self.db.flatButtons
+    local icon = Part(button, "icon") or Part(button, "Icon")
+    local hotkey, count, name = Part(button, "HotKey"), Part(button, "Count"), Part(button, "Name")
+
+    if flat and not button.EverBarsSkinned then
+        button.EverBarsSkinned = true
+        self.buttons[#self.buttons + 1] = button
+        local px = EC.Px(1)
+        for _, key in ipairs(HIDDEN_LAYERS) do
+            local layer = Part(button, key)
+            if key == "IconMask" and layer and icon and icon.RemoveMaskTexture then
+                pcall(icon.RemoveMaskTexture, icon, layer)
+            end
+            if layer and layer.SetAlpha then layer:SetAlpha(0) end
+        end
+        if button.GetNormalTexture then
+            local normal = button:GetNormalTexture()
+            if normal then normal:SetAlpha(0) end
+        end
+        if icon then
+            icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            icon:ClearAllPoints()
+            icon:SetPoint("TOPLEFT", button, "TOPLEFT", px, -px)
+            icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -px, px)
+        end
+        local cooldown = Part(button, "cooldown") or Part(button, "Cooldown")
+        if cooldown then
+            if cooldown.SetDrawEdge then cooldown:SetDrawEdge(false) end
+            cooldown:ClearAllPoints()
+            cooldown:SetPoint("TOPLEFT", button, "TOPLEFT", px, -px)
+            cooldown:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -px, px)
+        end
+        EC.Skin.Flat(button, UI.colors.panel, UI.colors.border)
+        if button.GetHighlightTexture then FlatState(button:GetHighlightTexture(), 1, 1, 1, 0.15) end
+        if button.GetPushedTexture then FlatState(button:GetPushedTexture(), 1, 1, 1, 0.25) end
+        if button.GetCheckedTexture then
+            local c = UI.colors.accent
+            local checked = button:GetCheckedTexture()
+            FlatState(checked, c[1], c[2], c[3], 0.35)
+            if checked then EC.Skin.ColorTexture(checked, UI.colors.accent, 0.35) end
+        end
+        if hotkey and not hotkey.EverBarsHooked then
+            hotkey.EverBarsHooked = true
+            hooksecurefunc(hotkey, "SetText", UpdateHotkey)
+        end
+    end
+
+    if hotkey then
+        if self.active then EC.Media:SetFont(hotkey, db.hotkeyFontSize, "OUTLINE") end
+        UpdateHotkey(hotkey)
+    end
+    if count and self.active then EC.Media:SetFont(count, db.countFontSize, "OUTLINE") end
+    if name then
+        if self.active then EC.Media:SetFont(name, db.nameFontSize, "OUTLINE") end
+        name:SetAlpha((not self.active or db.showMacroNames) and 1 or 0)
+    end
+end
+
+local function ApplyArt()
+    for _, path in ipairs(ART) do
+        local art = Resolve(path)
+        if type(art) == "table" and art.SetAlpha then
+            if EB.active and EB.db.hideArt then
+                if art.EverBarsAlpha == nil then art.EverBarsAlpha = art:GetAlpha() end
+                art:SetAlpha(0)
+            elseif art.EverBarsAlpha ~= nil then
+                art:SetAlpha(art.EverBarsAlpha)
+                art.EverBarsAlpha = nil
+            end
+        end
+    end
+end
+
+local function ApplyNow()
+    local db = EB.db
+    EB.active = db.enabled and true or false
+    local found = 0
+    for _, bar in ipairs(BAR_BUTTONS) do
+        for i = 1, bar.count do
+            local button = _G[bar.prefix .. i]
+            if button then
+                found = found + 1
+                local ok, err = pcall(EB.SkinButton, EB, button)
+                if not ok then geterrorhandler()(err) end
+            end
+        end
+    end
+    EB.found = found
+    ApplyArt()
+    EB:ApplyLayout()
+end
+
+function EB:Apply()
+    if not self.db then return end
+    -- Action buttons are protected; their regions are only restyled out of combat.
+    return EC:ApplyWhenSafe("EverBars", ApplyNow)
+end
+
+local function Setup()
+    if EB.ready or InCombatLockdown() then return end
+    EB.db = EC:GetModuleDB("EverBars", defaults)
+    ApplyNow()
+    if type(ActionButton_UpdateRangeIndicator) == "function" then
+        hooksecurefunc("ActionButton_UpdateRangeIndicator", OnRange)
+    end
+    EB.ready = true
+end
+
+EC:On("PLAYER_LOGIN", Setup)
+EC:On("PLAYER_REGEN_ENABLED", Setup)
+-- Bars that appear later (Edit Mode, vehicles) are picked up out of combat.
+EC:On("UPDATE_MULTI_ACTIONBAR", function() if EB.ready then EB:QueueLayout() end end)
+EC:On("ADDON_LOADED", function() if EB.ready then EB:QueueLayout() end end)
+EC:On("PLAYER_ENTERING_WORLD", function() if EB.ready then EB:QueueLayout() end end)
+EC:On("UI_SCALE_CHANGED", function() if EB.ready then EB:QueueLayout() end end)
+EC:On("DISPLAY_SIZE_CHANGED", function() if EB.ready then EB:QueueLayout() end end)
+
+---------------------------------------------------------------------------
+-- Commands and settings
+---------------------------------------------------------------------------
+local function Apply() EB:Apply() end
+local RESTORE_NOTE = "Blizzard's button art returns after a UI reload."
+local function NeedsReload(value) return not value and #EB.buttons > 0 end
+
+function EB:OpenKeybindMode()
+    if InCombatLockdown() then
+        EC:PrintAs("EverBars", "Quick Keybind mode is unavailable during combat.")
+        return false
+    end
+    local open = _G.QuickKeybindFrame_Open
+    if type(open) ~= "function" then
+        EC:PrintAs("EverBars", "Quick Keybind mode is not available on this client. Use Game Menu > Keybindings.")
+        return false
+    end
+    local ok, err = pcall(open)
+    if not ok then
+        EC:PrintAs("EverBars", "Quick Keybind mode could not be opened:", err)
+        return false
+    end
+    return true
+end
+
+EC:RegisterModule("EverBars", {
+    command  = "bars",
+    shortcut = "/ebar",
+    desc     = "Compact native action bars with XP/reputation tracking, short hotkeys and range tint.",
+    order    = 30,
+    isReady  = function() return EB.ready == true end,
+    notReady = "Waiting for combat to end.",
+    db       = function() return EB.db end,
+    onEditModeChanged = function(active) if EB.ready then EB:OnEditModeChanged(active) end end,
+    commands = {
+        { name = "scan", desc = "restyle every action button", run = function()
+            EB:Apply()
+            EC:PrintAs("EverBars", "Styled " .. tostring(EB.found or 0) .. " action button(s).")
+        end },
+        { name = "toggle", desc = "turn action bar styling on or off", run = function()
+            EC.Options:SetOption("EverBars", "enabled", not EB.db.enabled)
+            EC:PrintAs("EverBars", "Action bar styling: " .. tostring(EB.db.enabled) .. ".")
+        end },
+        { name = "bind", desc = "open Blizzard's Quick Keybind mode", run = function()
+            EB:OpenKeybindMode()
+        end },
+    },
+    options = {
+        { type = "text", text = "EverBars arranges native buttons and progress bars. Paging, keybinds and progress data remain Blizzard-owned. Edit Mode temporarily restores native layout." },
+        { type = "buttons", buttons = {
+            { label = "Quick keybinds", func = function() EB:OpenKeybindMode() end,
+              desc = "Open Blizzard's native Quick Keybind mode to bind action buttons by hovering and pressing a key." },
+        } },
+        { type = "header", label = "Buttons" },
+        { type = "toggle", key = "enabled", label = "Enable EverBars", apply = Apply,
+          reload = NeedsReload, reloadNote = RESTORE_NOTE },
+        { type = "toggle", key = "flatButtons", label = "Flat square buttons", apply = Apply,
+          reload = NeedsReload, reloadNote = RESTORE_NOTE,
+          desc = "Cropped icons, a 1px border and flat highlight states." },
+        { type = "toggle", key = "hideArt", label = "Hide bar art", apply = Apply,
+          desc = "Hides the end caps and decorative bar backgrounds." },
+        { type = "toggle", key = "rangeColor", label = "Red icons when out of range", apply = Apply },
+        { type = "header", label = "Layout" },
+        { type = "toggle", key = "cleanLayout", label = "Use compact centered layout", apply = Apply,
+          desc = "Centers up to three 12-button rows, with visible pet/stance bars above them. Turn off to restore Blizzard positions and bar visibility. Side bars and secure paging keep their native behaviour." },
+        { type = "range", key = "rows", label = "Centered rows", min = 1, max = 3,
+          default = defaults.rows, apply = Apply },
+        { type = "range", key = "buttonSize", label = "Button size", min = 20, max = 48,
+          default = defaults.buttonSize, apply = Apply },
+        { type = "range", key = "buttonSpacing", label = "Button spacing", min = 0, max = 12,
+          default = defaults.buttonSpacing, apply = Apply },
+        { type = "range", key = "rowSpacing", label = "Row spacing", min = 0, max = 16,
+          default = defaults.rowSpacing, apply = Apply },
+        { type = "range", key = "bottomOffset", label = "Distance from bottom edge", min = 0, max = 250,
+          default = defaults.bottomOffset, apply = Apply },
+        { type = "header", label = "XP and reputation" },
+        { type = "toggle", key = "manageProgress", label = "Arrange progress bars", apply = Apply,
+          desc = "Slim separate native tracking strips above the centered rows, retaining rested XP, faction details, hover text and tooltips. Without compact layout, strips use the configured bottom offset." },
+        { type = "toggle", key = "showXP", label = "Show XP bar", apply = Apply,
+          desc = "Blizzard still decides whether XP is available, including level caps and disabled XP gain." },
+        { type = "toggle", key = "showRep", label = "Show watched reputation bar", apply = Apply,
+          desc = "Select a watched faction in Blizzard's Reputation panel. Other native tracking modes are retained." },
+        { type = "range", key = "progressHeight", label = "Progress strip height", min = 6, max = 24,
+          default = defaults.progressHeight, apply = Apply },
+        { type = "range", key = "progressSpacing", label = "Progress strip spacing", min = 0, max = 12,
+          default = defaults.progressSpacing, apply = Apply },
+        { type = "header", label = "Text" },
+        { type = "toggle", key = "showHotkeys", label = "Show hotkeys", apply = Apply },
+        { type = "toggle", key = "shortHotkeys", label = "Short hotkeys",
+          desc = "SHIFT-1 becomes S1, Mouse Button 4 becomes M4.", apply = Apply },
+        { type = "toggle", key = "showMacroNames", label = "Show macro names", apply = Apply },
+        { type = "range", key = "hotkeyFontSize", label = "Hotkey size", min = 7, max = 16,
+          default = defaults.hotkeyFontSize, apply = Apply },
+        { type = "range", key = "countFontSize", label = "Charge / count size", min = 7, max = 18,
+          default = defaults.countFontSize, apply = Apply },
+        { type = "range", key = "nameFontSize", label = "Macro name size", min = 7, max = 14,
+          default = defaults.nameFontSize, apply = Apply },
+    },
+})

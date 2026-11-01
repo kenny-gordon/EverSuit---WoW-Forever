@@ -1,0 +1,169 @@
+-- Behaviour checks for the styled client UI modules. Each block only runs when
+-- the module loaded; client-object checks only run with tests\ui-mock.lua.
+local EC = EverCore
+local function check(value, message) __checks = __checks + 1; assert(value, message) end
+local ui = Minimap and Minimap.mocked
+if __inCombat then __inCombat = false; __fire("PLAYER_REGEN_ENABLED") end
+
+if EverBars then
+    local EB = EverBars
+    check(EC:IsModuleReady("EverBars"), "EverBars is ready")
+    check(EB.ShortHotkey("SHIFT-1") == "S1", "shift hotkeys are shortened")
+    check(EB.ShortHotkey("CTRL-ALT-F") == "CAF", "stacked modifiers are shortened")
+    check(EB.ShortHotkey("Middle Mouse") == "M3", "mouse buttons are shortened")
+    check(EB.ShortHotkey("s-2") == "S2", "abbreviated modifiers are shortened")
+    check(EB.ShortHotkey(__secret) == __secret, "secret hotkeys are left alone")
+    if ui then
+        local b = ActionButton1
+        check(b.EverBarsSkinned, "action buttons are skinned")
+        check(b.icon.texCoord and b.icon.texCoord[1] == 0.08, "action icons are cropped")
+        check(b.SlotArt.alpha == 0, "ornate button art is hidden")
+        check(b.checkedTexture.color[1] == EC.Skin.colors.accent[1], "checked state follows the suite accent")
+        local skin = EC.Skin:GetSettings()
+        local accent = skin.accent
+        skin.accent = "cyan"
+        EC.Skin:Apply()
+        check(b.checkedTexture.color[1] == EC.Skin.colors.accent[1], "checked state updates with the suite accent")
+        skin.accent = accent
+        EC.Skin:Apply()
+        check(b.HotKey:GetText() == "S1", "button hotkeys show the short form")
+        b.HotKey:SetText("CTRL-3")
+        check(b.HotKey:GetText() == "C3", "later hotkey updates stay short")
+        EC.Options:SetOption("EverBars", "shortHotkeys", false)
+        check(b.HotKey:GetText() == "CTRL-3", "turning off short hotkeys restores the native text")
+        EC.Options:SetOption("EverBars", "shortHotkeys", true)
+        check(b.HotKey:GetText() == "C3", "turning short hotkeys back on is live")
+        b.HotKey:SetText("SHIFT-4")
+        EC.Options:SetOption("EverBars", "shortHotkeys", false)
+        check(b.HotKey:GetText() == "SHIFT-4", "later native key changes remain reversible")
+        EC.Options:SetOption("EverBars", "shortHotkeys", true)
+        check(b.Name.alpha == 0, "macro names are hidden by default")
+        check(MainActionBar.EndCaps.alpha == 0, "bar end caps are hidden")
+        ActionButton_UpdateRangeIndicator(b, true, false)
+        check(b.icon.vertex[1] > 0.8 and b.icon.vertex[2] < 0.3, "out-of-range icons are tinted")
+        ActionButton_UpdateRangeIndicator(b, true, true)
+        check(b.icon.vertex[2] == 1, "in-range icons are restored")
+        check(EB:OpenKeybindMode() and __quickBindOpened == 1, "native quick keybind mode opens")
+        __inCombat = true
+        check(not EB:OpenKeybindMode() and __quickBindOpened == 1, "quick keybind mode is blocked in combat")
+        __inCombat = false
+        QuickKeybindFrame_Open = nil
+        check(not EB:OpenKeybindMode(), "missing native keybind mode is reported")
+        QuickKeybindFrame_Open = function() __quickBindOpened = __quickBindOpened + 1 end
+        EC.Options:SetOption("EverBars", "showMacroNames", true)
+        check(b.Name.alpha == 1, "macro names can be shown")
+        EC.Options:SetOption("EverBars", "showMacroNames", false)
+    end
+end
+
+if EverMaps then
+    local EM = EverMaps
+    check(EC:IsModuleReady("EverMaps"), "EverMaps is ready")
+    if ui then
+        check(Minimap.mask == "Interface\\Buttons\\WHITE8X8", "the minimap is square")
+        check(GetMinimapShape and GetMinimapShape() == "SQUARE", "minimap libraries see a square map")
+        check(EM.border and EM.border:IsShown(), "the minimap has a flat border")
+        check(EM.zone.text:GetText() == "Stormwind City", "zone text is shown")
+        check(MinimapZoomIn:IsShown() == false, "zoom buttons are hidden")
+        check(#EM.collected == 1, "minimap addon buttons are collected")
+        Minimap.scripts.OnMouseWheel(Minimap, 1)
+        check(Minimap.zoom == 3, "the mouse wheel zooms the minimap")
+        EC.Options:SetOption("EverMaps", "square", false)
+        check(Minimap.mask == "Textures\\MinimapMask", "the round mask returns")
+        check(GetMinimapShape and GetMinimapShape() == "ROUND", "the prior minimap shape provider is restored")
+        EC.Options:SetOption("EverMaps", "square", true)
+        EC.Options:SetOption("EverMaps", "hideZoom", false)
+        check(MinimapZoomIn:IsShown(), "zoom buttons return")
+        EC.Options:SetOption("EverMaps", "hideZoom", true)
+        EC.Options:SetOption("EverMaps", "coords", true)
+        EM:UpdateCoords()
+        check(EM.coords.text:GetText() == "50.0, 25.0", "coordinates are shown")
+        EC.Options:SetOption("EverMaps", "coords", false)
+        local collectedParent = EM.collected[1]:GetParent()
+        EC.Options.reloadPending = nil
+        EC.Options:SetOption("EverMaps", "enabled", false)
+        check(EC.Options.reloadPending and EM.collected[1]:GetParent() == collectedParent,
+            "disabling the minimap warns when collected buttons need a reload to return")
+        EC.Options.reloadPending = nil
+        EC.Options:SetOption("EverMaps", "enabled", true)
+        EC.Options:SetOption("EverMaps", "collectButtons", false)
+        check(EC.Options.reloadPending, "stopping collection warns when existing buttons are still parented to the drawer")
+        EC.Options.reloadPending = nil
+        EC.Options:SetOption("EverMaps", "collectButtons", true)
+    end
+end
+
+if EverChat then
+    local ECh = EverChat
+    check(EC:IsModuleReady("EverChat"), "EverChat is ready")
+    if ui then
+        local T = ECh.Transform
+        check(T("|Hchannel:channel:2|h[2. Trade - City]|h Bob: hi") == "|Hchannel:channel:2|h[2]|h Bob: hi",
+            "numbered channels are shortened")
+        check(T("|Hchannel:GUILD|h[Guild]|h Bob: hi") == "|Hchannel:GUILD|h[G]|h Bob: hi", "guild is shortened")
+        local linked = T("see https://example.com/a now")
+        check(linked:find("|Hgarrmission:everchat:https://example.com/a|h", 1, true), "URLs become links")
+        check(linked:find("|cffffbf40", 1, true), "chat links use the shared default gold accent")
+        check(T(linked) == linked, "links are not wrapped twice")
+        local skin = EC.Skin:GetSettings()
+        skin.accent = "violet"
+        EC.Skin:Apply()
+        check(T("https://example.com/a"):find("|cffbf99ff", 1, true), "chat links follow live shared accent changes")
+        skin.accent = "amber"
+        EC.Skin:Apply()
+        check(T("go to www.example.com"):find("everchat:www.example.com", 1, true), "www addresses become links")
+        check(T(__secret) == __secret, "secret messages are untouched")
+        ChatFrame1:AddMessage("|Hchannel:channel:1|h[1. General]|h hello")
+        check(ChatFrame1.lines[#ChatFrame1.lines] == "|Hchannel:channel:1|h[1]|h hello", "chat frames use the transform")
+        ChatFrame1:AddMessage(__secret)
+        check(ChatFrame1.lines[#ChatFrame1.lines] == __secret, "secret chat lines pass through")
+        check(ChatFrame1Background.alpha == 0, "native chat textures are faded")
+        check(ChatFrame1.EverChatBG, "chat frames have a flat background")
+        check(ChatFrame1ButtonFrame:IsShown() == false, "the chat button bar is hidden")
+        check(ChatTypeInfo.GUILD.sticky == 1, "guild chat is sticky")
+        ChatFrame1.scripts.OnMouseWheel(ChatFrame1, 1)
+        local before = ChatFrame1.scrolled
+        __shift = true
+        ChatFrame1.scripts.OnMouseWheel(ChatFrame1, 1)
+        check(ChatFrame1.scrolled == "top", "shift-wheel jumps to the top")
+        __shift = nil
+        check(before == nil, "plain wheel scrolling is untouched")
+        EC.Options:SetOption("EverChat", "sticky", false)
+        check(ChatTypeInfo.GUILD.sticky == 0, "sticky channels are restored")
+        EC.Options:SetOption("EverChat", "sticky", true)
+    end
+end
+
+if EverMeter then
+    local EM = EverMeter
+    check(EC:IsModuleReady("EverMeter"), "EverMeter is ready")
+    check(EM.Short(1500) == "1.5K" and EM.Short(2500000) == "2.5M", "meter numbers are abbreviated")
+    if ui then
+        EM:Refresh()
+        local rows = EM.rows
+        check(rows[1]:IsShown() and rows[2]:IsShown(), "meter rows are shown")
+        check(__meterCall[1] == 1 and __meterCall[2] == 0, "the current damage session is read")
+        if __meterSecret then
+            check(true, "secret meter values do not error")
+        else
+            check(rows[1].left:GetText():find("Player", 1, true), "the top row is the highest amount")
+            check(rows[1].value == 300, "row values use the amount")
+        end
+        EM:CycleMode(1)
+        EM:Refresh()
+        check(__meterCall[2] == 2, "the next mode is healing")
+        EM:ToggleSegment()
+        EM:Refresh()
+        check(__meterCall[1] == 0, "the overall segment is read")
+        EM:ToggleSegment()
+        EM:SetMode("damage")
+        __meterUnavailable = true
+        EM:Refresh()
+        check(EM.empty:GetText() == "The damage meter is disabled.", "unavailability is explained")
+        check(not rows[1]:IsShown(), "rows hide when the meter is unavailable")
+        __meterUnavailable = nil
+    else
+        EM:Refresh()
+        check(EM.empty == nil or EM.empty:GetText() ~= nil, "the meter copes without a client meter")
+    end
+end

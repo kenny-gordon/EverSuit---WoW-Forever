@@ -1,0 +1,251 @@
+local EB, EC = EverBars, EverCore
+if not EB or not ActionButton1 then return end
+local L, db = EC.Layout, EB.db
+local function check(value, message) __checks = __checks + 1; assert(value, message) end
+local function near(a, b, message) check(math.abs(a - b) < 0.000001, message) end
+local function y(frame) local _, _, _, _, offset = frame:GetPoint(); return offset end
+local saved = EC.DeepCopy(db)
+if __barsOptOut then
+    check(not db.cleanLayout and not db.manageProgress, "saved native-layout preferences override the new defaults")
+    check(not L.native[MainActionBar] or not L.native[MainActionBar].owner, "native-layout opt-out does not claim native frames")
+    near(ActionButton1:GetWidth(), 45, "native-layout opt-out keeps native button dimensions")
+end
+local function set(key, value)
+    EC.Options:SetOption("EverBars", key, value)
+    __advance()
+end
+db.enabled, db.cleanLayout, db.manageProgress = true, true, true
+db.rows, db.buttonSize, db.buttonSpacing, db.rowSpacing, db.bottomOffset = 3, 32, 4, 6, 40
+db.progressHeight, db.progressSpacing, db.showXP, db.showRep = 12, 4, true, true
+EB:Apply()
+__advance()
+local width = EC.Px(12 * 32 + 11 * 4)
+check(EB.found >= 36, "all 36 centered native action buttons are styled")
+near(EB.layoutWidth, width, "default row width includes exactly 12 buttons and 11 gaps")
+near(EB.actionHeight, EC.Px(3 * 32 + 2 * 6), "three rows have correct total height")
+local holder = EB.layoutAnchor
+near(y(holder), EC.Px(40) + L.bottom, "holder respects bottom panel reservation exactly once")
+check(MainActionBar:GetParent() == UIParent and ActionButton1:GetParent() == ActionButton1.container,
+    "native button and bar parents are retained")
+for i, spec in ipairs({
+    {bar = MainActionBar, prefix = "ActionButton"},
+    {bar = MultiBarBottomLeft, prefix = "MultiBarBottomLeftButton"},
+    {bar = MultiBarBottomRight, prefix = "MultiBarBottomRightButton"},
+}) do
+    near(y(spec.bar), EC.Px((i - 1) * 38), "centered row has exact vertical spacing")
+    check(spec.bar:IsShown(), "all three default rows are enabled")
+    for j = 1, 12 do
+        local button = _G[spec.prefix .. j]
+        near(button:GetWidth(), EC.Px(32), "native button has the configured size")
+        near(button:GetHeight(), EC.Px(32), "native button stays square")
+        local _, relative, _, x = button.container:GetPoint()
+        check(relative == spec.bar, "native button container is anchored to its own bar")
+        near(x, EC.Px((j - 1) * 36), "container has exact button spacing")
+        check(button:GetAttribute("action") == j, "native action attributes and paging are untouched")
+    end
+end
+local manager = StatusTrackingBarManager
+local xpContainer, repContainer = manager.barContainers[1], manager.barContainers[2]
+local xp, rep = xpContainer:GetShownBar(), repContainer:GetShownBar()
+near(y(xpContainer), EC.Px(3 * 38 + 4), "XP strip sits above all action rows")
+near(y(repContainer) - y(xpContainer), EC.Px(12 + 4), "XP and reputation use separate slim strips")
+near(xp.StatusBar:GetWidth(), width - EC.Px(2), "XP fill fits the square border")
+near(rep.StatusBar:GetHeight(), EC.Px(10), "reputation fill fits the configured height")
+check(xp.ExhaustionLevelFillBar:GetAlpha() == 1, "native rested XP indicator is retained")
+check(xp.events.PLAYER_XP_UPDATE and rep.events.UPDATE_FACTION and not manager.EverKilled,
+    "native progress events and ownership remain active")
+check(xp.StatusBar.value == 250 and rep.OverlayFrame.Text.text:find("Stormwind"),
+    "native progress values and watched faction text are retained")
+xp:GetScript("OnEnter")(xp)
+check(__progressTooltip == "xp", "native XP tooltip remains available")
+rep:GetScript("OnEnter")(rep)
+check(__progressTooltip == "rep", "native reputation tooltip remains available")
+local color = {rep.StatusBar:GetStatusBarColor()}
+EC.Skin:Apply()
+for i = 1, 3 do near(({rep.StatusBar:GetStatusBarColor()})[i], color[i], "skins preserve reputation colors") end
+
+__inCombat = true
+set("buttonSize", 36)
+near(ActionButton1:GetWidth(), EC.Px(32), "protected button size does not change in combat")
+check(EC:HasDeferredSettings(), "layout changes defer with standard suite notification")
+xp.StatusBar:SetValue(__secret)
+rep.StatusBar:SetValue(800)
+__fire("PLAYER_XP_UPDATE")
+__fire("UPDATE_FACTION")
+__advance()
+check(xp.StatusBar.value == __secret and rep.StatusBar.value == 800, "native progress still updates during combat without addon arithmetic")
+__inCombat = false
+__fire("PLAYER_REGEN_ENABLED")
+__advance()
+near(ActionButton1:GetWidth(), EC.Px(36), "latest protected layout applies after combat")
+set("buttonSize", 32)
+set("showXP", false)
+check(xpContainer:GetAlpha() == 0 and repContainer:GetAlpha() == 1, "XP can be hidden without hiding reputation")
+near(y(repContainer), EC.Px(3 * 38 + 4), "visible reputation packs into the first progress slot")
+xpContainer:SetAlpha(0.6)
+check(xpContainer:GetAlpha() == 0, "native alpha updates cannot revive disabled XP")
+set("showXP", true)
+near(xpContainer:GetAlpha(), 0.6, "XP restores the latest native alpha")
+set("showRep", false)
+check(repContainer:GetAlpha() == 0 and xpContainer:GetAlpha() == 0.6, "reputation has independent visibility")
+set("showRep", true)
+
+-- Blizzard still controls level-cap/XP-lock and watched-faction availability.
+xp:Hide()
+xpContainer:Hide()
+__fire("PLAYER_LEVEL_UP")
+__advance()
+check(not xp:IsShown() and not xpContainer:IsShown(), "max-level/XP-lock native visibility is not overridden")
+rep:Hide()
+repContainer:Hide()
+__fire("UPDATE_FACTION")
+__advance()
+check(not rep:IsShown() and not repContainer:IsShown(), "no watched faction does not create fake reputation")
+xp:Show()
+xpContainer:Show()
+rep:Show()
+repContainer:Show()
+manager:UpdateBarsShown()
+__advance()
+near(xpContainer:GetWidth(), width, "native tracking visibility changes reapply compact geometry")
+local originalXPWidth = 810
+set("manageProgress", false)
+near(xpContainer:GetWidth(), originalXPWidth, "disabling tracking management restores native container size")
+near(xp.StatusBar:GetWidth(), 804, "native progress fill size is restored")
+check(xp.Background:GetAlpha() == 1 and not xp.EverBG:IsShown(), "native progress art is restored")
+set("manageProgress", true)
+
+set("rows", 2)
+near(EB.actionHeight, EC.Px(2 * 32 + 6), "two-row option has correct footprint")
+check(not MultiBarBottomRight:IsShown(), "unused third row returns to native visibility")
+near(MultiBarBottomRightButton1:GetWidth(), 45, "unused row restores native button dimensions")
+set("rows", 3)
+check(MultiBarBottomRight:IsShown(), "third row can be restored")
+local edit = EditModeManagerFrame
+edit:Show()
+__advance()
+near(ActionButton1:GetWidth(), 45, "Edit Mode restores native button geometry")
+check(not L.native[MainActionBar].owner, "Edit Mode releases native layout ownership")
+check(not Settings.GetValue("PROXY_SHOW_ACTIONBAR_2") and not Settings.GetValue("PROXY_SHOW_ACTIONBAR_3"),
+    "Edit Mode restores native optional-row visibility")
+MainActionBar:ClearAllPoints()
+MainActionBar:SetPoint("BOTTOM", UIParent, "BOTTOM", 15, 60)
+ActionButton1:SetSize(47, 47)
+Settings.SetValue("PROXY_SHOW_ACTIONBAR_3", true)
+edit:Hide()
+__advance()
+near(ActionButton1:GetWidth(), EC.Px(32), "compact layout resumes after Edit Mode")
+set("cleanLayout", false)
+near(y(MainActionBar), 60 + L.bottom, "turning off layout restores the user's latest native edit")
+near(ActionButton1:GetWidth(), 47, "native sizes edited in Edit Mode are retained")
+check(Settings.GetValue("PROXY_SHOW_ACTIONBAR_3"), "native visibility edited in Edit Mode is retained")
+set("cleanLayout", true)
+
+local parent = ActionButton1:GetParent()
+MainActionBar:ClearAllPoints()
+MainActionBar:SetPoint("BOTTOM", UIParent, "BOTTOM", 20, 70)
+__advance()
+local _, relative = MainActionBar:GetPoint()
+check(relative == holder, "late native reanchoring is corrected without changing saved layouts")
+check(ActionButton1:GetParent() == parent, "layout updates never reparent protected buttons")
+set("enabled", false)
+near(y(MainActionBar), 70 + L.bottom, "disabling EverBars restores latest native anchors")
+check(xp.Background:GetAlpha() == 1 and not holder:IsShown(), "disabling EverBars restores native tracking")
+set("enabled", true)
+
+local tick = xp.UpdateTick
+xp.UpdateTick = function() error("simulated native tick failure") end
+local errors = #__errors
+EB:Apply()
+check(#__errors == errors + 1, "native progress layout errors are surfaced")
+__errors[#__errors] = nil
+check(not L.native[MainActionBar].owner and not holder:IsShown(), "failed layout releases native frames rather than leaving partial UI")
+xp.UpdateTick = tick
+EB:Apply()
+__advance()
+check(L.native[MainActionBar].owner == "EverBars", "layout can recover after native failure is fixed")
+
+for _, utility in ipairs({
+    {name = "StanceBar", prefix = "StanceButton"},
+    {name = "PetActionBar", prefix = "PetActionButton"},
+}) do
+    local bar = CreateFrame("Frame", utility.name, UIParent, "SecureHandlerStateTemplate")
+    bar:SetSize(250, 45)
+    bar:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 95)
+    bar:Hide()
+    for i = 1, 10 do
+        local button = CreateFrame("CheckButton", utility.prefix .. i, bar, "SecureActionButtonTemplate")
+        button:SetSize(45, 45)
+        button:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", (i - 1) * 48, 0)
+    end
+end
+StanceBar:Show()
+PetActionBar:Show()
+__fire("ADDON_LOADED", "Blizzard_UtilityBars")
+__advance()
+check(StanceBar:GetParent() == UIParent and PetActionBar:GetParent() == UIParent, "late utility bars retain their native parents")
+check(y(StanceBar) >= y(repContainer) + repContainer:GetHeight(), "stance bar clears the progress strips")
+check(y(PetActionBar) >= y(StanceBar) + StanceBar:GetHeight(), "pet bar clears the stance bar")
+local _, _, _, utilityX = PetActionBar:GetPoint()
+near(utilityX, (width - PetActionBar:GetWidth()) / 2, "utility bar is centered over the action rows")
+set("cleanLayout", false)
+near(PetActionButton1:GetWidth(), 45, "utility buttons restore native size when layout is disabled")
+set("cleanLayout", true)
+PetActionBar:Hide()
+StanceBar:Hide()
+__advance()
+check(not PetActionBar:IsShown() and not StanceBar:IsShown(), "native utility visibility is not overridden")
+
+set("cleanLayout", false)
+set("manageProgress", false)
+local nativeManager, getSetting = StatusTrackingBarManager, Settings.GetSetting
+nativeManager:Hide()
+StatusTrackingBarManager, Settings.GetSetting = nil, nil
+local oldGet, oldSet = GetCVar, SetCVar
+local cvars = {showMultiActionBar1 = "0", showMultiActionBar2 = "0"}
+function GetCVar(key) return cvars[key] end
+function SetCVar(key, value) cvars[key] = value end
+MainMenuExpBar = CreateFrame("StatusBar", "MainMenuExpBar", UIParent)
+MainMenuExpBar:SetSize(1024, 13)
+MainMenuExpBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+MainMenuExpBar:SetMinMaxValues(0, 500)
+MainMenuExpBar:SetValue(100)
+ReputationWatchBar = CreateFrame("Frame", "ReputationWatchBar", UIParent)
+ReputationWatchBar:SetSize(1024, 11)
+ReputationWatchBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 13)
+ReputationWatchBar.StatusBar = CreateFrame("StatusBar", nil, ReputationWatchBar)
+ReputationWatchBar.StatusBar:SetSize(1024, 11)
+ReputationWatchBar.StatusBar:SetPoint("BOTTOMLEFT", ReputationWatchBar, "BOTTOMLEFT", 0, 0)
+ReputationWatchBar.StatusBar:SetMinMaxValues(0, 3000)
+ReputationWatchBar.StatusBar:SetValue(1250)
+set("cleanLayout", true)
+set("manageProgress", true)
+check(cvars.showMultiActionBar1 == "1" and cvars.showMultiActionBar2 == "1", "legacy native CVars enable the two extra rows")
+near(MainMenuExpBar:GetWidth(), width, "legacy native XP bar uses compact width")
+near(ReputationWatchBar:GetHeight(), EC.Px(12), "legacy reputation bar uses the slim height")
+check(MainMenuExpBar.value == 100 and ReputationWatchBar.StatusBar.value == 1250, "legacy native progress values are not reconstructed")
+set("showRep", false)
+check(ReputationWatchBar:GetAlpha() == 0 and MainMenuExpBar:GetAlpha() == 1, "legacy reputation visibility is independent")
+set("showRep", true)
+MainMenuExpBar:ClearAllPoints()
+MainMenuExpBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 7)
+__advance()
+local _, legacyRelative = MainMenuExpBar:GetPoint()
+check(legacyRelative == holder, "legacy native reanchoring is picked up")
+set("cleanLayout", false)
+set("manageProgress", false)
+check(cvars.showMultiActionBar1 == "0" and cvars.showMultiActionBar2 == "0", "legacy native row visibility is restored")
+near(MainMenuExpBar:GetWidth(), 1024, "legacy XP width is restored")
+near(y(MainMenuExpBar), 7 + L.bottom, "legacy XP restores its latest native anchor")
+MainMenuExpBar:Hide()
+ReputationWatchBar:Hide()
+MainMenuExpBar, ReputationWatchBar = nil, nil
+StatusTrackingBarManager, Settings.GetSetting = nativeManager, getSetting
+GetCVar, SetCVar = oldGet, oldSet
+nativeManager:Show()
+
+for key in pairs(db) do db[key] = nil end
+for key, value in pairs(saved) do db[key] = value end
+EB:Apply()
+__advance()
+check(#__errors == 0, table.concat(__errors, "\n"))

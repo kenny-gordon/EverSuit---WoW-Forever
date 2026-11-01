@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: EverMeter
+## Notes: Flat damage, healing and threat meter built on the client damage meter.
+## Author: Ken Gordon
+## Version: 0.1.0
+## Dependencies: EverCore
+
+Core.lua

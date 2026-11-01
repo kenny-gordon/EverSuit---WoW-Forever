@@ -1,0 +1,188 @@
+-- Client UI objects used by EverMaps, EverChat, EverMeter and EverBars.
+-- Loaded only by the styled-UI scenarios; other scenarios run without them
+-- to prove each module degrades quietly when the client lacks a frame.
+local M = getmetatable(UIParent).__index
+local nativeSecureTemplates = __secureTemplates
+function M:GetChildren() return unpack(self.children) end
+
+local function texture(parent, key, name)
+    local t = parent:CreateTexture(name)
+    if key then parent[key] = t end
+    return t
+end
+
+-- Minimap
+Minimap = CreateFrame("Frame", "Minimap", UIParent)
+Minimap:SetSize(140, 140)
+Minimap.mocked, Minimap.zoom = true, 2
+function Minimap:SetMaskTexture(path) self.mask = path end
+function Minimap:GetZoom() return self.zoom end
+function Minimap:SetZoom(z) self.zoom = z end
+function Minimap:GetZoomLevels() return 6 end
+MinimapCluster = MinimapCluster or CreateFrame("Frame", "MinimapCluster", UIParent)
+MinimapCluster.ZoneTextButton = CreateFrame("Button", nil, MinimapCluster)
+MinimapZoomIn = CreateFrame("Button", "MinimapZoomIn", Minimap)
+MinimapZoomOut = CreateFrame("Button", "MinimapZoomOut", Minimap)
+MinimapCompassTexture = texture(Minimap, nil, "MinimapCompassTexture")
+CreateFrame("Button", "LibDBIcon10_TestAddon", Minimap)
+function GetMinimapShape() return "ROUND" end
+function GetMinimapZoneText() return "Stormwind City" end
+function GetZonePVPInfo() return "friendly" end
+C_Map = {
+    GetBestMapForUnit = function() return 84 end,
+    GetPlayerMapPosition = function() return { GetXY = function() return 0.5, 0.25 end } end,
+}
+
+-- Chat
+NUM_CHAT_WINDOWS, CHAT_MSG_GUILD = 2, "Guild"
+ChatTypeInfo = { GUILD = { sticky = 0 }, OFFICER = { sticky = 0 }, WHISPER = { sticky = 0 } }
+for i = 1, NUM_CHAT_WINDOWS do
+    local name = "ChatFrame" .. i
+    local cf = _G[name] or CreateFrame("ScrollingMessageFrame", name, UIParent)
+    if cf:GetNumPoints() == 0 then cf:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 30) end
+    cf.mocked, cf.lines = true, {}
+    cf:SetFont("Fonts\\ARIALN.TTF", 14, "")
+    function cf:AddMessage(text) self.lines[#self.lines + 1] = text end
+    function cf:GetNumMessages() return #self.lines end
+    function cf:GetMessageInfo(index) return self.lines[index] end
+    function cf:ScrollToTop() self.scrolled = "top" end
+    function cf:ScrollToBottom() self.scrolled = "bottom" end
+    texture(cf, nil, name .. "Background")
+    cf.buttonFrame = CreateFrame("Frame", name .. "ButtonFrame", cf)
+    local tab = CreateFrame("Button", name .. "Tab", UIParent)
+    texture(tab, "Left")
+    tab.Text = tab:CreateFontString(name .. "TabText")
+    local edit = CreateFrame("EditBox", name .. "EditBox", cf)
+    texture(edit, nil, name .. "EditBoxLeft")
+    cf.editBox = edit
+end
+ChatFrameMenuButton = CreateFrame("Button", "ChatFrameMenuButton", UIParent)
+SELECTED_CHAT_FRAME = ChatFrame1
+function SetItemRef() end
+function IsShiftKeyDown() return __shift and true or false end
+
+-- Damage meter
+__meterSessions = 0
+C_DamageMeter = {
+    mocked = true,
+    IsDamageMeterAvailable = function()
+        if __meterUnavailable then return false, "The damage meter is disabled." end
+        return true, ""
+    end,
+    GetCombatSessionFromType = function(sessionType, meterType)
+        __meterSessions = __meterSessions + 1
+        __meterCall = { sessionType, meterType }
+        local value = __meterSecret and __secret
+        return {
+            maxAmount = value or 300, totalAmount = value or 400,
+            combatSources = {
+                { name = "Other-Realm", classFilename = "MAGE", totalAmount = value or 100, amountPerSecond = value or 10 },
+                { name = __meterSecret and __secret or "Player", classFilename = "MAGE",
+                  totalAmount = value or 300, amountPerSecond = value or 30, isLocalPlayer = true },
+            },
+        }
+    end,
+    ResetAllCombatSessions = function() __meterReset = true end,
+}
+function IsInRaid() return false end
+function IsInGroup() return false end
+__sent = {}
+C_ChatInfo = { SendChatMessage = function(text, channel) __sent[#__sent + 1] = channel .. ":" .. text end }
+
+-- Action bars
+MainActionBar = MainActionBar or CreateFrame("Frame", "MainActionBar", UIParent)
+MainActionBar.EndCaps = CreateFrame("Frame", nil, MainActionBar)
+local function actionButton(bar, prefix, i)
+    local name = prefix .. i
+    local container = CreateFrame("Frame", nil, bar)
+    container:SetSize(45, 45)
+    container:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", (i - 1) * 48, 0)
+    local b = CreateFrame("CheckButton", name, container, "SecureActionButtonTemplate")
+    b.container, b.bar = container, bar
+    b:SetSize(45, 45)
+    b:SetPoint("CENTER", container, "CENTER", 0, 0)
+    b:SetAttribute("action", i)
+    b.mocked = true
+    b.icon = texture(b, nil, name .. "Icon")
+    function b.icon:SetVertexColor(r, g, bl) self.vertex = { r, g, bl } end
+    function b.icon:SetTexCoord(...) self.texCoord = { ... } end
+    b.NormalTexture = texture(b)
+    b.SlotArt = texture(b)
+    b.HotKey = b:CreateFontString(name .. "HotKey")
+    b.HotKey:SetText("SHIFT-" .. i)
+    b.Count = b:CreateFontString(name .. "Count")
+    b.Name = b:CreateFontString(name .. "Name")
+    b.checkedTexture = texture(b)
+    function b:GetCheckedTexture() return self.checkedTexture end
+    b.cooldown = CreateFrame("Cooldown", name .. "Cooldown", b)
+    function b:UpdateUsable() self.icon:SetVertexColor(1, 1, 1) end
+end
+for _, spec in ipairs({
+    {name = "MainActionBar", prefix = "ActionButton"},
+    {name = "MultiBarBottomLeft", prefix = "MultiBarBottomLeftButton"},
+    {name = "MultiBarBottomRight", prefix = "MultiBarBottomRightButton"},
+}) do
+    local bar = _G[spec.name] or CreateFrame("Frame", spec.name, UIParent)
+    bar:SetSize(572, 45)
+    bar.template = "SecureHandlerStateTemplate"
+    if spec.name ~= "MainActionBar" then
+        bar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 35, 95)
+        bar:Hide()
+    end
+    for i = 1, 12 do actionButton(bar, spec.prefix, i) end
+end
+__barSettings = {PROXY_SHOW_ACTIONBAR_2 = false, PROXY_SHOW_ACTIONBAR_3 = false}
+function Settings.GetSetting(key) return __barSettings[key] ~= nil and {variable = key} end
+function Settings.GetValue(key) return __barSettings[key] end
+function Settings.SetValue(key, value)
+    __barSettings[key] = value
+    local frame = key == "PROXY_SHOW_ACTIONBAR_2" and MultiBarBottomLeft or MultiBarBottomRight
+    frame:SetShown(value)
+end
+function ActionButton_UpdateRangeIndicator() end
+function QuickKeybindFrame_Open() __quickBindOpened = (__quickBindOpened or 0) + 1 end
+
+-- Native tracking controls retain ownership of values, labels and tooltips.
+StatusTrackingBarInfo = {BarsEnum = {Experience = 4, Reputation = 1}}
+StatusTrackingBarManager = CreateFrame("Frame", "StatusTrackingBarManager", UIParent)
+StatusTrackingBarManager.barContainers = {}
+function __nativeProgressBar(parent, kind)
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetSize(804, 11)
+    bar:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 1, 5)
+    bar.barIndex = kind == "xp" and 4 or 1
+    bar.isExpBar = kind == "xp"
+    bar.StatusBar = CreateFrame("StatusBar", nil, bar)
+    bar.StatusBar:SetSize(804, 11)
+    bar.StatusBar:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)
+    bar.StatusBar:SetMinMaxValues(0, 1000)
+    bar.StatusBar:SetValue(250)
+    bar.StatusBar.fill = texture(bar.StatusBar)
+    function bar.StatusBar:GetStatusBarTexture() return self.fill end
+    bar.StatusBar:SetStatusBarColor(kind == "xp" and 0.6 or 0.2, 0.5, 0.8)
+    bar.OverlayFrame = CreateFrame("Frame", nil, bar)
+    bar.OverlayFrame.Text = bar.OverlayFrame:CreateFontString()
+    bar.OverlayFrame.Text:SetText(kind == "xp" and "XP: 250 / 1000" or "Stormwind: 250 / 1000")
+    bar.ExhaustionLevelFillBar = texture(bar)
+    bar.Background = texture(bar)
+    bar:RegisterEvent(kind == "xp" and "PLAYER_XP_UPDATE" or "UPDATE_FACTION")
+    bar:SetScript("OnEnter", function() __progressTooltip = kind end)
+    function bar:UpdateTick() self.tickUpdates = (self.tickUpdates or 0) + 1 end
+    return bar
+end
+for i, kind in ipairs({"xp", "rep"}) do
+    local container = CreateFrame("Frame", nil, StatusTrackingBarManager)
+    container:SetSize(810, 17)
+    container:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 100, i * 20)
+    local bar = __nativeProgressBar(container, kind)
+    container.bars = {[bar.barIndex] = bar}
+    container.shownBarIndex = bar.barIndex
+    function container:GetShownBar() return self.bars[self.shownBarIndex] end
+    function container:ApplyPendingBarToShow() end
+    function container:UpdateShownState() end
+    StatusTrackingBarManager.barContainers[i] = container
+end
+function StatusTrackingBarManager:UpdateBarsShown() end
+function StatusTrackingBarManager:UpdateBarVisuals() end
+-- Client-owned secure frames are not counted as addon-created secure templates.
+__secureTemplates = nativeSecureTemplates

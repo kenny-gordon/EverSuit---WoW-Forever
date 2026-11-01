@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: EverChat
+## Notes: Flat chat windows with short channel names, clickable links and chat copy.
+## Author: Ken Gordon
+## Version: 0.1.0
+## Dependencies: EverCore
+
+Core.lua
