@@ -85,11 +85,23 @@ local function SetHidden(path, hide)
     end
 end
 
+-- Native controls are hidden only while something else does their job, so
+-- nothing Blizzard offers is lost (zoom by wheel, world map by zone text).
+function EM.CanWheelZoom()
+    if EM.wheelHooked then return EM.db.wheelZoom and true or false end
+    return Minimap.GetScript and Minimap:GetScript("OnMouseWheel") ~= nil or false
+end
+
+function EM.WorldMapOpener()
+    if not (EM.active and EM.db.zoneText) then return nil end
+    if type(ToggleWorldMap) == "function" then return ToggleWorldMap end
+end
+
 local function ApplyClutter(db)
     local on = EM.active
-    for _, path in ipairs(CLUTTER.zoom) do SetHidden(path, on and db.hideZoom) end
+    for _, path in ipairs(CLUTTER.zoom) do SetHidden(path, on and db.hideZoom and EM.CanWheelZoom()) end
     for _, path in ipairs(CLUTTER.clutter) do SetHidden(path, on and db.hideClutter) end
-    for _, path in ipairs(CLUTTER.worldMap) do SetHidden(path, on and db.hideWorldMap) end
+    for _, path in ipairs(CLUTTER.worldMap) do SetHidden(path, on and db.hideWorldMap and EM.WorldMapOpener() ~= nil) end
     for _, path in ipairs(CLUTTER.zone) do SetHidden(path, on and db.zoneText) end
 end
 EM.SetHidden, EM.Resolve, EM.Try = SetHidden, Resolve, Try
@@ -191,6 +203,35 @@ function EM:UpdateZone()
     self.zone.text:SetTextColor(color[1], color[2], color[3], 1)
 end
 
+-- The flat zone label keeps the native zone button's job: tooltip with PvP
+-- status, and a click that toggles the world map.
+local PVP_LABELS = {
+    sanctuary = "Sanctuary", friendly = "Friendly territory", hostile = "Hostile territory",
+    contested = "Contested territory", combat = "Combat zone", arena = "Free-for-all PvP",
+}
+
+function EM.SetupZoneButton(button)
+    if button.RegisterForClicks then button:RegisterForClicks("LeftButtonUp") end
+    button:SetScript("OnClick", function()
+        local open = EM.WorldMapOpener()
+        if open then pcall(open) end
+    end)
+    button:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        local zone = type(GetZoneText) == "function" and EC.SafeString(GetZoneText(), "") or ""
+        local sub = type(GetSubZoneText) == "function" and EC.SafeString(GetSubZoneText(), "") or ""
+        GameTooltip:AddLine(zone ~= "" and zone or EC.SafeString(self.text:GetText(), ""), 1, 1, 1)
+        if sub ~= "" and sub ~= zone then GameTooltip:AddLine(sub, 0.9, 0.9, 0.9) end
+        local pvp = type(GetZonePVPInfo) == "function" and GetZonePVPInfo() or nil
+        local color = ZONE_COLORS[pvp]
+        if PVP_LABELS[pvp] and color then GameTooltip:AddLine(PVP_LABELS[pvp], color[1], color[2], color[3]) end
+        GameTooltip:AddLine("Click to open the world map", 0.6, 0.6, 0.6)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+end
+
 local function PlayerCoords()
     if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return end
     local ok, mapID = pcall(C_Map.GetBestMapForUnit, "player")
@@ -222,8 +263,8 @@ function EM:ScheduleCoords()
     end)
 end
 
-local function Label(point, relPoint, y)
-    local f = CreateFrame("Frame", nil, Minimap)
+local function Label(point, relPoint, y, kind)
+    local f = CreateFrame(kind or "Frame", nil, Minimap)
     f:SetHeight(UI.Snap(18))
     f:SetPoint(point .. "LEFT", Minimap, relPoint .. "LEFT", 0, y)
     f:SetPoint(point .. "RIGHT", Minimap, relPoint .. "RIGHT", 0, y)
@@ -319,8 +360,8 @@ local function ApplyNow()
     local db = EM.db
     EM.active = db.enabled and true or false
     EM:ApplyShape(db)
-    ApplyClutter(db)
     SetupWheel()
+    ApplyClutter(db)
     local size = db.zoneFontSize or 12
     EC.Media:SetFont(EM.zone.text, size, "OUTLINE")
     EC.Media:SetFont(EM.coords.text, math.max(8, size - 1), "OUTLINE")
@@ -346,7 +387,8 @@ local function Setup()
         EM.ready = true
         return
     end
-    EM.zone = Label("BOTTOM", "TOP", UI.Snap(3))
+    EM.zone = Label("BOTTOM", "TOP", UI.Snap(3), "Button")
+    EM.SetupZoneButton(EM.zone)
     EM.coords = Label("BOTTOM", "BOTTOM", UI.Snap(3))
     SetupDrawer()
     EM.ready = true
@@ -407,9 +449,11 @@ EC:RegisterModule("EverMaps", {
         { type = "toggle", key = "wheelZoom", label = "Zoom with the mouse wheel", apply = Apply,
           desc = "Only added when the client has no wheel zoom of its own." },
         { type = "header", label = "Clutter" },
-        { type = "toggle", key = "hideZoom", label = "Hide zoom buttons", apply = Apply },
+        { type = "toggle", key = "hideZoom", label = "Hide zoom buttons", apply = Apply,
+          desc = "Only hidden while the mouse wheel can zoom the map." },
         { type = "toggle", key = "hideClutter", label = "Hide border art and compass", apply = Apply },
-        { type = "toggle", key = "hideWorldMap", label = "Hide the world map button", apply = Apply },
+        { type = "toggle", key = "hideWorldMap", label = "Hide the world map button", apply = Apply,
+          desc = "Only hidden while the flat zone text is on; clicking it opens the world map." },
         { type = "toggle", key = "hideTracking", label = "Hide the tracking button", apply = Apply,
           desc = "Only hidden when right-click can open the tracking menu instead." },
         { type = "toggle", key = "hideCalendar", label = "Hide the calendar / day-night button", apply = Apply,
@@ -424,7 +468,7 @@ EC:RegisterModule("EverMaps", {
           default = defaults.autoZoom, apply = Apply },
         { type = "header", label = "Text" },
         { type = "toggle", key = "zoneText", label = "Flat zone text", apply = Apply,
-          desc = "Replaces the native zone label with one colored by PvP status." },
+          desc = "Replaces the native zone label with one colored by PvP status. Click it to open the world map." },
         { type = "range", key = "zoneFontSize", label = "Zone text size", min = 8, max = 18,
           default = defaults.zoneFontSize, apply = Apply },
         { type = "toggle", key = "coords", label = "Player coordinates", apply = Apply,

@@ -23,6 +23,9 @@ MinimapCluster = MinimapCluster or CreateFrame("Frame", "MinimapCluster", UIPare
 MinimapCluster.ZoneTextButton = CreateFrame("Button", nil, MinimapCluster)
 MinimapZoomIn = CreateFrame("Button", "MinimapZoomIn", Minimap)
 MinimapZoomOut = CreateFrame("Button", "MinimapZoomOut", Minimap)
+MiniMapWorldMapButton = CreateFrame("Button", "MiniMapWorldMapButton", Minimap)
+__worldMapToggles = 0
+function ToggleWorldMap() __worldMapToggles = __worldMapToggles + 1 end
 MinimapCompassTexture = texture(Minimap, nil, "MinimapCompassTexture")
 CreateFrame("Button", "LibDBIcon10_TestAddon", Minimap)
 function GetMinimapShape() return "ROUND" end

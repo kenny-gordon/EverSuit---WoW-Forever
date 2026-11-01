@@ -267,7 +267,11 @@ replacing it, and each one depends only on EverCore. Settings live under
     [BasicMinimap](https://github.com/funkydude/BasicMinimap) and
     [ElvUI](https://github.com/tukui-org/ElvUI)'s minimap. Right-click opens the
     tracking menu and middle-click opens the calendar. The tracking and calendar
-    buttons are hidden only when those clicks can replace them. A flat mail icon
+    buttons are hidden only when those clicks can replace them. In the same way,
+    the zoom buttons are hidden only while the mouse wheel can zoom. The world
+    map button is hidden only while the flat zone text is on. Like Blizzard's
+    zone button, the zone text opens the world map when clicked and shows a
+    zone and PvP tooltip. A flat mail icon
     sits in the bottom-right corner. Other players' pings show their class-colored
     name for three seconds. The map zooms back out 10 seconds after you zoom (set
     0 to turn this off). The minimap clock can be hidden because EverPanel shows
