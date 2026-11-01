@@ -93,7 +93,7 @@ panel:Apply()
 near(layout.top + layout.bottom, 0, "hidden panel releases space")
 near(y(MinimapCluster), -20, "hiding preserves native edits rather than resetting to stock")
 panel.db.enabled = true
-for _, key in ipairs({"gold", "bags", "durability", "performance", "clock"}) do panel.db[key] = false end
+for _, spec in ipairs(panel.items) do panel.db[spec.id] = false end
 panel:Apply()
 check(not panel.frame:IsShown() and layout.top == 0 and layout.bottom == 0, "empty panel reserves no space")
 local failing = CreateFrame("Frame", "EverTestRejectedAnchor", UIParent)

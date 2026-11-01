@@ -110,6 +110,30 @@ function GetMoney() __moneyReads = __moneyReads + 1; return __money end
 function GetFramerate() __fpsReads = __fpsReads + 1; return 60.4 end
 function GetNetStats() return 0, 0, 20, 42 end
 function GetGameTime() return 19, 29 end
+function GetZoneText() return "Elwynn Forest" end
+function GetSubZoneText() return "Goldshire" end
+function UnitXP() return 250 end
+function UnitXPMax() return 1000 end
+function GetXPExhaustion() return 500 end
+function GetMaxPlayerLevel() return 60 end
+C_FriendList = {
+    GetNumFriends = function() return 2 end,
+    GetNumOnlineFriends = function() return 1 end,
+    GetFriendInfoByIndex = function(i)
+        return ({ { name = "Jaina", connected = true, className = "Mage", area = "Dalaran" },
+                  { name = "Thrall", connected = false } })[i]
+    end,
+}
+function IsInGuild() return __guild ~= nil end
+function GetGuildInfo() return __guild end
+function GetGuildRosterMOTD() return "Raid at eight" end
+function GetNumGuildMembers() return 2, 1 end
+function GetGuildRosterInfo(i)
+    if i == 1 then return "Anduin-Realm", "Officer", 1, 60, "Priest", "Stormwind", "", "", true, 0, "PRIEST" end
+    return "Varian-Realm", "Member", 2, 60, "Warrior", "", "", "", false, 0, "WARRIOR"
+end
+function ToggleCharacter(tab) __characterToggled = tab end
+function ToggleFriendsFrame(tab) __friendsToggled = tab end
 function GetInventoryItemDurability(slot) if slot == 1 then return 30, 100 end end
 function InterfaceOptions_AddCategory() end
 NUM_BAG_SLOTS = 4
@@ -387,6 +411,10 @@ GameTooltip.NineSlice = CreateFrame("Frame", nil, GameTooltip)
 GameTooltip.TopArrow = GameTooltip:CreateTexture()
 GameTooltip.TopArrow:Hide()
 GameTooltip:SetPadding(1, 2, 3, 4)
+GameTooltip.lines = {}
+function GameTooltip:SetOwner(owner) self.owner, self.lines = owner, {} end
+function GameTooltip:AddLine(text) self.lines[#self.lines + 1] = text end
+function GameTooltip:AddDoubleLine(left, right) self.lines[#self.lines + 1] = left .. "\t" .. right end
 for _, name in ipairs({"PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "PartyFrame", "CompactPartyFrame",
     "CompactRaidFrameContainer", "CompactRaidFrameManager", "BossTargetFrameContainer",
     "PlayerCastingBarFrame", "BuffFrame", "DebuffFrame"}) do CreateFrame("Frame", name, UIParent) end

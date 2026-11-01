@@ -222,17 +222,67 @@ end
 if EverPanel then
     local panel = EverPanel
     check(panel.frame:IsShown(), "panel is visible by default")
-    check(panel.widgets.gold.text.text == "Gold: 12g 34s 56c", "gold display correct")
-    check(panel.widgets.bags.text.text == "Bags: 6 free / 12", "bag count includes reagent bag")
-    check(panel.widgets.durability.text.text == "Durability: 30%", "durability display correct")
-    check(panel.widgets.performance.text.text == "Performance: 60 fps / 42 ms", "performance display correct")
-    check(panel.widgets.clock.text.text == "Time: 19:29", "realm clock correct")
+    local plain = function(id) return panel:Plain(id) end
+    check(plain("gold") == "Gold: 12g 34s 56c", "gold display correct")
+    check(plain("bags") == "Bags: 6 free / 12", "bag count includes reagent bag")
+    check(plain("durability") == "Durability: 30%", "durability display correct")
+    check(panel.widgets.durability.text.text:find("|cff4ce54c", 1, true) == nil
+        and panel.widgets.durability.text.text:find("|cffffd133", 1, true), "durability is colored by threshold")
+    check(plain("performance") == "Performance: 60 fps / 42 ms", "performance display correct")
+    check(plain("clock") == "Time: 19:29", "realm clock is used when local time is unavailable")
+    check(plain("location") == "Zone: Elwynn Forest" or plain("location") == "Zone: Stormwind City", "zone is shown")
+    check(plain("friends") == "Friends: 1 online", "online friends are counted")
+    check(plain("guild") == "Guild: No guild", "guildless characters say so")
+    check(not panel.widgets.xp:IsShown(), "experience is off by default")
+    panel.db.xp = true
+    local cap = GetMaxPlayerLevel
+    GetMaxPlayerLevel = function() return 70 end
+    panel:Apply()
+    check(plain("xp") == "XP: 25.0% (+50%)", "experience shows percent and rested bonus")
+    GetMaxPlayerLevel = cap
+    panel:Apply()
+    check(plain("xp") == "XP: Max level", "max-level characters say so")
+    panel.db.xp = false
+    __guild = "Ever Guild"
+    __fire("PLAYER_GUILD_UPDATE")
+    check(plain("guild") == "Guild: 1 online", "guild online count")
+    panel.widgets.guild.scripts.OnEnter(panel.widgets.guild)
+    local tip = table.concat(GameTooltip.lines, "\n")
+    check(tip:find("Ever Guild", 1, true) and tip:find("Raid at eight", 1, true) and tip:find("Anduin (60)", 1, true)
+        and not tip:find("Varian", 1, true), "guild tooltip lists online members")
+    __guild = nil
+    panel.widgets.friends.scripts.OnEnter(panel.widgets.friends)
+    tip = table.concat(GameTooltip.lines, "\n")
+    check(tip:find("Jaina", 1, true) and not tip:find("Thrall", 1, true) and tip:find("Click: friends list", 1, true),
+        "friends tooltip lists online friends and the click hint")
+    panel.widgets.durability.scripts.OnEnter(panel.widgets.durability)
+    check(table.concat(GameTooltip.lines, "\n"):find("Head\t30%", 1, true), "durability tooltip lists slots")
+    panel.widgets.durability.scripts.OnClick(panel.widgets.durability, "LeftButton")
+    check(__characterToggled == "PaperDollFrame", "durability click opens the character window")
+    panel.widgets.gold.scripts.OnEnter(panel.widgets.gold)
+    check(table.concat(GameTooltip.lines, "\n"):find("Session\t+0g 0s 0c", 1, true), "gold tooltip tracks the session")
+    panel.db.showLabels = false
+    panel:Apply()
+    check(plain("gold") == "12g 34s 56c", "labels can be hidden")
+    panel.db.showLabels = true
+    panel.db.clock24 = false
+    panel:Apply()
+    check(plain("clock") == "Time: 7:29 PM", "12-hour clock")
+    panel.db.clock24 = true
+    local saveFriends = C_FriendList
+    C_FriendList = nil
+    panel:Apply()
+    check(not panel.widgets.friends:IsShown(), "unsupported readouts are hidden")
+    C_FriendList = saveFriends
+    panel:Apply()
     local moneyReads, fpsReads = __moneyReads, __fpsReads
     __advance()
     check(__moneyReads == moneyReads and __fpsReads > fpsReads, "timer only polls periodic information")
     __money = 20000
     __fire("PLAYER_MONEY")
-    check(panel.widgets.gold.text.text == "Gold: 2g 0s 0c", "gold updates from event")
+    check(plain("gold") == "Gold: 2g 0s 0c", "gold updates from event")
+    local store = EverSuiteDB.global.EverPanelGold
+    check(store and store[EC.Database.charKey or "default"] == 20000, "gold is remembered per character")
     local toggles = __bagToggles or 0
     panel.widgets.bags.scripts.OnClick()
     check(__bagToggles == toggles + 1, "panel bag click works independently")
@@ -244,7 +294,7 @@ if EverPanel then
     check(not panel.widgets.clock:IsShown(), "each panel data item can be hidden")
     GetMoney = nil
     panel:Refresh("gold")
-    check(panel.widgets.gold.text.text == "Gold: Unavailable", "missing panel API is explicit")
+    check(plain("gold") == "Gold: Unavailable", "missing panel API is explicit")
     SlashCmdList.EVERPANEL("toggle")
     check(not panel.frame:IsShown(), "panel toggle hides bar")
     __advance()

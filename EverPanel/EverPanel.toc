@@ -1,8 +1,9 @@
 ## Interface: 16001
 ## Title: EverPanel
-## Notes: Flat information bar for the Ever Suite: clock, gold, bags, durability and performance.
+## Notes: Flat information bar for the Ever Suite: zone, friends, guild, gold, bags, durability, performance and time.
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore
 
+Data.lua
 Core.lua

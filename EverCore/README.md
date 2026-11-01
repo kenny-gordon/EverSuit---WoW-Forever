@@ -150,17 +150,36 @@ when the replacement cannot query them.
 
 ## EverPanel
 EverPanel is an independent EverCore-dependent information bar, written for the
-suite rather than copied from Titan Panel. Its first version displays character
-gold, free bag slots (including the reagent bag), lowest equipment durability,
-frame rate/world latency and realm time. Each item can be hidden; choose the
-top or bottom edge, height and font size under `/ever panel options`.
+suite rather than copied from
+[Titan Panel](https://github.com/JackTrapper/titan-panel) or
+[ElvUI's datatexts](https://github.com/tukui-org/ElvUI/tree/main/ElvUI/Game/Shared/Modules/DataTexts).
+It follows their conventions: a full-width bar on the top edge, short readouts,
+a detail tooltip on hover and a click action on each readout. Choose the edge,
+height, font size, labels, value color (accent, class or white) and clock
+(local or realm, 24- or 12-hour) under `/ever panel options`.
+
+| Readout | Tooltip | Click |
+|---|---|---|
+| Zone (PvP colored) | zone, subzone, coordinates | world map |
+| XP (off by default; EverBars has a strip) | level, progress, remaining, rested | — |
+| Friends online | online friends, class colored, with area | friends list |
+| Guild online | guild name, message of the day, online members | guild window |
+| Gold | this session's change, every character's gold, total | — |
+| Bags | free slots per bag | open bags |
+| Durability (green/yellow/red) | every equipped slot | character window |
+| Performance (green/yellow/red) | home and world latency, frame rate, addon memory | free addon memory |
+| Time | local and realm time | calendar; right-click stopwatch and alarm |
+
+Gold per character is kept account-wide in `EverSuiteDB.global.EverPanelGold`.
+Readouts whose client API is missing are hidden instead of showing "Unavailable".
+Core readouts (gold, bags, durability, performance, time) still say "Unavailable"
+if their API fails, and print the reason once.
 
 `/evp toggle` shows/hides the bar; `/evp refresh` refreshes its values. Clicking
 the bag readout uses the normal bag toggle, with or without EverBags installed.
 Inventory/currency data updates on events; clock/performance refresh once a
 second while displayed. The bar does not replace Blizzard action bars; its
 optional space reservation offsets supported native anchors away from the bar.
-Titan plugins and additional data modules are not part of this initial version.
 
 ## EverBars, EverMeter, EverMaps and EverChat
 These first versions restyle what the client already provides instead of

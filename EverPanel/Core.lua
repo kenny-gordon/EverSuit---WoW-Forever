@@ -6,80 +6,13 @@ local UI = EC.UI
 
 local defaults = {
     enabled = true, position = "TOP", height = 24, fontSize = 11,
+    location = true, xp = false, friends = true, guild = true,
     gold = true, bags = true, durability = true, performance = true, clock = true,
+    showLabels = true, valueColor = "accent", clockSource = "local", clock24 = true,
     reserveSpace = true, edgePadding = 4,
 }
 
-local function Number(value)
-    local n = EC.SafeNumber(value, nil)
-    assert(n ~= nil, "Client did not expose a readable number.")
-    return n
-end
-
-local function Money()
-    assert(type(GetMoney) == "function", "GetMoney is unavailable.")
-    local copper = Number(GetMoney())
-    return string.format("%dg %ds %dc", math.floor(copper / 10000),
-        math.floor(copper / 100) % 100, copper % 100)
-end
-
-local function Bags()
-    assert(C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerNumFreeSlots,
-        "Container slot APIs are unavailable.")
-    local free, total = 0, 0
-    for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5) do
-        local size = Number(C_Container.GetContainerNumSlots(bag))
-        total = total + size
-        if size > 0 then free = free + Number(C_Container.GetContainerNumFreeSlots(bag)) end
-    end
-    return string.format("%d free / %d", free, total)
-end
-
-local function Durability()
-    assert(type(GetInventoryItemDurability) == "function", "Durability API is unavailable.")
-    local lowest
-    for slot = 1, 19 do
-        local current, maximum = GetInventoryItemDurability(slot)
-        if EC.IsSecret(maximum) or maximum ~= nil then
-            current, maximum = Number(current), Number(maximum)
-            if maximum > 0 then
-                local percent = math.floor(current * 100 / maximum)
-                lowest = lowest and math.min(lowest, percent) or percent
-            end
-        end
-    end
-    return lowest and (lowest .. "%") or "No durable gear"
-end
-
-local function Performance()
-    assert(type(GetFramerate) == "function" and type(GetNetStats) == "function", "Performance APIs are unavailable.")
-    local _, _, _, world = GetNetStats()
-    return string.format("%d fps / %d ms", math.floor(Number(GetFramerate()) + 0.5), math.floor(Number(world) + 0.5))
-end
-
-local function Clock()
-    assert(type(GetGameTime) == "function", "Realm clock API is unavailable.")
-    local hours, minutes = GetGameTime()
-    return string.format("%02d:%02d", Number(hours), Number(minutes))
-end
-
-local items = {
-    { id = "gold", label = "Gold", get = Money, events = { "PLAYER_MONEY" },
-      desc = "Money on this character." },
-    { id = "bags", label = "Bags", get = Bags, events = { "BAG_UPDATE_DELAYED" },
-      desc = "Free slots in equipped bags. Click to toggle your bags.",
-      click = function()
-          if ToggleAllBags then ToggleAllBags()
-          else EC:PrintAs("EverPanel", "The bag toggle API is unavailable.") end
-      end },
-    { id = "durability", label = "Durability", get = Durability,
-      events = { "UPDATE_INVENTORY_DURABILITY", "PLAYER_EQUIPMENT_CHANGED" },
-      desc = "Lowest durability among equipped items." },
-    { id = "performance", label = "Performance", get = Performance, periodic = true,
-      desc = "Frame rate and world-server latency." },
-    { id = "clock", label = "Time", get = Clock, periodic = true,
-      desc = "Realm time." },
-}
+local items = EP.items
 
 EP.widgets, EP.errors = {}, {}
 
@@ -106,21 +39,78 @@ local function WatchNative()
     EC.Layout:Queue()
 end
 
+local function Hex(c)
+    local function B(v) return math.floor(math.max(0, math.min(1, v)) * 255 + 0.5) end
+    return string.format("%02x%02x%02x", B(c[1]), B(c[2]), B(c[3]))
+end
+
+local function ValueColor(color)
+    if color then return color end
+    local mode = EP.active.valueColor
+    if mode == "class" then
+        local _, class = UnitClass("player")
+        return { EC.ClassColor(not EC.IsSecret(class) and class or nil) }
+    elseif mode == "accent" then
+        return UI.colors.accent
+    end
+end
+
+function EP:Supported(spec)
+    return not spec.supported or spec.supported()
+end
+
+function EP:Shown(spec)
+    return self.active[spec.id] and self:Supported(spec)
+end
+
+-- Plain text of a readout, without color codes; handy for tests and the probe.
+function EP:Plain(id)
+    local text = self.widgets[id] and self.widgets[id].text:GetText() or ""
+    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
 function EP:Refresh(id, periodicOnly)
     if not self.frame or not self.frame:IsShown() then return end
     for _, spec in ipairs(items) do
-        if self.active[spec.id] and (not id or id == spec.id) and (not periodicOnly or spec.periodic) then
-            local ok, text = pcall(spec.get)
+        if self:Shown(spec) and (not id or id == spec.id) and (not periodicOnly or spec.periodic) then
+            local ok, text, color = pcall(spec.get)
             if not ok then
                 if not self.errors[spec.id] then
                     self.errors[spec.id] = true
                     EC:PrintAs("EverPanel", spec.label .. ": " .. EC.SafeString(text, "restricted error detail"))
                 end
-                text = "Unavailable"
+                text, color = "Unavailable", nil
             end
-            self.widgets[spec.id].text:SetText(spec.label .. ": " .. text)
+            color = ValueColor(color)
+            local value = color and ("|cff" .. Hex(color) .. text .. "|r") or text
+            local label = self.active.showLabels and ("|cff" .. Hex(UI.colors.muted) .. spec.label .. ":|r ") or ""
+            self.widgets[spec.id].text:SetText(label .. value)
         end
     end
+end
+
+function EP:ShowTooltip(widget, spec)
+    if spec.onEnter then pcall(spec.onEnter) end
+    local top = self.active.position == "TOP"
+    GameTooltip:SetOwner(widget, top and "ANCHOR_BOTTOM" or "ANCHOR_TOP")
+    GameTooltip:SetText(spec.label, UI.colors.accent[1], UI.colors.accent[2], UI.colors.accent[3])
+    GameTooltip:AddLine(spec.desc, 0.8, 0.8, 0.8, true)
+    if spec.tooltip then
+        local function add(left, right, color)
+            local r, g, b = 1, 1, 1
+            if color then r, g, b = color[1], color[2], color[3] end
+            if right then GameTooltip:AddDoubleLine(left, right, 0.8, 0.8, 0.8, r, g, b)
+            else GameTooltip:AddLine(left, r, g, b, true) end
+        end
+        GameTooltip:AddLine(" ")
+        local ok = pcall(spec.tooltip, add)
+        if not ok then GameTooltip:AddLine("Details unavailable.", 0.6, 0.6, 0.6) end
+    end
+    if spec.hint then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(spec.hint, 0.6, 0.6, 0.6)
+    end
+    GameTooltip:Show()
 end
 
 function EP:Schedule()
@@ -136,7 +126,7 @@ end
 function EP:Layout()
     local db = self.active
     local count = 0
-    for _, spec in ipairs(items) do if db[spec.id] then count = count + 1 end end
+    for _, spec in ipairs(items) do if self:Shown(spec) then count = count + 1 end end
     self.frame:SetShown(db.enabled and count > 0 and not self.editModeSuspended)
     self:ReserveSpace()
     if count == 0 then return end
@@ -144,8 +134,9 @@ function EP:Layout()
     local width = (self.frame:GetWidth() - 2 * px) / count
     for _, spec in ipairs(items) do
         local widget = self.widgets[spec.id]
-        widget:SetShown(db[spec.id])
-        if db[spec.id] then
+        local shown = self:Shown(spec)
+        widget:SetShown(shown)
+        if shown then
             widget:ClearAllPoints()
             widget:SetPoint("TOPLEFT", self.frame, "TOPLEFT", px + width * column, -px)
             widget:SetPoint("BOTTOMLEFT", self.frame, "BOTTOMLEFT", px + width * column, px)
@@ -192,8 +183,13 @@ local function Setup()
         widget.text:SetPoint("RIGHT", widget, "RIGHT", -UI.Snap(8), 0)
         widget.text:SetWordWrap(false)
         widget.text:SetJustifyH("CENTER")
-        UI.Tooltip(widget, spec.label, spec.desc)
-        if spec.click then widget:SetScript("OnClick", spec.click) end
+        widget:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        widget:SetScript("OnEnter", function(self) EP:ShowTooltip(self, spec) end)
+        widget:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        widget:SetScript("OnClick", function(self, button)
+            local action = button == "RightButton" and spec.rightClick or spec.click
+            if action then action(self, button) end
+        end)
         EP.widgets[spec.id] = widget
         for _, event in ipairs(spec.events or {}) do
             EC:On(event, function() EP:Refresh(spec.id) end)
@@ -220,6 +216,14 @@ local options = {
     { type = "toggle", key = "reserveSpace", label = "Reserve space for the bar", apply = Apply,
       desc = "Offsets Ever frames and supported native UI anchors. Layout changes wait until combat ends." },
     { type = "range", key = "edgePadding", label = "Space below / above the bar", min = 0, max = 20, apply = Apply },
+    { type = "toggle", key = "showLabels", label = "Show labels", apply = Apply },
+    { type = "select", key = "valueColor", label = "Value color", apply = Apply,
+      desc = "Warnings such as low durability or high latency always use green, yellow and red.",
+      values = { { value = "accent", label = "Accent" }, { value = "class", label = "Class" },
+                 { value = "white", label = "White" } } },
+    { type = "select", key = "clockSource", label = "Clock", apply = Apply,
+      values = { { value = "local", label = "Local time" }, { value = "realm", label = "Realm time" } } },
+    { type = "toggle", key = "clock24", label = "24-hour clock", apply = Apply },
     { type = "header", label = "Displayed information" },
 }
 for _, spec in ipairs(items) do
@@ -228,7 +232,7 @@ end
 
 EC:RegisterModule("EverPanel", {
     command = "panel", shortcut = "/evp", order = 60,
-    desc = "Clock, gold, bags, durability and performance on a flat information bar.",
+    desc = "Titan Panel / ElvUI-style information bar: zone, friends, guild, gold, bags, durability, performance and time.",
     db = function() return EP.db end,
     isReady = function() return EP.frame ~= nil end,
     onEditModeChanged = function(active)
