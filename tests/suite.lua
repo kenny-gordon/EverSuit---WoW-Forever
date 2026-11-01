@@ -23,9 +23,13 @@ if __inCombat then
     __fire("PLAYER_REGEN_ENABLED")
     __fire("PLAYER_ENTERING_WORLD")
 end
-check(EverSuiteDB.schema == 4, "database migrated to schema 4")
+check(EverSuiteDB.schema == 5, "database migrated to schema 5")
 if __migration then
     local profile = EverSuiteDB.profiles.Default
+    check(profile.EverChat.buttons == "shown" and profile.EverChat.hideButtons == nil,
+        "visible chat buttons migrate to always shown")
+    check(EverSuiteDB.profiles.Other.EverChat.buttons == "mouseover" and EverSuiteDB.profiles.Other.EverChat.hideButtons == nil,
+        "hidden chat buttons migrate to mouseover reveal")
     local frames = profile.EverFrames.frames
     check(frames.player.point == "BOTTOM" and frames.player.x == -310 and frames.player.y == 250,
         "stock player frame moves to the bottom layout")

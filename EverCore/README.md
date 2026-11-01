@@ -295,6 +295,12 @@ Features from Prat and ElvUI chat:
 - **Chat history** across reloads, for the main window and per character (100
   lines). Restricted text and Battle.net name tokens are never stored. Turning
   the option off deletes the saved lines.
+- **Chat buttons** (menu, channels, social, voice and the side column) appear
+  on mouseover by default, like Glass and ElvUI. They come back while the pointer
+  is over chat or a tab, or while you are typing. Fading only changes opacity,
+  so the buttons stay clickable and every native chat menu stays available.
+  **Always shown** and **Hidden** are also available. Profiles that used the old
+  **Hide chat buttons** toggle switch to mouseover.
 
 Research: [Prat-3.0](https://github.com/sylvanaar/prat-3-0) and
 [ElvUI chat](https://github.com/tukui-org/ElvUI). The code is written

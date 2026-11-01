@@ -17,7 +17,8 @@ local defaults = {
     sharedFont = true,
     fontFlags = "",
     tabFontSize = 11,
-    hideButtons = true,
+    -- Chat menu, channel, social and voice buttons: "shown", "mouseover" or "hidden".
+    buttons = "mouseover",
     shortChannels = true,
     urls = true,
     sticky = true,
@@ -342,7 +343,6 @@ function ECh:SkinFrame(cf)
     EC.Skin.ColorTexture(bg.EverBG, UI.colors.window, db.backgroundAlpha)
     bg:SetShown(on)
 
-    SetHidden(cf.buttonFrame or _G[name .. "ButtonFrame"], on and db.hideButtons)
     ChatFont(cf)
 
     local tab = _G[name .. "Tab"]
@@ -389,6 +389,74 @@ local function ChatFrames()
     return list
 end
 
+---------------------------------------------------------------------------
+-- Chat buttons: shown, revealed on mouseover (Glass/ElvUI style) or hidden.
+-- Mouseover only changes alpha, so the buttons stay clickable and every
+-- native menu (chat settings, channels, social, voice) remains reachable.
+---------------------------------------------------------------------------
+local buttonDriver, buttonElapsed = nil, 0
+
+local function ButtonFrames()
+    local list = {}
+    for _, name in ipairs(BUTTONS) do
+        if type(_G[name]) == "table" then list[#list + 1] = _G[name] end
+    end
+    for _, cf in ipairs(ChatFrames()) do
+        local name = cf.GetName and cf:GetName() or ""
+        local column = cf.buttonFrame or _G[name .. "ButtonFrame"]
+        if type(column) == "table" then list[#list + 1] = column end
+    end
+    return list
+end
+
+local function Over(frame)
+    return type(frame) == "table" and frame.IsVisible and frame:IsVisible()
+        and frame.IsMouseOver and frame:IsMouseOver()
+end
+
+function ECh:ChatHovered(buttons)
+    for _, frame in ipairs(buttons or ButtonFrames()) do
+        if frame.IsShown and frame:IsShown() and frame.IsMouseOver and frame:IsMouseOver() then return true end
+    end
+    for _, cf in ipairs(ChatFrames()) do
+        local name = cf.GetName and cf:GetName() or ""
+        if Over(cf) or Over(cf.EverChatBG) or Over(_G[name .. "Tab"]) then return true end
+        local edit = cf.editBox or _G[name .. "EditBox"]
+        if type(edit) == "table" and edit.HasFocus and edit:HasFocus() then return true end
+    end
+    return false
+end
+
+function ECh:ButtonMode()
+    if not self.active then return "shown" end
+    return self.db.buttons or "mouseover"
+end
+
+function ECh:UpdateButtons()
+    local mode = self:ButtonMode()
+    local buttons = ButtonFrames()
+    local hovered = mode == "mouseover" and self:ChatHovered(buttons)
+    for _, frame in ipairs(buttons) do
+        SetHidden(frame, mode == "hidden")
+        SetFaded(frame, mode == "mouseover" and not hovered)
+    end
+    if buttonDriver then buttonDriver:SetShown(mode == "mouseover") end
+end
+
+function ECh:ApplyButtons()
+    if not buttonDriver then
+        buttonDriver = CreateFrame("Frame")
+        buttonDriver:Hide()
+        buttonDriver:SetScript("OnUpdate", function(_, delta)
+            buttonElapsed = buttonElapsed + (delta or 0)
+            if buttonElapsed < 0.1 then return end
+            buttonElapsed = 0
+            ECh:UpdateButtons()
+        end)
+    end
+    self:UpdateButtons()
+end
+
 local stickyNative = {}
 local function ApplySticky()
     if type(ChatTypeInfo) ~= "table" then return end
@@ -414,7 +482,7 @@ function ECh:Apply()
         local ok, err = pcall(self.SkinFrame, self, cf)
         if not ok then geterrorhandler()(err) end
     end
-    for _, name in ipairs(BUTTONS) do SetHidden(_G[name], self.active and self.db.hideButtons) end
+    self:ApplyButtons()
     ApplySticky()
     if self.ApplyExtras then self:ApplyExtras(ChatFrames()) end
 end
@@ -472,8 +540,10 @@ EC:RegisterModule("EverChat", {
           default = defaults.backgroundAlpha, apply = Apply },
         { type = "range", key = "padding", label = "Text padding", min = 0, max = 12,
           default = defaults.padding, apply = Apply },
-        { type = "toggle", key = "hideButtons", label = "Hide chat buttons", apply = Apply,
-          desc = "Hides the side button column, menu, channel and social buttons." },
+        { type = "select", key = "buttons", label = "Chat buttons", apply = Apply,
+          desc = "Menu, channel, social and voice buttons. Mouseover reveals them while the pointer is over chat.",
+          values = { { value = "mouseover", label = "Show on mouseover" }, { value = "shown", label = "Always shown" },
+                     { value = "hidden", label = "Hidden" } } },
         { type = "toggle", key = "shiftScroll", label = "Shift + mouse wheel jumps to top / bottom", apply = Apply },
         { type = "header", label = "Tabs and edit box" },
         { type = "toggle", key = "flatTabs", label = "Flat tabs", apply = Apply,

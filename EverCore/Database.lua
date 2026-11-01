@@ -5,7 +5,7 @@ local ADDON, EC = ...
 local DB = {}
 EC.Database = DB
 
-local SCHEMA = 4
+local SCHEMA = 5
 local moduleNames = { EverHeal = "EverHeals", EverTip = "EverTips" }
 
 -- Add migrations here as the schema changes: [n] = function(db) ... end
@@ -79,6 +79,18 @@ migrations[4] = function(db)
                     end
                 end
             end
+        end
+    end
+end
+
+-- EverChat: the hideButtons toggle became a buttons mode. Hidden buttons now
+-- default to mouseover reveal so the native chat menus stay reachable.
+migrations[5] = function(db)
+    for _, profile in pairs(db.profiles) do
+        local chat = type(profile.EverChat) == "table" and profile.EverChat
+        if chat and chat.hideButtons ~= nil then
+            if chat.buttons == nil then chat.buttons = chat.hideButtons and "mouseover" or "shown" end
+            chat.hideButtons = nil
         end
     end
 end

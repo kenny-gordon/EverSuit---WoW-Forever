@@ -447,12 +447,13 @@ function __seedLegacy()
                     bindings = {["shift-left"] = {type = "spell", spell = "Flash Heal"}} },
                 EverTip = {fontSize = 14, smallFontSize = 9},
                 EverTips = {fontSize = 16},
+                EverChat = {hideButtons = false},
                 EverFrames = {raid = {point = "TOPLEFT", relPoint = "TOPLEFT", x = 30, y = -40},
                     frames = {player = {point = "CENTER", relPoint = "CENTER", x = -260, y = -220},
                               target = {point = "CENTER", relPoint = "CENTER", x = 200, y = -220}}},
             },
             Other = { EverHeal = {grid = {point = "LEFT", relPoint = "LEFT", x = 99, y = 123}},
-                EverTip = {enabled = false} },
+                EverTip = {enabled = false}, EverChat = {hideButtons = true} },
         },
     }
 end

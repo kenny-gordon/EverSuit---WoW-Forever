@@ -468,7 +468,26 @@ if EverChat then
         check(ChatFrame1.lines[#ChatFrame1.lines] == __secret, "secret chat lines pass through")
         check(ChatFrame1Background.alpha == 0, "native chat textures are faded")
         check(ChatFrame1.EverChatBG, "chat frames have a flat background")
-        check(ChatFrame1ButtonFrame:IsShown() == false, "the chat button bar is hidden")
+        check(ChatFrame1ButtonFrame:IsShown() and ChatFrame1ButtonFrame:GetAlpha() == 0,
+            "chat buttons stay shown but faded until mouseover")
+        check(ChatFrameMenuButton:IsShown() and ChatFrameMenuButton:GetAlpha() == 0, "the chat menu button is faded, not removed")
+        ChatFrame1.mouseOver = true
+        ECh:UpdateButtons()
+        check(ChatFrame1ButtonFrame:GetAlpha() == 1 and ChatFrameMenuButton:GetAlpha() == 1,
+            "hovering chat reveals the buttons")
+        ChatFrame1.mouseOver = nil
+        ChatFrameMenuButton.mouseOver = true
+        ECh:UpdateButtons()
+        check(ChatFrameMenuButton:GetAlpha() == 1, "hovering a faded button keeps it revealed")
+        ChatFrameMenuButton.mouseOver = nil
+        ECh:UpdateButtons()
+        check(ChatFrame1ButtonFrame:GetAlpha() == 0, "buttons fade again when the pointer leaves")
+        EC.Options:SetOption("EverChat", "buttons", "hidden")
+        check(not ChatFrame1ButtonFrame:IsShown() and not ChatFrameMenuButton:IsShown(), "hidden mode removes the buttons")
+        EC.Options:SetOption("EverChat", "buttons", "shown")
+        check(ChatFrame1ButtonFrame:IsShown() and ChatFrame1ButtonFrame:GetAlpha() == 1
+            and ChatFrameMenuButton:IsShown() and ChatFrameMenuButton:GetAlpha() == 1, "shown mode restores the native buttons")
+        EC.Options:SetOption("EverChat", "buttons", "mouseover")
         check(ChatTypeInfo.GUILD.sticky == 1, "guild chat is sticky")
         ChatFrame1.scripts.OnMouseWheel(ChatFrame1, 1)
         local before = ChatFrame1.scrolled
