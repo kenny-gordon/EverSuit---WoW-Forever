@@ -1,5 +1,5 @@
 -- EverBags: setup, event wiring, slash commands (/eb).
--- v0.1.1: hideBlizzard defaults to true (replacement is verified).
+-- Only Blizzard's bag windows are hidden; the bag bar and micro menu stay.
 -- Combat: compact ordering is frozen during lockdown to prevent items
 -- jumping under the player's cursor mid-fight.
 local ADDON, EB = ...
@@ -54,10 +54,10 @@ local function ApplyNow()
         end
     end
     -- Blizzard's bag frames lose their events when hidden, so hiding is live
-    -- but showing them again waits for a reload.
+    -- but showing them again waits for a reload. Only the bag windows are
+    -- replaced: the bag bar and micro menu stay native (EverBars styles them).
     if EB.active and db.hideBlizzard and not EB.blizzardHidden then
         EC.Cleaner:Hide("containerFrames")
-        EC.Cleaner:Hide("bags")
         EB.blizzardHidden = true
     end
 end
@@ -84,9 +84,8 @@ EC:On("PLAYER_REGEN_ENABLED", Setup)
 local function RefreshVisible()
     if not (EB.window and EB.window:IsShown()) then return end
     if InCombatLockdown() and EB.layoutCfg.compact then
-        for _, s in ipairs(EB.window.slots) do
-            if s.bag then EB:UpdateSlot(s, s.bag, s.bagSlot) end
-        end
+        for _, s in ipairs(EB.window.slots) do EB:UpdateSlot(s) end
+        EB:UpdateFooter()
     else
         EB:Rebuild()
     end
@@ -96,24 +95,71 @@ EC:On("BAG_UPDATE_DELAYED", RefreshVisible)
 EC:On("BAG_UPDATE_COOLDOWN", RefreshVisible)
 EC:On("ITEM_LOCK_CHANGED", RefreshVisible)
 EC:On("PLAYER_ENTERING_WORLD", RefreshVisible)
+EC:On("INVENTORY_SEARCH_UPDATE", RefreshVisible)
+EC:On("PLAYER_MONEY", function()
+    if EB.window and EB.window:IsShown() then EB:UpdateFooter() end
+end)
 
 -- Deferred full rebuild after combat ends, so combat-time loot settles cleanly.
 EC:On("PLAYER_REGEN_ENABLED", function()
     if EB.ready and EB.window and EB.window:IsShown() then EB:Rebuild() end
 end)
 
--- Sync with the Blizzard bag keybind.
-if type(ToggleAllBags) == "function" then
-    pcall(hooksecurefunc, "ToggleAllBags", function()
-        if not EB.active or not EB.window then return end
-        EB.shownForMove = nil
-        if EB.window:IsShown() then
-            EB.window:Hide()
-        else
-            EB:Rebuild()
-            EB.window:Show()
-        end
-    end)
+---------------------------------------------------------------------------
+-- Open/close sync. Blizzard's bag functions keep running (its frames are
+-- only reparented), so the window mirrors IsBagOpen after every call. That
+-- covers the bag key, single-bag keys, the backpack and bag bar buttons and
+-- the automatic open/close at vendors, the bank, mail, trade and auctions.
+---------------------------------------------------------------------------
+local function AnyBagOpen()
+    if type(IsBagOpen) ~= "function" then return nil end
+    for _, bag in ipairs(EB.BAGS) do
+        local ok, open = pcall(IsBagOpen, bag)
+        if ok and open then return true end
+    end
+    return false
+end
+
+local function ShowWindow()
+    if EB.window:IsShown() then return end
+    EB:Rebuild()
+    EB.window:Show()
+end
+
+-- intent is used only when the client has no IsBagOpen: "open", "close" or "toggle".
+local function Sync(intent)
+    if not EB.active or not EB.window or EB.syncing then return end
+    EB.shownForMove = nil
+    local open = AnyBagOpen()
+    if open == nil then
+        if intent == "toggle" then open = not EB.window:IsShown() else open = intent == "open" end
+    end
+    EB.syncing = true
+    if open then ShowWindow() else EB.window:Hide() end
+    EB.syncing = nil
+end
+EB.Sync = Sync
+
+-- Closing the window (close button, Escape) closes Blizzard's bags too, so
+-- the next bag key press opens instead of closing an invisible bag.
+function EB:OnWindowHidden()
+    if EB.syncing or not EB.active then return end
+    if AnyBagOpen() and type(CloseAllBags) == "function" then
+        EB.syncing = true
+        pcall(CloseAllBags)
+        EB.syncing = nil
+    end
+end
+
+local HOOKS = {
+    ToggleAllBags = "toggle", ToggleBag = "toggle", ToggleBackpack = "toggle",
+    OpenAllBags = "open", OpenBag = "open", OpenBackpack = "open",
+    CloseAllBags = "close", CloseBag = "close", CloseBackpack = "close",
+}
+for name, intent in pairs(HOOKS) do
+    if type(_G[name]) == "function" then
+        pcall(hooksecurefunc, name, function() Sync(intent) end)
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -153,7 +199,7 @@ local function ResetPosition()
     EC:PrintAs("EverBags", "Position reset.")
 end
 
-local function SortBags()
+function EB:Sort()
     if C_Container and C_Container.SortBags then
         pcall(C_Container.SortBags)
     elseif _G.SortBags then
@@ -162,18 +208,19 @@ local function SortBags()
         EC:PrintAs("EverBags", "No sort API on this client.")
     end
 end
+local function SortBags() EB:Sort() end
 
+-- Goes through Blizzard's toggle so its open state stays in step.
 local function ToggleWindow()
     if not EB.active or not EB.window then
         EC:PrintAs("EverBags", "The bag window is disabled. Enable it on the EverBags options page.")
         return
     end
-    EB.shownForMove = nil
-    if EB.window:IsShown() then
-        EB.window:Hide()
+    if type(ToggleAllBags) == "function" then
+        ToggleAllBags()
     else
-        EB:Rebuild()
-        EB.window:Show()
+        EB.shownForMove = nil
+        if EB.window:IsShown() then EB.window:Hide() else ShowWindow() end
     end
 end
 
@@ -214,7 +261,7 @@ local function ApplySettings() EB:ApplySettings() end
 EC:RegisterModule("EverBags", {
     command  = "bags",
     shortcut = "/eb",
-    desc     = "One flat bag window with compact sorting.",
+    desc     = "Bagnon-style bag window with search, sort, money and compact sorting.",
     order    = 50,
     isReady  = function() return EB.db ~= nil end,
     notReady = "Not ready.",

@@ -106,6 +106,10 @@ function __setGroup(group)
 end
 function ReloadUI() __reloaded = true end
 function ToggleAllBags() __bagToggles = (__bagToggles or 0) + 1 end
+for _, name in ipairs({"OpenAllBags", "CloseAllBags", "ToggleBag", "ToggleBackpack", "OpenBag", "CloseBag",
+    "OpenBackpack", "CloseBackpack"}) do
+    _G[name] = function(...) __bagCalls = __bagCalls or {}; __bagCalls[#__bagCalls + 1] = name end
+end
 function GetMoney() __moneyReads = __moneyReads + 1; return __money end
 function GetFramerate() __fpsReads = __fpsReads + 1; return 60.4 end
 function GetNetStats() return 0, 0, 20, 42 end
@@ -206,6 +210,7 @@ function CreateFrame(kind, name, parent, template)
     end
     local f = new(kind, name, parent, template)
     __frames[#__frames + 1] = f
+    if template and __templates and __templates[template] then __templates[template](f) end
     return f
 end
 function M:CreateTexture(name, layer)
@@ -292,6 +297,8 @@ function M:GetName() return self.objectName end
 function M:GetObjectType() return self.kind end
 function M:IsForbidden() return self.forbidden or false end
 function M:SetScript(event, fn) self.scripts[event] = fn end
+function M:SetID(id) self.id = id end
+function M:GetID() return self.id or 0 end
 function M:GetScript(event) return self.scripts[event] end
 function M:HookScript(event, fn)
     local previous = self.scripts[event]

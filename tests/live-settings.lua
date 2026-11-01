@@ -255,7 +255,7 @@ if EverBags and EverBags.ready and EverBags.window then
     set("EverBags", "slotSize", 30)
     check(slot:GetWidth() == Px(30), "bag slot size applies live")
     set("EverBags", "fontSize", 14)
-    check(slot.count.fontSize == 14, "bag count font applies live")
+    check(slot.EverCount.fontSize == 14, "bag count font applies live")
     set("EverBags", "perRow", 4)
     local gridWidth = 4 * Px(30) + 3 * Px(EB.db.spacing)
     check(window.grid:GetWidth() == gridWidth, "bag layout applies live")
@@ -268,7 +268,7 @@ if EverBags and EverBags.ready and EverBags.window then
     set("EverBags", "fontSize", 15)
     check(window.grid:GetWidth() == gridWidth, "bag layout waits for combat to end")
     __fire("BAG_UPDATE_DELAYED")
-    check(window.grid:GetWidth() == gridWidth and slot:GetWidth() == Px(30) and slot.count.fontSize == 14,
+    check(window.grid:GetWidth() == gridWidth and slot:GetWidth() == Px(30) and slot.EverCount.fontSize == 14,
         "bag events retain the active layout while new settings are pending")
     ToggleAllBags(); ToggleAllBags()
     check(window.grid:GetWidth() == gridWidth and slot:GetWidth() == Px(30), "reopening bags cannot apply queued layout settings early")
@@ -277,7 +277,7 @@ if EverBags and EverBags.ready and EverBags.window then
     __inCombat = false
     __fire("PLAYER_REGEN_ENABLED")
     check(window.grid:GetWidth() == 6 * Px(32) + 5 * Px(EB.db.spacing)
-        and slot:GetWidth() == Px(32) and slot.count.fontSize == 15 and EB.layoutCfg.compact,
+        and slot:GetWidth() == Px(32) and slot.EverCount.fontSize == 15 and EB.layoutCfg.compact,
         "bag layout settings apply together after combat")
     set("EverBags", "enabled", false)
     check(not EB.active and not window:IsShown(), "the bag window can be turned off live")

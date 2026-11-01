@@ -134,6 +134,105 @@ if EverHeals and EverHeals.ready and EverHeals.partyContainer then
     EH:UpdateIndicators(cell)
 end
 
+if EverBags and EverBags.ready and EverBags.window then
+    local Bags, window = EverBags, EverBags.window
+
+    -- Replacing bag windows must never take away the bag bar or micro menu.
+    local bagsBar = BagsBar or CreateFrame("Frame", "BagsBar", UIParent)
+    local micro = MicroMenu or CreateFrame("Frame", "MicroMenu", UIParent)
+    local wasHidden = Bags.blizzardHidden
+    Bags.blizzardHidden = nil
+    Bags:ApplySettings()
+    check(not bagsBar.EverKilled and not micro.EverKilled, "EverBags keeps the native bag bar and micro menu")
+    Bags.blizzardHidden = wasHidden
+
+    local listed = false
+    for _, name in ipairs(UISpecialFrames) do listed = listed or name == "EverBagsFrame" end
+    check(listed, "Escape closes the bag window")
+
+    -- Slots are Blizzard item buttons, so native clicks, drags and tooltips work.
+    local nativeClick, nativeEnter = function() end, function(self) self.__entered = true end
+    __templates = { ContainerFrameItemButtonTemplate = function(f)
+        f.GetBagID = function(self) return self:GetParent():GetID() end
+        f.icon, f.Count = f:CreateTexture(), f:CreateFontString()
+        f:SetScript("OnClick", nativeClick)
+        f:SetScript("OnEnter", nativeEnter)
+    end }
+    local slot = Bags:CreateSlot(window.grid, 3, 7, Bags.layoutCfg)
+    __templates = nil
+    check(slot.everSecure and slot.template == "ContainerFrameItemButtonTemplate", "bag slots use the native item button template")
+    check(slot:GetBagID() == 3 and slot:GetID() == 7, "item buttons resolve their bag from the parent ID and slot from their own ID")
+    check(slot.scripts.OnClick == nativeClick, "native item click handling is not replaced")
+    check(slot.icon.alpha == 0 and slot.Count.alpha == 0 and slot.EverIcon ~= slot.icon and slot.EverCount ~= slot.Count,
+        "template art is faded, never overwritten")
+    slot.EverNew:Show()
+    slot.scripts.OnEnter(slot)
+    check(slot.__entered and not slot.EverNew:IsShown(), "hover keeps the native tooltip and clears the new-item glow")
+    slot:Hide()
+
+    -- Fallback slots still use, pick up and split items.
+    local fallback, used = window.slots[1], nil
+    local use = C_Container.UseContainerItem
+    C_Container.UseContainerItem = function(bag, s) used = {bag, s} end
+    fallback.scripts.OnClick(fallback, "RightButton")
+    C_Container.UseContainerItem = use
+    check(fallback.scripts.OnDragStart and used and used[1] == fallback.everBag and used[2] == fallback.everSlot,
+        "fallback slots use items and support dragging")
+
+    -- The window mirrors Blizzard's bag state through every open/close path.
+    local open = {}
+    IsBagOpen = function(id) return open[id] end
+    window:Hide()
+    open[0] = true; OpenBackpack()
+    check(window:IsShown(), "opening the backpack opens the window")
+    open[0] = nil; CloseBackpack()
+    check(not window:IsShown(), "closing the backpack closes the window")
+    open[2] = true; ToggleBag(2)
+    check(window:IsShown(), "single-bag keys open the window")
+    __bagCalls = {}
+    window:Hide()
+    check(__bagCalls[1] == "CloseAllBags" and not window:IsShown(), "closing the window closes Blizzard's bags too")
+    for bag = 0, 5 do open[bag] = true end
+    OpenAllBags(MerchantFrame)
+    check(window:IsShown(), "vendors, mail and the bank open the window")
+    for bag = 0, 5 do open[bag] = nil end
+    CloseAllBags()
+    check(not window:IsShown(), "closing all bags closes the window")
+    IsBagOpen = nil
+
+    -- Search, junk marker, money and free-slot footer.
+    local info = C_Container.GetContainerItemInfo
+    C_Container.GetContainerItemInfo = function(bag, s)
+        if bag == 0 and s == 1 then return {iconFileID = 1, itemName = "Copper Ore", quality = 0, stackCount = 5} end
+    end
+    __money = 123456
+    local getMoney = GetMoney
+    GetMoney = function() return __money end
+    window:Show()
+    Bags:Rebuild()
+    local ore = window.pool[0][1]
+    check(ore.EverCount:GetText() == "5" and ore.EverJunk:IsShown(), "stack counts and junk markers show")
+    check(window.free:GetText() == "6/12 free", "free slots show in the footer: " .. window.free:GetText())
+    check(window.money:GetText() == "12g 34s 56c", "money shows in the footer: " .. tostring(window.money:GetText()))
+    window.search:SetText("ore")
+    check(not ore.EverDim:IsShown() and window.pool[0][2].EverDim:IsShown(), "search dims items that do not match")
+    window.search:SetText("linen")
+    check(ore.EverDim:IsShown(), "search hides non-matching items")
+    local searched
+    C_Container.SetItemSearch = function(text) searched = text end
+    window.search:SetText("ore")
+    check(searched == "ore" and Bags.nativeSearch, "Blizzard's item search is used when available")
+    window:Hide()
+    check(window.search:GetText() == "" and searched == "", "closing the window clears the search")
+    C_Container.SetItemSearch = nil
+    C_Container.GetContainerItemInfo = info
+    GetMoney = getMoney
+    __sorted = nil
+    window.sort.scripts.OnClick(window.sort, "LeftButton")
+    check(__sorted, "the sort button sorts bags")
+    Bags:SetSearch("")
+end
+
 if EverBars then
     local EB = EverBars
     check(EC:IsModuleReady("EverBars"), "EverBars is ready")

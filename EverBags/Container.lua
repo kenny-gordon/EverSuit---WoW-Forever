@@ -1,17 +1,55 @@
 -- EverBags: the single merged bag window, Bagnon-style.
--- All player bags (0..5) flow into one grid, perRow slots wide. When
--- db.compact is on, filled slots pack to the front and empty slots trail.
--- Click routing still uses each slot's underlying (bag, bagSlot).
---
--- On show, we clear the "new item" glow on every filled slot if the client
--- exposes SetContainerItemNewItemByID. If absent, the glow persists until
--- the next BAG_UPDATE that Blizzard itself clears — acceptable degradation.
+-- All player bags (0..5, including the reagent bag) flow into one grid,
+-- perRow slots wide. When db.compact is on, filled slots pack to the front
+-- and empty slots trail. Slots are pooled per (bag, slot) so each button
+-- keeps its bag parent and ID; only its position changes.
+-- Header: title, item search, sort and close. Footer: free slots and money.
 local ADDON, EB = ...
 local EC = _G.EverCore
 local Px = EC.Px
+local UI = EC.UI
 
 local WINDOW_BG     = EC.Skin.colors.window
 local WINDOW_BORDER = EC.Skin.colors.border
+local HEADER, FOOTER, PAD = 26, 20, 6
+local MIN_WIDTH = 210
+
+EB.BAGS = { 0, 1, 2, 3, 4, 5 }
+
+local function Money()
+    local copper = GetMoney and GetMoney() or 0
+    if GetMoneyString then
+        local ok, text = pcall(GetMoneyString, copper, true)
+        if ok and text then return text end
+    end
+    return string.format("%dg %ds %dc", math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100)
+end
+
+function EB:UpdateFooter()
+    local f = EB.window
+    if not f then return end
+    local free, total = 0, 0
+    for _, bag in ipairs(EB.BAGS) do
+        local okN, n = pcall(C_Container.GetContainerNumSlots, bag)
+        if okN and n then total = total + n end
+        local okF, nf = pcall(C_Container.GetContainerNumFreeSlots, bag)
+        if okF and nf then free = free + nf end
+    end
+    f.free:SetText(string.format("%d/%d free", free, total))
+    f.money:SetText(Money())
+end
+
+function EB:SetSearch(text)
+    text = text or ""
+    EB.searchText = text
+    EB.nativeSearch = C_Container and C_Container.SetItemSearch ~= nil
+    if EB.nativeSearch then pcall(C_Container.SetItemSearch, text) end
+    if EB.window and EB.window:IsShown() then
+        for _, s in ipairs(EB.window.slots) do
+            if s:IsShown() then EB:UpdateSlot(s) end
+        end
+    end
+end
 
 function EB:CreateWindow()
     local db = EB.layoutCfg
@@ -34,20 +72,21 @@ function EB:CreateWindow()
             EB:SavePosition()
         end
     end)
-
-    -- Mark items as no-longer-new when the window opens.
-    f:SetScript("OnShow", function(self)
-        if not (C_Container and C_Container.SetContainerItemNewItemByID) then return end
-        for _, s in ipairs(self.slots) do
-            if s.bag and s.bagSlot and s.itemID then
-                pcall(C_Container.SetContainerItemNewItemByID, s.bag, s.bagSlot, false)
-            end
-        end
+    f:SetScript("OnShow", function() EB:UpdateFooter() end)
+    f:SetScript("OnHide", function(self)
+        if self.search:GetText() ~= "" then self.search:SetText("") end
+        self.search:ClearFocus()
+        if EB.OnWindowHidden then EB:OnWindowHidden() end
     end)
+
+    -- Escape closes the window like any Blizzard panel.
+    if type(UISpecialFrames) == "table" then
+        table.insert(UISpecialFrames, "EverBagsFrame")
+    end
 
     local title = f:CreateFontString(nil, "OVERLAY")
     EC.Media:SetFont(title, db.fontSize or 12, "OUTLINE")
-    title:SetPoint("TOPLEFT", f, "TOPLEFT", Px(8), -Px(6))
+    title:SetPoint("TOPLEFT", f, "TOPLEFT", Px(8), -Px(7))
     title:SetText("Bags")
 
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
@@ -55,14 +94,38 @@ function EB:CreateWindow()
     close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -Px(2), -Px(2))
     close:SetScript("OnClick", function() f:Hide() end)
 
+    local sort = UI.Button(f, "Sort", 42, 18, function() EB:Sort() end)
+    sort:SetPoint("RIGHT", close, "LEFT", -Px(4), 0)
+    UI.Tooltip(sort, "Sort bags", "Runs Blizzard's bag cleanup.")
+
+    local search = UI.EditBox(f, 100, 18, "Search")
+    search:SetPoint("LEFT", title, "RIGHT", Px(8), 0)
+    search:SetPoint("RIGHT", sort, "LEFT", -Px(6), 0)
+    search:HookScript("OnTextChanged", function(self) EB:SetSearch(self:GetText()) end)
+    search:SetScript("OnEnterPressed", search.ClearFocus)
+
     local grid = CreateFrame("Frame", nil, f)
-    grid:SetPoint("TOPLEFT", f, "TOPLEFT", Px(6), -Px(24))
+    grid:SetPoint("TOPLEFT", f, "TOPLEFT", Px(PAD), -Px(HEADER))
+
+    local free = UI.Text(f, "", 11, UI.colors.muted)
+    free:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", Px(8), Px(6))
+    local money = UI.Text(f, "", 11)
+    money:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -Px(8), Px(6))
+    money:SetJustifyH("RIGHT")
+
     f.grid = grid
     f.slots = {}
-    f.title = title
-    f.close = close
-
+    f.pool = {}
+    f.title, f.close, f.sort, f.search = title, close, sort, search
+    f.free, f.money = free, money
     return f
+end
+
+-- Every slot that was ever created, displayed or not.
+function EB:EachPooled(fn)
+    for _, bagSlots in pairs(EB.window.pool) do
+        for _, s in pairs(bagSlots) do fn(s) end
+    end
 end
 
 -- Re-applies size and font settings to the existing window and slots.
@@ -70,7 +133,7 @@ function EB:Restyle()
     local f = EB.window
     if not f then return end
     EC.Media:SetFont(f.title, EB.layoutCfg.fontSize or 12, "OUTLINE")
-    for _, s in ipairs(f.slots) do EB:StyleSlot(s, EB.layoutCfg) end
+    EB:EachPooled(function(s) EB:StyleSlot(s, EB.layoutCfg) end)
     if f:IsShown() then EB:Rebuild() else EB:Layout() end
 end
 
@@ -82,7 +145,7 @@ function EB:Layout()
     local slots = EB.window.slots
     local n = EB.window.grid.slotCount or 0
     if n == 0 then
-        EB.window:SetSize(Px(120), Px(60))
+        EB.window:SetSize(Px(MIN_WIDTH), Px(HEADER + FOOTER + PAD))
         return
     end
     local rows = math.ceil(n / perRow)
@@ -99,7 +162,19 @@ function EB:Layout()
     local gridW = perRow * size + (perRow - 1) * sp
     local gridH = rows   * size + (rows   - 1) * sp
     EB.window.grid:SetSize(gridW, gridH)
-    EB.window:SetSize(gridW + Px(12), gridH + Px(24) + Px(6))
+    EB.window:SetSize(math.max(gridW + Px(PAD * 2), Px(MIN_WIDTH)),
+        gridH + Px(HEADER) + Px(FOOTER) + Px(PAD))
+end
+
+function EB:Slot(bag, slot)
+    local pool = EB.window.pool
+    pool[bag] = pool[bag] or {}
+    local s = pool[bag][slot]
+    if not s then
+        s = EB:CreateSlot(EB.window.grid, bag, slot, EB.layoutCfg)
+        pool[bag][slot] = s
+    end
+    return s
 end
 
 function EB:Rebuild()
@@ -107,49 +182,41 @@ function EB:Rebuild()
     local db = EB.layoutCfg
 
     local all, filled, empty = {}, {}, {}
-    for bag = 0, 5 do
+    for _, bag in ipairs(EB.BAGS) do
         local ok, n = pcall(C_Container.GetContainerNumSlots, bag)
-        if ok and n and n > 0 then
-            for slot = 1, n do
-                local e = { bag = bag, slot = slot }
-                all[#all + 1] = e
-                local info = C_Container.GetContainerItemInfo(bag, slot)
-                if info and info.iconFileID then
-                    filled[#filled + 1] = e
-                else
-                    empty[#empty + 1] = e
-                end
+        n = ok and n or 0
+        for slot = 1, n do
+            local s = EB:Slot(bag, slot)
+            all[#all + 1] = s
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info and info.iconFileID then
+                filled[#filled + 1] = s
+            else
+                empty[#empty + 1] = s
             end
         end
+        -- Bags that shrank or were removed leave stale buttons behind.
+        for slot, s in pairs(EB.window.pool[bag] or {}) do
+            if slot > n then s:Hide() end
+        end
     end
 
-    local visual
+    local visual = all
     if db.compact then
         visual = {}
-        for _, e in ipairs(filled) do visual[#visual + 1] = e end
-        for _, e in ipairs(empty)  do visual[#visual + 1] = e end
-    else
-        visual = all
+        for _, s in ipairs(filled) do visual[#visual + 1] = s end
+        for _, s in ipairs(empty)  do visual[#visual + 1] = s end
     end
 
-    local total = #visual
     local slots = EB.window.slots
-
-    for i = 1, total do
-        if not slots[i] then
-            slots[i] = EB:CreateSlot(EB.window.grid, i, db)
-        end
-        slots[i]:Show()
+    for i = #slots, 1, -1 do slots[i] = nil end
+    for i, s in ipairs(visual) do
+        slots[i] = s
+        s:Show()
+        EB:UpdateSlot(s)
     end
-    for i = total + 1, #slots do
-        slots[i]:Hide()
-    end
-    EB.window.grid.slotCount = total
-
-    for i = 1, total do
-        local e = visual[i]
-        EB:UpdateSlot(slots[i], e.bag, e.slot)
-    end
+    EB.window.grid.slotCount = #visual
 
     EB:Layout()
+    EB:UpdateFooter()
 end

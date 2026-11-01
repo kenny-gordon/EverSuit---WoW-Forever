@@ -171,6 +171,33 @@ Research: [Grid2](https://github.com/michaelnpsp/Grid2),
 [ElvUI](https://github.com/tukui-org/ElvUI). The code is written
 independently; no third-party code or assets are bundled.
 
+## EverBags
+EverBags is a one-window bag view in the style of
+[Bagnon](https://github.com/Jaliborc/BagBrother) and
+[AdiBags](https://github.com/AdiAddons/AdiBags). It sits on the right edge by
+default. A flat header holds the title, item search, a Sort button and Close.
+A footer shows free/total slots and your money.
+
+- **Native item buttons:** like Bagnon and AdiBags, each slot is built on
+  Blizzard's `ContainerFrameItemButtonTemplate`, and Blizzard's click, drag and
+  tooltip handlers are left untouched. Everything the default bags do still
+  works: using items in combat, shift-click links, ctrl-click dress-up, drag and
+  drop, stack splitting, socketing, selling and buyback prompts at vendors, and
+  bag item tooltips with comparison. Only the template's art is faded; the flat
+  border, quality color, count, quest, junk and new-item markers are drawn on top.
+- **Opens and closes with Blizzard's bags:** the window mirrors `IsBagOpen`
+  after every Blizzard open, close or toggle call. That covers the bag key,
+  single-bag keys, the backpack and bag bar buttons, and automatic opening at
+  vendors, mail, the bank, trade and the auction house. Closing the window
+  (Close or Escape) also closes Blizzard's bags.
+- **Search:** uses Blizzard's item search when the client has it (so
+  item-type words work), otherwise matches item names. Non-matching slots are
+  dimmed; the search clears when the window closes.
+- **Compression:** filled slots come first and empty slots last, frozen during
+  combat so items never move under the cursor.
+- **Only the bag windows are replaced.** The bag bar and micro menu stay native;
+  EverBars can fade them.
+
 ## EverPanel
 EverPanel is an independent EverCore-dependent information bar, written for the
 suite rather than copied from
