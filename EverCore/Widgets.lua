@@ -44,7 +44,7 @@ function UI.Text(parent, text, size, color, layer)
     return fs
 end
 
--- Adds a hover tooltip; uses GameTooltip so EverTip's skin applies.
+-- Adds a hover tooltip; uses GameTooltip so EverTips's skin applies.
 function UI.Tooltip(frame, title, desc)
     if not desc or desc == "" then return end
     frame:HookScript("OnEnter", function(self)

@@ -1,7 +1,6 @@
 -- EverFrames: setup, settings, and slash commands (/ef).
 -- Solo: player, target, targettarget, focus, pet.
--- Party and Raid are built here only when EverHeal is NOT installed, so
--- installing EverHeal does not produce duplicate group grids.
+-- Party and raid are built only when this module owns those capabilities.
 -- Boss frames are always EverFrames' job.
 local ADDON, EF = ...
 local EC = _G.EverCore
@@ -16,12 +15,14 @@ local defaults = {
         focus        = { point = "CENTER", relPoint = "CENTER", x = 0,    y = -300, width = 220, height = 30, powerHeight = 4 },
     },
     party = { point = "LEFT",    relPoint = "LEFT",    x = 30,  y = 0,   width = 170, height = 40, powerHeight = 3, spacing = 2, fontSize = 11 },
-    raid  = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 30,  y = -40, width = 96,  height = 38, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 10 },
+    raid  = { point = "LEFT",    relPoint = "LEFT",    x = 30,  y = 0,   width = 96,  height = 38, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 10 },
     boss  = { point = "RIGHT",   relPoint = "RIGHT",   x = -30, y = 150, width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
 }
 
 local singles = { "player", "pet", "target", "targettarget", "focus" }
 local groupOrder = { "Party", "Raid", "Boss" }
+for _, cfg in pairs(defaults.frames) do cfg.auras = EC.DeepCopy(EC.Auras.defaults) end
+for _, key in ipairs(groupOrder) do defaults[key:lower()].auras = EC.DeepCopy(EC.Auras.defaults) end
 
 local function ApplyPosition(f, cfg)
     f:ClearAllPoints()
@@ -39,13 +40,8 @@ local function MakeUnits(prefix, count)
     return t
 end
 
--- True when EverHeal is installed. Checked at Setup time so addon load
--- order does not matter (EverHeal can load before or after EverFrames).
-local function HealIsLoaded()
-    local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-    if not fn then return false end
-    local ok, loaded = pcall(fn, "EverHeal")
-    return ok and loaded and true or false
+local function Owns(capability)
+    return EC:OwnsCapability("EverFrames", capability)
 end
 
 ---------------------------------------------------------------------------
@@ -56,7 +52,7 @@ local function BuildGroup(key, units, cfg, driver, opts)
     local perColumn = (key == "Raid") and (cfg.perColumn or 5) or #units
     if key ~= "Raid" then perColumn = #units end
     local cols = math.ceil(#units / perColumn)
-    local w, h, sp = Px(cfg.width), Px(cfg.height), Px(cfg.spacing or 2)
+    local w, h, sp = Px(cfg.width), Px(cfg.height + EC.Auras:GetHeight(cfg)), Px(cfg.spacing or 2)
 
     local c = CreateFrame("Frame", "EverFrames" .. key .. "Container", UIParent)
     c:SetSize(cols * w + (cols - 1) * sp, perColumn * h + (perColumn - 1) * sp)
@@ -94,7 +90,6 @@ local function Setup()
     if EF.ready or InCombatLockdown() then return end
     local db = EC:GetModuleDB("EverFrames", defaults)
     EF.db = db
-    local healPresent = HealIsLoaded()
 
     for _, unit in ipairs(singles) do
         local cfg = db.frames[unit]
@@ -111,12 +106,12 @@ local function Setup()
         end
     end
 
-    -- Party and Raid belong to EverHeal when it is installed. EverFrames
-    -- builds them only as a fallback for players running EverFrames alone.
-    if not healPresent then
+    if Owns("partyFrames") then
         EF.groups.Party = BuildGroup("Party", MakeUnits("party", 4), db.party,
             "[group:raid] hide; [group:party] show; hide",
             { fadeRange = true, roster = true })
+    end
+    if Owns("raidFrames") then
         EF.groups.Raid = BuildGroup("Raid", MakeUnits("raid", 40), db.raid,
             "[group:raid] show; hide",
             { fadeRange = true, roster = true })
@@ -127,10 +122,8 @@ local function Setup()
 
     if db.hideBlizzard then
         local groups = { "player", "pet", "target", "focus", "boss" }
-        if not healPresent then
-            groups[#groups + 1] = "party"
-            groups[#groups + 1] = "raid"
-        end
+        if Owns("partyFrames") then groups[#groups + 1] = "party" end
+        if Owns("raidFrames") then groups[#groups + 1] = "raid" end
         for _, group in ipairs(groups) do
             EC.Cleaner:Hide(group)
         end
@@ -145,10 +138,19 @@ EC:On("PLAYER_REGEN_ENABLED", Setup) -- if we logged in during combat
 ---------------------------------------------------------------------------
 -- Unlock / lock (preview mode)
 ---------------------------------------------------------------------------
-local function SetUnlocked(state, quiet)
+local function SetUnlocked(state, quiet, group)
     if InCombatLockdown() then
         EC:PrintAs("EverFrames", "Can't change lock state in combat.")
         return
+    end
+    local previewGroup = EC.UnitFrame.PreviewGroup(group)
+    if state and not previewGroup then
+        EC:PrintAs("EverFrames", "Usage: /ef unlock [party|raid]")
+        return false
+    end
+    if state and group and group ~= "" and not EF.groups[previewGroup] then
+        EC:PrintAs("EverFrames", "Another module owns those group frames; use its options page.")
+        return false
     end
     EF.unlocked = state
 
@@ -174,7 +176,7 @@ local function SetUnlocked(state, quiet)
             if g.driver then
                 if state then
                     UnregisterStateDriver(g.container, "visibility")
-                    g.container:Show()
+                    g.container:SetShown(key == previewGroup)
                 else
                     RegisterStateDriver(g.container, "visibility", g.driver)
                 end
@@ -248,10 +250,12 @@ local function SizeOptions(list, label, path, d, extra)
         add({ type = "range", key = path .. ".perColumn", label = "Frames per column", min = 1, max = 40,
               default = d.perColumn })
     end
+    EC.Auras:AppendOptions(list, path .. ".auras", extra and extra.hidden)
 end
 
 local function BuildOptions()
-    local healHidden = function() return HealIsLoaded() end
+    local partyHidden = function() return not Owns("partyFrames") end
+    local raidHidden = function() return not Owns("raidFrames") end
     local list = {
         { type = "header", label = "General" },
         { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard unit frames", reload = true,
@@ -263,17 +267,25 @@ local function BuildOptions()
             { label = "Reset positions", confirm = "Click again to reset", width = 160,
               func = ResetPositions },
         } },
+        { type = "buttons", hidden = function() return partyHidden() and raidHidden() end, buttons = {
+            { label = "Preview party", width = 140, func = function() SetUnlocked(true, false, "party") end },
+            { label = "Preview raid", width = 140, func = function() SetUnlocked(true, false, "raid") end },
+        } },
     }
     for _, unit in ipairs({ "player", "target", "targettarget", "pet", "focus" }) do
         SizeOptions(list, FRAME_LABELS[unit], "frames." .. unit, defaults.frames[unit])
     end
-    list[#list + 1] = { type = "header", label = "Party and raid",
-        hidden = function() return not HealIsLoaded() end }
-    list[#list + 1] = { type = "text", hidden = function() return not HealIsLoaded() end,
-        text = "EverHeal is installed, so it handles party and raid frames. "
-            .. "Set them up on the EverHeal page." }
-    SizeOptions(list, "Party", "party", defaults.party, { spacing = true, hidden = healHidden })
-    SizeOptions(list, "Raid", "raid", defaults.raid, { spacing = true, perColumn = true, hidden = healHidden })
+    for _, entry in ipairs({ { "Party", "partyFrames" }, { "Raid", "raidFrames" } }) do
+        local label, capability = entry[1], entry[2]
+        list[#list + 1] = { type = "text", hidden = function() return Owns(capability) end,
+            text = function()
+                local owner = EC:GetProvider(capability)
+                return label .. " frames and their auras are handled by "
+                    .. (owner and owner.name or "Blizzard") .. "."
+            end }
+    end
+    SizeOptions(list, "Party", "party", defaults.party, { spacing = true, hidden = partyHidden })
+    SizeOptions(list, "Raid", "raid", defaults.raid, { spacing = true, perColumn = true, hidden = raidHidden })
     SizeOptions(list, "Boss", "boss", defaults.boss, { spacing = true })
     return list
 end
@@ -283,11 +295,13 @@ EC:RegisterModule("EverFrames", {
     shortcut = "/ef",
     desc     = "Player, target, focus, pet and boss frames.",
     order    = 10,
+    provides = { partyFrames = 10, raidFrames = 10 },
     isReady  = function() return EF.ready end,
     db       = function() return EF.db end,
     setMoveMode = SetUnlocked,
     commands = {
-        { name = "unlock", desc = "preview frames and drag them", run = function() SetUnlocked(true) end },
+        { name = "unlock", usage = "[party|raid]", desc = "preview frames and the selected group",
+          run = function(rest) SetUnlocked(true, false, rest) end },
         { name = "lock",   desc = "lock frames",                  run = function() SetUnlocked(false) end },
         { name = "reset",  desc = "reset positions",              run = ResetPositions },
     },

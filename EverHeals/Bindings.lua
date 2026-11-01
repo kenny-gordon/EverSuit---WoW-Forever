@@ -1,4 +1,4 @@
--- EverHeal: click-cast binding editor shown on the EverHeal page of the
+-- EverHeals: click-cast binding editor shown on the EverHeals page of the
 -- Ever options window. It edits the same bindings as /eh bind and /eh unbind.
 local ADDON, EH = ...
 local EC = _G.EverCore

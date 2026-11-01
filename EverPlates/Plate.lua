@@ -79,6 +79,7 @@ local function ApplyPlateLayout(f, db)
     EC.Media:SetFont(f.name, db.nameFontSize or 11, "OUTLINE")
     f.name:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, inset)
     f.name:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -inset, inset)
+    EC.Auras:Layout(f.auras, db)
 end
 
 -- Re-applies size and name font to every overlay after a settings change.
@@ -121,6 +122,17 @@ function EP:SkinPlate(plate, unit)
 
         f.health = health
         f.name = name
+        f.auras = EC.Auras:Create(f, unit, self.db, true)
+        if uf.BuffFrame then
+            local originalAlpha = uf.BuffFrame:GetAlpha()
+            if f.auras then
+                f.auras.onAvailability = function(available)
+                    uf.BuffFrame:SetAlpha(available and 0 or originalAlpha)
+                end
+            elseif EC.Auras:IsSupported() then
+                uf.BuffFrame:SetAlpha(0)
+            end
+        end
         f:SetScript("OnEvent", function(frame)
             EP:UpdatePlate(frame)
         end)
@@ -135,6 +147,7 @@ function EP:SkinPlate(plate, unit)
     end
     f:UnregisterAllEvents()
     f.unit = unit
+    EC.Auras:SetUnit(f.auras, unit)
     self.platesByUnit[unit] = f
     for _, event in ipairs({
         "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE",

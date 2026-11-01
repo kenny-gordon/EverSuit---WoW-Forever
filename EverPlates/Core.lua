@@ -10,6 +10,7 @@ local defaults = {
     height      = 10,
     nameFontSize = 11,
     threatColor = true,
+    auras = EC.DeepCopy(EC.Auras.defaults),
 }
 
 local function RefreshAll()
@@ -47,6 +48,7 @@ local function Setup()
         if frame then
             EP.platesByUnit[unit] = nil
             frame:UnregisterAllEvents()
+            EC.Auras:Deactivate(frame.auras)
             frame.unit = nil
             frame:Hide()
         end
@@ -104,3 +106,4 @@ EC:RegisterModule("EverPlates", {
         } },
     },
 })
+EC.Auras:AppendOptions(EC:GetModule("EverPlates").options, "auras")

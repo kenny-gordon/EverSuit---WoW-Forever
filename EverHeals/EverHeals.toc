@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: EverHeal
+## Title: EverHeals
 ## Notes: 40-man secure click-casting raid grid for the Ever Suite.
 ## Author: Ken Gordon
 ## Version: 0.1.0

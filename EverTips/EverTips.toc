@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: EverTip
+## Title: EverTips
 ## Notes: Flat dark tooltips with exact 1px borders for the Ever Suite.
 ## Author: Ken Gordon
 ## Version: 0.1.0

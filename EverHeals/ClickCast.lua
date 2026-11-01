@@ -1,4 +1,4 @@
--- EverHeal: secure click-casting bindings.
+-- EverHeals: secure click-casting bindings.
 -- Bindings live in EH.db.bindings[combo] = { type = "...", <valuetype> = "..." }
 -- and are applied to each cell's SecureActionButton attributes out of combat.
 -- Combat-time calls are queued on cell.EHpending and retried on PLAYER_REGEN_ENABLED.
@@ -226,7 +226,7 @@ function EH.ClickCast:Bind(combo, atype, value)
         action[atype] = value
     end
     if not self:Set(normalized, action) then
-        return false, "EverHeal isn't ready yet."
+        return false, "EverHeals isn't ready yet."
     end
     local msg = "Bound " .. normalized .. " -> " .. self:Describe(action) .. "."
     if InCombatLockdown() then msg = msg .. " Applies after combat." end

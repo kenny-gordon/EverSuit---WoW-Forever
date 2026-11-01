@@ -1,4 +1,4 @@
--- EverTip: applies the flat Ever look to Blizzard tooltip frames.
+-- EverTips: applies the flat Ever look to Blizzard tooltip frames.
 -- One skin per frame: solid 1px-bordered background, no NineSlice, no stone.
 -- Re-hides the client's backdrop after each SetBackdrop call so the skin
 -- survives item/unit tooltip refreshes.
@@ -38,8 +38,8 @@ local function HideDefault(tt)
 end
 
 function ET:SkinTooltip(tt)
-    if not tt or tt.EverTipSkinned or tt:IsForbidden() then return false end
-    tt.EverTipSkinned = true
+    if not tt or tt.EverTipsSkinned or tt:IsForbidden() then return false end
+    tt.EverTipsSkinned = true
 
     HideDefault(tt)
     EC.Skin.Flat(tt, BG, BORDER)

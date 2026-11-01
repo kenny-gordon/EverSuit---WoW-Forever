@@ -5,10 +5,37 @@ local ADDON, EC = ...
 local DB = {}
 EC.Database = DB
 
-local SCHEMA = 1
+local SCHEMA = 2
+local moduleNames = { EverHeal = "EverHeals", EverTip = "EverTips" }
 
 -- Add migrations here as the schema changes: [n] = function(db) ... end
 local migrations = {}
+migrations[2] = function(db)
+    local function AlignStockRaid(root, name, raidKey, partyKey, point, x, y)
+        local module = root[name]
+        local raid = module and module[raidKey]
+        if not raid or raid.point ~= point or (raid.relPoint or point) ~= point or raid.x ~= x or raid.y ~= y then return end
+        local party = module[partyKey] or { point = "LEFT", relPoint = "LEFT", x = 30, y = 0 }
+        raid.point, raid.relPoint = party.point or "LEFT", party.relPoint or party.point or "LEFT"
+        raid.x, raid.y = party.x or 30, party.y or 0
+    end
+    local function RenameModules(root)
+        for old, new in pairs(moduleNames) do
+            if type(root[old]) == "table" then
+                if root[new] == nil then
+                    root[new] = root[old]
+                else
+                    EC.MergeDefaults(root[new], root[old])
+                end
+                root[old] = nil
+            end
+        end
+        AlignStockRaid(root, "EverHeals", "grid", "partyGrid", "CENTER", 0, 0)
+        AlignStockRaid(root, "EverFrames", "raid", "party", "TOPLEFT", 30, -40)
+    end
+    RenameModules(db.global)
+    for _, profile in pairs(db.profiles) do RenameModules(profile) end
+end
 
 function DB:Init()
     if self.ready then return end
@@ -21,7 +48,7 @@ function DB:Init()
     EC.priorSessions = (type(db.probe) == "table" and tonumber(db.probe.sessions)) or 0
 
     EC.MergeDefaults(db, {
-        schema = SCHEMA,
+        schema = 0,
         global = {},
         profiles = {},
         profileKeys = {},
@@ -50,6 +77,7 @@ end
 -- scope: "profile" (default, per-character profile) or "global" (account-wide).
 function EC:GetModuleDB(name, defaults, scope)
     DB:Init()
+    name = moduleNames[name] or name
     local root
     if scope == "global" then
         root = EverSuiteDB.global

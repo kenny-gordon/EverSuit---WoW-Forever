@@ -1,4 +1,4 @@
--- EverCore: shared unit-frame updaters, used by EverFrames and EverHeal.
+-- EverCore: shared unit-frame updaters, used by EverFrames and EverHeals.
 -- Each module still owns its own frames (different templates, layouts,
 -- secure attributes). Only the per-frame logic is shared here.
 --
@@ -10,6 +10,12 @@
 local ADDON, EC = ...
 EC.UnitFrame = EC.UnitFrame or {}
 local UF = EC.UnitFrame
+
+function UF.PreviewGroup(group)
+    if not group or group == "" then return (IsInRaid and IsInRaid()) and "Raid" or "Party" end
+    if group == "party" then return "Party" end
+    if group == "raid" then return "Raid" end
+end
 
 ---------------------------------------------------------------------------
 -- Color / formatting
@@ -169,6 +175,7 @@ function UF.UpdateAll(self)
     UF.UpdatePower(self)
     UF.UpdateName(self)
     UF.UpdateStatus(self)
+    EC.Auras:Update(self.auras)
 end
 
 ---------------------------------------------------------------------------

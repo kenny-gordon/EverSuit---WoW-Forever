@@ -69,6 +69,8 @@ end
 -- EC:RegisterModule("EverFrames", {
 --     command  = "frames",          -- /ever frames <cmd>
 --     shortcut = "/ef",             -- optional standalone slash command
+--     aliases  = { "oldname" },     -- additional /ever command names
+--     provides = { partyFrames = 10, raidFrames = 10 }, -- higher weight owns the feature
 --     desc     = "...",             -- one line, shown in help and options
 --     order    = 10,                -- sidebar / help order
 --     isReady  = function() return EF.ready end,
@@ -91,6 +93,7 @@ function EC:RegisterModule(name, info)
 
     commandIndex[name:lower()] = name
     if info.command then commandIndex[info.command:lower()] = name end
+    for _, alias in ipairs(info.aliases or {}) do commandIndex[alias:lower()] = name end
 
     if info.shortcut then
         local key = name:upper()
@@ -101,7 +104,25 @@ function EC:RegisterModule(name, info)
 end
 
 function EC:GetModule(name)
-    return self.modules[name]
+    return self.modules[name] or self.modules[commandIndex[name:lower()]]
+end
+
+-- Resolve registered providers, not setup order: every addon registers before login.
+function EC:GetProvider(capability)
+    local winner, best
+    for _, info in pairs(self.modules) do
+        local weight = info.provides and info.provides[capability]
+        if weight and (not best or weight > best
+            or (weight == best and info.name < winner.name)) then
+            winner, best = info, weight
+        end
+    end
+    return winner
+end
+
+function EC:OwnsCapability(name, capability)
+    local owner = self:GetProvider(capability)
+    return owner ~= nil and owner.name == name
 end
 
 function EC:GetModules()
@@ -152,8 +173,9 @@ function EC:PrintModuleHelp(info)
 end
 
 function EC:RunModuleCommand(name, msg)
-    local info = self.modules[name]
+    local info = self:GetModule(name)
     if not info then return end
+    name = info.name
     local cmd, rest = SplitCommand(msg)
 
     if cmd == "" or cmd == "help" then
@@ -194,9 +216,9 @@ function EC:SetMoveMode(state)
     for _, info in ipairs(self:GetModules()) do
         if info.setMoveMode and self:IsModuleReady(info) then
             local ok, err = pcall(info.setMoveMode, state, true)
-            if ok then
+            if ok and err ~= false then
                 count = count + 1
-            else
+            elseif not ok then
                 geterrorhandler()(err)
             end
         end

@@ -1,10 +1,10 @@
--- EverHeal: the secure raid/party cell.
+-- EverHeals: the secure raid/party cell.
 -- Each cell is a SecureUnitButtonTemplate + SecureActionButtonTemplate button,
 -- pre-configured out of combat, so click-casting works without taint in combat.
 -- Layout matches EverFrames: 1px border, class-colored health, name on left,
 -- missing-health on right. All updaters come from EverCore/UnitFrame.lua.
 local ADDON, EH = ...
-_G.EverHeal = EH
+_G.EverHeals = EH
 local EC = _G.EverCore
 local UF = EC.UnitFrame
 local Px = EC.Px
@@ -20,11 +20,11 @@ end
 
 ---------------------------------------------------------------------------
 -- Factory
--- cellName: optional unique frame name (defaults to EverHealCell<index>).
+-- cellName: optional unique frame name (defaults to EverHealsCell<index>).
 ---------------------------------------------------------------------------
 function EH:CreateCell(unit, index, parent, cfg, cellName)
     local f = CreateFrame("Button",
-        cellName or ("EverHealCell" .. index),
+        cellName or ("EverHealsCell" .. index),
         parent or UIParent,
         "SecureUnitButtonTemplate,SecureActionButtonTemplate")
     f.unit = unit
@@ -53,6 +53,7 @@ function EH:CreateCell(unit, index, parent, cfg, cellName)
 
     -- Text overlay (name + missing health)
     f.name, f.missing = UF.BuildTextOverlay(f, health, cfg)
+    f.auras = EC.Auras:Create(f, unit, cfg)
 
     -- Unit events
     for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE",

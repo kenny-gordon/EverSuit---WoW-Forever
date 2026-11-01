@@ -20,6 +20,7 @@ Every feature must serve at least one of these, and none may be compromised for 
 4. **Combat safety.** No taint and no "Action Blocked" errors. Secure code follows Blizzard's secure templates.
 5. **Stability.** A small number of solid modules beats a large number of buggy ones.
 6. **Configurable information.** Clean styling must not force less information. Each replacement must offer settings ranging from a minimal display to the information available in the corresponding Blizzard UI, within the client's API restrictions. This is a completion requirement, not a claim that the current modules already have full parity.
+7. **Weighted ownership.** Overlapping features have one owner, chosen by a per-capability weight in EverCore. The stronger provider does the work for that surface, including its buffs/debuffs; lighter modules retain their standalone fallback.
 
 ## 3. Visual Contract
 
@@ -48,12 +49,19 @@ do not present a partial replacement as full information parity.
 | --- | --- | --- |
 | EverCore | Master database (`EverSuiteDB`), shared media registration, hiding default Blizzard UI, one options window (`/ever`), one command namespace and suite-wide move mode | n/a |
 | EverFrames | Player, Target, Focus and Boss unit frames | Shadow Unit Frames |
-| EverHeal | 40-man secure click-casting raid grid | HealBot |
+| EverHeals | 40-man secure click-casting raid grid | HealBot |
 | EverBars | Flat, borderless action bars with stance paging | Bartender4 |
 | EverPlates | Threat-colored nameplates | Plater / Threat Plates / Platynator |
 | EverBags | Single flat inventory matrix | Bagnon |
 | EverMeter | Flat damage, healing and threat meter built on `C_DamageMeter` | Details! |
-| EverTip | Flat dark tooltips with 1px borders | TipTac |
+| EverTips | Flat dark tooltips with 1px borders | TipTac |
+| EverPanel | Optional flat information bar: gold, bags, durability, performance and clock | Titan Panel |
+
+EverHeals (formerly EverHeal) takes priority over EverFrames for party and raid
+grids. Both modules default their raid anchor to the party anchor. Shared aura
+rendering belongs to EverCore, while each owning module decides which units
+and configured information to show. Namespaces and saved settings migrate with
+the EverHeals and EverTips renames; old and new addon folders must not coexist.
 
 **Licensing rule:** modules are written from scratch to the visual contract. Existing addons are architectural references only, and no code is copied without checking the license and meeting its attribution requirements.
 
@@ -96,7 +104,7 @@ A throwaway diagnostic addon that reports which APIs exist on the current build 
 
 - **EverCore:** database with default merging, flat texture and font registration, and a cleaner for default Blizzard frames.
 - **EverFrames:** the flat unit frame factory, class-color darkening, text overlays; Player, Target and Focus first.
-- **EverTip:** flat tooltip skin.
+- **EverTips:** flat tooltip skin.
 
 ### Stage 2: Utility
 
@@ -107,7 +115,7 @@ A throwaway diagnostic addon that reports which APIs exist on the current build 
 ### Stage 3: Secure and combat-critical
 
 - **EverBars**
-- **EverHeal**
+- **EverHeals**
 
 These carry the highest taint risk and get the longest test cycle.
 

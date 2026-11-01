@@ -69,6 +69,7 @@ function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
 
     -- Text overlay (name + missing health)
     f.name, f.missing = UF.BuildTextOverlay(f, health, cfg)
+    f.auras = EC.Auras:Create(f, unit, cfg)
 
     -- Events
     for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE",

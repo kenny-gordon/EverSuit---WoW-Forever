@@ -30,6 +30,7 @@ local APIS = {
     "C_Spell.GetSpellInfo", "GetSpellInfo", "C_DamageMeter", "C_Traits", "C_CurveUtil",
     "C_AddOns.GetAddOnMetadata", "C_ClassColor", "C_UnitAuras", "C_NamePlate",
     "C_Item", "issecretvalue",
+    "C_UnitAuras.GetAuraDataByIndex", "C_UnitAuras.GetAuraDuration",
     "GetPhysicalScreenSize", "UnitDetailedThreatSituation", "hooksecurefunc",
     "LibStub", "RAID_CLASS_COLORS", "UISpecialFrames", "import", "require",
     "UnitHealthMissing", "UnitHealthPercent", "AbbreviateNumbers", "AbbreviateLargeNumbers",

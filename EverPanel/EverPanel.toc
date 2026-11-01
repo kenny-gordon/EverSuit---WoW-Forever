@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: EverPanel
+## Notes: Flat information bar for the Ever Suite: clock, gold, bags, durability and performance.
+## Author: Ken Gordon
+## Version: 0.1.0
+## Dependencies: EverCore
+
+Core.lua

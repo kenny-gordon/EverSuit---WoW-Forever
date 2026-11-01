@@ -1,10 +1,10 @@
--- EverTip: setup and slash commands (/et).
+-- EverTips: setup and slash commands (/et).
 -- Applies the flat skin to Blizzard tooltip frames and (optionally) overrides
 -- tooltip font objects with the EverFont. Font path falls back to the client
 -- default if the bundled TTF is missing.
 local ADDON, ET = ...
 local EC = _G.EverCore
-_G.EverTip = ET
+_G.EverTips = ET
 
 local defaults = {
     enabled       = true,
@@ -42,7 +42,7 @@ local function SkinAll()
 end
 
 local function Setup()
-    local db = EC:GetModuleDB("EverTip", defaults)
+    local db = EC:GetModuleDB("EverTips", defaults)
     ET.db = db
     if not db.enabled then return end
     SkinAll()
@@ -61,28 +61,29 @@ EC:On("PLAYER_LOGIN", function()
 end)
 
 ---------------------------------------------------------------------------
--- Commands (/ever tip, /et) and settings
+-- Commands (/ever tips, /et) and settings
 ---------------------------------------------------------------------------
 local function ToggleSetting(key, label)
     ET.db[key] = not ET.db[key]
-    EC:PrintAs("EverTip", label .. ": " .. tostring(ET.db[key]) .. " (takes effect on /reload).")
+    EC:PrintAs("EverTips", label .. ": " .. tostring(ET.db[key]) .. " (takes effect on /reload).")
     if EC.Options then
         EC.Options:MarkReload()
         EC.Options:Refresh()
     end
 end
 
--- Font size changes apply right away when EverTip is already styling fonts.
+-- Font size changes apply right away when EverTips is already styling fonts.
 local function LiveFonts()
     if ET.ready then ApplyFonts(ET.db) end
 end
 
 local function Reskin()
-    EC:PrintAs("EverTip", "Reskinned " .. SkinAll() .. " tooltip frame(s).")
+    EC:PrintAs("EverTips", "Reskinned " .. SkinAll() .. " tooltip frame(s).")
 end
 
-EC:RegisterModule("EverTip", {
-    command  = "tip",
+EC:RegisterModule("EverTips", {
+    command  = "tips",
+    aliases  = { "tip", "EverTip" },
     shortcut = "/et",
     desc     = "Flat tooltips with the Ever font.",
     order    = 40,
@@ -93,8 +94,8 @@ EC:RegisterModule("EverTip", {
         { name = "scan",   desc = "reskin every known tooltip frame", run = Reskin },
         { name = "font",   desc = "toggle Ever font override for tooltip text",
           run = function() ToggleSetting("replaceFont", "Replace tooltip font") end },
-        { name = "toggle", desc = "enable/disable EverTip (requires /reload)",
-          run = function() ToggleSetting("enabled", "EverTip enabled") end },
+        { name = "toggle", desc = "enable/disable EverTips (requires /reload)",
+          run = function() ToggleSetting("enabled", "EverTips enabled") end },
     },
     options = {
         { type = "header", label = "General" },
