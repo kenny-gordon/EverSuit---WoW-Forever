@@ -12,6 +12,19 @@ local defaults = {
     threatColor = true,
 }
 
+local function RefreshAll()
+    if not (C_NamePlate and C_NamePlate.GetNamePlates) then return 0 end
+    local plates = C_NamePlate.GetNamePlates() or {}
+    local count = 0
+    for _, plate in ipairs(plates) do
+        if plate.namePlateUnitToken then
+            EP:SkinPlate(plate, plate.namePlateUnitToken)
+            count = count + 1
+        end
+    end
+    return count
+end
+
 local function Setup()
     if EP.ready or InCombatLockdown() then return end
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then
@@ -26,15 +39,18 @@ local function Setup()
         if plate then EP:SkinPlate(plate, unit) end
     end)
 
-    EC:On("PLAYER_ENTERING_WORLD", function()
-        if not C_NamePlate.GetNamePlates then return end
-        for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
-            if plate.namePlateUnitToken then
-                EP:SkinPlate(plate, plate.namePlateUnitToken)
-            end
+    EC:On("NAME_PLATE_UNIT_REMOVED", function(_, unit)
+        local frame = EP.platesByUnit and EP.platesByUnit[unit]
+        if frame then
+            EP.platesByUnit[unit] = nil
+            frame:UnregisterAllEvents()
+            frame.unit = nil
+            frame:Hide()
         end
     end)
 
+    EC:On("PLAYER_ENTERING_WORLD", RefreshAll)
+    RefreshAll()
     EC:Print("EverPlates loaded.")
 end
 
@@ -49,17 +65,9 @@ SlashCmdList["EVERPLATES"] = function(msg)
     elseif msg == "threat" then
         EP.db.threatColor = not EP.db.threatColor
         EC:Print("Threat coloring: " .. tostring(EP.db.threatColor))
-        for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
-            if plate.EverFrame then EP:UpdatePlate(plate.EverFrame) end
-        end
+        RefreshAll()
     elseif msg == "reload" then
-        local n = 0
-        for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
-            if plate.namePlateUnitToken then
-                EP:SkinPlate(plate, plate.namePlateUnitToken); n = n + 1
-            end
-        end
-        EC:Print("Reskinned " .. n .. " plates.")
+        EC:Print("Refreshed " .. RefreshAll() .. " plates.")
     else
         EC:Print("EverPlates commands:")
         print("  /ep threat - toggle threat-based coloring")

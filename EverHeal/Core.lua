@@ -203,6 +203,12 @@ local function CmdBind(rest)
         EC:Print("EverHeal: unknown type '" .. atype .. "'.")
         return
     end
+    local _, _, _, normalized = EH.ClickCast:ParseCombo(combo)
+    if not normalized then
+        EC:Print("EverHeal: invalid click combo '" .. combo .. "'.")
+        EC:Print("  Use left, right, or middle with optional shift-, ctrl-, and alt- modifiers.")
+        return
+    end
     if (atype == "spell" or atype == "item" or atype == "macro" or atype == "macrotext")
         and not value then
         EC:Print("EverHeal: '" .. atype .. "' needs a value.")
@@ -217,8 +223,8 @@ local function CmdBind(rest)
         action[atype] = value
     end
 
-    if EH.ClickCast:Set(combo, action) then
-        EC:Print("Bound " .. combo .. " -> " .. atype
+    if EH.ClickCast:Set(normalized, action) then
+        EC:Print("Bound " .. normalized .. " -> " .. atype
             .. (value and (" " .. value) or "") .. ".")
     end
 end

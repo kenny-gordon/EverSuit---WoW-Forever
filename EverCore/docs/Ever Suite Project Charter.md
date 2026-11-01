@@ -6,7 +6,7 @@
 
 ## 1. Vision
 
-The Ever Suite is a modular UI replacement for WoW: Forever with one consistent look: hyper-minimalist, flat and pixel-perfect. Each module is a fully independent addon. A player can install one module or all of them. A shared core, EverCore, keeps fonts, textures and settings consistent across whatever is installed.
+The Ever Suite is a modular UI replacement for WoW: Forever with one consistent look: hyper-minimalist, flat and pixel-perfect, with practical quality-of-life improvements. Its breadth is inspired by cohesive suites such as EllesmereUI and ElvUI, while every module is written from scratch and remains independently installable. A shared core, EverCore, keeps fonts, textures and settings consistent across whatever is installed.
 
 **Guiding line:** Independent, but linked.
 
@@ -33,13 +33,13 @@ Every feature must serve at least one of these, and none may be compromised for 
 | Module | Purpose | Reference for architecture only |
 | --- | --- | --- |
 | EverCore | Master database (`EverSuiteDB`), shared media registration, hiding default Blizzard UI | n/a |
-| EverFrames | Player, Target, Focus and Boss unit frames | Shadowed Unit Frames |
-| EverHeal | 40-man secure click-casting raid grid | HealBot / Grid2 |
+| EverFrames | Player, Target, Focus and Boss unit frames | Shadow Unit Frames |
+| EverHeal | 40-man secure click-casting raid grid | HealBot |
 | EverBars | Flat, borderless action bars with stance paging | Bartender4 |
-| EverPlates | Threat-colored nameplates | Plater |
+| EverPlates | Threat-colored nameplates | Plater / Threat Plates / Platynator |
 | EverBags | Single flat inventory matrix | Bagnon |
 | EverMeter | Flat damage, healing and threat meter built on `C_DamageMeter` | Details! |
-| EverTip | Flat dark tooltips with 1px borders | n/a |
+| EverTip | Flat dark tooltips with 1px borders | TipTac |
 
 **Licensing rule:** modules are written from scratch to the visual contract. Existing addons are architectural references only, and no code is copied without checking the license and meeting its attribution requirements.
 

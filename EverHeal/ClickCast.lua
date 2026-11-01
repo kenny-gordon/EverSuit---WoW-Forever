@@ -25,6 +25,11 @@ local ALL_PREFIXES = {
     "shift-ctrl-alt-",
 }
 
+local ACTION_TYPES = {
+    target = true, togglemenu = true,
+    spell = true, item = true, macro = true,
+}
+
 -- Defaults applied first, then user bindings override.
 local DEFAULTS = {
     left  = { type = "target" },
@@ -36,20 +41,36 @@ local DEFAULTS = {
 -- "ctrl-alt-right" -> "ctrl-alt-", 2, "right"
 function EH.ClickCast:ParseCombo(combo)
     if type(combo) ~= "string" then return nil end
-    local btnName = combo:match("([^-]+)$")
+    combo = combo:lower()
+    if combo:match("^%-") or combo:match("%-$") or combo:find("%-%-") then
+        return nil
+    end
+
+    local partsIn = {}
+    for part in combo:gmatch("([^-]+)") do
+        partsIn[#partsIn + 1] = part
+    end
+    if table.concat(partsIn, "-") ~= combo then return nil end
+
+    local btnName = partsIn[#partsIn]
     local num = BUTTON_NUM[btnName]
     if not num then return nil end
 
     local mods = {}
-    for part in combo:gmatch("([^-]+)") do
-        if part ~= btnName then mods[part] = true end
+    for i = 1, #partsIn - 1 do
+        local modifier = partsIn[i]
+        if not (modifier == "shift" or modifier == "ctrl" or modifier == "alt")
+            or mods[modifier] then
+            return nil
+        end
+        mods[modifier] = true
     end
     local parts = {}
     for _, m in ipairs(MOD_ORDER) do
         if mods[m] then parts[#parts + 1] = m end
     end
     local prefix = #parts > 0 and (table.concat(parts, "-") .. "-") or ""
-    return prefix, num, btnName
+    return prefix, num, btnName, prefix .. btnName
 end
 
 ---------------------------------------------------------------------------
@@ -68,8 +89,25 @@ local function ClearAll(cell)
     end
 end
 
+local function IsValidAction(action)
+    if type(action) ~= "table" or not ACTION_TYPES[action.type] then
+        return false
+    end
+    if action.type == "spell" then
+        return (type(action.spell) == "string" and action.spell ~= "")
+            or type(action.spell) == "number"
+    elseif action.type == "item" then
+        return (type(action.item) == "string" and action.item ~= "")
+            or type(action.item) == "number"
+    elseif action.type == "macro" then
+        return (type(action.macro) == "string" and action.macro ~= "")
+            or (type(action.macrotext) == "string" and action.macrotext ~= "")
+    end
+    return true
+end
+
 local function ApplyOne(cell, combo, action)
-    if not action or not action.type then return end
+    if not IsValidAction(action) then return end
     local prefix, num = EH.ClickCast:ParseCombo(combo)
     if not prefix then return end
 
@@ -123,37 +161,51 @@ end
 
 function EH.ClickCast:Set(combo, action)
     if not EH.db then return false end
-    EH.db.bindings[combo] = action
+    local _, _, _, normalized = self:ParseCombo(combo)
+    if not normalized or not IsValidAction(action) then return false end
+    EH.db.bindings[normalized] = action
     self:ApplyAll()
     return true
 end
 
 function EH.ClickCast:Clear(combo)
-    if not EH.db or not EH.db.bindings[combo] then return false end
-    EH.db.bindings[combo] = nil
+    if not EH.db then return false end
+    local _, _, _, normalized = self:ParseCombo(combo)
+    if not normalized or not EH.db.bindings[normalized] then return false end
+    EH.db.bindings[normalized] = nil
     self:ApplyAll()
     return true
 end
 
 function EH.ClickCast:Get(combo)
     if not EH.db then return nil end
-    return EH.db.bindings[combo] or DEFAULTS[combo]
+    local _, _, _, normalized = self:ParseCombo(combo)
+    if not normalized then return nil end
+    return EH.db.bindings[normalized] or DEFAULTS[normalized]
 end
 
 -- Human-readable list of active bindings, used by /eh bindings.
 function EH.ClickCast:List()
     local out = {}
+    local bindings = {}
+    for combo, action in pairs(DEFAULTS) do bindings[combo] = action end
+    local db = EH.db and EH.db.bindings
+    if db then
+        for combo, action in pairs(db) do
+            local _, _, _, normalized = self:ParseCombo(combo)
+            if normalized and IsValidAction(action) then
+                bindings[normalized] = action
+            end
+        end
+    end
+
     local function addRow(combo, action)
-        local v = action.spell or action.item or action.macro
-                  or action.macrotext or ""
+        local v = action.spell or action.item or action.macrotext
+                  or action.macro or ""
         out[#out + 1] = string.format("%-16s -> %s%s",
             combo, action.type, v ~= "" and (" " .. v) or "")
     end
-    for combo, action in pairs(DEFAULTS) do addRow(combo, action) end
-    local db = EH.db and EH.db.bindings
-    if db then
-        for combo, action in pairs(db) do addRow(combo, action) end
-    end
+    for combo, action in pairs(bindings) do addRow(combo, action) end
     table.sort(out)
     return out
 end

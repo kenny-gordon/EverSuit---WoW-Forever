@@ -23,15 +23,11 @@ local FONT_OBJECTS = {
 
 local function ApplyFonts(db)
     if not db.replaceFont then return end
-    local path = EC.Media:GetFont()
     for _, entry in ipairs(FONT_OBJECTS) do
         local f = _G[entry.name]
         if f and f.SetFont then
             local size = db[entry.sizeKey] or db.fontSize or 12
-            local ok = f:SetFont(path, size, db.fontFlags or "OUTLINE")
-            if not ok and STANDARD_TEXT_FONT then
-                f:SetFont(STANDARD_TEXT_FONT, size, db.fontFlags or "OUTLINE")
-            end
+            EC.Media:SetFont(f, size, db.fontFlags or "OUTLINE")
         end
     end
 end
