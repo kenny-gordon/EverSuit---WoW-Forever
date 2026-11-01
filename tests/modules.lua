@@ -76,6 +76,30 @@ if EverFrames and EverFrames.ready then
     elseif EF.castOwner then
         check(not EF.castOwner:IsShown() and not PlayerCastingBarFrame.EverKilled, "missing cast API keeps native casting")
     end
+
+    -- Class resources and totems follow the Ever player frame.
+    local container = PlayerBottomManagedFrameContainer
+    if EF.frames.player and EF.nativeHidden.player then
+        local above = container.points.BOTTOM
+        check(container:GetParent() == UIParent and above and above.relative == EF.frames.player
+            and above.relativePoint == "TOP", "class resources sit above the Ever player frame")
+        check(TotemFrame:GetParent() == container and container:IsVisible(), "totems and class bars stay visible")
+        container:SetPoint("TOP", PlayerFrame, "BOTTOM", 30, 25)
+        check(container.points.BOTTOM and not container.points.TOP, "Blizzard re-anchoring is redirected to the Ever frame")
+        d.classResources.position = "below"
+        EF:ApplyExtras()
+        check(container.points.TOP and container.points.TOP.relative == EF.frames.player
+            and container.points.TOP.relativePoint == "BOTTOM", "class resources can sit below the player frame")
+        d.classResources.enabled = false
+        EF:ApplyExtras()
+        check(container:GetParent() == PlayerFrame and container.points.TOP.relative == PlayerFrame,
+            "turning the option off returns class resources to Blizzard")
+        d.classResources.enabled, d.classResources.position = true, "above"
+        EF:ApplyExtras()
+        check(container:GetParent() == UIParent, "class resources move back when re-enabled")
+    else
+        check(container:GetParent() == PlayerFrame, "class resources stay native with the Blizzard player frame")
+    end
 end
 
 -- "Only my debuffs" queries the PLAYER filter.

@@ -427,6 +427,8 @@ for _, name in ipairs({"PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "
     "PlayerCastingBarFrame", "BuffFrame", "DebuffFrame"}) do CreateFrame("Frame", name, UIParent) end
 CreateFrame("Frame", "TargetFrameToT", TargetFrame)
 CreateFrame("Frame", "FocusFrameToT", FocusFrame)
+CreateFrame("Frame", "PlayerBottomManagedFrameContainer", PlayerFrame):SetPoint("TOP", PlayerFrame, "BOTTOM", 30, 25)
+CreateFrame("Frame", "TotemFrame", PlayerBottomManagedFrameContainer)
 TargetFrame:RegisterEvent("UNIT_HEALTH")
 CreateFrame("Frame", "MinimapCluster", UIParent):SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -10, 0)
 BuffFrame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -180, -8)

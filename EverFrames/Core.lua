@@ -23,6 +23,9 @@ local defaults = {
                 showIcon = true, showTime = true },
     indicators = { combat = true, resting = true },
     fader = { enabled = false, alpha = 30 },
+    -- Blizzard's class resources (combo points, runes, holy power, chi,
+    -- essence, soul shards, arcane charges) and totems follow the Ever player frame.
+    classResources = { enabled = true, position = "above" },
 }
 
 local singles = { "player", "pet", "target", "targettarget", "focus", "focustarget" }
@@ -125,6 +128,7 @@ local function ApplySingle(unit)
         EF.frames[unit] = nil
     end
     SetNative(unit, EC.UnitFrame.HideNative(cfg, db.hideBlizzard, EF.frames[unit]))
+    if unit == "player" and EF.ApplyClassResources then EF:ApplyClassResources() end
 end
 
 local function BuildGroup(key, spec, cfg)
@@ -409,6 +413,11 @@ local function BuildOptions()
         { type = "toggle", key = "fader.enabled", label = "Fade player and pet out of combat",
           desc = "Full opacity in combat, with a target, while casting, when hurt or on mouseover." },
         { type = "range", key = "fader.alpha", label = "Faded opacity (%)", min = 0, max = 100, default = defaults.fader.alpha },
+        { type = "header", label = "Class resources" },
+        { type = "toggle", key = "classResources.enabled", label = "Keep class resources with the player frame",
+          desc = "Moves Blizzard's combo points, runes, holy power, chi, essence, soul shards, arcane charges and totems to the Ever player frame." },
+        { type = "select", key = "classResources.position", label = "Class resource position",
+          values = { { value = "above", label = "Above the player frame" }, { value = "below", label = "Below the player frame" } } },
     }) do
         opt.apply = extras
         list[#list + 1] = opt

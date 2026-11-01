@@ -128,6 +128,14 @@ are never touched.
   health with no target, and return in combat, while casting, when hurt or on
   mouseover.
 - **Only my debuffs**: a shared aura option, on by default for the target frame.
+- **Class resources** (on by default): when the Blizzard player frame is hidden,
+  Blizzard's own combo points, runes, holy power, chi, essence, soul shards,
+  arcane charges and totem buttons move with it to the Ever player frame (above
+  by default, or below). They keep all native behaviour, such as right-clicking
+  a totem to cancel it. Turning the option off returns them to Blizzard.
+  Known limit: the alternate power, stagger and Ebon Might bars are built into
+  the Blizzard player frame itself. They only show with the *Blizzard* or *Both*
+  player display.
 
 Research: [ElvUI](https://github.com/tukui-org/ElvUI) and
 [Shadowed Unit Frames](https://github.com/Shadowed/ShadowedUnitFrames). The code

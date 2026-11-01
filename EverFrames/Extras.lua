@@ -172,9 +172,81 @@ function EF:ApplyExtras()
         end
     end
     self:ApplyCastBar()
+    self:ApplyClassResources()
     self:UpdateIndicators()
     self:UpdateFader()
 end
+
+---------------------------------------------------------------------------
+-- Class resources. Blizzard parents every shown class bar (and TotemFrame)
+-- to PlayerBottomManagedFrameContainer, which lives inside PlayerFrame. When
+-- the native player frame is hidden, that container moves to UIParent and
+-- follows the Ever player frame, so no class loses its resource display.
+---------------------------------------------------------------------------
+local CONTAINERS = { "PlayerBottomManagedFrameContainer", "PlayerFrameBottomManagedFramesContainer" }
+local moved -- { frame, parent, points }
+
+local function Container()
+    for _, name in ipairs(CONTAINERS) do
+        if type(_G[name]) == "table" then return _G[name] end
+    end
+end
+
+local function Blocked(frame)
+    return InCombatLockdown() and frame.IsProtected and frame:IsProtected()
+end
+
+local function Anchor(container)
+    local player = EF.frames.player
+    if not player or EF.anchoringClass then return end
+    if Blocked(container) then EF.classPending = true; return end
+    EF.anchoringClass = true
+    local cfg = EF.db.frames.player
+    container:ClearAllPoints()
+    if EF.db.classResources.position == "below" then
+        local below = EC.UnitFrame.DetailHeight(cfg) + EC.Auras:GetHeight(cfg)
+        container:SetPoint("TOP", player, "BOTTOM", 0, -Px(4 + below))
+    else
+        container:SetPoint("BOTTOM", player, "TOP", 0, Px(4))
+    end
+    EF.anchoringClass = nil
+end
+
+function EF:ApplyClassResources()
+    local container = Container()
+    if not container then return end
+    local want = self.db.classResources.enabled and self.frames.player ~= nil and self.nativeHidden.player
+    if Blocked(container) then self.classPending = true; return end
+    self.classPending = nil
+    if want then
+        if not moved then
+            local points = {}
+            for i = 1, (container.GetNumPoints and container:GetNumPoints() or 0) do points[i] = { container:GetPoint(i) } end
+            moved = { parent = container:GetParent(), points = points }
+            if not container.EverFramesHooked then
+                container.EverFramesHooked = true
+                -- Blizzard re-anchors the container under PlayerFrame on layout changes.
+                hooksecurefunc(container, "SetPoint", function(self)
+                    if moved and not EF.anchoringClass then Anchor(self) end
+                end)
+            end
+            container:SetParent(UIParent)
+        end
+        Anchor(container)
+        if container.Layout and container:IsShown() then pcall(container.Layout, container) end
+    elseif moved then
+        local saved = moved
+        moved = nil
+        container:SetParent(saved.parent)
+        container:ClearAllPoints()
+        for _, p in ipairs(saved.points) do container:SetPoint(unpack(p)) end
+    end
+    self.classMoved = moved ~= nil
+end
+
+EC:On("PLAYER_REGEN_ENABLED", function()
+    if EF.classPending and EF.db then EF:ApplyClassResources() end
+end)
 
 function EF:SetExtrasUnlocked(state)
     if not self.db then return end
