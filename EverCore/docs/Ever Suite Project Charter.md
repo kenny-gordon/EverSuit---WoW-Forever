@@ -19,6 +19,7 @@ Every feature must serve at least one of these, and none may be compromised for 
 3. **Performance.** Low memory and CPU use, with no per-frame work that can be event-driven.
 4. **Combat safety.** No taint and no "Action Blocked" errors. Secure code follows Blizzard's secure templates.
 5. **Stability.** A small number of solid modules beats a large number of buggy ones.
+6. **Configurable information.** Clean styling must not force less information. Each replacement must offer settings ranging from a minimal display to the information available in the corresponding Blizzard UI, within the client's API restrictions. This is a completion requirement, not a claim that the current modules already have full parity.
 
 ## 3. Visual Contract
 
@@ -32,6 +33,14 @@ HTML/CSS mockups and screenshots are visual guides for clean edges, flat fills
 and readable type, not specifications for gameplay features or layouts. Keep
 the real addon's information, controls and behavior even when absent from a
 mockup. Do not copy sample data or decorative presentation panels.
+
+Information density belongs in the shared options window, separately from visual
+styling. Where relevant, provide independent visibility controls for names,
+health and power text, auras, cast information and native status indicators,
+along with numeric formats such as current, maximum, missing and percentage.
+Keep defaults uncluttered without hard-coding a reduced-information display.
+Until equivalent information is supported, retain a way to use Blizzard's UI;
+do not present a partial replacement as full information parity.
 
 ## 4. Modules
 
@@ -111,6 +120,7 @@ Suite-wide `/fstack` pixel audit, performance review, final taint audit, and Cur
 - Loads with zero Lua errors on the current Forever build.
 - Works alone, with no other Ever module installed beyond EverCore.
 - Matches the visual contract to the pixel.
+- Offers configurable information density up to the corresponding Blizzard UI baseline, with remaining API limitations or information gaps explicitly documented.
 - Causes no taint or Action Blocked errors in combat (for secure modules).
 - Settings persist across `/reload` and logout.
 - Has a correct `.toc` (Interface 16001), version number, and license.

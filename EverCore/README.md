@@ -44,6 +44,19 @@ Reference mockups guide styling only, not the real addon's features, information
 or layout. Existing settings, secure click actions and independent module
 installation remain unchanged.
 
+### Information density
+The target is a choice between minimal presentation and Blizzard-equivalent
+information, configured per module in the shared options window. Flat styling
+must not dictate how much information is visible.
+
+This is not fully implemented yet. EverFrames and EverHeal currently show names
+and missing-health text without visibility or health-format selectors. Existing
+settings cover size, spacing and fonts, plus power-bar height in EverFrames;
+they are not a complete set of information-density controls. Aura, cast and
+native indicator parity still needs to be checked and completed for each
+replacement. The existing "Hide Blizzard" settings can be turned off, followed
+by a reload, to retain native unit/group frames alongside Ever's frames.
+
 ## For other modules
 ```lua
 -- In MyModule.toc:  ## Dependencies: EverCore
