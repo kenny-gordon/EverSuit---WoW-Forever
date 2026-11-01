@@ -415,7 +415,7 @@ local function BuildOptions()
         { type = "range", key = "fader.alpha", label = "Faded opacity (%)", min = 0, max = 100, default = defaults.fader.alpha },
         { type = "header", label = "Class resources" },
         { type = "toggle", key = "classResources.enabled", label = "Keep class resources with the player frame",
-          desc = "Moves Blizzard's combo points, runes, holy power, chi, essence, soul shards, arcane charges and totems to the Ever player frame." },
+          desc = "Moves Blizzard's combo points, runes, holy power, chi, essence, soul shards, arcane charges, totems and the alternate power, stagger and Ebon Might bars to the Ever player frame." },
         { type = "select", key = "classResources.position", label = "Class resource position",
           values = { { value = "above", label = "Above the player frame" }, { value = "below", label = "Below the player frame" } } },
     }) do

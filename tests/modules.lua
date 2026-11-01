@@ -86,19 +86,39 @@ if EverFrames and EverFrames.ready then
         check(TotemFrame:GetParent() == container and container:IsVisible(), "totems and class bars stay visible")
         container:SetPoint("TOP", PlayerFrame, "BOTTOM", 30, 25)
         check(container.points.BOTTOM and not container.points.TOP, "Blizzard re-anchoring is redirected to the Ever frame")
+
+        -- Alternate power / stagger bars stack under the Ever player frame.
+        local holder, alt = EF.altHolder, AlternatePowerBar
+        check(alt:GetParent() == UIParent and MonkStaggerBar:GetParent() == UIParent and alt:IsVisible(),
+            "alternate power and stagger bars leave the hidden Blizzard frame")
+        check(holder and holder.points.TOP and holder.points.TOP.relative == EF.frames.player
+            and holder.points.TOP.relativePoint == "BOTTOM", "alternate power sits under the Ever player frame")
+        check(alt.points.TOP and alt.points.TOP.relative == holder, "the alternate power bar follows the holder")
+        local oneBar = holder:GetHeight()
+        check(oneBar > 10, "the holder reserves room for the shown bar")
+        alt:SetPoint("TOPLEFT", PlayerFrame, "TOPLEFT", 85, -60)
+        check(alt.points.TOP and alt.points.TOP.relative == holder, "Blizzard re-anchoring of alternate power is redirected")
+        MonkStaggerBar:Show()
+        check(holder:GetHeight() > oneBar and MonkStaggerBar.points.TOP.y < alt.points.TOP.y,
+            "a second shown bar stacks under the first")
+        MonkStaggerBar:Hide()
+        check(math.abs(holder:GetHeight() - oneBar) < 1e-6, "hidden bars give their space back")
         d.classResources.position = "below"
         EF:ApplyExtras()
-        check(container.points.TOP and container.points.TOP.relative == EF.frames.player
+        check(container.points.TOP and container.points.TOP.relative == holder
             and container.points.TOP.relativePoint == "BOTTOM", "class resources can sit below the player frame")
         d.classResources.enabled = false
         EF:ApplyExtras()
         check(container:GetParent() == PlayerFrame and container.points.TOP.relative == PlayerFrame,
             "turning the option off returns class resources to Blizzard")
+        check(alt:GetParent() == PlayerFrame and alt.points.TOPLEFT and alt.points.TOPLEFT.relative == PlayerFrame,
+            "turning the option off returns alternate power to Blizzard")
         d.classResources.enabled, d.classResources.position = true, "above"
         EF:ApplyExtras()
-        check(container:GetParent() == UIParent, "class resources move back when re-enabled")
+        check(container:GetParent() == UIParent and alt:GetParent() == UIParent, "class resources move back when re-enabled")
     else
-        check(container:GetParent() == PlayerFrame, "class resources stay native with the Blizzard player frame")
+        check(container:GetParent() == PlayerFrame and AlternatePowerBar:GetParent() == PlayerFrame,
+            "class resources stay native with the Blizzard player frame")
     end
 end
 

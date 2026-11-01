@@ -133,9 +133,10 @@ are never touched.
   arcane charges and totem buttons move with it to the Ever player frame (above
   by default, or below). They keep all native behaviour, such as right-clicking
   a totem to cancel it. Turning the option off returns them to Blizzard.
-  Known limit: the alternate power, stagger and Ebon Might bars are built into
-  the Blizzard player frame itself. They only show with the *Blizzard* or *Both*
-  player display.
+  The alternate power (for example druid mana in forms), monk stagger and
+  evoker Ebon Might bars move as well. They stack directly under the Ever
+  player frame, and Blizzard still decides when each one is shown. With the
+  *below* position, class resources sit under those bars.
 
 Research: [ElvUI](https://github.com/tukui-org/ElvUI) and
 [Shadowed Unit Frames](https://github.com/Shadowed/ShadowedUnitFrames). The code

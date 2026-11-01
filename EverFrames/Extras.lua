@@ -183,8 +183,16 @@ end
 -- the native player frame is hidden, that container moves to UIParent and
 -- follows the Ever player frame, so no class loses its resource display.
 ---------------------------------------------------------------------------
+--
+-- The alternate power (druid mana, shadow priest/shaman/... mana), monk
+-- stagger and evoker Ebon Might bars are separate frames inside PlayerFrame
+-- under its mana bar. They move too, stacked directly under the Ever player
+-- frame; Blizzard keeps deciding when each one shows.
+---------------------------------------------------------------------------
 local CONTAINERS = { "PlayerBottomManagedFrameContainer", "PlayerFrameBottomManagedFramesContainer" }
-local moved -- { frame, parent, points }
+local ALT_BARS = { "AlternatePowerBar", "PlayerFrameAlternatePowerBar", "PlayerFrameAlternateManaBar",
+    "MonkStaggerBar", "EvokerEbonMightBar" }
+local moved = {} -- [frame] = { parent, points }
 
 local function Container()
     for _, name in ipairs(CONTAINERS) do
@@ -192,56 +200,116 @@ local function Container()
     end
 end
 
+local function AltBars()
+    local list, seen = {}, {}
+    for _, name in ipairs(ALT_BARS) do
+        local bar = _G[name]
+        if type(bar) == "table" and bar.SetParent and not seen[bar] then
+            seen[bar] = true
+            list[#list + 1] = bar
+        end
+    end
+    return list
+end
+EF.AltPowerBars = AltBars
+
 local function Blocked(frame)
     return InCombatLockdown() and frame.IsProtected and frame:IsProtected()
 end
 
-local function Anchor(container)
-    local player = EF.frames.player
-    if not player or EF.anchoringClass then return end
-    if Blocked(container) then EF.classPending = true; return end
-    EF.anchoringClass = true
+local function BelowPlayer()
     local cfg = EF.db.frames.player
-    container:ClearAllPoints()
-    if EF.db.classResources.position == "below" then
-        local below = EC.UnitFrame.DetailHeight(cfg) + EC.Auras:GetHeight(cfg)
-        container:SetPoint("TOP", player, "BOTTOM", 0, -Px(4 + below))
-    else
-        container:SetPoint("BOTTOM", player, "TOP", 0, Px(4))
+    return EC.UnitFrame.DetailHeight(cfg) + EC.Auras:GetHeight(cfg)
+end
+
+local function AltHolder()
+    if not EF.altHolder then
+        EF.altHolder = CreateFrame("Frame", nil, UIParent)
+        EF.altHolder:SetSize(1, 0.001)
+    end
+    return EF.altHolder
+end
+
+local Layout
+
+local function Take(frame)
+    if moved[frame] then return end
+    local points = {}
+    for i = 1, (frame.GetNumPoints and frame:GetNumPoints() or 0) do points[i] = { frame:GetPoint(i) } end
+    moved[frame] = { parent = frame:GetParent(), points = points }
+    if not frame.EverFramesHooked then
+        frame.EverFramesHooked = true
+        -- Blizzard re-anchors these under PlayerFrame on layout and power changes.
+        hooksecurefunc(frame, "SetPoint", function()
+            if moved[frame] and not EF.anchoringClass then Layout() end
+        end)
+        if frame.HookScript then
+            local relayout = function() if moved[frame] and not EF.anchoringClass then Layout() end end
+            frame:HookScript("OnShow", relayout)
+            frame:HookScript("OnHide", relayout)
+        end
+    end
+    frame:SetParent(UIParent)
+end
+
+local function Release(frame)
+    local saved = moved[frame]
+    if not saved then return end
+    moved[frame] = nil
+    frame:SetParent(saved.parent)
+    frame:ClearAllPoints()
+    for _, p in ipairs(saved.points) do frame:SetPoint(unpack(p)) end
+end
+
+Layout = function()
+    local player = EF.frames.player
+    if not player or EF.anchoringClass or not EF.db then return end
+    for frame in pairs(moved) do
+        if Blocked(frame) then EF.classPending = true; return end
+    end
+    EF.anchoringClass = true
+    local holder = AltHolder()
+    holder:ClearAllPoints()
+    holder:SetPoint("TOP", player, "BOTTOM", 0, -Px(BelowPlayer()))
+    local y = 0
+    for _, bar in ipairs(AltBars()) do
+        if moved[bar] then
+            bar:ClearAllPoints()
+            bar:SetPoint("TOP", holder, "TOP", 0, -(y + Px(4)))
+            if bar:IsShown() then y = y + Px(4) + (bar:GetHeight() or 0) end
+        end
+    end
+    holder:SetHeight(math.max(y, 0.001))
+    local container = Container()
+    if container and moved[container] then
+        container:ClearAllPoints()
+        if EF.db.classResources.position == "below" then
+            container:SetPoint("TOP", holder, "BOTTOM", 0, -Px(4))
+        else
+            container:SetPoint("BOTTOM", player, "TOP", 0, Px(4))
+        end
     end
     EF.anchoringClass = nil
 end
 
 function EF:ApplyClassResources()
+    local frames = AltBars()
     local container = Container()
-    if not container then return end
-    local want = self.db.classResources.enabled and self.frames.player ~= nil and self.nativeHidden.player
-    if Blocked(container) then self.classPending = true; return end
-    self.classPending = nil
-    if want then
-        if not moved then
-            local points = {}
-            for i = 1, (container.GetNumPoints and container:GetNumPoints() or 0) do points[i] = { container:GetPoint(i) } end
-            moved = { parent = container:GetParent(), points = points }
-            if not container.EverFramesHooked then
-                container.EverFramesHooked = true
-                -- Blizzard re-anchors the container under PlayerFrame on layout changes.
-                hooksecurefunc(container, "SetPoint", function(self)
-                    if moved and not EF.anchoringClass then Anchor(self) end
-                end)
-            end
-            container:SetParent(UIParent)
-        end
-        Anchor(container)
-        if container.Layout and container:IsShown() then pcall(container.Layout, container) end
-    elseif moved then
-        local saved = moved
-        moved = nil
-        container:SetParent(saved.parent)
-        container:ClearAllPoints()
-        for _, p in ipairs(saved.points) do container:SetPoint(unpack(p)) end
+    if container then table.insert(frames, 1, container) end
+    if #frames == 0 then return end
+    for _, frame in ipairs(frames) do
+        if Blocked(frame) then self.classPending = true; return end
     end
-    self.classMoved = moved ~= nil
+    self.classPending = nil
+    local want = self.db.classResources.enabled and self.frames.player ~= nil and self.nativeHidden.player
+    for _, frame in ipairs(frames) do
+        if want then Take(frame) else Release(frame) end
+    end
+    if want then
+        Layout()
+        if container and container.Layout and container:IsShown() then pcall(container.Layout, container) end
+    end
+    self.classMoved = next(moved) ~= nil
 end
 
 EC:On("PLAYER_REGEN_ENABLED", function()
