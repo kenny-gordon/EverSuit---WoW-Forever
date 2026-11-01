@@ -36,7 +36,7 @@ Every feature must serve at least one of these, and none may be compromised for 
 fonts and bar textures. Every functional module uses that foundation, whether
 installed alone or alongside the suite. Skin choices apply live without changing
 layout, information density, click actions or gameplay-significant colors.
-Slate/Gold is the WoW Forever-inspired default: flat slate surfaces and warm gold
+Charcoal/Gold is the default: flat near-black surfaces and warm gold
 accents. Alternate palettes remain available, and saved skin choices are preserved.
 
 HTML/CSS mockups and screenshots are visual guides for clean edges, flat fills

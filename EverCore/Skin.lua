@@ -35,7 +35,7 @@ local accents = {
     amber  = { 1, 0.75, 0.25, 1 }, -- Gold; retain the saved key for existing profiles.
     violet = { 0.75, 0.6, 1, 1 },
 }
-local defaults = { palette = "slate", accent = "amber" }
+local defaults = { palette = "charcoal", accent = "amber" }
 local colors = EC.DeepCopy(palettes[defaults.palette])
 colors.border, colors.text, colors.muted = { 0, 0, 0, 1 }, { 1, 1, 1, 1 }, { 0.6, 0.6, 0.6, 1 }
 colors.accent = EC.DeepCopy(accents[defaults.accent])
@@ -95,8 +95,8 @@ function Skin:GetOptions()
         {
             type = "select", key = "skin.palette", label = "Skin palette",
             values = {
-                { value = "slate", label = "Slate (default)" },
-                { value = "charcoal", label = "Charcoal" },
+                { value = "charcoal", label = "Charcoal (default)" },
+                { value = "slate", label = "Slate" },
                 { value = "midnight", label = "Midnight" },
             },
             get = function() return settings.palette end,

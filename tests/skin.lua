@@ -16,13 +16,13 @@ if __expectedSkin then
     sameColor(Skin.colors.surface, {0.05, 0.05, 0.05, 1}, "saved startup skin palette")
     sameColor(Skin.colors.accent, {0.2, 0.8, 1, 1}, "saved startup skin accent")
 else
-    check(settings.palette == "slate" and settings.accent == "amber", "new profiles default to Slate/Gold")
-    sameColor(Skin.colors.surface, {0.065, 0.08, 0.10, 1}, "default slate surface")
+    check(settings.palette == "charcoal" and settings.accent == "amber", "new profiles default to Charcoal/Gold")
+    sameColor(Skin.colors.surface, {0.05, 0.05, 0.05, 1}, "default charcoal surface")
     sameColor(Skin.colors.accent, {1, 0.75, 0.25, 1}, "default gold accent")
 end
 local skinOptions = Skin:GetOptions()
-check(skinOptions[1].values[1].value == "slate" and skinOptions[1].values[1].label == "Slate (default)",
-    "the palette menu identifies Slate as the default")
+check(skinOptions[1].values[1].value == "charcoal" and skinOptions[1].values[1].label == "Charcoal (default)",
+    "the palette menu identifies Charcoal as the default")
 check(skinOptions[2].values[1].value == "amber" and skinOptions[2].values[1].label == "Gold (default)",
     "the accent menu identifies Gold as the default without changing its saved key")
 check(UI.colors == Skin.colors, "widgets and modules share one palette")
@@ -162,7 +162,7 @@ local profile = EC.Database.profile
 local fixtures = {
     {name = "__SkinFormerDefault", skin = {palette = "slate", accent = "amber"}, palette = "slate", accent = "amber"},
     {name = "__SkinSavedPalette", skin = {palette = "midnight"}, palette = "midnight", accent = "amber"},
-    {name = "__SkinSavedAccent", skin = {accent = "cyan"}, palette = "slate", accent = "cyan"},
+    {name = "__SkinSavedAccent", skin = {accent = "cyan"}, palette = "charcoal", accent = "cyan"},
 }
 for _, fixture in ipairs(fixtures) do
     EverSuiteDB.profiles[fixture.name] = {EverCore = {skin = fixture.skin}}
@@ -176,7 +176,7 @@ EC.Database.profile = "__SkinReset"
 EverSuiteDB.profiles.__SkinReset = {EverCore = {skin = {palette = "midnight", accent = "cyan"}}}
 EC.Database:ResetProfile()
 local reset = Skin:GetSettings()
-check(reset.palette == "slate" and reset.accent == "amber", "reset profiles use Slate/Gold")
+check(reset.palette == "charcoal" and reset.accent == "amber", "reset profiles use Charcoal/Gold")
 EverSuiteDB.profiles.__SkinReset = nil
 EC.Database.profile = profile
 check(#__errors == 0, table.concat(__errors, "\n"))

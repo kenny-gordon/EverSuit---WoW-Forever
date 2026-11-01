@@ -228,8 +228,8 @@ installation remain unchanged.
 ### Shared skins
 Under `/ever` > **General > Shared skin**, choose a **Charcoal**, **Slate** or
 **Midnight** palette and a **Gold**, **Cyan**, **Teal** or **Violet** accent.
-**Slate/Gold** is the WoW Forever-inspired default: flat slate surfaces with warm
-gold accents. Existing saved skin choices are preserved; select Slate and Gold
+**Charcoal/Gold** is the default: flat near-black surfaces with warm gold
+accents. Existing saved skin choices are preserved; select Charcoal and Gold
 in General to switch an existing profile. These profile settings apply
 live across EverFrames, EverHeals, EverPlates, EverTips, EverBags, EverPanel,
 EverBars, EverMeter, EverMaps and EverChat, including modules installed on their
