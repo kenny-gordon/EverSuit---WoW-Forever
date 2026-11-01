@@ -11,8 +11,10 @@
 --   { type = "buttons", buttons = { { label = "...", func = fn, desc = "...", confirm = "..." } } }
 --   { type = "custom",  build = function(parent, width) return frame end }
 -- `key` is a dotted path into the module's db(); entries may use get/set instead.
--- Common fields: desc (tooltip), hidden = function() end, apply = function(value) end,
--- reload = true for settings read when frames are built (offers a UI reload).
+-- Common fields: desc (tooltip), hidden = function() end, apply = function(value) end.
+-- Settings should apply live through `apply`; protected frame work uses EC:ApplyWhenSafe.
+-- reload = true, or function(value) returning true, is reserved for changes WoW cannot
+-- reverse safely (offers a UI reload; reloadNote explains when).
 local ADDON, EC = ...
 local UI = EC.UI
 local C = UI.colors
@@ -74,7 +76,9 @@ local function Accessors(info, opt)
             if not db then return end
             SetPath(db, opt.key, value)
         end
-        if opt.reload then O:MarkReload() end
+        local reload = opt.reload
+        if type(reload) == "function" then reload = reload(value) end
+        if reload then O:MarkReload() end
         if opt.apply then Safe(opt.apply, value) end
     end
     return get, set
@@ -85,7 +89,8 @@ end
 ---------------------------------------------------------------------------
 local function TooltipText(opt)
     if opt.reload then
-        return opt.desc and (opt.desc .. "\n" .. RELOAD_NOTE) or RELOAD_NOTE
+        local note = opt.reloadNote or RELOAD_NOTE
+        return opt.desc and (opt.desc .. "\n" .. note) or note
     end
     return opt.desc
 end
@@ -296,11 +301,25 @@ end
 
 local function GeneralOptions()
     local DB = EC.Database
-    return {
+    local options = {
         { type = "text", text = function()
             return "Version " .. tostring(EC.version) .. "\nProfile: " .. tostring(DB.profile)
                 .. " (" .. tostring(DB.charKey) .. ")"
         end },
+        { type = "header", label = "Shared media" },
+        { type = "text", text = "Media selections apply across the suite. Add a LibSharedMedia provider "
+            .. "to use additional fonts and status bar textures." },
+    }
+    for _, option in ipairs(EC.Media:GetOptions()) do
+        options[#options + 1] = option
+    end
+    options[#options + 1] = { type = "header", label = "Shared skin" }
+    options[#options + 1] = { type = "text", text = "One flat skin across installed Ever modules. "
+        .. "Changes apply live; class, threat, item-quality and debuff colors stay unchanged." }
+    for _, option in ipairs(EC.Skin:GetOptions()) do
+        options[#options + 1] = option
+    end
+    local general = {
         { type = "header", label = "Move mode" },
         { type = "text", text = "Unlock to preview and drag the frames of every installed "
             .. "module at once. Positions save as you drag." },
@@ -324,6 +343,10 @@ local function GeneralOptions()
               desc = "Clears every Ever setting in this character's profile." },
         } },
     }
+    for _, option in ipairs(general) do
+        options[#options + 1] = option
+    end
+    return options
 end
 
 ---------------------------------------------------------------------------
@@ -332,7 +355,7 @@ end
 local function Fill(frame, color, layer)
     local t = frame:CreateTexture(nil, layer or "BACKGROUND")
     t:SetAllPoints(frame)
-    t:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
+    UI.SetTextureColor(t, color)
     return t
 end
 
@@ -355,16 +378,16 @@ local function BuildCloseButton(parent, size)
         b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
     end
     local function Paint(c)
-        for _, line in ipairs(b.lines) do line:SetColorTexture(c[1], c[2], c[3], 1) end
+        for _, line in ipairs(b.lines) do UI.SetTextureColor(line, c) end
         if b.text then UI.SetColor(b.text, c) end
     end
     Paint(C.muted)
     b:SetScript("OnEnter", function(self)
-        self.bg:SetColorTexture(C.hover[1], C.hover[2], C.hover[3], 1)
+        UI.SetTextureColor(self.bg, C.hover)
         Paint(C.text)
     end)
     b:SetScript("OnLeave", function(self)
-        self.bg:SetColorTexture(0, 0, 0, 0)
+        UI.SetTextureColor(self.bg, { 0, 0, 0, 0 })
         Paint(C.muted)
     end)
     return b
@@ -405,7 +428,7 @@ function O:Build()
     barLine:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)
     barLine:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0)
     barLine:SetHeight(px)
-    barLine:SetColorTexture(0, 0, 0, 1)
+    UI.SetTextureColor(barLine, C.border)
 
     local title = UI.Text(bar, "Ever Suite", 14, C.accent)
     title:SetPoint("LEFT", bar, "LEFT", S(14), 0)
@@ -426,7 +449,7 @@ function O:Build()
     sideLine:SetPoint("TOPRIGHT", side, "TOPRIGHT", 0, 0)
     sideLine:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", 0, 0)
     sideLine:SetWidth(px)
-    sideLine:SetColorTexture(0, 0, 0, 1)
+    UI.SetTextureColor(sideLine, C.border)
     self.sidebar = side
 
     -- Footer
@@ -438,7 +461,7 @@ function O:Build()
     footLine:SetPoint("TOPLEFT", footer, "TOPLEFT", 0, 0)
     footLine:SetPoint("TOPRIGHT", footer, "TOPRIGHT", 0, 0)
     footLine:SetHeight(px)
-    footLine:SetColorTexture(0, 0, 0, 1)
+    UI.SetTextureColor(footLine, C.border)
     footer.text = UI.Text(footer, "", 12, C.muted)
     footer.text:SetPoint("LEFT", footer, "LEFT", S(PAD), 0)
     footer.reload = UI.Button(footer, "Reload UI", 100, 22, function() ReloadUI() end)
@@ -468,7 +491,7 @@ function O:Build()
     Fill(sb, C.control)
     sb.thumb = sb:CreateTexture(nil, "OVERLAY")
     sb.thumb:SetSize(S(4), S(40))
-    sb.thumb:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
+    UI.SetTextureColor(sb.thumb, C.accent)
     sb:SetThumbTexture(sb.thumb)
     sb:SetMinMaxValues(0, 1)
     sb:SetScript("OnValueChanged", function(_, v)
@@ -514,8 +537,12 @@ function O:UpdateFooter()
         footer.text:SetText("Some changes apply after a UI reload.")
         UI.SetColor(footer.text, C.accent)
         footer.reload:Show()
+    elseif self.deferredPending then
+        footer.text:SetText("Saved. Frame changes apply when combat ends.")
+        UI.SetColor(footer.text, C.accent)
+        footer.reload:Hide()
     else
-        footer.text:SetText("Changes save automatically.")
+        footer.text:SetText("Changes save and apply immediately.")
         UI.SetColor(footer.text, C.muted)
         footer.reload:Hide()
     end
@@ -524,6 +551,25 @@ end
 function O:MarkReload()
     self.reloadPending = true
     self:UpdateFooter()
+end
+
+function O:MarkDeferred(state)
+    self.deferredPending = state and true or nil
+    self:UpdateFooter()
+end
+
+-- Applies one registered option exactly as its widget would.
+function O:SetOption(moduleName, key, value)
+    local info = EC:GetModule(moduleName)
+    for _, opt in ipairs(info and info.options or {}) do
+        if opt.key == key then
+            local _, set = Accessors(info, opt)
+            set(value)
+            self:Refresh()
+            return true
+        end
+    end
+    return false
 end
 
 ---------------------------------------------------------------------------
@@ -545,13 +591,13 @@ function O:BuildNav()
             b.marker:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
             b.marker:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
             b.marker:SetWidth(S(2))
-            b.marker:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
+            UI.SetTextureColor(b.marker, C.accent)
             b.text = UI.Text(b, e.key, 12)
             b.text:SetPoint("LEFT", b, "LEFT", S(14), 0)
             b:SetScript("OnClick", function() O:Select(e.key) end)
             b:SetScript("OnEnter", function(selfButton)
                 if O.current ~= e.key then
-                    selfButton.bg:SetColorTexture(C.hover[1], C.hover[2], C.hover[3], 0.6)
+                    UI.SetTextureColor(selfButton.bg, C.hover, 0.6)
                 end
             end)
             b:SetScript("OnLeave", function() O:UpdateNav() end)
@@ -571,10 +617,10 @@ function O:UpdateNav()
         local selected = (key == self.current)
         b.marker:SetShown(selected)
         if selected then
-            b.bg:SetColorTexture(C.control[1], C.control[2], C.control[3], 1)
+            UI.SetTextureColor(b.bg, C.control)
             UI.SetColor(b.text, C.text)
         else
-            b.bg:SetColorTexture(0, 0, 0, 0)
+            UI.SetTextureColor(b.bg, { 0, 0, 0, 0 })
             local ready = not b.info or EC:IsModuleReady(b.info)
             UI.SetColor(b.text, ready and { 0.85, 0.85, 0.85, 1 } or C.muted)
         end

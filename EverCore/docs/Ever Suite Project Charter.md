@@ -2,19 +2,21 @@
 
 *The guiding star for the project. Every design and scope decision gets measured against this document.*
 
-**Target client:** WoW: Forever, version 1.60.1.70630 (beta), Interface 16001 **Distribution:** CurseForge **Author:** Ken
+**Target client:** WoW: Forever, version 1.60.1.70707 (beta; updated 1 November 2026), Interface 16001 **Distribution:** CurseForge **Author:** Ken
 
 ## 1. Vision
 
-The Ever Suite is a modular UI replacement for WoW: Forever with one consistent look: hyper-minimalist, flat and pixel-perfect, with practical quality-of-life improvements. Its breadth is inspired by cohesive suites such as EllesmereUI and ElvUI, while every module is written from scratch and remains independently installable. A shared core, EverCore, keeps fonts, textures and settings consistent across whatever is installed.
+The Ever Suite is a modular UI system for WoW: Forever, bringing a consistent, clean and flat visual style together with thoughtful polish and quality-of-life improvements. Its broad, cohesive approach takes inspiration from suites such as EllesmereUI and ElvUI, while its modules let players choose only the parts they want.
 
-**Guiding line:** Independent, but linked.
+EverCore is the shared foundation and a required dependency for every Ever module. Modules can be installed and used independently of one another, or together as a coordinated suite; EverCore keeps their shared media, settings and options consistent.
+
+**Guiding line:** Choose your modules. Keep one coherent suite.
 
 ## 2. Core Pillars
 
 Every feature must serve at least one of these, and none may be compromised for the others.
 
-1. **Independence.** Each module requires EverCore, but must work without any other Ever module installed.
+1. **Modularity.** Every module requires EverCore, but must work without the other Ever modules. Install modules individually or combine them; shared foundations should not force unrelated features on players.
 2. **Pixel-perfection.** Exact 1px borders, aligned to the pixel grid, verified with `/fstack`.
 3. **Performance.** Low memory and CPU use, with no per-frame work that can be event-driven.
 4. **Combat safety.** No taint and no "Action Blocked" errors. Secure code follows Blizzard's secure templates.
@@ -30,6 +32,13 @@ Every feature must serve at least one of these, and none may be compromised for 
 - **Texture:** 100% flat. No gradients, gloss, or Blizzard stone or glass artwork.
 - **Power bars:** ultra-thin 4px slivers at the base of unit frames.
 
+**Shared skinning:** EverCore owns the profile's flat palette, interface accent,
+fonts and bar textures. Every functional module uses that foundation, whether
+installed alone or alongside the suite. Skin choices apply live without changing
+layout, information density, click actions or gameplay-significant colors.
+Slate/Gold is the WoW Forever-inspired default: flat slate surfaces and warm gold
+accents. Alternate palettes remain available, and saved skin choices are preserved.
+
 HTML/CSS mockups and screenshots are visual guides for clean edges, flat fills
 and readable type, not specifications for gameplay features or layouts. Keep
 the real addon's information, controls and behavior even when absent from a
@@ -43,19 +52,38 @@ Keep defaults uncluttered without hard-coding a reduced-information display.
 Until equivalent information is supported, retain a way to use Blizzard's UI;
 do not present a partial replacement as full information parity.
 
+Implemented controls include per-section Ever/Blizzard/Both/Hidden display,
+name visibility, health/power formats, optional stacked detail, aura density,
+cast/channel bars, and status/healing indicators. Native-only resources,
+private auras and empowered stages remain accessible through Blizzard/Both
+mode; API failures restore native frames outside combat. EverPanel reserves
+reversible edge space rather than covering existing UI. These behaviors have
+mocked regression coverage and still require real-client validation.
+Native Forever Edit Mode remains authoritative for Blizzard layouts: Ever
+suspends panel offsets and restores native unit frames during editing, without
+writing native presets. Ever's movers remain separate. The healing party grid
+is hidden solo by default, with an explicit opt-in for solo self-healing.
+
 ## 4. Modules
 
-| Module | Purpose | Reference for architecture only |
+| Module | Purpose | Inspiration |
 | --- | --- | --- |
 | EverCore | Master database (`EverSuiteDB`), shared media registration, hiding default Blizzard UI, one options window (`/ever`), one command namespace and suite-wide move mode | n/a |
 | EverFrames | Player, Target, Focus and Boss unit frames | Shadow Unit Frames |
 | EverHeals | 40-man secure click-casting raid grid | HealBot |
-| EverBars | Flat, borderless action bars with stance paging | Bartender4 |
-| EverPlates | Threat-colored nameplates | Plater / Threat Plates / Platynator |
+| EverBars | Flat restyle of the native action bars: square cropped icons, short hotkeys, range tint, hidden bar art and a shortcut to Blizzard's native Quick Keybind mode. Edit Mode still owns layout and paging | Masque, ElvUI, Bartender4 and Dominos |
+| EverPlates | Threat-colored nameplates | Plater, Threat Plates and Platynator |
 | EverBags | Single flat inventory matrix | Bagnon |
 | EverMeter | Flat damage, healing and threat meter built on `C_DamageMeter` | Details! |
 | EverTips | Flat dark tooltips with 1px borders | TipTac |
 | EverPanel | Optional flat information bar: gold, bags, durability, performance and clock | Titan Panel |
+| EverMaps | Square, flat minimap with wheel zoom, zone text, optional coordinates and an addon-button drawer | BasicMinimap and HidingBar |
+| EverChat | Flat chat windows: short channel names, clickable URLs, chat copy, sticky channels and a shared font | Glass and Prat |
+
+These references describe product direction and broad interaction patterns; they
+do not imply feature parity or a plan to copy another addon's code, assets or
+branding. The Ever modules remain their own implementations and are scoped to
+the features described here and in their current documentation.
 
 EverHeals (formerly EverHeal) takes priority over EverFrames for party and raid
 grids. Both modules default their raid anchor to the party anchor. Shared aura
@@ -67,23 +95,27 @@ the EverHeals and EverTips renames; old and new addon folders must not coexist.
 
 ## 5. Technical Ground Truth
 
-These points come from published API notes and community documentation (as of the 8 October 2026 beta notes, build 70291). Your client is newer, so each one gets verified in-game.
+These notes combine published API information (as of the 8 October 2026 beta
+notes, build 70291) and in-game observations from older builds. They are
+historical references, not verification of the currently installed build
+1.60.1.70707; recheck behavior in-game before relying on it.
 
 - **API family.** Forever shares Mainline's UI architecture, with the vast majority of 12.1.5 APIs available. Modern `C_*` namespaces are the default; legacy globals may be missing.
 - **Interface number.** `## Interface: 16001`. The `_Forever` TOC suffix is accepted for client-specific files.
 - **Secret values.** Midnight's addon restrictions are active. Values like health or names may be secret and cannot be computed with. All code needs safe-handling wrappers and nil-checks.
 - **No combat log for addons.** EverMeter reads Blizzard's `C_DamageMeter` and uses `UnitDetailedThreatSituation` for threat. It does not parse the combat log.
 - **Spec APIs.** Old-style spec globals are absent; class talents use `C_Traits`.
-- **SavedVariables.** An in-game probe on build 70450 read back one earlier session (two recorded), confirming persistence for that run. Recheck after client updates and full logout.
+- **SavedVariables.** An in-game probe on build 70450 read back one earlier session (two recorded), confirming persistence for that run only. Repeat the check on build 70707 after a full logout.
 - **Lua `require`** was renamed `import` in Beta 4.
 - **Taint.** Secure frames (bars, grids, unit frames) must use `SecureActionButtonTemplate` and `SecureHandlerStateTemplate`, with no protected changes in combat.
 - **Beta instability.** Blizzard has said the Camelot game type will be renamed before launch. Everything is re-tested against each new build before release.
 
 The build 70450 combat probe found modern spell/container APIs and no LibStub;
-missing legacy alternatives are not required by the current modules. Player
-health and name were non-secret in that sample, so it does not validate handling
-of secret values. Probe player and target during an encounter before drawing
-that conclusion.
+missing legacy alternatives were not required by the modules tested then.
+Player health and name were non-secret in that sample, so it did not validate
+handling of secret values. These results have not been reverified on build
+70707. Probe player and target during an encounter before drawing conclusions
+about secret values.
 
 ## 6. Development Workflow
 
@@ -98,7 +130,10 @@ Ship in stages, so that each release is small enough to test thoroughly.
 
 ### Stage 0: API probe
 
-A throwaway diagnostic addon that reports which APIs exist on the current build (`C_Spell`, `C_DamageMeter`, `C_Traits`, secret-value behavior) and whether SavedVariables persist. Its output decides the rest of the plan.
+Use EverCore's `/ever probe` to check which APIs exist on the current build
+(`C_Spell`, `C_DamageMeter`, `C_Traits`, secret-value behavior) and verify
+SavedVariables persistence. Rerun it after client updates before relying on
+previous API observations.
 
 ### Stage 1: Foundation and identity
 
@@ -111,6 +146,8 @@ A throwaway diagnostic addon that reports which APIs exist on the current build 
 - **EverBags**
 - **EverMeter**
 - **EverPlates**
+- **EverMaps**
+- **EverChat**
 
 ### Stage 3: Secure and combat-critical
 
@@ -156,14 +193,13 @@ Suite-wide `/fstack` pixel audit, performance review, final taint audit, and Cur
 
 ## 11. Open Questions
 
-- Which APIs are actually present on build 1.60.1.70630? (Stage 0 answers this.)
+- Which APIs and secret-value behaviors are present on build 1.60.1.70707? Rerun Stage 0 on the updated client.
 - Do SavedVariables persist on the current build?
 - What is the final game-type name after the Camelot rename, and what does that change for `.toc` files?
 - Do we need a reference screenshot of the target look to lock the visual contract?
 
 ## 12. Immediate Next Steps
 
-1. Write and run the Stage 0 API probe addon.
-2. Set up the repository structure and `.toc` files.
-3. Build EverCore based on what the probe shows.
-4. Build the EverFrames factory to lock in the visual geometry.
+1. Rerun `/ever probe` on build 1.60.1.70707 and record the results.
+2. Verify SavedVariables persistence after a full logout on the updated client.
+3. Recheck combat safety and secret-value handling for player and target.

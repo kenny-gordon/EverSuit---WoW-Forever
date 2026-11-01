@@ -1,0 +1,262 @@
+-- Reserve edge space without resizing UIParent or the rendered world.
+local ADDON, EC = ...
+local L = {top = 0, bottom = 0, owned = {}, native = {}}
+EC.Layout = L
+
+local function Offset(point)
+    if L.editMode then return 0 end
+    if point:find("TOP") then return -L.top end
+    if point:find("BOTTOM") then return L.bottom end
+    return (L.bottom - L.top) / 2
+end
+
+local function Anchor(frame, cfg)
+    frame:ClearAllPoints()
+    frame:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x,
+        cfg.y + Offset(cfg.relPoint or cfg.point))
+end
+
+function L:Place(frame, cfg)
+    self.owned[frame] = cfg
+    if InCombatLockdown() then self.pending, self.pendingOwned = true, true; return end
+    Anchor(frame, cfg)
+end
+
+function L:Save(frame, cfg)
+    local point, _, relativePoint, x, y = frame:GetPoint()
+    cfg.point, cfg.relPoint, cfg.x = point, relativePoint, x
+    cfg.y = y - Offset(relativePoint or point)
+end
+
+local function ReadPoints(frame)
+    local points = {}
+    for i = 1, frame:GetNumPoints() do
+        local point, relative, relativePoint, x, y = frame:GetPoint(i)
+        points[point] = {point, relative, relativePoint, x, y}
+    end
+    return points
+end
+
+local function ApplyNative(frame, state)
+    if frame.IsForbidden and frame:IsForbidden() then return false end
+    local desired, current = {}, ReadPoints(frame)
+    local changed = false
+    for name, point in pairs(state.points) do
+        local delta = 0
+        if point[2] == UIParent or point[2] == "UIParent" then
+            delta = Offset(point[3] or point[1]) * UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+        end
+        desired[name] = {point[1], point[2], point[3], point[4], point[5] + delta}
+        local actual = current[name]
+        for i = 1, 5 do if not actual or actual[i] ~= desired[name][i] then changed = true end end
+    end
+    for name in pairs(current) do if not desired[name] then changed = true end end
+    if not changed then state.applied = desired; return true end
+    state.applying = true
+    local ok, err = pcall(function()
+        frame:ClearAllPoints()
+        for _, point in pairs(desired) do
+            frame:SetPoint(point[1], point[2], point[3], point[4], point[5])
+        end
+    end)
+    if ok then
+        state.applied = desired
+    else
+        local restored, restoreError = pcall(function()
+            frame:ClearAllPoints()
+            for _, point in pairs(current) do frame:SetPoint(point[1], point[2], point[3], point[4], point[5]) end
+        end)
+        if not restored then EC:Print("Layout anchor restoration failed: " .. EC.SafeString(restoreError, "restricted error")) end
+    end
+    state.applying = nil
+    if not ok and not state.warned then
+        state.warned = true
+        EC:Print("Layout could not move " .. (frame:GetName() or "native frame") .. ": " .. EC.SafeString(err, "restricted error"))
+    end
+    return ok
+end
+
+function L:Refresh(includeOwned)
+    if InCombatLockdown() then self.pending = true; self.pendingOwned = includeOwned or self.pendingOwned; return end
+    self.pending = nil
+    if includeOwned or self.pendingOwned then
+        for frame, cfg in pairs(self.owned) do Anchor(frame, cfg) end
+        self.pendingOwned = nil
+    end
+    if not self.editMode then
+        for frame, state in pairs(self.native) do
+            if not state.owner then ApplyNative(frame, state) end
+        end
+    end
+end
+
+function L:Queue()
+    if self.queued then return end
+    self.queued = true
+    C_Timer.After(0, function() L.queued = nil; L:Refresh() end)
+end
+
+function L:WatchNative(name)
+    local frame = type(name) == "string" and _G[name] or name
+    if not frame or self.native[frame] or not frame.GetNumPoints then return end
+    if frame.IsForbidden and frame:IsForbidden() then return end
+    local state = {points = ReadPoints(frame)}
+    self.native[frame] = state
+    hooksecurefunc(frame, "ClearAllPoints", function()
+        if state.applying then return end
+        if next(state.points) then state.beforeClear = state.points end
+        state.points = {}
+    end)
+    hooksecurefunc(frame, "SetPoint", function(_, point)
+        if state.applying then return end
+        local current = ReadPoints(frame)
+        if L.editMode then
+            state.points[point] = current[point]
+            state.restoreFailure = nil
+            return
+        end
+
+        local previous, same = state.applied and state.applied[point], true
+        for i = 1, 5 do
+            if not previous or not current[point] or previous[i] ~= current[point][i] then same = false end
+        end
+        if same then
+            state.points[point] = state.points[point] or (state.beforeClear and state.beforeClear[point]) or current[point]
+            return
+        end
+        state.points[point] = current[point]
+        L:Queue()
+    end)
+    if frame.SetScale then hooksecurefunc(frame, "SetScale", function() if not state.applying then L:Queue() end end) end
+    frame:HookScript("OnShow", function() L:Queue() end)
+end
+
+function L:ClaimNative(frame, owner)
+    self:WatchNative(frame)
+    local state = self.native[frame]
+    if not state then return end
+    if state.owner and state.owner ~= owner then
+        EC:PrintAs(owner, "Native layout is already managed by " .. state.owner .. ".")
+        return
+    end
+    state.owner = owner
+    return state
+end
+
+function L:ReleaseNative(frame, owner)
+    local state = self.native[frame]
+    if not state or state.owner ~= owner then return end
+    state.owner = nil
+    if InCombatLockdown() then self.pending = true; return end
+    ApplyNative(frame, state)
+end
+
+function L:SetInsets(top, bottom)
+    if InCombatLockdown() then
+        self.requested = {top, bottom}
+        return
+    end
+    self.requested = nil
+    if self.top == top and self.bottom == bottom then
+        if self.pending then self:Refresh() end
+        return
+    end
+    self.top, self.bottom = top, bottom
+    self:Refresh(true)
+end
+
+function L:ApplyEditMode(active)
+    self.editMode = active
+    if active then
+        if InCombatLockdown() then self.pendingEditLock = true
+        else EC:SetMoveMode(false, true) end
+        if not InCombatLockdown() then
+            for frame, state in pairs(self.native) do
+                if not state.owner then state.restoreFailure = not ApplyNative(frame, state) end
+            end
+        else
+            self.pendingNativeRestore = true
+            for _, state in pairs(self.native) do state.restoreFailure = true end
+        end
+    else
+        for frame, state in pairs(self.native) do
+            if not state.restoreFailure and not (frame.IsForbidden and frame:IsForbidden()) then state.points = ReadPoints(frame) end
+            state.applied, state.beforeClear, state.restoreFailure = nil, nil, nil
+        end
+        self.pendingNativeRestore = nil
+    end
+    EC.Cleaner:SetEditMode(active)
+    for _, info in ipairs(EC:GetModules()) do
+        if info.onEditModeChanged then
+            local ok, err = pcall(info.onEditModeChanged, active)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+    self:Refresh(true)
+end
+
+function L:SetEditMode(active)
+    self.editModeWanted = active
+    if active then
+        if not self.editMode then self:ApplyEditMode(true) end
+    elseif self.editMode and not self.editModeExitQueued then
+        self.editModeExitQueued = true
+        -- Native hide/revert/save handlers must finish before offsets return.
+        C_Timer.After(0, function()
+            L.editModeExitQueued = nil
+            if not L.editModeWanted and L.editMode then L:ApplyEditMode(false) end
+        end)
+    end
+end
+
+function L:HookEditMode()
+    local registry = _G.EventRegistry
+    if registry and type(registry.RegisterCallback) == "function" then
+        if self.editModeRegistry ~= registry then
+            self.editModeRegistry, self.editModeCallbacks = registry, {}
+            self.editModeEventSeen = nil
+        end
+        if not self.editModeCallbacks.enter then
+            self.editModeCallbacks.enter = EC.UnitFrame.Try("Edit Mode enter callback", registry.RegisterCallback, registry,
+                "EditMode.Enter", function() L.editModeEventSeen = true; L:SetEditMode(true) end, self)
+        end
+        if not self.editModeCallbacks.exit then
+            self.editModeCallbacks.exit = EC.UnitFrame.Try("Edit Mode exit callback", registry.RegisterCallback, registry,
+                "EditMode.Exit", function() L.editModeEventSeen = true; L:SetEditMode(false) end, self)
+        end
+    end
+    local manager = _G.EditModeManagerFrame
+    if not manager or not manager.HookScript or self.editModeManager == manager then return end
+    if manager.IsForbidden and manager:IsForbidden() then return end
+    self.editModeManager = manager
+    local function sync()
+        local active
+        if type(manager.IsEditModeActive) == "function" then
+            local ok, value = EC.UnitFrame.Try("Edit Mode state", manager.IsEditModeActive, manager)
+            if ok and not EC.IsSecret(value) then active = value end
+        end
+        if active == nil then
+            if L.editModeEventSeen then return end
+            active = manager:IsShown()
+        end
+        L:SetEditMode(active and true or false)
+    end
+    manager:HookScript("OnShow", sync)
+    manager:HookScript("OnHide", sync)
+    sync()
+end
+
+EC:On("PLAYER_REGEN_ENABLED", function()
+    if L.pendingEditLock then L.pendingEditLock = nil; EC:SetMoveMode(false, true) end
+    if L.pendingNativeRestore then
+        L.pendingNativeRestore = nil
+        for frame, state in pairs(L.native) do state.restoreFailure = not ApplyNative(frame, state) end
+    end
+    if L.requested then L:SetInsets(L.requested[1], L.requested[2])
+    elseif L.pending then L:Refresh() end
+end)
+EC:On("ADDON_LOADED", function() L:HookEditMode() end)
+EC:On("PLAYER_LOGIN", function() L:HookEditMode() end)
+EC:On("EDIT_MODE_LAYOUTS_UPDATED", function() L:Queue() end)
+EC:On("UI_SCALE_CHANGED", function() L:Queue() end)
+EC:On("DISPLAY_SIZE_CHANGED", function() L:Queue() end)

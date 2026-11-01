@@ -7,6 +7,7 @@ local UI = EC.UI
 local defaults = {
     enabled = true, position = "TOP", height = 24, fontSize = 11,
     gold = true, bags = true, durability = true, performance = true, clock = true,
+    reserveSpace = true, edgePadding = 4,
 }
 
 local function Number(value)
@@ -82,10 +83,33 @@ local items = {
 
 EP.widgets, EP.errors = {}, {}
 
+local nativeFrames = {
+    "MinimapCluster", "BuffFrame", "DebuffFrame", "ObjectiveTrackerFrame", "DurabilityFrame",
+    "ZoneTextFrame", "SubZoneTextFrame", "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame",
+    "PartyFrame", "CompactPartyFrame", "CompactRaidFrameContainer", "CompactRaidFrameManager",
+    "BossTargetFrameContainer", "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight",
+    "MultiBarLeft", "MultiBarRight", "StanceBar", "PetActionBar", "BagsBar", "MicroMenu", "PlayerCastingBarFrame",
+    "ContainerFrameCombinedBags",
+}
+
+function EP:ReserveSpace()
+    local active = self.active
+    local inset = active.reserveSpace and self.frame:IsShown() and (self.frame:GetHeight() + active.edgePadding) or 0
+    EC.Layout:SetInsets(active.position == "TOP" and inset or 0, active.position == "BOTTOM" and inset or 0)
+end
+
+local function WatchNative()
+    if not EP.frame then return end
+    for _, name in ipairs(nativeFrames) do EC.Layout:WatchNative(name) end
+    for i = 1, 10 do EC.Layout:WatchNative("ChatFrame" .. i) end
+    for i = 1, 13 do EC.Layout:WatchNative("ContainerFrame" .. i) end
+    EC.Layout:Queue()
+end
+
 function EP:Refresh(id, periodicOnly)
     if not self.frame or not self.frame:IsShown() then return end
     for _, spec in ipairs(items) do
-        if self.db[spec.id] and (not id or id == spec.id) and (not periodicOnly or spec.periodic) then
+        if self.active[spec.id] and (not id or id == spec.id) and (not periodicOnly or spec.periodic) then
             local ok, text = pcall(spec.get)
             if not ok then
                 if not self.errors[spec.id] then
@@ -100,7 +124,7 @@ function EP:Refresh(id, periodicOnly)
 end
 
 function EP:Schedule()
-    if self.tickPending or not self.frame:IsShown() or not (self.db.clock or self.db.performance) then return end
+    if self.tickPending or not self.frame:IsShown() or not (self.active.clock or self.active.performance) then return end
     self.tickPending = true
     C_Timer.After(1, function()
         EP.tickPending = nil
@@ -110,27 +134,37 @@ function EP:Schedule()
 end
 
 function EP:Layout()
+    local db = self.active
     local count = 0
-    for _, spec in ipairs(items) do if self.db[spec.id] then count = count + 1 end end
-    self.frame:SetShown(self.db.enabled and count > 0)
+    for _, spec in ipairs(items) do if db[spec.id] then count = count + 1 end end
+    self.frame:SetShown(db.enabled and count > 0 and not self.editModeSuspended)
+    self:ReserveSpace()
     if count == 0 then return end
     local px, column = EC.Px(1), 0
     local width = (self.frame:GetWidth() - 2 * px) / count
     for _, spec in ipairs(items) do
         local widget = self.widgets[spec.id]
-        widget:SetShown(self.db[spec.id])
-        if self.db[spec.id] then
+        widget:SetShown(db[spec.id])
+        if db[spec.id] then
             widget:ClearAllPoints()
             widget:SetPoint("TOPLEFT", self.frame, "TOPLEFT", px + width * column, -px)
             widget:SetPoint("BOTTOMLEFT", self.frame, "BOTTOMLEFT", px + width * column, px)
             widget:SetWidth(width)
-            EC.Media:SetFont(widget.text, self.db.fontSize, "")
+            EC.Media:SetFont(widget.text, db.fontSize, "")
             column = column + 1
         end
     end
 end
 
 function EP:Apply()
+    if InCombatLockdown() then
+        if not self.pendingApply then EC:PrintAs("EverPanel", "Layout changes queued until combat ends.") end
+        self.pendingApply = true
+        return
+    end
+    self.pendingApply = nil
+    self.editModeSuspended = EC.Layout.editMode
+    self.active = EC.DeepCopy(self.db)
     self.applying = true
     self.frame:ClearAllPoints()
     local top = self.db.position == "TOP"
@@ -148,6 +182,7 @@ local function Setup()
     EP.db = EC:GetModuleDB("EverPanel", defaults)
     local f = CreateFrame("Frame", "EverPanelBar", UIParent)
     EP.frame = f
+    f:Hide()
     f:SetFrameStrata("LOW")
     EC.Skin.Flat(f, UI.colors.window, UI.colors.border)
     for _, spec in ipairs(items) do
@@ -164,11 +199,14 @@ local function Setup()
             EC:On(event, function() EP:Refresh(spec.id) end)
         end
     end
-    f:SetScript("OnSizeChanged", function() if not EP.applying then EP:Layout() end end)
+    f:SetScript("OnSizeChanged", function() if not EP.applying and EP.active then EP:Layout() end end)
+    WatchNative()
     EP:Apply()
 end
 
 EC:On("PLAYER_LOGIN", Setup)
+EC:On("ADDON_LOADED", WatchNative)
+EC:On("PLAYER_REGEN_ENABLED", function() if EP.pendingApply then EP:Apply() end end)
 EC:On("PLAYER_ENTERING_WORLD", function() EP:Refresh() end)
 
 local function Apply() EP:Apply() end
@@ -179,6 +217,9 @@ local options = {
       values = { { value = "TOP", label = "Top" }, { value = "BOTTOM", label = "Bottom" } }, apply = Apply },
     { type = "range", key = "height", label = "Bar height", min = 18, max = 40, apply = Apply },
     { type = "range", key = "fontSize", label = "Font size", min = 8, max = 16, apply = Apply },
+    { type = "toggle", key = "reserveSpace", label = "Reserve space for the bar", apply = Apply,
+      desc = "Offsets Ever frames and supported native UI anchors. Layout changes wait until combat ends." },
+    { type = "range", key = "edgePadding", label = "Space below / above the bar", min = 0, max = 20, apply = Apply },
     { type = "header", label = "Displayed information" },
 }
 for _, spec in ipairs(items) do
@@ -190,6 +231,11 @@ EC:RegisterModule("EverPanel", {
     desc = "Clock, gold, bags, durability and performance on a flat information bar.",
     db = function() return EP.db end,
     isReady = function() return EP.frame ~= nil end,
+    onEditModeChanged = function(active)
+        if not EP.frame then return end
+        if active then EP.editModeSuspended = true; EP.frame:Hide() end
+        EP:Apply()
+    end,
     commands = {
         { name = "toggle", desc = "show or hide the information bar", run = function()
             EP.db.enabled = not EP.db.enabled

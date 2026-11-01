@@ -1,22 +1,12 @@
 -- EverCore widgets: flat controls shared by the options window and modules.
 -- Same look as the rest of the suite: solid fills, exact 1px borders, the
--- EverFont, and a single accent color to show state.
+-- selected shared font, and a single accent color to show state.
 local ADDON, EC = ...
 
 local UI = {}
 EC.UI = UI
 
-local C = {
-    window  = { 0.05, 0.05, 0.05, 0.96 },
-    panel   = { 0.08, 0.08, 0.08, 1 },
-    control = { 0.12, 0.12, 0.12, 1 },
-    hover   = { 0.17, 0.17, 0.17, 1 },
-    border  = { 0, 0, 0, 1 },
-    line    = { 0.18, 0.18, 0.18, 1 },
-    accent  = { 0.2, 0.8, 1, 1 },
-    text    = { 1, 1, 1, 1 },
-    muted   = { 0.6, 0.6, 0.6, 1 },
-}
+local C = EC.Skin.colors
 UI.colors = C
 
 -- Rounds a UI-unit length to a whole number of physical pixels, so flat
@@ -27,10 +17,9 @@ function UI.Snap(v)
 end
 local S = UI.Snap
 
-local function SetColor(fs, c)
-    fs:SetTextColor(c[1], c[2], c[3], c[4] or 1)
-end
+local SetColor = EC.Skin.TextColor
 UI.SetColor = SetColor
+UI.SetTextureColor = EC.Skin.ColorTexture
 
 ---------------------------------------------------------------------------
 -- Text
@@ -68,7 +57,7 @@ function UI.Header(parent, text, width)
     line:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
     line:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
     line:SetHeight(EC.Px(1))
-    line:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
+    UI.SetTextureColor(line, C.line)
     return f
 end
 
@@ -193,7 +182,7 @@ function UI.Toggle(parent, label, width, get, set)
     local mark = box:CreateTexture(nil, "ARTWORK")
     mark:SetPoint("TOPLEFT", box, "TOPLEFT", S(3), -S(3))
     mark:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -S(3), S(3))
-    mark:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
+    UI.SetTextureColor(mark, C.accent)
 
     row.text = UI.Text(row, label, 12)
     row.text:SetPoint("LEFT", box, "RIGHT", S(8), 0)
@@ -252,14 +241,14 @@ function UI.Slider(parent, label, width, minV, maxV, step, get, set)
 
     local thumb = slider:CreateTexture(nil, "OVERLAY")
     thumb:SetSize(S(8), S(14))
-    thumb:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
+    UI.SetTextureColor(thumb, C.accent)
     slider:SetThumbTexture(thumb)
 
     local fill = track:CreateTexture(nil, "ARTWORK")
     fill:SetPoint("LEFT", track, "LEFT", EC.Px(1), 0)
     fill:SetPoint("RIGHT", thumb, "CENTER", 0, 0)
     fill:SetHeight(S(6) - 2 * EC.Px(1))
-    fill:SetColorTexture(C.accent[1] * 0.5, C.accent[2] * 0.5, C.accent[3] * 0.5, 1)
+    UI.SetTextureColor(fill, C.accent, 1, 0.5)
 
     slider:SetMinMaxValues(minV, maxV)
     slider:SetValueStep(step)
@@ -312,7 +301,7 @@ function UI.EditBox(parent, width, height, placeholder)
     e:SetMaxLetters(255)
     e:SetTextInsets(S(6), S(6), 0, 0)
     EC.Media:SetFont(e, 12, "")
-    e:SetTextColor(1, 1, 1, 1)
+    SetColor(e, C.text)
     EC.Skin.Flat(e, C.control, C.border)
 
     if placeholder then

@@ -18,8 +18,9 @@ function GetBuildInfo() return "1.60.1", "70450" end
 function GetRealmName() return "TestRealm" end
 function time() return 12345 end
 function UnitExists(unit) return __units[unit] ~= nil end
+function UnitIsUnit(a, b) return a == b end
 function UnitHealth(unit) return (__units[unit] or {}).health or 0 end
-function UnitHealthMax() return 100 end
+function UnitHealthMax(unit) return (__units[unit] or {}).maximum or 100 end
 function UnitName(unit) return (__units[unit] or {}).name end
 function UnitHealthMissing(unit)
     local health = UnitHealth(unit)
@@ -29,17 +30,79 @@ function UnitIsPlayer(unit) return unit == "player" end
 function UnitClass() return "Mage", "MAGE" end
 function UnitReaction() return 2 end
 function UnitPowerType() return 0, "MANA" end
-function UnitPowerMax() return 100 end
-function UnitPower() return 60 end
-function UnitIsConnected() return true end
-function UnitIsDeadOrGhost() return false end
+function UnitPowerMax(unit) return (__units[unit] or {}).maxPower or 100 end
+function UnitPower(unit) return (__units[unit] or {}).power or 60 end
+function UnitIsConnected(unit) return not (__units[unit] or {}).offline end
+function UnitIsGhost(unit) return (__units[unit] or {}).ghost or false end
+function UnitIsDeadOrGhost(unit) return (__units[unit] or {}).dead or UnitIsGhost(unit) end
+function UnitIsAFK(unit) return (__units[unit] or {}).afk or false end
+function UnitIsDND(unit) return (__units[unit] or {}).dnd or false end
+function UnitHasIncomingResurrection(unit) return (__units[unit] or {}).resurrection or false end
+function UnitLevel() return 60 end
+function UnitClassification() return "elite" end
+function UnitGroupRolesAssigned() return "HEALER" end
+function UnitIsGroupLeader() return true end
+function UnitIsGroupAssistant() return false end
+function UnitIsPVP() return true end
+function UnitThreatSituation() return 2 end
+function UnitPhaseReason() return __phaseReason end
+function GetReadyCheckStatus() return __readyStatus or "ready" end
+C_IncomingSummon = {IncomingSummonStatus = function() return __summonStatus or 0 end}
+function UnitGetTotalAbsorbs() return __absorb or 125 end
+function UnitGetIncomingHeals() return 200 end
+function UnitGetTotalHealAbsorbs() return 30 end
+function GetRaidTargetIndex() return __raidTarget or 8 end
+CurveConstants = {ScaleTo100 = {}}
+function UnitHealthPercent(unit, _, curve)
+    assert(curve == CurveConstants.ScaleTo100)
+    return issecretvalue(UnitHealth(unit)) and __secret or UnitHealth(unit) / UnitHealthMax(unit) * 100
+end
+function UnitPowerPercent(unit, _, _, curve)
+    assert(curve == CurveConstants.ScaleTo100)
+    return issecretvalue(UnitPower(unit)) and __secret or UnitPower(unit) / UnitPowerMax(unit) * 100
+end
+__now, __casts = 10, {}
+function GetTime() return __now end
+function UnitCastingInfo(unit)
+    local c = __casts[unit]
+    if c and not c.channel then return c.name, c.name, c.icon, c.start, c.finish, false, "cast1", c.blocked, 1 end
+end
+function UnitChannelInfo(unit)
+    local c = __casts[unit]
+    if c and c.channel then return c.name, c.name, c.icon, c.start, c.finish, false, c.blocked, 1, c.empowered, 3 end
+end
+__castDuration = {GetRemainingDuration = function() return __remaining or 1.5 end}
+function UnitCastingDuration(unit) return __casts[unit] and __castDuration end
+function UnitChannelDuration(unit) return __casts[unit] and __castDuration end
+Enum = {StatusBarTimerDirection = {ElapsedTime = 0, RemainingTime = 1}}
 function UnitInRange() return true, true end
 function UnitDetailedThreatSituation() return false, 0 end
 function IsShiftKeyDown() return false end
 function RegisterUnitWatch(f) f.watched = true end
 function UnregisterUnitWatch(f) f.watched = nil end
-function RegisterStateDriver(f, _, driver) f.driver = driver end
+__group = "solo"
+local function applyVisibility(f)
+    if not f.driver then return end
+    for rule in f.driver:gmatch("[^;]+") do
+        local condition, action = rule:match("^%s*%[([^%]]+)%]%s*(%a+)%s*$")
+        if not condition then action = rule:match("^%s*(%a+)%s*$") end
+        assert(not condition or condition == "group:party" or condition == "group:raid", "unsupported mock visibility condition")
+        if not condition or condition == "group:" .. __group then
+            assert(action == "show" or action == "hide", "unsupported mock visibility action")
+            __secureVisibility = true
+            f:SetShown(action == "show")
+            __secureVisibility = nil
+            return
+        end
+    end
+end
+function RegisterStateDriver(f, _, driver) f.driver = driver; applyVisibility(f) end
 function UnregisterStateDriver(f) f.driver = nil end
+function __setGroup(group)
+    __group = group
+    for _, f in ipairs(__frames) do applyVisibility(f) end
+    __fire("GROUP_ROSTER_UPDATE")
+end
 function ReloadUI() __reloaded = true end
 function ToggleAllBags() __bagToggles = (__bagToggles or 0) + 1 end
 function GetMoney() __moneyReads = __moneyReads + 1; return __money end
@@ -107,6 +170,7 @@ local function new(kind, name, parent, template)
     return o
 end
 local function protected(frame)
+    if __secureVisibility then return end
     assert(not (__inCombat and frame.template and frame.template:find("Secure")), "protected frame changed in combat")
 end
 function CreateFrame(kind, name, parent, template)
@@ -143,7 +207,20 @@ function M:SetPoint(point, relative, relativePoint, x, y)
     self.lastPoint = point
     sizeChanged(self)
 end
-function M:GetPoint()
+function M:GetNumPoints()
+    local n = 0
+    for _ in pairs(self.points) do n = n + 1 end
+    return n
+end
+function M:GetPoint(index)
+    if index then
+        local i = 0
+        for name, p in pairs(self.points) do
+            i = i + 1
+            if i == index then return name, p.relative, p.relativePoint, p.x, p.y end
+        end
+        return
+    end
     local p = self.points[self.lastPoint] or {relative = self.parent, relativePoint = "CENTER", x = 0, y = 0}
     return self.lastPoint or "CENTER", p.relative, p.relativePoint, p.x, p.y
 end
@@ -175,6 +252,16 @@ function M:SetFrameLevel(level) self.level = level end
 function M:GetFrameLevel() return self.level or (self.parent and self.parent:GetFrameLevel() + 1 or 1) end
 function M:SetParent(parent) protected(self); self.parent = parent end
 function M:GetParent() return self.parent end
+function M:GetRegions() return unpack(self.regions) end
+function M:GetChildren()
+    local children = {}
+    for _, child in ipairs(self.children) do
+        if child.parent == self and child.kind ~= "Texture" and child.kind ~= "FontString" then
+            children[#children + 1] = child
+        end
+    end
+    return unpack(children)
+end
 function M:GetName() return self.objectName end
 function M:GetObjectType() return self.kind end
 function M:IsForbidden() return self.forbidden or false end
@@ -214,10 +301,22 @@ function M:SetFont(font, size, flags) self.font, self.fontSize, self.fontFlags =
 function M:SetFontObject(font) self.fontObject = font end
 function M:SetShadowColor(...) self.shadowColor = {...} end
 function M:SetShadowOffset(x, y) self.shadowX, self.shadowY = x, y end
+function M:GetFont() return self.font, self.fontSize, self.fontFlags end
+function M:GetShadowColor() return unpack(self.shadowColor or {0, 0, 0, 0}) end
+function M:GetShadowOffset() return self.shadowX or 0, self.shadowY or 0 end
+function M:SetPadding(...) self.padding = {...} end
+function M:GetPadding() return unpack(self.padding or {0, 0, 0, 0}) end
+function M:GetStatusBarColor() return unpack(self.barColor or {1, 1, 1, 1}) end
 function M:SetTextColor(...) self.textColor = {...} end
 function M:SetText(text) self.text = text; if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end end
 function M:GetText() return self.text or "" end
-function M:SetFormattedText(format, value) self.text = issecretvalue(value) and "<secret>" or string.format(format, value) end
+function M:SetFormattedText(format, ...)
+    self.formattedArgs = {format, ...}
+    for i = 1, select("#", ...) do
+        if issecretvalue(select(i, ...)) then self.text = "<secret>"; return end
+    end
+    self.text = string.format(format, ...)
+end
 function M:GetStringWidth() return type(self.text) == "string" and #self.text * (self.fontSize or 12) / 2 or 0 end
 function M:GetStringHeight() return self.fontSize or 12 end
 function M:SetJustifyH(value) self.justify = value end
@@ -242,19 +341,23 @@ function M:SetVerticalScroll(value) self.scroll = value end
 function M:GetVerticalScrollRange() return math.max(0, self.scrollChild:GetHeight() - self:GetHeight()) end
 function M:SetCooldown(start, duration) self.start, self.duration = start, duration end
 function M:SetCooldownFromDurationObject(object) self.durationObject = object end
+function M:SetTimerDuration(object, interpolation, direction)
+    self.timerDuration, self.timerDirection = object, direction
+end
 function M:SetHideCountdownNumbers(hidden) self.hideCountdownNumbers = hidden end
 function M:Clear() self.start, self.duration, self.durationObject = nil, nil, nil end
 function M:SetOwner(owner) self.owner = owner end
+function M:GetUnit() return "Unit", self.tooltipUnit end
 function M:SetUnitAura(unit, index, filter) self.auraTooltip = {unit, index, filter} end
 function M:SetUnitBuffByAuraInstanceID(unit, id) self.auraTooltip = {unit, id, "HELPFUL"} end
 function M:SetUnitDebuffByAuraInstanceID(unit, id) self.auraTooltip = {unit, id, "HARMFUL"} end
 function M:SetBackdrop() end
 for name in ([[SetFrameStrata SetToplevel SetClampedToScreen SetMovable EnableMouse EnableMouseWheel
     RegisterForDrag RegisterForClicks StartMoving StopMovingOrSizing SetTextInsets SetAutoFocus
-    SetMaxLetters HighlightText SetMultiLine SetPadding AddLine SetUnit SetHyperlink
+    SetMaxLetters HighlightText SetMultiLine AddLine SetUnit SetHyperlink
     SetOrientation SetThumbTexture SetValueStep SetObeyStepOnDrag SetDrawEdge
     SetTexCoord SetBlendMode SetDesaturated SetSnapToPixelGrid SetTexelSnappingBias
-    SetThickness SetStartPoint SetEndPoint SetVertexColor]]):gmatch("%S+") do M[name] = function() end end
+    SetThickness SetStartPoint SetEndPoint SetVertexColor SetJustifyV]]):gmatch("%S+") do M[name] = function() end end
 function hooksecurefunc(target, method, hook)
     if type(target) == "string" then hook, method, target = method, target, _G end
     local previous = target[method]
@@ -272,8 +375,26 @@ UIParent = CreateFrame("Frame", "UIParent")
 UIParent:SetSize(1600, 900)
 UIParent:SetScale(0.8)
 GameTooltip = CreateFrame("GameTooltip", "GameTooltip", UIParent)
-for _, name in ipairs({"GameTooltipText", "GameTooltipHeaderText", "GameTooltipTextSmall", "NumberFontNormal", "ChatFontNormal", "GameFontNormal"}) do new("Font", name) end
-for _, name in ipairs({"PlayerFrame", "TargetFrame", "PartyFrame", "CompactRaidFrameContainer", "BuffFrame", "DebuffFrame"}) do CreateFrame("Frame", name, UIParent) end
+GameTooltipStatusBar = CreateFrame("StatusBar", "GameTooltipStatusBar", GameTooltip)
+GameTooltip.tooltipUnit = "player"
+for _, name in ipairs({"GameTooltipText", "GameTooltipHeaderText", "GameTooltipTextSmall", "NumberFontNormal", "ChatFontNormal", "GameFontNormal"}) do
+    new("Font", name):SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+end
+GameTooltip.NineSlice = CreateFrame("Frame", nil, GameTooltip)
+GameTooltip.TopArrow = GameTooltip:CreateTexture()
+GameTooltip.TopArrow:Hide()
+GameTooltip:SetPadding(1, 2, 3, 4)
+for _, name in ipairs({"PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "PartyFrame", "CompactPartyFrame",
+    "CompactRaidFrameContainer", "CompactRaidFrameManager", "BossTargetFrameContainer",
+    "PlayerCastingBarFrame", "BuffFrame", "DebuffFrame"}) do CreateFrame("Frame", name, UIParent) end
+CreateFrame("Frame", "TargetFrameToT", TargetFrame)
+CreateFrame("Frame", "FocusFrameToT", FocusFrame)
+TargetFrame:RegisterEvent("UNIT_HEALTH")
+CreateFrame("Frame", "MinimapCluster", UIParent):SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -10, 0)
+BuffFrame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -180, -8)
+CreateFrame("Frame", "MainActionBar", UIParent):SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 0)
+MainActionBar.template = "SecureHandlerStateTemplate"
+CreateFrame("Frame", "ChatFrame1", UIParent):SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 30)
 
 function __seedLegacy()
     EverSuiteDB = {
@@ -292,4 +413,80 @@ function __seedLegacy()
                 EverTip = {enabled = false} },
         },
     }
+end
+
+function __seedDetails(mode)
+    __detailMode = mode
+    local function cfg()
+        local detail = mode == "detailed"
+        return {
+            display = (mode == "detailed" or mode == "minimal") and "ever" or mode,
+            details = {
+                showName = detail, healthFormat = detail and "currentMax" or "none",
+                numberStyle = "full", powerFormat = detail and "percent" or "none", stackText = detail, stackDetails = detail,
+                showStatus = detail, showLevel = detail, showRole = detail, showLeader = detail,
+                showPvP = detail, showRaidTarget = detail, showThreat = detail,
+                showAbsorbs = detail, showIncomingHeals = detail, showHealAbsorbs = detail,
+                showReadyCheck = detail, showSummon = detail, showPhase = detail,
+            },
+            auras = {buffCount = detail and 40 or 0, debuffCount = detail and 40 or 0},
+            cast = {enabled = detail}, powerHeight = detail and 4 or 0,
+        }
+    end
+
+    local frames = {}
+    for _, unit in ipairs({"player", "target", "targettarget", "pet", "focus", "focustarget"}) do frames[unit] = cfg() end
+    local plate = cfg()
+    plate.details.powerFormat, plate.details.stackText = "none", false
+    EverSuiteDB = {schema = 2, profiles = {Default = {
+        EverFrames = {frames = frames, party = cfg(), raid = cfg(), boss = cfg()},
+        EverHeals = {partyGrid = cfg(), grid = cfg()},
+        EverPlates = plate,
+        EverTips = {healthFormat = mode == "detailed" and "currentMax" or "none", showHealthBar = mode ~= "minimal"},
+    }}}
+end
+
+function __createEditMode(useEvents, withoutActiveAPI)
+    if useEvents then
+        EventRegistry = {callbacks = {}}
+        function EventRegistry:RegisterCallback(event, fn, owner)
+            self.callbacks[event] = self.callbacks[event] or {}
+            table.insert(self.callbacks[event], {fn = fn, owner = owner})
+        end
+        function EventRegistry:TriggerEvent(event)
+            for _, cb in ipairs(self.callbacks[event] or {}) do cb.fn(cb.owner) end
+        end
+    end
+    local manager = CreateFrame("Frame", "EditModeManagerFrame", UIParent)
+    manager:Hide()
+    if not withoutActiveAPI then
+        function manager:IsEditModeActive() return self.active or false end
+    end
+    manager:SetScript("OnShow", function(self)
+        self.active = true
+        if EventRegistry then EventRegistry:TriggerEvent("EditMode.Enter") end
+    end)
+    manager:SetScript("OnHide", function(self)
+        if self.keepActive then return end
+        self.active = false
+        if self.restoreOnExit then
+            MinimapCluster:ClearAllPoints()
+            MinimapCluster:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -10, self.restoreOnExit)
+        end
+        if EventRegistry then EventRegistry:TriggerEvent("EditMode.Exit") end
+    end)
+    C_EditMode = {writes = 0, activeLayout = 1, layouts = {[1] = -15, [2] = -35}}
+    function C_EditMode.GetLayouts() return C_EditMode.layouts end
+    function C_EditMode.SaveLayouts()
+        local _, _, _, _, y = MinimapCluster:GetPoint()
+        C_EditMode.writes = C_EditMode.writes + 1
+        C_EditMode.layouts[C_EditMode.activeLayout] = y
+    end
+    function C_EditMode.SetActiveLayout(index)
+        C_EditMode.activeLayout = index
+        MinimapCluster:ClearAllPoints()
+        MinimapCluster:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -10, C_EditMode.layouts[index])
+        __fire("EDIT_MODE_LAYOUTS_UPDATED")
+    end
+    return manager
 end

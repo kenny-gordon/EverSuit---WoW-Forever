@@ -62,6 +62,48 @@ function EC:On(event, fn)
 end
 
 ---------------------------------------------------------------------------
+-- Live settings. Protected frame work runs now, or once when combat ends.
+---------------------------------------------------------------------------
+local deferred, deferredOrder, announced = {}, {}, {}
+
+-- key is "Module" or "Module:scope"; the same key queued twice keeps only the latest work.
+function EC:ApplyWhenSafe(key, fn)
+    if not InCombatLockdown() then
+        deferred[key] = nil
+        local ok, err = pcall(fn)
+        if not ok then geterrorhandler()(err) end
+        return true
+    end
+    if not deferred[key] then deferredOrder[#deferredOrder + 1] = key end
+    deferred[key] = fn
+    local name = key:match("^[^:]+")
+    if not announced[name] then
+        announced[name] = true
+        self:PrintAs(name, "Settings saved; they apply when combat ends.")
+    end
+    if self.Options then self.Options:MarkDeferred(true) end
+    return false
+end
+
+function EC:HasDeferredSettings()
+    return next(deferred) ~= nil
+end
+
+EC:On("PLAYER_REGEN_ENABLED", function()
+    local keys = deferredOrder
+    deferredOrder, announced = {}, {}
+    for _, key in ipairs(keys) do
+        local fn = deferred[key]
+        deferred[key] = nil
+        if fn then
+            local ok, err = pcall(fn)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+    if EC.Options then EC.Options:MarkDeferred(false) end
+end)
+
+---------------------------------------------------------------------------
 -- Module registry. Each Ever module registers its commands, settings and
 -- move-mode handler here, so EverCore can offer one command namespace, one
 -- options window and one move mode for whatever subset is installed.
@@ -77,6 +119,7 @@ end
 --     notReady = "Not ready yet (are you in combat?).",
 --     db       = function() return EF.db end,  -- root for option keys
 --     setMoveMode = function(state, quiet) end,
+--     onEditModeChanged = function(active) end,
 --     commands = { { name = "unlock", desc = "...", run = function(rest) end,
 --                    usage = "<arg>", anytime = true } },
 --     options  = { ... },           -- see EverCore/Options.lua
@@ -207,11 +250,20 @@ end
 -- Suite-wide move mode. Modules with movable frames supply
 -- setMoveMode(state, quiet); EverCore prints one summary line instead.
 ---------------------------------------------------------------------------
-function EC:SetMoveMode(state)
+function EC:CanEnterMoveMode()
+    if self.Layout and self.Layout.editMode then
+        self:Print("Close WoW Edit Mode before unlocking Ever frames.")
+        return false
+    end
+    return true
+end
+
+function EC:SetMoveMode(state, quiet)
     if InCombatLockdown() then
         self:Print("Can't change move mode in combat.")
         return false
     end
+    if state and not self:CanEnterMoveMode() then return false end
     local count = 0
     for _, info in ipairs(self:GetModules()) do
         if info.setMoveMode and self:IsModuleReady(info) then
@@ -224,12 +276,14 @@ function EC:SetMoveMode(state)
         end
     end
     self.moveMode = state and count > 0
-    if count == 0 then
-        self:Print("No installed module has movable frames right now.")
-    elseif state then
-        self:Print("Move mode on: drag any Ever frame, then /ever lock.")
-    else
-        self:Print("Move mode off. Positions are saved.")
+    if not quiet then
+        if count == 0 then
+            self:Print("No installed module has movable frames right now.")
+        elseif state then
+            self:Print("Move mode on: drag any Ever frame, then /ever lock.")
+        else
+            self:Print("Move mode off. Positions are saved.")
+        end
     end
     if self.Options then self.Options:Refresh() end
     return count > 0

@@ -1,0 +1,182 @@
+local EC = EverCore
+local Skin, UI, O = EC.Skin, EC.UI, EC.Options
+local function check(value, message) __checks = __checks + 1; assert(value, message) end
+local function sameColor(actual, expected, message)
+    check(actual ~= nil and expected ~= nil, message .. " has a color")
+    for i = 1, 4 do
+        local a, b = actual[i], expected[i]
+        if i == 4 then a, b = a or 1, b or 1 end
+        check(math.abs(a - b) < 0.000001, message .. " component " .. i)
+    end
+end
+local settings = Skin:GetSettings()
+local original = EC.DeepCopy(settings)
+if __expectedSkin then
+    check(settings.palette == "charcoal" and settings.accent == "cyan", "saved skin overrides the new defaults")
+    sameColor(Skin.colors.surface, {0.05, 0.05, 0.05, 1}, "saved startup skin palette")
+    sameColor(Skin.colors.accent, {0.2, 0.8, 1, 1}, "saved startup skin accent")
+else
+    check(settings.palette == "slate" and settings.accent == "amber", "new profiles default to Slate/Gold")
+    sameColor(Skin.colors.surface, {0.065, 0.08, 0.10, 1}, "default slate surface")
+    sameColor(Skin.colors.accent, {1, 0.75, 0.25, 1}, "default gold accent")
+end
+local skinOptions = Skin:GetOptions()
+check(skinOptions[1].values[1].value == "slate" and skinOptions[1].values[1].label == "Slate (default)",
+    "the palette menu identifies Slate as the default")
+check(skinOptions[2].values[1].value == "amber" and skinOptions[2].values[1].label == "Gold (default)",
+    "the accent menu identifies Gold as the default without changing its saved key")
+check(UI.colors == Skin.colors, "widgets and modules share one palette")
+__inCombat = false
+O:Open("General")
+local page = O:GetPage("General")
+local controls = {}
+for _, widget in ipairs(page.widgets) do
+    if widget.opt.key then controls[widget.opt.key] = widget end
+end
+local function choose(key, value)
+    local widget = controls[key]
+    check(widget and widget.button and not widget.opt.reload, "skin option is live: " .. key)
+    for _ = 1, #widget.opt.values do
+        if widget.opt.get() == value then return end
+        widget.button:GetScript("OnClick")(widget.button, "LeftButton")
+    end
+    check(widget.opt.get() == value, "skin selection reached " .. value)
+end
+
+local secure = CreateFrame("Button", nil, UIParent, "SecureUnitButtonTemplate")
+secure:SetSize(100, 30)
+secure:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 30, -40)
+Skin.Flat(secure, Skin.colors.surface)
+for _, edge in ipairs(secure.EverEdges) do edge.template = "SecureHandlerStateTemplate" end
+local borderSize = EC.Px(1, secure)
+local button = UI.Button(UIParent, "Skin test", 120, 24)
+local label = UI.Text(button, "Accent", 12, UI.colors.accent)
+local tint = button:CreateTexture()
+UI.SetTextureColor(tint, UI.colors.accent, 0.4, 0.5)
+button:GetScript("OnEnter")(button)
+
+local surfaces, semantics = {}, {}
+local function surface(frame, role)
+    if not frame or not frame.EverBG then return end
+    surfaces[#surfaces + 1] = {
+        frame = frame, role = role, width = frame:GetWidth(), height = frame:GetHeight(),
+        shown = frame:IsShown(), point = {frame:GetPoint()},
+    }
+    if frame.health then
+        semantics[#semantics + 1] = {
+            frame = frame, health = {frame.health:GetStatusBarColor()},
+            background = frame.health.bg and EC.DeepCopy(frame.health.bg.color),
+            name = frame.name and EC.DeepCopy(frame.name.textColor),
+        }
+    end
+    for _, row in ipairs({frame.auraRow}) do
+        for _, slot in ipairs(row.slots) do
+            semantics[#semantics + 1] = {edge = slot.EverEdges[1], color = EC.DeepCopy(slot.EverEdges[1].color)}
+        end
+    end
+end
+surface(secure, "surface")
+surface(O.frame, "window")
+if EverFrames then for _, f in pairs(EverFrames.pool) do surface(f, "surface") end end
+if EverHeals then for _, f in ipairs(EverHeals.cells) do surface(f, "surface") end end
+if EverPlates then for _, f in ipairs(EverPlates.frames) do surface(f, "surface") end end
+if EverPanel then surface(EverPanel.frame, "window") end
+if EverTips then surface(GameTooltip, "window") end
+if EverBags and EverBags.window then
+    surface(EverBags.window, "window")
+    for _, slot in ipairs(EverBags.window.slots) do
+        surface(slot, "surface")
+        semantics[#semantics + 1] = {edge = slot.EverEdges[1], color = EC.DeepCopy(slot.EverEdges[1].color)}
+    end
+end
+for _, entry in ipairs(surfaces) do
+    sameColor(entry.frame.EverBG.color, Skin.colors[entry.role], "initial module skin")
+end
+
+local frameCount, secureCount = #__frames, __secureTemplates
+__inCombat = true
+choose("skin.palette", "midnight")
+choose("skin.palette", "slate")
+choose("skin.accent", "violet")
+choose("skin.accent", "amber")
+sameColor(Skin.colors.surface, {0.065, 0.08, 0.10, 1}, "selected slate palette")
+sameColor(label.textColor, {1, 0.75, 0.25, 1}, "existing accent text")
+sameColor(button.EverBG.color, UI.colors.hover, "hover state stays selected")
+sameColor(button.EverEdges[1].color, UI.colors.accent, "hover border follows accent")
+sameColor(tint.color, {0.5, 0.375, 0.125, 0.4}, "texture tint keeps brightness and opacity")
+sameColor(O.nav.General.marker.color, UI.colors.accent, "existing options sidebar accent")
+for _, entry in ipairs(surfaces) do
+    local f = entry.frame
+    sameColor(f.EverBG.color, Skin.colors[entry.role], "live module skin")
+    check(f:GetWidth() == entry.width and f:GetHeight() == entry.height and f:IsShown() == entry.shown,
+        "skin changes preserve geometry and visibility")
+    local point = {f:GetPoint()}
+    for i = 1, 5 do check(point[i] == entry.point[i], "skin changes preserve anchors") end
+end
+for _, entry in ipairs(semantics) do
+    if entry.edge then sameColor(entry.edge.color, entry.color, "gameplay border")
+    else
+        sameColor({entry.frame.health:GetStatusBarColor()}, entry.health, "health/threat color")
+        if entry.background then sameColor(entry.frame.health.bg.color, entry.background, "missing-health color") end
+        if entry.name then sameColor(entry.frame.name.textColor, entry.name, "unit status text color") end
+    end
+end
+check(secure.EverEdges[1]:GetHeight() == borderSize and secure.EverEdges[3]:GetWidth() == borderSize,
+    "skin changes retain exact one-pixel borders")
+check(#__frames == frameCount and __secureTemplates == secureCount, "live skin changes create no frames")
+check(not O.reloadPending and not EC:HasDeferredSettings(), "color-only changes need neither reload nor combat deferral")
+__inCombat = false
+button:GetScript("OnLeave")(button)
+sameColor(button.EverBG.color, UI.colors.control, "leaving hover uses the new palette")
+sameColor(button.EverEdges[1].color, UI.colors.border, "leaving hover restores the neutral border")
+local late = CreateFrame("Frame", nil, UIParent)
+Skin.Flat(late, Skin.colors.surface)
+sameColor(late.EverBG.color, Skin.colors.surface, "new surfaces inherit the current skin")
+
+if EverTips then
+    local enabled = EverTips.db.enabled
+    O:SetOption("EverTips", "enabled", false)
+    local nativeShown = GameTooltip.NineSlice:IsShown()
+    choose("skin.palette", "midnight")
+    check(not GameTooltip.EverBG:IsShown() and GameTooltip.NineSlice:IsShown() == nativeShown,
+        "changing skins does not reclaim a tooltip returned to Blizzard")
+    O:SetOption("EverTips", "enabled", enabled)
+end
+
+choose("skin.palette", "charcoal")
+choose("skin.accent", "cyan")
+sameColor(late.EverBG.color, {0.05, 0.05, 0.05, 1}, "original module fill is restored")
+sameColor(O.frame.EverBG.color, {0.05, 0.05, 0.05, 0.96}, "original window fill is restored")
+sameColor(label.textColor, {0.2, 0.8, 1, 1}, "original accent is restored")
+local lines = #__out
+settings.palette = "unavailable-palette"
+check(not Skin:Apply() and #__out == lines + 1, "invalid palettes produce an explicit diagnostic")
+sameColor(O.frame.EverBG.color, {0.05, 0.05, 0.05, 0.96}, "invalid settings do not partially repaint")
+settings.palette, settings.accent = original.palette, original.accent
+check(Skin:Apply(), "original profile skin is restored")
+if __expectedSkin then
+    local other = EverSuiteDB.profiles.Default.EverCore.skin
+    check(other.palette == "midnight" and other.accent == "violet", "skin changes do not alter another profile")
+end
+local profile = EC.Database.profile
+local fixtures = {
+    {name = "__SkinFormerDefault", skin = {palette = "slate", accent = "amber"}, palette = "slate", accent = "amber"},
+    {name = "__SkinSavedPalette", skin = {palette = "midnight"}, palette = "midnight", accent = "amber"},
+    {name = "__SkinSavedAccent", skin = {accent = "cyan"}, palette = "slate", accent = "cyan"},
+}
+for _, fixture in ipairs(fixtures) do
+    EverSuiteDB.profiles[fixture.name] = {EverCore = {skin = fixture.skin}}
+    EC.Database.profile = fixture.name
+    local merged = Skin:GetSettings()
+    check(merged.palette == fixture.palette and merged.accent == fixture.accent,
+        "skin defaults fill missing fields without replacing saved choices")
+    EverSuiteDB.profiles[fixture.name] = nil
+end
+EC.Database.profile = "__SkinReset"
+EverSuiteDB.profiles.__SkinReset = {EverCore = {skin = {palette = "midnight", accent = "cyan"}}}
+EC.Database:ResetProfile()
+local reset = Skin:GetSettings()
+check(reset.palette == "slate" and reset.accent == "amber", "reset profiles use Slate/Gold")
+EverSuiteDB.profiles.__SkinReset = nil
+EC.Database.profile = profile
+check(#__errors == 0, table.concat(__errors, "\n"))

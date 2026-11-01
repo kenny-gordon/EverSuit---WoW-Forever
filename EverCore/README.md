@@ -1,8 +1,10 @@
 # EverCore
 
-Shared engine for the Ever Suite (WoW: Forever, Interface 16001). Every Ever
-module depends on EverCore and nothing else, so you can install one module or
-the whole suite.
+EverCore is the shared foundation for the Ever Suite on WoW: Forever
+(Interface 16001). Every Ever module depends on EverCore, but not on the other
+modules, so you can use one feature on its own or combine modules in a
+coordinated suite. EverCore provides their shared media, settings, options and
+other common services.
 
 ## Install
 Copy the `EverCore` folder into `World of Warcraft\_forever_\Interface\AddOns\`,
@@ -28,7 +30,8 @@ under the new names take precedence when both names are present.
 | `/ever reset` | Reset this character's profile (then `/reload`) |
 
 Module shortcuts still work: `/ef` (frames), `/eh` (heals), `/ep` (plates),
-`/et` (tips), `/eb` (bags), `/evp` (panel). The older `/ever heal` and
+`/et` (tips), `/eb` (bags), `/evp` (panel), `/ebar` (bars),
+`/emeter` (meter), `/emap` (minimap), `/ech` (chat). The older `/ever heal` and
 `/ever tip` commands remain aliases. The options window is also listed under
 **Options > AddOns > Ever Suite**.
 
@@ -48,11 +51,70 @@ overlap: use `/eh unlock party` or `/eh unlock raid` (and `/ef` equivalents for
 EverFrames' fallback grids). Without an argument, the current group context is
 used. Lock previews before entering combat.
 
+EverHeals hides its party/self-healing grid while solo by default, avoiding a
+second player frame. Party and raid rosters are unchanged. To opt back in, use
+**Party grid > Show healing frame while solo** under `/ever heals options`.
+Party/raid move previews still work while solo; locking restores the current
+visibility policy, including an explicitly saved solo preference.
+
+## Live settings
+Settings apply as soon as they change; the options footer reads "Changes save
+and apply immediately". Frames, grids, nameplates, tooltips, bags, the panel
+and suite-wide font/texture choices are reconfigured in place. Optional surfaces
+are created on first use and reused on subsequent changes.
+
+WoW does not allow secure unit frames and healing grids to be resized, moved,
+shown or hidden by addon code during combat. These changes save immediately,
+one chat line per module confirms it, and the footer reads "Saved. Frame changes
+apply when combat ends." The latest values apply once combat ends. Bag layout
+and compression settings also wait; inventory refreshes and reopening bags keep
+using the active settings until then. Nameplates and tooltips update during combat.
+
+Reloads are still needed for:
+- showing Blizzard's bag windows again after EverBags hid them (hiding is live);
+- **Reset profile** / `/ever reset`;
+- enabling, disabling or installing an addon in the AddOns list, and new addon
+  files after an update.
+
+Run `/reload` once to load updated addon code; ordinary EverFrames option changes
+then appear live without another reload.
+
+## EverPlates
+EverPlates replaces Blizzard's nameplate presentation, including the native level
+badge, classification artwork, borders and selection decorations. Level and
+classification information is available through **Level and classification**;
+raid markers use the Ever icon and are enabled for new profiles. The current
+target has a bright border, controlled by **Highlight current target**.
+
+**Display** offers **Ever**, **Blizzard** or **Hidden**, never overlapping copies.
+Saved EverPlates **Both** selections migrate to **Ever**. Other unit-frame
+modules retain their existing display choices.
+
+Native casts/channels, encounter widgets and class-resource controls remain
+available. **Show native cast bars** controls casts; **Use Blizzard aura display**
+selects native auras instead of Ever's row. Missing/restricted aura queries restore
+only the native aura row. Setting both Ever aura counts to zero hides auras when
+the aura API is supported. Unavailable replacement unit information restores the
+native plate until a later unit event permits recovery. Forbidden client frames
+are left untouched.
+
+Visibility is reapplied when Blizzard shows or updates recycled frames; native
+alpha changes are remembered and restored on removal or switching to Blizzard.
+Native events, click targets and anchors are not removed or reparented.
+
+Design references: [KuiNameplates on CurseForge](https://www.curseforge.com/wow/addons/kuinameplates)
+and its [frame lifecycle](https://github.com/kesava-wow/kuinameplates2/blob/master/Kui_Nameplates/hook.lua),
+plus [Threat Plates on CurseForge](https://www.curseforge.com/wow/addons/tidy-plates-threat-plates)
+and its [Classic level/classification handling](https://github.com/Backupiseasy/ThreatPlates/blob/master/Nameplate.lua).
+Ever uses independently written code with EverCore's existing information,
+aura and skin helpers; no third-party addon code or assets are bundled.
+
 ## Buffs and debuffs
 EverCore provides shared, event-driven aura rows for EverFrames, EverHeals and
-EverPlates. Each frame/grid section has buff and debuff counts (0-8 each), icon
+EverPlates. Each frame/grid section has buff and debuff counts (0-40 each), icon
 size, stack counts, cooldown sweeps and optional native countdown text. Aura
-layout changes require a reload. Grid spacing reserves the configured aura
+layout changes apply live (after combat for unit frames and healing grids).
+Grid spacing reserves the configured aura
 footprint; nameplate auras sit above the name rather than covering native casts.
 
 These are read-only icons with native aura tooltips. Blizzard's main player
@@ -72,9 +134,75 @@ top or bottom edge, height and font size under `/ever panel options`.
 `/evp toggle` shows/hides the bar; `/evp refresh` refreshes its values. Clicking
 the bag readout uses the normal bag toggle, with or without EverBags installed.
 Inventory/currency data updates on events; clock/performance refresh once a
-second while displayed. The bar does not move or replace Blizzard action bars.
-Titan plugins, automatic screen reservation and additional data modules are
-not part of this initial version.
+second while displayed. The bar does not replace Blizzard action bars; its
+optional space reservation offsets supported native anchors away from the bar.
+Titan plugins and additional data modules are not part of this initial version.
+
+## EverBars, EverMeter, EverMaps and EverChat
+These first versions restyle what the client already provides instead of
+replacing it, and each one depends only on EverCore. Settings live under
+`/ever <module> options`.
+
+- **EverBars** (Masque/ElvUI style) gives the native action buttons flat 1px
+  borders, cropped icons, short hotkeys (`S1`, `CM3`), a red out-of-range tint
+  and hides the bar art. Its default layout centers three 12-button rows with
+  32-unit square buttons, 4-unit button gaps and 6-unit row gaps, 40 units above
+  the usable bottom edge. XP and watched reputation use separate 12-unit native
+  tracking strips above the rows; visible pet/stance bars sit above tracking.
+  Side bars, micro-menu, bag controls and special-action controls remain native.
+  Its Quick Keybind button and `/ebar bind` command open Blizzard's native
+  hover-to-bind mode when available. Paging and bindings remain Blizzard-owned.
+  Layout and skin changes wait until combat ends.
+- **EverMeter** (Details! style) is a flat window over Blizzard's
+  `C_DamageMeter`: damage, healing, absorbs, damage taken, avoidable damage,
+  interrupts, dispels and target threat, for the current or overall segment.
+  Click the header to change mode; `/emeter report` posts the top lines out of combat.
+- **EverMaps** (BasicMinimap/HidingBar style) squares the minimap with a flat
+  border, adds wheel zoom, colored zone text, optional coordinates, and collects
+  LibDBIcon buttons into a drawer. Addon buttons already moved into the drawer
+  return to their original minimap only after a UI reload if collection is
+  stopped or EverMaps is disabled.
+- **EverChat** (Glass/Prat style) flattens chat windows, tabs and the edit box,
+  shortens channel names, turns URLs into copyable links, adds `/ech copy`,
+  colors links with the shared accent, adds sticky party/raid/guild/whisper/channel
+  chat and Shift+wheel jumps to top or bottom.
+
+Frame names, range hooks and chat link handling are best-effort on this build
+and need in-game verification.
+
+### EverBars layout and progress
+Under `/ever bars options`, **Use compact centered layout** controls layout
+ownership independently of styling. Row count, button size/spacing, row spacing
+and bottom offset apply live outside combat, without moving or replacing action
+slots. Native secure buttons, paging, flyouts, pet/form availability and bindings
+remain in place. The three-row default enables native Action Bars 2 and 3;
+their previous visibility settings are saved and restored when layout is disabled.
+Existing saved EverBars layout choices are not overwritten.
+
+**Arrange progress bars** independently controls the native tracking strips.
+XP and watched reputation have separate visibility toggles and configurable strip
+height/spacing. Select a watched faction in Blizzard's Reputation panel. Native
+level caps, XP-gain locks, rested-XP fill/ticks, faction-specific calculations,
+progress colors, hover text and tooltips are retained; no replacement XP/rep
+values are calculated. Other modes selected by Blizzard's tracking manager remain
+available. Older clients' native XP/reputation frames are supported as well.
+
+Native Edit Mode temporarily releases EverBars' geometry and optional-bar
+visibility, then resumes the configured Ever layout after the editor exits.
+Native edits are retained for returning to Blizzard layout. EverBars never writes
+a native Edit Mode preset. EverPanel's bottom inset moves the whole bar block once,
+not each row separately. Protected work saves and waits for combat to end, while
+native XP/reputation events continue updating their data. Disabling EverBars
+restores native layout and progress art immediately outside combat; previously
+skinned action-button artwork still requires a reload to return.
+
+Research references: [Bartender4 on CurseForge](https://www.curseforge.com/wow/addons/bartender4),
+its [Forever presets](https://github.com/Nevcairiel/Bartender4/blob/master/Options/PresetsForever.lua)
+and [native tracking support](https://github.com/Nevcairiel/Bartender4/blob/master/StatusTrackingBar.lua),
+plus [Dominos on CurseForge](https://www.curseforge.com/wow/addons/dominos)
+and its [progress providers](https://github.com/tullamods/Dominos/tree/master/Dominos_Progress/data).
+EverBars uses independently written code and EverCore's shared helpers rather
+than bundling those addons' code, assets or secure-bar engines.
 
 ## First test
 1. Log in with `/console scriptErrors 1` enabled.
@@ -97,30 +225,116 @@ Reference mockups guide styling only, not the real addon's features, information
 or layout. Existing settings, secure click actions and independent module
 installation remain unchanged.
 
+### Shared skins
+Under `/ever` > **General > Shared skin**, choose a **Charcoal**, **Slate** or
+**Midnight** palette and a **Gold**, **Cyan**, **Teal** or **Violet** accent.
+**Slate/Gold** is the WoW Forever-inspired default: flat slate surfaces with warm
+gold accents. Existing saved skin choices are preserved; select Slate and Gold
+in General to switch an existing profile. These profile settings apply
+live across EverFrames, EverHeals, EverPlates, EverTips, EverBags, EverPanel,
+EverBars, EverMeter, EverMaps and EverChat, including modules installed on their
+own with EverCore.
+
+Skin changes repaint existing colors even in combat; they do not rebuild frames,
+move anchors, change visibility or alter one-pixel borders. Class/health, power,
+threat, item-quality, debuff and status colors keep their gameplay meaning.
+Fonts and bar textures remain separate shared choices. Native tooltips restored
+by disabling EverTips are not reskinned by palette changes.
+
 ### Information density
 The target is a choice between minimal presentation and Blizzard-equivalent
 information, configured per module in the shared options window. Flat styling
 must not dictate how much information is visible.
 
-This is not fully implemented yet. EverFrames and EverHeals currently show names
-and missing-health text without visibility or health-format selectors. Existing
-settings cover size, spacing and fonts, plus power-bar height in EverFrames;
-they are not a complete set of information-density controls. The shared aura
-rows add configurable buff/debuff detail; cast and native indicator parity
-still needs to be checked and completed for each
-replacement. The existing "Hide Blizzard" settings can be turned off, followed
-by a reload, to retain native unit/group frames alongside Ever's frames.
+These controls are now implemented in `/ever frames options`, `/ever heals options`
+and `/ever plates options`, independently for each owned frame/grid section:
+
+- **Display:** Ever, Blizzard only, Both, or intentionally Hidden. Turning off
+  the older "Hide Blizzard" switch also retains native frames in Ever mode.
+  A higher-weight owner's Blizzard-only choice does not enable a lower-weight
+  duplicate. Target-of-target and focus-target have independent controls.
+- **Text:** names on/off; health hidden, missing, current, maximum, current/maximum
+  or percentage; abbreviated/full numbers. Frames and healing cells also have
+  independent power text and power bars. Names/health and detail fields can be
+  stacked instead of sharing a compact line. Widen frames or reduce font size
+  for long full numbers; selected stacked fields reserve their own lines.
+- **Status:** optional offline/dead/ghost/AFK/DND/resurrection text, level and
+  classification, roles, leadership, PvP, raid markers, threat status, absorption
+  and healing amounts, ready checks, summons and other-phase status.
+- **Auras:** 0-40 buffs and 0-40 debuffs per row, with stacks, sweeps and countdown
+  text. Group spacing includes all selected detail/cast/aura rows.
+- **Casts:** optional flat cast/channel bars, spell icons, remaining time and
+  non-interruptible markers. Target, focus and boss casts are enabled by default;
+  single-frame casts sit above the frame to avoid target-of-target overlap.
+  Nameplates retain native casting (with a visibility switch), and can use
+  Blizzard's aura display instead of Ever's row.
+- **Tooltips:** `/ever tips options` adds native health-bar visibility, health
+  formats and text-bar height without stripping native tooltip content.
+
+Layout/detail choices apply live (see **Live settings**). Existing positions,
+font choices and click bindings are preserved. Native raid-management controls and the main
+player cast/buff/debuff controls remain available.
+
+This is not a claim that Ever draws every native widget. Portraits, class-specific
+resources, private auras and empowered-cast stage detail remain native: select
+**Blizzard** or **Both** for the affected unit/grid when these are needed. Missing
+or rejected aura/cast/numeric APIs retain/restore native unit frames by default;
+protected restoration waits until combat ends. A fallback stays native until
+reload rather than attempting a combat-time takeover. Restricted numbers use
+native full-number formatting; an unavailable calculation is shown as `?` with
+a diagnostic instead of invented data. `/ever probe` reports the relevant APIs.
+
+### Space for EverPanel
+EverPanel now reserves its rendered height plus configurable padding at the
+selected screen edge. **Reserve space for the bar** is enabled by default in
+`/ever panel options`. Top docking moves supported native top anchors (including
+buffs and minimap) down; bottom docking moves action bars/chat up. Ever unit
+frames, healing grids and bags use the resulting usable area without baking the
+inset into saved positions.
+
+Hiding the bar, disabling reservation, or hiding all readouts releases the space.
+Panel layout changes queue during combat, then apply together. Native reanchoring,
+scale changes and late-loaded supported frames are handled without accumulating
+offsets. This does not resize `UIParent` or the game world, or forcibly move
+unregistered third-party addon frames. A native UI element anchored to another
+moved element follows that anchor rather than receiving a second offset.
+
+### WoW Forever native Edit Mode
+Ever detects native `EditMode.Enter`/`EditMode.Exit` callbacks when available and
+also supports `EditModeManagerFrame` visibility/state hooks, including late-loaded
+UI. This is capability detection, not a Retail-only version check or a dependency
+on LibStub.
+
+While native Edit Mode is active, Ever's move previews are locked, replaced
+native unit frames are temporarily restored for editing, and EverPanel hides
+while its offsets are removed. Native dragging, preset switching, Save and
+Revert operate on unshifted native anchors. After the editor's exit handlers
+finish, Ever reapplies the current panel reservation and replacement visibility;
+protected changes wait for combat to end.
+
+Blizzard presets control **Blizzard frames**, not Ever's independent positions.
+Ever never calls the native layout-save API or registers fake native system IDs.
+Close native Edit Mode before using `/ever unlock`, `/ef unlock` or `/eh unlock`.
+Use **Blizzard/Both** display when native frames should also remain visible
+outside editing. `/ever probe` reports available Edit Mode APIs. Simulator
+coverage is not proof of compatibility with every Forever client API variant;
+test native Save/Revert and group transitions in the actual client.
 
 ## For other modules
 ```lua
 -- In MyModule.toc:  ## Dependencies: EverCore
 local EC = EverCore
 local db = EC:GetModuleDB("EverFrames", { scale = 1 })       -- per-profile, defaults merged
-EC.Skin.Flat(frame, {0.08,0.08,0.08,1}, {0,0,0,1})           -- flat bg + exact 1px border
+EC.Skin.Flat(frame, EC.Skin.colors.surface)                 -- shared fill + exact 1px border
 EC.Cleaner:Hide("player")                                    -- hide the Blizzard player frame
 local hp = EC.SafeNumber(UnitHealth("player"), 0)            -- secret-value safe
 EC:PrintAs("EverFrames", "Positions reset.")                 -- tagged chat line
 ```
+
+Use the shared role tables in `EC.Skin.colors` for theme-aware surfaces.
+`EC.Skin.ColorTexture(texture, color)` and `EC.Skin.TextColor(text, color)`
+keep existing regions synchronized with their role. Pass role tables directly,
+not copies; explicit RGBA tables remain fixed for gameplay colors.
 
 Register the module once so it joins `/ever`, the options window and move mode.
 EverCore creates the shortcut slash command for you.
@@ -140,17 +354,23 @@ EC:RegisterModule("EverFrames", {
     options = {
         { type = "header", label = "Player" },
         { type = "range", key = "frames.player.width", label = "Width",
-          min = 40, max = 600, reload = true },
+          min = 40, max = 600, apply = function() EF:ApplySettings("frames.player") end },
         { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard frames",
-          reload = true },
+          apply = function() EF:ApplySettings() end },
     },
 })
 ```
 Option types: `header`, `text`, `toggle`, `range`, `select`, `buttons` and
 `custom`. See `Options.lua` for the fields. Use `apply = function(value) end`
-for settings that can update live, and `reload = true` for settings read when
-frames are built; the window then offers a **Reload UI** button. The shared
-flat controls in `Widgets.lua` (`EC.UI`) are available for custom pages.
+to update frames live, and wrap protected work in
+`EC:ApplyWhenSafe("Module:scope", fn)`: it runs now, or once when combat ends,
+keeping only the latest queued work per key. Build frames once and reconfigure
+them; WoW cannot destroy frames. Reserve `reload = true` (or
+`reload = function(value) return needsReload end` with `reloadNote`) for changes
+WoW cannot reverse; the window then offers a **Reload UI** button. Scripts and
+slash commands can call `EC.Options:SetOption("Module", "key", value)` to apply
+an option exactly as its widget does. The shared flat controls in `Widgets.lua`
+(`EC.UI`) are available for custom pages.
 
 `EC:GetProvider(capability)` returns the highest-weight registered module
 descriptor; equal weights are resolved by module name. Use
@@ -162,11 +382,17 @@ Optional `aliases = { "oldCommand" }` entries retain older command names.
 From the repository root, run `npm --prefix tests ci`, then
 `npm --prefix tests test`. Development dependencies are not loaded by WoW.
 The runner parses all addon Lua as Lua 5.1 and checks module combinations,
-load order, migrations, ownership, aura rendering, preview layouts and panel
-updates in a mocked client. Simulator screenshots help with layout, but actual
+load order, migrations, ownership, aura rendering, preview layouts, text formats,
+status/casts, native fallbacks and panel updates/edge offsets in a mocked client.
+Simulator screenshots help with layout, but actual
 WoW testing is still required for protected actions and secret values.
 
 ## Notes
-- No libraries are bundled yet. LibSharedMedia-3.0 is used if another addon provides it.
+- The General options page lets you choose a suite-wide font and status bar texture.
+- EverCore registers the bundled Inter font and its built-in status bar textures with
+  LibSharedMedia-3.0 when another addon provides the library. Other LibSharedMedia
+  providers add their fonts and status bar textures to the same selectors.
+- Inter is listed under its real family name. The bundled TGA status bar textures
+  are original EverCore assets.
 - `/ever probe` lists which Cleaner frame names exist on the current client; absent alternatives are skipped.
 - No license has been chosen yet.

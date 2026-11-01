@@ -9,10 +9,13 @@
 Core.lua
 Util.lua
 Database.lua
+Skin.lua
 Media.lua
 Auras.lua
 UnitFrame.lua
+CastBar.lua
 Cleaner.lua
+Layout.lua
 Probe.lua
 Widgets.lua
 Options.lua

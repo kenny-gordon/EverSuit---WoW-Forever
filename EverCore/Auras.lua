@@ -160,9 +160,11 @@ function A:Layout(row, cfg)
     row:SetSize(EC.Px(cfg.width - 2), EC.Px(height))
     row:ClearAllPoints()
     if row.above then
-        row:SetPoint("BOTTOMLEFT", row.owner, "TOPLEFT", px, (cfg.nameFontSize or 11) + EC.Px(3))
+        row:SetPoint("BOTTOMLEFT", row.owner, "TOPLEFT", px,
+            (cfg.nameFontSize or 11) + EC.Px(3 + EC.UnitFrame.DetailHeight(row.owner.layoutCfg or cfg)))
     else
-        row:SetPoint("TOPLEFT", row.owner, "BOTTOMLEFT", px, -px)
+        row:SetPoint("TOPLEFT", row.owner, "BOTTOMLEFT", px,
+            -px - EC.Px(EC.UnitFrame.DetailHeight(cfg) + (cfg.cast and cfg.cast.above and 0 or EC.CastBar:GetHeight(cfg))))
     end
     for i, slot in ipairs(row.slots) do
         local col, line = (i - 1) % columns, math.floor((i - 1) / columns)
@@ -173,56 +175,94 @@ function A:Layout(row, cfg)
     end
 end
 
-function A:Create(owner, unit, cfg, above)
+local function CreateSlot(row, filter, index)
+    local slot = CreateFrame("Frame", nil, row)
+    slot.row, slot.filter, slot.index = row, filter, index
+    slot:EnableMouse(true)
+    slot.icon = slot:CreateTexture(nil, "ARTWORK")
+    slot.icon:SetPoint("TOPLEFT", slot, "TOPLEFT", EC.Px(1), -EC.Px(1))
+    slot.icon:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", -EC.Px(1), EC.Px(1))
+    slot.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    slot.cooldown = CreateFrame("Cooldown", nil, slot, "CooldownFrameTemplate")
+    slot.cooldown:SetAllPoints(slot.icon)
+    slot.cooldown:SetDrawEdge(false)
+    local overlay = CreateFrame("Frame", nil, slot)
+    overlay:SetAllPoints(slot)
+    overlay:SetFrameLevel(slot.cooldown:GetFrameLevel() + 1)
+    slot.stack = overlay:CreateFontString(nil, "OVERLAY")
+    slot.stack:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", -EC.Px(1), EC.Px(1))
+    slot:SetScript("OnEnter", function(self) self.hovered = true; Tooltip(self) end)
+    slot:SetScript("OnLeave", function(self) self.hovered = nil; GameTooltip:Hide() end)
+    slot:SetScript("OnHide", function(self)
+        if self.hovered then self.hovered = nil; GameTooltip:Hide() end
+    end)
+    slot:Hide()
+    return slot
+end
+
+-- Hides an owner's aura row without reporting it unavailable (the user turned it off).
+function A:Disable(owner)
+    local row = owner.auraRow
+    if row then
+        row:UnregisterAllEvents()
+        for _, slot in ipairs(row.slots) do Clear(slot) end
+        row:Hide()
+    end
+    owner.auras = nil
+end
+
+-- Reuses one row per owner and a slot pool per filter, so density changes apply live.
+function A:Configure(owner, unit, cfg, above)
     local settings = EC.DeepCopy(cfg.auras or self.defaults)
-    if settings.buffCount + settings.debuffCount == 0 then return end
+    if settings.buffCount + settings.debuffCount == 0 then
+        self:Disable(owner)
+        return nil
+    end
     if not self:IsSupported() then
         Warn("unsupported", "C_UnitAuras.GetAuraDataByIndex is unavailable; Blizzard aura frames are unchanged.")
-        return
+        self:Disable(owner)
+        return nil
     end
-    local row = CreateFrame("Frame", nil, owner)
-    row.owner, row.settings, row.above, row.slots = owner, settings, above, {}
+    local row = owner.auraRow
+    if not row then
+        row = CreateFrame("Frame", nil, owner)
+        row.owner, row.slots, row.pool = owner, {}, { HELPFUL = {}, HARMFUL = {} }
+        row:SetScript("OnEvent", function(self) A:Update(self) end)
+        owner.auraRow = row
+    end
+    for _, slot in ipairs(row.slots) do Clear(slot) end
+    row.settings, row.above, row.slots = settings, above, {}
     for _, group in ipairs({ { "HELPFUL", settings.buffCount }, { "HARMFUL", settings.debuffCount } }) do
+        local pool = row.pool[group[1]]
         for index = 1, group[2] do
-            local slot = CreateFrame("Frame", nil, row)
-            slot.row, slot.filter, slot.index = row, group[1], index
-            slot:EnableMouse(true)
-            slot.icon = slot:CreateTexture(nil, "ARTWORK")
-            slot.icon:SetPoint("TOPLEFT", slot, "TOPLEFT", EC.Px(1), -EC.Px(1))
-            slot.icon:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", -EC.Px(1), EC.Px(1))
-            slot.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            slot.cooldown = CreateFrame("Cooldown", nil, slot, "CooldownFrameTemplate")
-            slot.cooldown:SetAllPoints(slot.icon)
-            slot.cooldown:SetDrawEdge(false)
+            local slot = pool[index] or CreateSlot(row, group[1], index)
+            pool[index] = slot
             slot.cooldown:SetHideCountdownNumbers(not settings.showDurationText)
-            local overlay = CreateFrame("Frame", nil, slot)
-            overlay:SetAllPoints(slot)
-            overlay:SetFrameLevel(slot.cooldown:GetFrameLevel() + 1)
-            slot.stack = overlay:CreateFontString(nil, "OVERLAY")
             EC.Media:SetFont(slot.stack, math.max(8, settings.iconSize - 3), "OUTLINE")
-            slot.stack:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", -EC.Px(1), EC.Px(1))
-            slot:SetScript("OnEnter", function(self) self.hovered = true; Tooltip(self) end)
-            slot:SetScript("OnLeave", function(self) self.hovered = nil; GameTooltip:Hide() end)
-            slot:SetScript("OnHide", function(self)
-                if self.hovered then self.hovered = nil; GameTooltip:Hide() end
-            end)
             row.slots[#row.slots + 1] = slot
         end
     end
-    row:SetScript("OnEvent", function(self) A:Update(self) end)
+    owner.auras = row
     self:Layout(row, cfg)
-    self:SetUnit(row, unit)
+    if unit then self:SetUnit(row, unit) end
     return row
 end
 
-function A:AppendOptions(list, path, hidden)
+function A:Create(owner, unit, cfg, above)
+    return self:Configure(owner, unit, cfg, above)
+end
+
+-- apply(value, key) refreshes live frames. Without it, the options fall back to a reload.
+function A:AppendOptions(list, path, hidden, apply)
     local function add(opt)
-        opt.key, opt.reload, opt.hidden = path .. "." .. opt.key, true, hidden
+        local key = path .. "." .. opt.key
+        opt.key, opt.hidden = key, hidden
+        if apply then opt.apply = function(value) apply(value, key) end else opt.reload = true end
         list[#list + 1] = opt
     end
-    add({ type = "range", key = "buffCount", label = "Buff icons", min = 0, max = 8,
+    add({ type = "range", key = "buffCount", label = "Buff icons", min = 0, max = 40,
         default = self.defaults.buffCount, desc = "Maximum helpful auras. 0 hides this row's buffs." })
-    add({ type = "range", key = "debuffCount", label = "Debuff icons", min = 0, max = 8,
+    add({ type = "range", key = "debuffCount", label = "Debuff icons", min = 0, max = 40,
         default = self.defaults.debuffCount, desc = "Maximum harmful auras. 0 hides this row's debuffs." })
     add({ type = "range", key = "iconSize", label = "Aura icon size", min = 8, max = 24, default = self.defaults.iconSize })
     add({ type = "toggle", key = "showCooldown", label = "Aura cooldown sweep" })

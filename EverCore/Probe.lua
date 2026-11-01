@@ -35,6 +35,12 @@ local APIS = {
     "LibStub", "RAID_CLASS_COLORS", "UISpecialFrames", "import", "require",
     "UnitHealthMissing", "UnitHealthPercent", "AbbreviateNumbers", "AbbreviateLargeNumbers",
     "BreakUpLargeNumbers", "RegisterUnitWatch", "PowerBarColor", "FACTION_BAR_COLORS",
+    "UnitPowerPercent", "CurveConstants.ScaleTo100", "UnitCastingInfo", "UnitChannelInfo",
+    "UnitCastingDuration", "UnitChannelDuration", "Enum.StatusBarTimerDirection",
+    "UnitGetTotalAbsorbs", "UnitGetIncomingHeals", "UnitGetTotalHealAbsorbs",
+    "UnitPhaseReason", "GetReadyCheckStatus", "C_IncomingSummon.IncomingSummonStatus",
+    "EditModeManagerFrame", "EditModeManagerFrame.IsEditModeActive", "EventRegistry.RegisterCallback",
+    "C_EditMode.GetLayouts",
 
     -- Container / bags (added for EverBags)
     "C_Container",

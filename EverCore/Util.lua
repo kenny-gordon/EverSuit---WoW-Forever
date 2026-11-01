@@ -1,4 +1,4 @@
--- EverCore utilities: secret-value safety, pixel math, colors, flat skinning.
+-- EverCore utilities: secret-value safety, pixel math and gameplay colors.
 local ADDON, EC = ...
 
 ---------------------------------------------------------------------------
@@ -86,47 +86,4 @@ end
 function EC.Darken(r, g, b, factor)
     factor = factor or 0.25
     return r * factor, g * factor, b * factor
-end
-
----------------------------------------------------------------------------
--- Flat skin: solid background plus an exact 1px border built from textures
--- (no Backdrop templates, so no API-version risk).
----------------------------------------------------------------------------
-EC.Skin = {}
-
-local function snap(tex)
-    if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
-    if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
-end
-
-function EC.Skin.Flat(frame, bg, border, borderSize)
-    bg = bg or { 0.08, 0.08, 0.08, 1 }
-    border = border or { 0, 0, 0, 1 }
-    local size = borderSize or EC.Px(1, frame)
-
-    if not frame.EverBG then
-        frame.EverBG = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
-        frame.EverBG:SetAllPoints(frame)
-        snap(frame.EverBG)
-        frame.EverEdges = {}
-        for i = 1, 4 do
-            local t = frame:CreateTexture(nil, "BORDER", nil, 7)
-            snap(t)
-            frame.EverEdges[i] = t
-        end
-        local e = frame.EverEdges
-        e[1]:SetPoint("TOPLEFT");     e[1]:SetPoint("TOPRIGHT")      -- top
-        e[2]:SetPoint("BOTTOMLEFT");  e[2]:SetPoint("BOTTOMRIGHT")   -- bottom
-        e[3]:SetPoint("TOPLEFT");     e[3]:SetPoint("BOTTOMLEFT")    -- left
-        e[4]:SetPoint("TOPRIGHT");    e[4]:SetPoint("BOTTOMRIGHT")   -- right
-    end
-
-    frame.EverBG:SetColorTexture(bg[1], bg[2], bg[3], bg[4] or 1)
-    local e = frame.EverEdges
-    e[1]:SetHeight(size); e[2]:SetHeight(size)
-    e[3]:SetWidth(size);  e[4]:SetWidth(size)
-    for i = 1, 4 do
-        e[i]:SetColorTexture(border[1], border[2], border[3], border[4] or 1)
-    end
-    return frame
 end
