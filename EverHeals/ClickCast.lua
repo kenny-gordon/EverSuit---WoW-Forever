@@ -13,7 +13,7 @@ EH.ClickCast = EH.ClickCast or {}
 local BUTTON_NUM = { left = 1, right = 2, middle = 3 }
 local MOD_ORDER  = { "shift", "ctrl", "alt" }
 
--- All attribute prefixes in the order the engine builds them.
+-- Clear both current secure prefixes and those written by older versions.
 local ALL_PREFIXES = {
     "",
     "shift-",
@@ -23,6 +23,17 @@ local ALL_PREFIXES = {
     "shift-alt-",
     "ctrl-alt-",
     "shift-ctrl-alt-",
+    "ctrl-shift-",
+    "alt-shift-",
+    "alt-ctrl-",
+    "alt-ctrl-shift-",
+}
+
+local SECURE_PREFIX = {
+    ["shift-ctrl-"] = "ctrl-shift-",
+    ["shift-alt-"] = "alt-shift-",
+    ["ctrl-alt-"] = "alt-ctrl-",
+    ["shift-ctrl-alt-"] = "alt-ctrl-shift-",
 }
 
 local ACTION_TYPES = {
@@ -110,6 +121,7 @@ local function ApplyOne(cell, combo, action)
     if not IsValidAction(action) then return end
     local prefix, num = EH.ClickCast:ParseCombo(combo)
     if not prefix then return end
+    prefix = SECURE_PREFIX[prefix] or prefix
 
     cell:SetAttribute(prefix .. "type" .. num, action.type)
 

@@ -38,8 +38,13 @@ local function ApplyFade(cf, on, db)
     if type(cf.SetFading) ~= "function" then return end
     if on then
         if not cf.EverChatFade then
+            local fading = true
+            if type(cf.GetFading) == "function" then
+                local current = cf:GetFading()
+                if current ~= nil then fading = current end
+            end
             cf.EverChatFade = {
-                fading = type(cf.GetFading) == "function" and cf:GetFading() or true,
+                fading = fading,
                 time = type(cf.GetTimeVisible) == "function" and cf:GetTimeVisible() or 120,
             }
         end

@@ -28,6 +28,17 @@ local TITLE_H, FOOTER_H, SIDEBAR_W, SCROLLBAR_W = 32, 36, 168, 14
 local PAD, ROW_GAP, COL_GAP, NAV_H = 20, 10, 24, 26
 local GENERAL = "General"
 local RELOAD_NOTE = "Applies after a UI reload."
+local function NativeCVarsAvailable()
+    return type(GetCVar) == "function" and type(SetCVar) == "function"
+end
+
+local function NativeUIScaleEnabled()
+    return NativeCVarsAvailable() and tonumber(GetCVar("useUiScale")) == 1
+end
+
+local function NativeUIScale()
+    return NativeCVarsAvailable() and tonumber(GetCVar("uiScale")) or nil
+end
 
 O.pages = {}
 O.nav = {}
@@ -303,12 +314,18 @@ local function GeneralOptions()
     local DB = EC.Database
     local options = {
         { type = "text", text = function()
-            return "Version " .. tostring(EC.version) .. "\nProfile: " .. tostring(DB.profile)
-                .. " (" .. tostring(DB.charKey) .. ")"
+            local users = DB:CountUsers(DB.profile)
+            local text = "Version " .. tostring(EC.version) .. "\nProfile: " .. tostring(DB.profile)
+                .. " (" .. tostring(DB.charKey) .. ")  -  used by " .. users
+                .. (users == 1 and " character" or " characters")
+            local assigned = DB:AssignedProfile()
+            if assigned ~= DB.profile then text = text .. "\nAfter /reload: " .. assigned end
+            return text
         end },
         { type = "header", label = "Shared media" },
-        { type = "text", text = "Media selections apply across the suite. Add a LibSharedMedia provider "
-            .. "to use additional fonts and status bar textures." },
+        { type = "text", text = "The shared font applies to every Ever module. You can also opt in to "
+            .. "restyling Blizzard's shared UI fonts. Blizzard's built-in fonts and bar textures are included; "
+            .. "a LibSharedMedia provider adds third-party choices." },
     }
     for _, option in ipairs(EC.Media:GetOptions()) do
         options[#options + 1] = option
@@ -319,10 +336,35 @@ local function GeneralOptions()
     for _, option in ipairs(EC.Skin:GetOptions()) do
         options[#options + 1] = option
     end
+    options[#options + 1] = { type = "header", label = "Blizzard UI appearance" }
+    options[#options + 1] = { type = "text", text = "UI scale uses Blizzard's native settings. Modules that replace "
+        .. "Blizzard frames keep native/Ever/fallback display controls on their own pages; other modules expose "
+        .. "their relevant native-preservation and layout controls there." }
+    options[#options + 1] = {
+        type = "toggle", label = "Use Blizzard UI scale", hidden = function() return not NativeCVarsAvailable() end,
+        get = function() return NativeUIScaleEnabled() end,
+        set = function(value) SetCVar("useUiScale", value and "1" or "0") end,
+        apply = function() O:Refresh() end,
+        desc = "Controls Blizzard's native useUiScale setting for the entire interface.",
+    }
+    options[#options + 1] = {
+        type = "range", label = "Blizzard UI scale", min = 0.64, max = 1, step = 0.01,
+        hidden = function() return not NativeUIScaleEnabled() or not NativeUIScale() end,
+        get = NativeUIScale,
+        set = function(value) SetCVar("uiScale", string.format("%.2f", value)) end,
+        apply = function() O:Refresh() end,
+        desc = "Controls Blizzard's native uiScale value. This affects the whole interface, including third-party addons.",
+    }
     local general = {
         { type = "header", label = "Move mode" },
         { type = "text", text = "Unlock to preview and drag the frames of every installed "
-            .. "module at once. Positions save as you drag." },
+            .. "module at once. Positions save as you drag. Optional grid snapping takes effect when a frame is dropped." },
+        { type = "header", label = "Positioning" },
+    }
+    for _, option in ipairs(EC.Layout:GetOptions()) do
+        general[#general + 1] = option
+    end
+    local remaining = {
         { type = "buttons", buttons = {
             { label = "Unlock all", func = function() EC:SetMoveMode(true) end },
             { label = "Lock all",   func = function() EC:SetMoveMode(false) end },
@@ -330,6 +372,16 @@ local function GeneralOptions()
         { type = "header", label = "Modules" },
         { type = "custom", build = BuildModuleList },
         { type = "header", label = "Profile and diagnostics" },
+        { type = "text", text = "Profiles hold every Ever setting. Characters share 'Default' unless given their own; "
+            .. "/ever profile lists, switches and copies profiles." },
+        { type = "buttons", buttons = {
+            { label = "Character profile", width = 160,
+              func = function() if DB:UseProfile(DB.charKey, true) then O:MarkReload() end end,
+              desc = "Copies the active settings into a profile for this character only, used after /reload." },
+            { label = "Shared profile", width = 160,
+              func = function() if DB:UseProfile("Default", false) then O:MarkReload() end end,
+              desc = "Returns this character to the shared 'Default' profile after /reload." },
+        } },
         { type = "buttons", buttons = {
             { label = "Saved-variable check", width = 170, func = function() DB:PrintStatus() end,
               desc = "Prints whether settings are read back between sessions on this client." },
@@ -340,12 +392,11 @@ local function GeneralOptions()
                   DB:ResetProfile()
                   O:MarkReload()
               end,
-              desc = "Clears every Ever setting in this character's profile." },
+              desc = "Clears every Ever setting in the active profile, for every character using it." },
         } },
     }
-    for _, option in ipairs(general) do
-        options[#options + 1] = option
-    end
+    for _, option in ipairs(remaining) do general[#general + 1] = option end
+    for _, option in ipairs(general) do options[#options + 1] = option end
     return options
 end
 

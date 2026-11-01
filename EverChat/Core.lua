@@ -134,7 +134,22 @@ local function Url(url)
     return HexColor(UI.colors.accent) .. "|H" .. URL_LINK .. url .. "|h[" .. url .. "]|h|r"
 end
 
--- Keyword highlighting skips hyperlinks and textures so links stay intact.
+local function TransformPlain(text, transform)
+    local out, pos = {}, 1
+    while true do
+        local start, finish = text:find("|H.-|h.-|h", pos)
+        local textureStart, textureEnd = text:find("|T.-|t", pos)
+        if textureStart and (not start or textureStart < start) then start, finish = textureStart, textureEnd end
+        local atlasStart, atlasEnd = text:find("|A.-|a", pos)
+        if atlasStart and (not start or atlasStart < start) then start, finish = atlasStart, atlasEnd end
+        out[#out + 1] = transform(text:sub(pos, start and start - 1 or -1))
+        if not start then break end
+        out[#out + 1] = text:sub(start, finish)
+        pos = finish + 1
+    end
+    return table.concat(out)
+end
+
 local function Escape(word) return (word:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1")) end
 
 local function Keywords()
@@ -154,25 +169,16 @@ local function Keywords()
 end
 
 local function Highlight(text, words)
-    local color, out, pos, hit = HexColor(UI.colors.accent), {}, 1, false
-    local function plain(segment)
+    local color, hit = HexColor(UI.colors.accent), false
+    local result = TransformPlain(text, function(segment)
         for _, word in ipairs(words) do
             local n
             segment, n = segment:gsub("%f[%w]" .. Escape(word) .. "%f[^%w]", color .. word .. "|r")
             if n > 0 then hit = true end
         end
         return segment
-    end
-    while true do
-        local s1, e1 = text:find("|H.-|h.-|h", pos)
-        local s2, e2 = text:find("|T.-|t", pos)
-        if s2 and (not s1 or s2 < s1) then s1, e1 = s2, e2 end
-        out[#out + 1] = plain(text:sub(pos, s1 and s1 - 1 or -1))
-        if not s1 then break end
-        out[#out + 1] = text:sub(s1, e1)
-        pos = e1 + 1
-    end
-    return table.concat(out), hit
+    end)
+    return result, hit
 end
 
 -- frame is passed by the AddMessage hook; timestamps are never added to the combat log.
@@ -182,11 +188,13 @@ function ECh.Transform(text, frame)
     if db.shortChannels then
         text = text:gsub("(|Hchannel:[^|]+|h)%[([^%]]+)%](|h)", ShortChannel)
     end
-    if db.urls and not text:find(URL_LINK, 1, true) then
-        text = text:gsub("(%a[%w+.-]+://[^%s|%]]+)", Url)
-        text = (" " .. text):gsub("(%s)(www%.[%w_-]+%.[^%s|%]]+)", function(space, url)
-            return space .. Url(url)
-        end):sub(2)
+    if db.urls then
+        text = TransformPlain(text, function(segment)
+            segment = segment:gsub("(%a[%w+.-]+://[^%s|%]]+)", Url)
+            return (" " .. segment):gsub("(%s)(www%.[%w_-]+%.[^%s|%]]+)", function(space, url)
+                return space .. Url(url)
+            end):sub(2)
+        end)
     end
     local words = Keywords()
     if #words > 0 then

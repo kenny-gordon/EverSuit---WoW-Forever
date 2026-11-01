@@ -16,19 +16,98 @@ do
     bar:SetStatusBarColor(0.2, 0.4, 0.6, 1)
     local settings = EC.Media:GetSettings()
     local font, texture = settings.font, settings.texture
+    local styleBlizzardFonts = settings.styleBlizzardFonts
+    local nativeFont, nativeSize, nativeFlags = GameFontNormal:GetFont()
     local options = {}
     for _, opt in ipairs(EC.Media:GetOptions()) do options[opt.key] = opt end
+    local fontChoices, textureChoices = {}, {}
+    for _, choice in ipairs(EC.Media:GetChoices("font")) do fontChoices[choice.value] = true end
+    for _, choice in ipairs(EC.Media:GetChoices("statusbar")) do textureChoices[choice.value] = true end
+    check(fontChoices["Blizzard Friz Quadrata"] and fontChoices["Blizzard Arial Narrow"]
+        and fontChoices["Blizzard Morpheus"] and fontChoices["Blizzard Skurri"],
+        "the shared font menu includes Blizzard's native fonts")
+    check(textureChoices["Blizzard Status Bar"] and textureChoices["Blizzard Raid Health"],
+        "the shared texture menu includes Blizzard's native bar textures")
+    check(EC.Media:GetFont("Blizzard Arial Narrow") == "Fonts\\ARIALN.TTF"
+        and EC.Media:GetTexture("Blizzard Status Bar") == "Interface\\TargetingFrame\\UI-StatusBar",
+        "native media choices resolve to Blizzard asset paths")
     EC.Media.font["Live Test"] = "Fonts\\LiveTest.ttf"
     options["media.font"].set("Live Test"); options["media.font"].apply()
     options["media.texture"].set("Fine Dots"); options["media.texture"].apply()
     check(text.font == "Fonts\\LiveTest.ttf" and text.fontSize == 14, "font selection repaints existing text")
+    check(GameFontNormal.font == nativeFont, "shared font selection does not override Blizzard fonts by default")
+    options["media.styleBlizzardFonts"].set(true); options["media.styleBlizzardFonts"].apply()
+    check(GameFontNormal.font == "Fonts\\LiveTest.ttf" and GameFontNormal.fontSize == nativeSize,
+        "optional Blizzard font restyle preserves native font size")
+    options["media.styleBlizzardFonts"].set(false); options["media.styleBlizzardFonts"].apply()
+    check(GameFontNormal.font == nativeFont and GameFontNormal.fontSize == nativeSize
+        and GameFontNormal.fontFlags == nativeFlags, "disabling Blizzard font restyle restores native font")
+    options["media.styleBlizzardFonts"].set(true); options["media.styleBlizzardFonts"].apply()
+    GameFontNormal:SetFont("Fonts\\Addon.ttf", 17, "THICKOUTLINE")
+    EC.Media:Refresh()
+    options["media.styleBlizzardFonts"].set(false); options["media.styleBlizzardFonts"].apply()
+    check(GameFontNormal.font == "Fonts\\Addon.ttf" and GameFontNormal.fontSize == 17
+        and GameFontNormal.fontFlags == "THICKOUTLINE", "font restyle preserves intervening native font changes")
+    GameFontNormal:SetFont(nativeFont, nativeSize, nativeFlags)
     check(bar.barTexture.texture == EC.Media.texture["Fine Dots"], "texture selection repaints existing bars")
     check(bar.barColor[1] == 0.2 and bar.barColor[3] == 0.6, "texture repaint keeps the bar color")
-    settings.font, settings.texture = font, texture
+    settings.font, settings.texture, settings.styleBlizzardFonts = font, texture, styleBlizzardFonts
     EC.Media:Refresh()
     EC.Media.font["Live Test"] = nil
     EC.Media:Untrack(text); EC.Media:Untrack(bar)
     noReload("media")
+end
+
+-- Shared layout snapping affects every frame saved through EverCore's position API.
+do
+    local layout = EC.Layout
+    local settings = layout:GetSettings()
+    local oldSnap, oldSize = settings.snapToGrid, settings.gridSize
+    local oldTop, oldBottom, oldEditMode = layout.top, layout.bottom, layout.editMode
+    layout.top, layout.bottom, layout.editMode = 0, 0, true
+    local snapOption, sizeOption
+    for _, opt in ipairs(layout:GetOptions()) do
+        if opt.key == "layout.snapToGrid" then snapOption = opt end
+        if opt.key == "layout.gridSize" then sizeOption = opt end
+    end
+    check(snapOption and sizeOption and sizeOption.hidden(), "position snapping is configurable and spacing starts hidden")
+    snapOption.set(true)
+    check(not sizeOption.hidden(), "enabling position snapping reveals grid spacing")
+    sizeOption.set(16)
+    local frame = CreateFrame("Frame", nil, UIParent)
+    frame:SetPoint("CENTER", UIParent, "CENTER", 35, -19)
+    local cfg = {}
+    check(layout:Save(frame, cfg) and cfg.x == 32 and cfg.y == -16,
+        "saved anchor offsets round to the selected grid spacing")
+    local _, _, _, x, y = frame:GetPoint()
+    check(x == cfg.x and y == cfg.y, "dropped frame is repositioned onto the selected grid")
+    snapOption.set(false)
+    frame:SetPoint("CENTER", UIParent, "CENTER", 37, -22)
+    layout:Save(frame, cfg)
+    check(cfg.x == 37 and cfg.y == -22, "disabling snapping preserves free placement")
+    settings.snapToGrid, settings.gridSize = oldSnap, oldSize
+    layout.top, layout.bottom, layout.editMode = oldTop, oldBottom, oldEditMode
+end
+
+-- UI scale controls write Blizzard's native CVars and only expose scale while enabled.
+do
+    local oldGetCVar, oldSetCVar = GetCVar, SetCVar
+    local cvars = { useUiScale = "0", uiScale = "0.80" }
+    GetCVar = function(name) return cvars[name] end
+    SetCVar = function(name, value) cvars[name] = value end
+    local page, controls = O:GetPage("General"), {}
+    for _, widget in ipairs(page.widgets) do
+        if widget.opt.label then controls[widget.opt.label] = widget.opt end
+    end
+    local useScale, scale = controls["Use Blizzard UI scale"], controls["Blizzard UI scale"]
+    check(useScale and scale and scale.hidden(), "native scale controls are available and the slider starts hidden")
+    useScale.set(true)
+    check(useScale.get() and not scale.hidden(), "enabling Blizzard UI scale reveals the scale slider")
+    scale.set(0.85)
+    check(scale.get() == 0.85 and cvars.uiScale == "0.85", "the scale slider writes Blizzard's uiScale CVar")
+    useScale.set(false)
+    check(not useScale.get() and scale.hidden(), "disabling Blizzard UI scale hides the scale slider")
+    GetCVar, SetCVar = oldGetCVar, oldSetCVar
 end
 
 if EverFrames and EverFrames.ready then
@@ -128,7 +207,8 @@ if EverFrames and EverFrames.ready then
         check(group.container:GetWidth() == columns * width + (columns - 1) * spacing
             and group.container:GetHeight() == 2 * height + spacing, "live raid layout reserves exact selected footprints")
         local _, _, _, x, y = group.frames[3]:GetPoint()
-        check(x == width + spacing and y == 0, "live column changes reposition existing members")
+        local xSign = tostring(group.cfg.point or ""):find("RIGHT") and -1 or 1
+        check(x == xSign * (width + spacing) and y == 0, "live column changes reposition existing members")
         set("EverFrames", "raid.display", "native")
         check(not EF.groups.Raid and not group.container:IsShown(), "raid display can be deactivated live")
         set("EverFrames", "raid.display", "ever")

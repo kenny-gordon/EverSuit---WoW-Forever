@@ -322,7 +322,8 @@ local function ShowHelp()
         { "/ever <module> help", "list a module's commands" },
         { "/ever probe",         "report which APIs exist on this client" },
         { "/ever db",            "show saved-variable persistence status" },
-        { "/ever reset",         "reset this character's profile (then /reload)" },
+        { "/ever profile",       "list profiles; use/new/copy <name> (then /reload)" },
+        { "/ever reset",         "reset the active profile (then /reload)" },
     })
 
     local modules = EC:GetModules()
@@ -353,6 +354,8 @@ SlashCmdList["EVERCORE"] = function(msg)
         EC.Probe:Run()
     elseif cmd == "db" then
         EC.Database:PrintStatus()
+    elseif cmd == "profile" then
+        EC.Database:ProfileCommand(rest)
     elseif cmd == "reset" then
         EC.Database:ResetProfile()
     elseif commandIndex[cmd] then

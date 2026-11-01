@@ -35,7 +35,7 @@ local accents = {
     amber  = { 1, 0.75, 0.25, 1 }, -- Gold; retain the saved key for existing profiles.
     violet = { 0.75, 0.6, 1, 1 },
 }
-local defaults = { palette = "charcoal", accent = "amber" }
+local defaults = { palette = "charcoal", accent = "amber", surfaceOpacity = 1 }
 local colors = EC.DeepCopy(palettes[defaults.palette])
 colors.border, colors.text, colors.muted = { 0, 0, 0, 1 }, { 1, 1, 1, 1 }, { 0.6, 0.6, 0.6, 1 }
 colors.accent = EC.DeepCopy(accents[defaults.accent])
@@ -72,13 +72,15 @@ end
 function Skin:Apply()
     local settings = self:GetSettings()
     local palette, accent = palettes[settings.palette], accents[settings.accent]
-    if not palette or not accent then
-        EC:Print("Unknown skin palette or accent. Select an available skin in /ever > General.")
+    local opacity = settings.surfaceOpacity
+    if not palette or not accent or type(opacity) ~= "number" or opacity < 0.35 or opacity > 1 then
+        EC:Print("Invalid skin settings. Select an available palette, accent and surface opacity in /ever > General.")
         return false
     end
     -- Keep the role tables stable: existing widgets hold references to them.
     for role, color in pairs(palette) do
-        for i = 1, 4 do colors[role][i] = color[i] end
+        for i = 1, 3 do colors[role][i] = color[i] end
+        colors[role][4] = color[4] * opacity
     end
     for i = 1, 4 do colors.accent[i] = accent[i] end
     local applied = true
@@ -113,6 +115,14 @@ function Skin:GetOptions()
             },
             get = function() return settings.accent end,
             set = function(value) settings.accent = value end,
+            apply = function() Skin:Apply() end,
+        },
+        {
+            type = "range", key = "skin.surfaceOpacity", label = "Surface opacity",
+            min = 0.35, max = 1, step = 0.05,
+            desc = "Adjusts the opacity of shared Ever surfaces without changing text or gameplay colors.",
+            get = function() return settings.surfaceOpacity end,
+            set = function(value) settings.surfaceOpacity = value end,
             apply = function() Skin:Apply() end,
         },
     }

@@ -1,0 +1,104 @@
+# Ever Suite addon comparison matrix
+
+This matrix compares the Ever Suite's documented feature scope with similar
+addons listed on CurseForge. It is a product-scope comparison, not a claim of
+feature parity: the reference addons have not been installed or audited side by
+side in this workspace.
+
+## Coverage metrics
+
+| Metric | Current result | How to read it |
+|---|---:|---|
+| Functional category breadth | **10/10 (100%)** | Every functional category in the charter has a corresponding Ever module folder and TOC: frames, heals, bars, plates, bags, meter, tips, panel, maps, and chat. This measures category presence, not feature completeness. |
+| Comparator mapping breadth | **10/10 (100%)** | Each functional category has at least one similar CurseForge project linked below. A project listing does not establish support for WoW: Forever. |
+| Documented inspiration mapping | **10/10 (100%)** | Every module is mapped to inspirations named by the charter or README. This records the project's stated references; it does not mean every one is a CurseForge addon or that parity has been audited. |
+| Standalone simulator coverage | **10/10 (100%)** | The latest recorded `npm test` run has a standalone scenario for every functional module, as well as combined-installation scenarios. This measures automated test execution, not real-client compatibility. |
+| Automated regression suite | **46 scenarios; 158,204 checks passed** | Latest recorded run: **2 November 2026**. Includes module combinations, migrations, combat and Edit Mode simulations, information-density modes, missing-API cases, shared-font behavior, native media choices, Blizzard UI-scale controls, position snapping, and surface opacity. |
+| Lua syntax validation | **38 files passed** | Lua 5.1 syntax check from the same test run. |
+| Feature-level parity | **Not scored** | No consistent feature-by-feature inventory of competitor releases and Forever-compatible files has been completed. A percentage here would be misleading. |
+| Current-build in-game sign-off | **0/10 recorded** | No real-client sign-off is recorded for build 1.60.1.70707. This is separate from the passing simulator suite; it does not mean the modules failed in-game. |
+
+## Documented inspirations
+
+These are the inspirations explicitly named in the project charter or EverCore
+README. The next table's CurseForge links are comparable projects, not a
+substitute for this source list. Listing an inspiration does not assert that it
+is on CurseForge or supports WoW: Forever.
+
+| Ever module | Inspirations named in project docs |
+|---|---|
+| **EverCore** | EllesmereUI; [ElvUI](https://github.com/tukui-org/ElvUI) |
+| **EverFrames** | Shadow Unit Frames; [ElvUI](https://github.com/tukui-org/ElvUI) |
+| **EverHeals** | HealBot; Grid2; Cell; [ElvUI raid frames](https://github.com/tukui-org/ElvUI) |
+| **EverBars** | Masque; [ElvUI](https://github.com/tukui-org/ElvUI); Bartender4; Dominos |
+| **EverPlates** | Plater; Threat Plates; Platynator; KuiNameplates |
+| **EverBags** | Bagnon; AdiBags |
+| **EverMeter** | Details! |
+| **EverTips** | TipTac |
+| **EverPanel** | Titan Panel; [ElvUI data texts](https://github.com/tukui-org/ElvUI/tree/main/ElvUI/Game/Shared/Modules/DataTexts) |
+| **EverMaps** | BasicMinimap; HidingBar; SexyMap; [ElvUI minimap](https://github.com/tukui-org/ElvUI) |
+| **EverChat** | Glass; Prat; [ElvUI chat](https://github.com/tukui-org/ElvUI) |
+
+## Module coverage
+
+| Ever module | Similar addons on CurseForge | Ever's documented feature coverage | Coverage characterization and boundaries |
+|---|---|---|---|
+| **EverCore** | [ForeverUI](https://www.curseforge.com/wow/addons/foreverui) | Shared database and settings, skins/media, Blizzard UI cleaner, options and command system, move mode, API-safe helpers, and weighted ownership of overlapping frames. | **Shared foundation.** Provides common suite services; it is not a standalone replacement for a complete UI suite. |
+| **EverFrames** | [Shadowed Unit Frames](https://www.curseforge.com/wow/addons/shadowed-unit-frames), [Cell](https://www.curseforge.com/wow/addons/cell) | Player, target, focus, pet, party/raid fallback, and boss frames; configurable health/power/text/status, casts and auras; player resources, status icons, and optional idle fading. | **Broad unit-frame overlap.** Portraits, private auras, and empowered-cast stages remain native; Blizzard/Both display modes preserve access to native information. |
+| **EverHeals** | [HealBot Continued](https://www.curseforge.com/wow/addons/heal-bot-continued), [Grid2](https://www.curseforge.com/wow/addons/grid2), [Cell](https://www.curseforge.com/wow/addons/cell) | 40-player secure healing grids, click-casting, configurable cell arrangement, health and aura display, plus dispel, aggro, target, and mouseover highlights. | **Focused healing-grid coverage.** The documented scope centers on grids and click-casting; it does not assert parity with every comparator's broader healing tools. Secure behavior still needs real-client combat validation. |
+| **EverBars** | [Bartender4](https://www.curseforge.com/wow/addons/bartender4), [Dominos](https://www.curseforge.com/wow/addons/dominos), [Masque](https://www.curseforge.com/wow/addons/masque) | Flat restyling of native action buttons; compact layout, hotkeys, range/out-of-power tint, optional-bar fading, XP/reputation strips, and access to Blizzard Quick Keybind. | **Native-backed bar coverage.** Native buttons, bindings, paging, and Edit Mode remain authoritative; Ever does not provide a separate secure action-bar engine. |
+| **EverPlates** | [Plater](https://www.curseforge.com/wow/addons/plater-nameplates), [Threat Plates](https://www.curseforge.com/wow/addons/tidy-plates-threat-plates) | Flat threat-colored plates, target highlight, level/classification, configurable auras, and native cast/encounter controls with Blizzard display fallback. | **Focused nameplate coverage.** Replacement is limited to documented presentation and information; native frames and controls are retained where APIs or restrictions require them. |
+| **EverBags** | [Bagnon](https://www.curseforge.com/wow/addons/bagnon), [AdiBags](https://www.curseforge.com/wow/addons/adibags) | One-window inventory matrix with search, sort, slot compression, item markers, and native item clicks, tooltips, and bag-open behavior. | **Focused unified-bag coverage.** Replaces bag windows only; bag bar and micro menu stay native. Category-based inventory organization is not in the documented scope. |
+| **EverMeter** | [Details! Damage Meter](https://www.curseforge.com/wow/addons/details) | Flat meter for damage, healing, absorbs, damage taken, avoidable damage, interrupts, dispels, and target threat; current/overall segments and an out-of-combat report command. | **Specialized, client-data-backed coverage.** Uses `C_DamageMeter` and threat APIs rather than parsing the combat log; available detail is bounded by the client's data. |
+| **EverTips** | [TipTac](https://www.curseforge.com/wow/addons/tiptac) | Shared flat dark tooltip skin with 1px borders and controls for native health-bar visibility, health formats, and text-bar height. | **Focused skin coverage.** Keeps native tooltip content; the documented scope is styling and selected display controls, not a general tooltip-plugin framework. |
+| **EverPanel** | [Titan Panel](https://www.curseforge.com/wow/addons/titan-panel) | Optional information bar with zone, XP, friends, guild, gold, bags, durability, performance, and time readouts, including hover detail and click actions. | **Focused readout coverage.** Supplies a defined set of built-in readouts and reversible screen-edge space reservation, not an extensible third-party plugin catalog. |
+| **EverMaps** | [BasicMinimap](https://www.curseforge.com/wow/addons/basic-minimap), [HidingBar](https://www.curseforge.com/wow/addons/hidingbar), [SexyMap](https://www.curseforge.com/wow/addons/sexymap) | Square minimap, wheel zoom, zone text, optional coordinates, ping names, click conveniences, mail icon, and a LibDBIcon button drawer. | **Focused minimap coverage.** The drawer handles LibDBIcon buttons; stopping collection or disabling EverMaps may require a UI reload to restore their original minimap placement. |
+| **EverChat** | [Glass](https://www.curseforge.com/wow/addons/glass), [Prat-3.0](https://www.curseforge.com/wow/addons/prat-3-0) | Dockable/restylable chat, timestamps, class-colored names, keyword alerts, message fading, per-character history, sticky channels, copyable links, and mouseover chat buttons. | **Focused chat coverage.** Frame-name, range-hook, and chat-link behavior are documented as best-effort on this client and need in-game verification. |
+
+## Cross-suite coverage
+
+| Capability | Ever coverage | Boundary |
+|---|---|---|
+| Consistent appearance | Shared palettes, accents, adjustable surface opacity, fonts, textures, and flat skin helpers across all Ever modules. Built-in Blizzard fonts and bar textures, optional LibSharedMedia choices, and Blizzard's native UI-scale controls are available. Blizzard's shared font objects can optionally use the selected font. | UI scale is global, not Ever-only. Third-party addons inheriting Blizzard shared fonts follow the opt-in setting; addon text with an explicit font remains under that addon's control. |
+| Modular installation | Each feature module depends on EverCore, not on other Ever modules. | Features provided by a missing module are not supplied by EverCore alone. |
+| Configuration and placement | Shared options, per-profile settings, commands, move mode, configurable grid snapping for saved positions, and live updates where the client permits them. | Snapping applies on drop to surfaces using EverCore's layout service; protected unit-frame and grid changes wait until combat ends; native Edit Mode remains authoritative for Blizzard layouts. |
+| Information fallback | Blizzard/Ever/Both/Hidden display choices where supported, with native restoration for documented API failures. | Native-only widgets and restricted/private information are not reconstructed by Ever. |
+
+## Known gaps and validation work
+
+| Priority | Gap | What it means |
+|---|---|---|
+| **P0 — release confidence** | Simulator passes, but current-client validation is unrecorded. | Run the charter's in-game checks on 1.60.1.70707: load/errors, `/ever probe` including restricted values, SavedVariables after full logout, and secure behavior in combat for EverHeals/EverBars and protected frames. |
+| **P1 — comparison quality** | No feature-level CurseForge benchmark. | For each comparator, inventory features from its actual project/files page and verify whether a Forever/16001 file exists. Only then score like-for-like features; do not infer availability from the project listing. |
+| **P1 — information scope** | Some unit information intentionally remains native. | Portraits, private auras, and empowered-cast stages are not rebuilt by Ever; retain Blizzard/Both mode where those are required. |
+| **P1 — action bars** | EverBars is a native restyle, not a replacement bar engine. | Blizzard owns paging, bindings, and Edit Mode; Ever does not offer a separate secure action-bar system. |
+| **P2 — inventory** | EverBags replaces bag windows only. | The bag bar and micro menu remain native, and category-based inventory grouping is outside its documented scope. |
+| **P2 — extensibility** | EverPanel and EverTips provide focused built-in features. | The documented scope does not include Titan Panel's broad third-party data-text ecosystem or a general tooltip-plugin framework. |
+| **P2 — module-specific limits** | Some behavior is API- or lifecycle-dependent. | EverMeter is bounded by the client's damage-meter/threat data; EverMaps may need a reload to restore collected buttons; EverChat's frame-name, range, and link hooks still need in-game verification. |
+| **P2 — quality attributes** | Performance and visual/combat acceptance are not quantified here. | The charter calls for low CPU/memory use, a `/fstack` pixel audit, and zero taint/action-blocked errors. No benchmark or current-build audit result is recorded in this matrix. |
+
+## Reading the comparison
+
+- **Coverage** describes the documented Ever implementation, not a score against
+  an incumbent's complete feature set.
+- The inspirations table reflects names in the charter and README. The feature
+  summaries below are still based on Ever's code and documentation; they are
+  not yet a feature-by-feature audit of each inspiration addon.
+- The breadth percentages count module categories only; they say nothing about
+  depth, reliability, performance, or feature parity.
+- Simulator figures are a dated snapshot from `cd tests` then `npm test`.
+  Re-run that command after code changes; mocked checks do not replace in-game
+  taint, visual, persistence, or compatibility testing.
+- The reference projects are linked to their CurseForge listings. A listing is
+  not proof that a particular file supports WoW: Forever; check the project's
+  Files tab for the Forever flavor and Interface 16001 before installing.
+- These are category references, not proof that those addons are installed or
+  compatible with this client. The original design references are recorded in
+  the [project charter](Ever%20Suite%20Project%20Charter.md) and
+  [EverCore README](../README.md).
+- The workspace contains the Ever modules and tests, not separate copies of the
+  reference addons. No runtime, performance, or feature-parity testing against
+  those addons is claimed.
+- The client's beta APIs, protected-frame rules, and data availability make
+  in-game validation necessary; simulator or mocked tests alone cannot establish
+  combat safety or full client compatibility.

@@ -8,18 +8,18 @@ local EC = _G.EverCore
 local defaults = {
     hideBlizzard = true,
     frames = {
-        player       = { point = "BOTTOM", relPoint = "BOTTOM", x = -310, y = 250, width = 280, height = 36, powerHeight = 4 },
-        target       = { point = "BOTTOM", relPoint = "BOTTOM", x = 310,  y = 250, width = 280, height = 36, powerHeight = 4 },
-        targettarget = { point = "BOTTOM", relPoint = "BOTTOM", x = 380,  y = 218, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
-        pet          = { point = "BOTTOM", relPoint = "BOTTOM", x = -380, y = 218, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
-        focus        = { point = "BOTTOM", relPoint = "BOTTOM", x = -340, y = 400, width = 220, height = 30, powerHeight = 4 },
-        focustarget  = { point = "BOTTOM", relPoint = "BOTTOM", x = -150, y = 403, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        player       = { point = "BOTTOM", relPoint = "BOTTOM", x = -260, y = 305, width = 280, height = 36, powerHeight = 4 },
+        target       = { point = "BOTTOM", relPoint = "BOTTOM", x = 260,  y = 305, width = 280, height = 36, powerHeight = 4 },
+        targettarget = { point = "BOTTOM", relPoint = "BOTTOM", x = 400,  y = 270, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        pet          = { point = "BOTTOM", relPoint = "BOTTOM", x = -400, y = 270, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        focus        = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 275, width = 220, height = 30, powerHeight = 4 },
+        focustarget  = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 328, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
     },
-    party = { point = "LEFT",    relPoint = "LEFT",    x = 30,  y = 0,   width = 170, height = 40, powerHeight = 3, spacing = 2, fontSize = 11 },
-    raid  = { point = "LEFT",    relPoint = "LEFT",    x = 30,  y = 0,   width = 96,  height = 38, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 10 },
-    boss  = { point = "RIGHT",   relPoint = "RIGHT",   x = -30, y = 150, width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
+    party = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 45,  width = 170, height = 40, powerHeight = 3, spacing = 2, fontSize = 11 },
+    raid  = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 45,  width = 96,  height = 38, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 10 },
+    boss  = { point = "LEFT",  relPoint = "LEFT",  x = 30,  y = 150, width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
     -- ElvUI-style standalone player cast bar above the action bar block.
-    castbar = { enabled = true, point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 232, width = 300, height = 18,
+    castbar = { enabled = true, point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 360, width = 220, height = 18,
                 showIcon = true, showTime = true },
     indicators = { combat = true, resting = true },
     fader = { enabled = false, alpha = 30 },
@@ -49,7 +49,7 @@ for _, key in ipairs(groupOrder) do
 end
 
 local function ApplyPosition(f, cfg)
-    EC.Layout:Place(f, cfg)
+    EC.Layout:Place(f, cfg, true)
 end
 
 local function SavePosition(f, cfg)
@@ -135,7 +135,11 @@ local function BuildGroup(key, spec, cfg)
     local c = CreateFrame("Frame", "EverFrames" .. key .. "Container", UIParent)
     c:SetMovable(true)
     c:SetClampedToScreen(true)
-    c.OnMoved = function(self) SavePosition(self, cfg) end
+    c.OnMoved = function(self)
+        local wasRight = tostring(cfg.point or ""):find("RIGHT") ~= nil
+        SavePosition(self, cfg)
+        if (tostring(cfg.point or ""):find("RIGHT") ~= nil) ~= wasRight then EF:ApplySettings(spec.db) end
+    end
     local g = { key = key, container = c, frames = {}, driver = spec.driver, cfg = cfg }
     for i, unit in ipairs(spec.units) do
         local f = EF:CreateUnitFrame(unit, "EverFrames" .. key .. i, cfg, c, spec.opts)
@@ -155,12 +159,15 @@ local function LayoutGroup(g, cfg, configure)
     local cols = math.ceil(count / perColumn)
     local w, h, sp = Px(cfg.width), Px(cfg.height + EC.UnitFrame.ExtraHeight(cfg)), Px(cfg.spacing or 2)
     g.container:SetSize(cols * w + (cols - 1) * sp, perColumn * h + (perColumn - 1) * sp)
+    -- Fill from the anchored edge so small raids hug a right-anchored group's screen edge.
+    local right = tostring(cfg.point or ""):find("RIGHT") ~= nil
+    local anchor, xSign = right and "TOPRIGHT" or "TOPLEFT", right and -1 or 1
     for i, f in ipairs(g.frames) do
         if configure then EF:ConfigureUnitFrame(f, cfg) end
         local col = math.floor((i - 1) / perColumn)
         local row = (i - 1) % perColumn
         f:ClearAllPoints()
-        f:SetPoint("TOPLEFT", g.container, "TOPLEFT", col * (w + sp), -row * (h + sp))
+        f:SetPoint(anchor, g.container, anchor, xSign * col * (w + sp), -row * (h + sp))
     end
 end
 

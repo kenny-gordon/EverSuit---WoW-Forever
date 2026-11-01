@@ -5,7 +5,7 @@ local ADDON, EC = ...
 local DB = {}
 EC.Database = DB
 
-local SCHEMA = 5
+local SCHEMA = 6
 local moduleNames = { EverHeal = "EverHeals", EverTip = "EverTips" }
 
 -- Add migrations here as the schema changes: [n] = function(db) ... end
@@ -42,6 +42,7 @@ local function MoveStock(cfg, old, new)
     if type(cfg) ~= "table" or cfg.point ~= old[1] or (cfg.relPoint or cfg.point) ~= old[1]
         or cfg.x ~= old[2] or cfg.y ~= old[3] then return end
     cfg.point, cfg.relPoint, cfg.x, cfg.y = new[1], new[1], new[2], new[3]
+    return true
 end
 DB.MoveStock = MoveStock
 
@@ -65,15 +66,16 @@ end
 
 -- Suite layout v3: EverHeals grids move above the chat dock and grow up (ElvUI).
 -- Grids the player already moved keep their former column-down shape.
-migrations[4] = function(db)
+migrations[4] = function(db, context)
     for _, profile in pairs(db.profiles) do
         local heals = type(profile.EverHeals) == "table" and profile.EverHeals
         if heals then
             for _, key in ipairs({ "partyGrid", "grid" }) do
                 local cfg = heals[key]
                 if type(cfg) == "table" then
-                    MoveStock(cfg, { "LEFT", 30, 0 }, { "BOTTOMLEFT", 12, 210 })
-                    if cfg.point ~= nil and cfg.point ~= "BOTTOMLEFT" or cfg.x ~= nil and cfg.x ~= 12 then
+                    if MoveStock(cfg, { "LEFT", 30, 0 }, { "BOTTOMLEFT", 12, 210 }) then
+                        context.movedHealGrids[cfg] = true
+                    elseif cfg.point ~= nil or cfg.relPoint ~= nil or cfg.x ~= nil or cfg.y ~= nil then
                         cfg.orientation = cfg.orientation or "vertical"
                         cfg.growth = cfg.growth or "down"
                     end
@@ -95,6 +97,50 @@ migrations[5] = function(db)
     end
 end
 
+-- Move only previous stock anchors; positions a player changed remain theirs.
+migrations[6] = function(db, context)
+    local unitMoves = {
+        player       = { { "BOTTOM", -310, 250 }, { "BOTTOM", -260, 305 } },
+        target       = { { "BOTTOM", 310, 250 },  { "BOTTOM", 260, 305 } },
+        targettarget = { { "BOTTOM", 380, 218 },  { "BOTTOM", 400, 270 } },
+        pet          = { { "BOTTOM", -380, 218 }, { "BOTTOM", -400, 270 } },
+        focus        = { { "BOTTOM", -340, 400 }, { "BOTTOM", 0, 275 } },
+        focustarget  = { { "BOTTOM", -150, 403 }, { "BOTTOM", 0, 328 } },
+    }
+    for _, profile in pairs(db.profiles) do
+        local frames = type(profile.EverFrames) == "table" and profile.EverFrames
+        if frames then
+            if type(frames.frames) == "table" then
+                for unit, move in pairs(unitMoves) do MoveStock(frames.frames[unit], move[1], move[2]) end
+            end
+            MoveStock(frames.party, { "LEFT", 30, 0 }, { "RIGHT", -30, 45 })
+            MoveStock(frames.raid, { "LEFT", 30, 0 }, { "RIGHT", -30, 45 })
+            MoveStock(frames.boss, { "RIGHT", -30, 150 }, { "LEFT", 30, 150 })
+            if MoveStock(frames.castbar, { "BOTTOM", 0, 232 }, { "BOTTOM", 0, 360 })
+                and frames.castbar.width == 300 then
+                frames.castbar.width = 220
+            end
+        end
+        local heals = type(profile.EverHeals) == "table" and profile.EverHeals
+        if heals then
+            for _, key in ipairs({ "partyGrid", "grid" }) do
+                local cfg = heals[key]
+                if type(cfg) == "table" and (context.fromVersion >= 4 or context.movedHealGrids[cfg]) then
+                    local moved = MoveStock(cfg, { "BOTTOMLEFT", 12, 210 }, { "RIGHT", -30, 45 })
+                    if moved and context.fromVersion >= 4 then
+                        local oldOrientation = key == "grid" and "horizontal" or "vertical"
+                        if cfg.orientation == oldOrientation and cfg.growth == "up" then
+                            cfg.orientation, cfg.growth = "vertical", "down"
+                        end
+                    end
+                end
+            end
+        end
+        MoveStock(profile.EverBags, { "RIGHT", -30, 0 }, { "TOPLEFT", 240, -20 })
+        MoveStock(profile.EverMeter, { "BOTTOMRIGHT", -20, 240 }, { "BOTTOMLEFT", 12, 240 })
+    end
+end
+
 function DB:Init()
     if self.ready then return end
 
@@ -113,8 +159,9 @@ function DB:Init()
         probe = { sessions = 0 },
     })
 
-    for v = (db.schema or 0) + 1, SCHEMA do
-        if migrations[v] then migrations[v](db) end
+    local context = { fromVersion = db.schema or 0, movedHealGrids = {} }
+    for v = context.fromVersion + 1, SCHEMA do
+        if migrations[v] then migrations[v](db, context) end
     end
     db.schema = SCHEMA
 
@@ -151,6 +198,98 @@ function DB:ResetProfile()
     DB:Init()
     EverSuiteDB.profiles[self.profile] = {}
     EC:Print("Profile '" .. self.profile .. "' cleared. Type /reload to apply.")
+end
+
+-- Number of characters assigned to a profile.
+function DB:CountUsers(name)
+    DB:Init()
+    local count = 0
+    for _, profile in pairs(EverSuiteDB.profileKeys) do
+        if profile == name then count = count + 1 end
+    end
+    return count
+end
+
+function DB:ListProfiles()
+    DB:Init()
+    local names = {}
+    for name in pairs(EverSuiteDB.profiles) do names[#names + 1] = name end
+    table.sort(names)
+    return names
+end
+
+-- Profile assigned to this character from the next load; differs from DB.profile until /reload.
+function DB:AssignedProfile()
+    DB:Init()
+    return EverSuiteDB.profileKeys[self.charKey] or self.profile
+end
+
+local function ProfileName(name)
+    name = type(name) == "string" and name:match("^%s*(.-)%s*$") or ""
+    if name == "" then
+        EC:Print("Enter a profile name.")
+        return nil
+    end
+    return name
+end
+
+-- Assigns a profile to this character. A new profile starts empty (module defaults)
+-- or, with copyCurrent, as a copy of the active profile. Takes effect after /reload.
+function DB:UseProfile(name, copyCurrent)
+    DB:Init()
+    name = ProfileName(name)
+    if not name then return false end
+    if name == self:AssignedProfile() then
+        EC:Print("This character already uses profile '" .. name .. "'.")
+        return false
+    end
+    local profiles = EverSuiteDB.profiles
+    if not profiles[name] then
+        profiles[name] = copyCurrent and EC.DeepCopy(profiles[self.profile]) or {}
+    end
+    EverSuiteDB.profileKeys[self.charKey] = name
+    EC:Print("This character will use profile '" .. name .. "'. Type /reload to apply.")
+    return true
+end
+
+-- Replaces the active profile's settings with a copy of another profile. Takes effect after /reload.
+function DB:CopyProfile(from)
+    DB:Init()
+    from = ProfileName(from)
+    if not from then return false end
+    local source = EverSuiteDB.profiles[from]
+    if not source then
+        EC:Print("No profile named '" .. from .. "'.")
+        return false
+    elseif from == self.profile then
+        EC:Print("Choose a profile other than the active one.")
+        return false
+    end
+    EverSuiteDB.profiles[self.profile] = EC.DeepCopy(source)
+    EC:Print("Copied '" .. from .. "' into '" .. self.profile .. "'. Type /reload to apply.")
+    return true
+end
+
+function DB:ProfileCommand(msg)
+    DB:Init()
+    local action, name = tostring(msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+    action = action:lower()
+    if action == "use" then return self:UseProfile(name, false)
+    elseif action == "new" then return self:UseProfile(name, true)
+    elseif action == "copy" then return self:CopyProfile(name)
+    elseif action ~= "" and action ~= "list" then
+        EC:Print("Usage: /ever profile [list | use <name> | new <name> | copy <name>]")
+        return false
+    end
+    EC:Print("Active profile: " .. self.profile .. " (" .. self.charKey .. ")")
+    if self:AssignedProfile() ~= self.profile then
+        print("  After /reload: " .. self:AssignedProfile())
+    end
+    for _, profileName in ipairs(self:ListProfiles()) do
+        local users = self:CountUsers(profileName)
+        print("  " .. profileName .. "  -  " .. users .. (users == 1 and " character" or " characters"))
+    end
+    return true
 end
 
 function DB:PrintStatus()

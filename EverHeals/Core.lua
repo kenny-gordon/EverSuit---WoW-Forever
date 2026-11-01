@@ -15,20 +15,19 @@ local PARTY_DRIVER = "[group:raid] hide; [group:party] show; hide"
 local SOLO_PARTY_DRIVER = "[group:raid] hide; show"
 local RAID_DRIVER  = "[group:raid] show; hide"
 
--- ElvUI-style defaults: both grids sit bottom-left above the chat dock and grow
--- up. Party is one column; raid groups are rows of five, as wide as the chat.
+-- Party and raid share a right-side anchor and use columns growing down.
 local defaults = {
     hideBlizzard = true,
     partyGrid = {
         width = 120, height = 36, spacing = 2, perColumn = 5, fontSize = 10,
-        point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 12, y = 210,
-        orientation = "vertical", growth = "up",
+        point = "RIGHT", relPoint = "RIGHT", x = -30, y = 45,
+        orientation = "vertical", growth = "down",
         showSolo = false,
     },
     grid = {
         width = 80, height = 34, spacing = 2, perColumn = 5, fontSize = 10,
-        point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 12, y = 210,
-        orientation = "horizontal", growth = "up",
+        point = "RIGHT", relPoint = "RIGHT", x = -30, y = 45,
+        orientation = "vertical", growth = "down",
     },
     bindings = {},
 }
@@ -52,17 +51,20 @@ end
 -- Position helpers
 ---------------------------------------------------------------------------
 local function ApplyPosition(f, cfg)
-    EC.Layout:Place(f, cfg)
+    EC.Layout:Place(f, cfg, true)
 end
 
-local function _SavePosition(f, cfg)
+local function _SavePosition(f, cfg, key)
+    local wasRight = tostring(cfg.point or ""):find("RIGHT") ~= nil
     EC.Layout:Save(f, cfg)
+    -- Cells fill from the anchored side, so re-lay them out when a drop changes sides.
+    if (tostring(cfg.point or ""):find("RIGHT") ~= nil) ~= wasRight then EH:ApplySettings(key) end
 end
 
 function EH:SavePosition()
     if not EH.db then return end
-    if EH.partyContainer then _SavePosition(EH.partyContainer, EH.db.partyGrid) end
-    if EH.raidContainer  then _SavePosition(EH.raidContainer,  EH.db.grid)      end
+    if EH.partyContainer then _SavePosition(EH.partyContainer, EH.db.partyGrid, "Party") end
+    if EH.raidContainer  then _SavePosition(EH.raidContainer,  EH.db.grid, "Raid")       end
 end
 
 ---------------------------------------------------------------------------
@@ -101,17 +103,17 @@ local function LayoutContainer(container, cfg, configure)
     local cols, rows = horizontal and perLine or lines, horizontal and lines or perLine
     local w, h, sp = Px(cfg.width), Px(cfg.height + EC.UnitFrame.ExtraHeight(cfg)), Px(cfg.spacing or 2)
     container:SetSize(cols * w + (cols - 1) * sp, rows * h + (rows - 1) * sp)
+    -- Fill from the anchored edge so small groups hug a right-anchored grid's screen edge.
+    local right = tostring(cfg.point or ""):find("RIGHT") ~= nil
+    local anchor = (up and "BOTTOM" or "TOP") .. (right and "RIGHT" or "LEFT")
+    local xSign, ySign = right and -1 or 1, up and 1 or -1
     for i, cell in ipairs(cells) do
         if configure then EH:ConfigureCell(cell, cfg) end
         local line, pos = math.floor((i - 1) / perLine), (i - 1) % perLine
         local col, row = line, pos
         if horizontal then col, row = pos, line end
         cell:ClearAllPoints()
-        if up then
-            cell:SetPoint("BOTTOMLEFT", container, "BOTTOMLEFT", col * (w + sp), row * (h + sp))
-        else
-            cell:SetPoint("TOPLEFT", container, "TOPLEFT", col * (w + sp), -row * (h + sp))
-        end
+        cell:SetPoint(anchor, container, anchor, xSign * col * (w + sp), ySign * row * (h + sp))
     end
 end
 

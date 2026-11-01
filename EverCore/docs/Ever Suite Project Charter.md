@@ -38,6 +38,14 @@ installed alone or alongside the suite. Skin choices apply live without changing
 layout, information density, click actions or gameplay-significant colors.
 Charcoal/Gold is the default: flat near-black surfaces and warm gold
 accents. Alternate palettes remain available, and saved skin choices are preserved.
+The selected font applies to all Ever module text. Restyling Blizzard's shared UI
+font objects is an opt-in General setting; third-party addons that inherit those
+objects follow it, while addons that set their own font are unaffected.
+The General page also exposes Blizzard's built-in font and bar-texture choices,
+optional LibSharedMedia choices, and Blizzard's global UI-scale controls.
+Shared surface opacity is adjustable without changing typography or gameplay
+colors. Optional position snapping rounds saved anchor offsets to a configurable
+grid spacing for movable surfaces using EverCore's layout service.
 
 HTML/CSS mockups and screenshots are visual guides for clean edges, flat fills
 and readable type, not specifications for gameplay features or layouts. Keep
@@ -58,7 +66,10 @@ cast/channel bars, and status/healing indicators. Native-only resources,
 private auras and empowered stages remain accessible through Blizzard/Both
 mode; API failures restore native frames outside combat. EverPanel reserves
 reversible edge space rather than covering existing UI. These behaviors have
-mocked regression coverage and still require real-client validation.
+automated simulator regression coverage. On 2 November 2026, `cd tests` then
+`npm test` passed 46 scenarios and 158,204 checks (Lua 5.1 syntax passed for 38
+files). This does not replace real-client validation for taint, visual behavior,
+persistence, or compatibility with the current Forever build.
 Native Forever Edit Mode remains authoritative for Blizzard layouts: Ever
 suspends panel offsets and restores native unit frames during editing, without
 writing native presets. Ever's movers remain separate. The healing party grid

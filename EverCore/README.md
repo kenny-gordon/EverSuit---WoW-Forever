@@ -6,6 +6,9 @@ modules, so you can use one feature on its own or combine modules in a
 coordinated suite. EverCore provides their shared media, settings, options and
 other common services.
 
+For the documented feature scope and reference-addon comparison, see the
+[addon comparison matrix](docs/addon-comparison-matrix.md).
+
 ## Install
 Copy the `EverCore` folder into `World of Warcraft\_forever_\Interface\AddOns\`,
 plus any Ever modules you want. The folder name must match `EverCore.toc` exactly.
@@ -27,7 +30,8 @@ under the new names take precedence when both names are present.
 | `/ever <module> help` | List a module's commands |
 | `/ever probe` | Report which APIs and frames exist on this client |
 | `/ever db` | Show saved-variable persistence status |
-| `/ever reset` | Reset this character's profile (then `/reload`) |
+| `/ever profile` | List profiles; `use <name>`, `new <name>` (copy of the active profile) or `copy <name>` (then `/reload`) |
+| `/ever reset` | Reset the active profile for every character using it (then `/reload`) |
 
 Module shortcuts still work: `/ef` (frames), `/eh` (heals), `/ep` (plates),
 `/et` (tips), `/eb` (bags), `/evp` (panel), `/ebar` (bars),
@@ -63,6 +67,25 @@ and apply immediately". Frames, grids, nameplates, tooltips, bags, the panel
 and suite-wide font/texture choices are reconfigured in place. Optional surfaces
 are created on first use and reused on subsequent changes.
 
+EverCore's **General** page includes Inter and Blizzard's built-in fonts, several
+Blizzard status-bar textures, and optional LibSharedMedia choices. The selected
+font and texture repaint tracked Ever UI live. **Restyle Blizzard shared fonts**
+is opt-in and may affect other addons inheriting Blizzard's shared font objects;
+addons that set their own fonts are unaffected. The page also exposes Blizzard's
+native UI-scale CVars; changing UI scale affects the whole interface, not just
+Ever addons. Modules that replace Blizzard frames keep their native/Ever/fallback
+display controls; other modules expose relevant native-preservation and layout
+controls on their own pages.
+
+Under **General > Shared skin**, palettes and accents apply across the suite, and
+**Surface opacity** adjusts shared Ever backgrounds from 35% to fully opaque
+without changing text or gameplay colors. Under **General > Move mode**, enable
+**Snap dragged frames to grid** and choose 8–64 UI points of spacing. This
+rounds saved anchor offsets and moves each dropped frame onto that position;
+snapping is off by default. It applies to movable addon surfaces that save
+positions through EverCore, including unit frames, healing grids, bags, the
+meter and cast bar. Dragging still requires the relevant module to be unlocked.
+
 WoW does not allow secure unit frames and healing grids to be resized, moved,
 shown or hidden by addon code during combat. These changes save immediately,
 one chat line per module confirms it, and the footer reads "Saved. Frame changes
@@ -72,7 +95,8 @@ using the active settings until then. Nameplates and tooltips update during comb
 
 Reloads are still needed for:
 - showing Blizzard's bag windows again after EverBags hid them (hiding is live);
-- **Reset profile** / `/ever reset`;
+- **Reset profile** / `/ever reset`, and switching or copying profiles
+  (**Character profile**, **Shared profile**, `/ever profile`);
 - enabling, disabling or installing an addon in the AddOns list, and new addon
   files after an update.
 
@@ -110,11 +134,13 @@ Ever uses independently written code with EverCore's existing information,
 aura and skin helpers; no third-party addon code or assets are bundled.
 
 ## EverFrames
-The default layout follows ElvUI: player and target flank the action bars from
-the bottom of the screen, with target-of-target and pet beside them, focus above
-on the left, party/raid on the left edge and boss frames on the right. Profiles
-still on the old centred positions move automatically (schema 3); custom positions
-are never touched.
+The default layout places player and target symmetrically around the action
+bars, with pet and target-of-target mirrored beneath them and focus centered
+lower in a V shape. Party/raid frames are on the right and boss frames are on
+the left. Schema 6 moves the previous stock anchors to these defaults; anchors
+that differ from the previous stock positions are preserved.
+The spacing is tuned for wide displays with the suite's default sizes; other
+UI scales, unusually large windows, and third-party layouts may need adjustment.
 
 - **Standalone player cast bar** (on by default): a flat bar centred above the
   action bars that replaces Blizzard's player cast bar. It previews and drags
@@ -160,13 +186,12 @@ when the replacement cannot query them.
 ## EverHeals
 EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frames:
 
-- **Placement:** both grids sit bottom-left at `12,210`, just above the chat
-  dock, and grow upward. Party cells stack vertically. Raid groups are rows of
-  five 80×34 cells, about the width of the chat frame.
+- **Placement:** both grids share a right-side anchor and grow down. Party cells
+  stack vertically; raid groups form columns of five 80×34 cells.
 - **Layout options:** *Arrange cells* (vertical or horizontal), *Grow* (up or
-  down) and *Cells per column / row*. Settings schema 4 moves grids from the old
-  stock `LEFT 30,0` position. Grids you had already moved keep their
-  column-down shape.
+  down) and *Cells per column / row*. Schema 6 moves previous stock grid
+  anchors to the right while preserving other positions and non-stock
+  arrangements. Older custom grids retain their column-down shape.
 - **Highlights:** the cell border shows the most urgent state: dispellable
   debuff (tinted by type) > aggro (red) > your target (white). Mouseover
   brightens the cell. By default only debuffs you can dispel are shown (the
@@ -258,7 +283,11 @@ replacing it, and each one depends only on EverCore. Settings live under
 - **EverMeter** (Details! style) is a flat window over Blizzard's
   `C_DamageMeter`: damage, healing, absorbs, damage taken, avoidable damage,
   interrupts, dispels and target threat, for the current or overall segment.
-  Click the header to change mode; `/emeter report` posts the top lines out of combat.
+  The stock window sits above chat on the left. Click the header to change mode;
+  `/emeter report` posts the top lines out of combat.
+- **EverBags** opens to the left of the right-side group frames by default.
+  Large inventories, custom sizes, or smaller displays may still need a
+  different position.
 - **EverMaps** (BasicMinimap/HidingBar style) squares the minimap with a flat
   border, adds wheel zoom, colored zone text, optional coordinates, and collects
   LibDBIcon buttons into a drawer. Addon buttons already moved into the drawer
@@ -369,6 +398,15 @@ Being in combat does not mean those values are secret: the report explicitly
 marks secret handling as unverified when no secret health values were observed.
 Missing legacy APIs or optional libraries are not automatically addon failures.
 
+### Automated regression tests
+From the AddOns folder, run `npm test` in `tests`. The simulator exercises
+standalone modules, module combinations, settings migrations, combat deferrals,
+Edit Mode, information display modes, and selected missing-API cases. On
+2 November 2026, the suite passed 46 scenarios and 158,204 checks, with Lua 5.1
+syntax validation passing for 38 files. These are mocked regression results;
+they do not replace real-client testing for taint, rendering, persistence, or
+WoW: Forever API compatibility.
+
 ## Visual style
 Keep square edges, flat dark fills and clear Inter text. Unit labels use a thin
 outline by default; explicit saved outline choices are respected. Menu labels
@@ -384,10 +422,15 @@ Under `/ever` > **General > Shared skin**, choose a **Charcoal**, **Slate** or
 **Midnight** palette and a **Gold**, **Cyan**, **Teal** or **Violet** accent.
 **Charcoal/Gold** is the default: flat near-black surfaces with warm gold
 accents. Existing saved skin choices are preserved; select Charcoal and Gold
-in General to switch an existing profile. These profile settings apply
-live across EverFrames, EverHeals, EverPlates, EverTips, EverBags, EverPanel,
-EverBars, EverMeter, EverMaps and EverChat, including modules installed on their
-own with EverCore.
+in General to switch an existing profile.
+
+The selected font applies to text created by every Ever module, including
+modules installed individually with EverCore. **Restyle Blizzard shared fonts**
+is an opt-in setting for Blizzard's standard shared font objects; it also
+affects third-party text that inherits those objects, but not addon text that
+sets its own font directly. These profile settings apply live across EverFrames,
+EverHeals, EverPlates, EverTips, EverBags, EverPanel, EverBars, EverMeter,
+EverMaps and EverChat.
 
 Skin changes repaint existing colors even in combat; they do not rebuild frames,
 move anchors, change visibility or alter one-pixel borders. Class/health, power,
@@ -442,9 +485,12 @@ a diagnostic instead of invented data. `/ever probe` reports the relevant APIs.
 EverPanel now reserves its rendered height plus configurable padding at the
 selected screen edge. **Reserve space for the bar** is enabled by default in
 `/ever panel options`. Top docking moves supported native top anchors (including
-buffs and minimap) down; bottom docking moves action bars/chat up. Ever unit
-frames, healing grids and bags use the resulting usable area without baking the
+buffs and minimap) down; bottom docking moves action bars/chat up. EverFrames
+and EverHeals remain anchored independently of the panel inset; other supported
+windows, including bags, use the resulting usable area without baking the
 inset into saved positions.
+Saved custom frame anchors retain their coordinates, but their apparent
+position can shift once when upgrading from a panel-adjusted layout.
 
 Hiding the bar, disabling reservation, or hiding all readouts releases the space.
 Panel layout changes queue during combat, then apply together. Native reanchoring,
@@ -542,10 +588,14 @@ Simulator screenshots help with layout, but actual
 WoW testing is still required for protected actions and secret values.
 
 ## Notes
+- EverCore is the shared runtime/library for Ever modules. They use its `EC.Media`
+  API for fonts and status bar textures rather than depending on Ace3 or calling
+  LibSharedMedia directly.
 - The General options page lets you choose a suite-wide font and status bar texture.
 - EverCore registers the bundled Inter font and its built-in status bar textures with
-  LibSharedMedia-3.0 when another addon provides the library. Other LibSharedMedia
-  providers add their fonts and status bar textures to the same selectors.
+  LibSharedMedia-3.0 when another addon provides the library. LibSharedMedia is an
+  optional bridge for other providers' fonts and status bar textures, not an Ever
+  Suite runtime dependency. Ace3 is not required.
 - Inter is listed under its real family name. The bundled TGA status bar textures
   are original EverCore assets.
 - `/ever probe` lists which Cleaner frame names exist on the current client; absent alternatives are skipped.

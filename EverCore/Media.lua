@@ -7,14 +7,25 @@ EC.Media = M
 M.texture = {
     ["Fine Dots"] = "Interface\\AddOns\\EverCore\\media\\textures\\FineDots.tga",
     ["Fine Stripes"] = "Interface\\AddOns\\EverCore\\media\\textures\\FineStripes.tga",
+    ["Blizzard Status Bar"] = "Interface\\TargetingFrame\\UI-StatusBar",
+    ["Blizzard Raid Health"] = "Interface\\RaidFrame\\Raid-Bar-Hp-Fill",
     Solid = "Interface\\Buttons\\WHITE8X8",
 }
 M.font = {
     Inter = "Interface\\AddOns\\EverCore\\media\\fonts\\Inter-Regular.ttf",
+    ["Blizzard Friz Quadrata"] = "Fonts\\FRIZQT__.TTF",
+    ["Blizzard Arial Narrow"] = "Fonts\\ARIALN.TTF",
+    ["Blizzard Morpheus"] = "Fonts\\MORPHEUS.TTF",
+    ["Blizzard Skurri"] = "Fonts\\SKURRI.TTF",
 }
 
 M.defaultTexture = "Solid"
 M.defaultFont = "Inter"
+M.defaultStyleBlizzardFonts = false
+
+local BLIZZARD_FONT_PREFIXES = {
+    "GameFont", "SystemFont", "NumberFont", "ChatFont", "QuestFont", "NamePlateFont",
+}
 
 local function SharedMedia()
     return LibStub and LibStub("LibSharedMedia-3.0", true)
@@ -25,6 +36,7 @@ function M:GetSettings()
         media = {
             font = self.defaultFont,
             texture = self.defaultTexture,
+            styleBlizzardFonts = self.defaultStyleBlizzardFonts,
         },
     }).media
 end
@@ -76,10 +88,20 @@ function M:GetOptions()
             type = "select",
             key = "media.font",
             label = "Font",
-            desc = "Choose a shared font. Other LibSharedMedia providers add more choices.",
+            desc = "Choose a shared font for every Ever module.",
             values = self:GetChoices("font"),
             get = function() return settings.font end,
             set = function(value) settings.font = value end,
+            apply = function() M:Refresh() end,
+        },
+        {
+            type = "toggle",
+            key = "media.styleBlizzardFonts",
+            label = "Restyle Blizzard shared fonts",
+            desc = "Also apply the selected font to Blizzard's shared UI font objects. This can affect third-party addon text that inherits them; addons with explicitly chosen fonts are unchanged.",
+            default = self.defaultStyleBlizzardFonts,
+            get = function() return settings.styleBlizzardFonts end,
+            set = function(value) settings.styleBlizzardFonts = value end,
             apply = function() M:Refresh() end,
         },
         {
@@ -98,6 +120,74 @@ end
 -- Media users are tracked weakly so selections repaint existing frames live.
 local fonts = setmetatable({}, { __mode = "k" })
 local bars = setmetatable({}, { __mode = "k" })
+local nativeFonts = setmetatable({}, { __mode = "k" })
+local nativeFontsActive = false
+
+local function SameFont(font, size, flags, otherFont, otherSize, otherFlags)
+    return font == otherFont and size == otherSize and flags == otherFlags
+end
+
+local function IsBlizzardFontObject(name, object)
+    local objectType = type(object)
+    if type(name) ~= "string" or (objectType ~= "table" and objectType ~= "userdata")
+        or type(object.GetObjectType) ~= "function" then return false end
+    local matched = false
+    for _, prefix in ipairs(BLIZZARD_FONT_PREFIXES) do
+        if name:sub(1, #prefix) == prefix then matched = true; break end
+    end
+    if not matched or type(object.GetFont) ~= "function" or type(object.SetFont) ~= "function" then return false end
+    local ok, objectType = pcall(object.GetObjectType, object)
+    return ok and objectType == "Font"
+end
+
+local function CaptureNativeFonts()
+    for name, object in pairs(_G) do
+        if IsBlizzardFontObject(name, object) and not nativeFonts[object] then
+            local ok, font, size, flags = pcall(object.GetFont, object)
+            if ok and font then nativeFonts[object] = { font = font, size = size, flags = flags } end
+        end
+    end
+end
+
+local function ApplyNativeFonts()
+    local settings = M:GetSettings()
+    if settings.styleBlizzardFonts then
+        if not nativeFontsActive then CaptureNativeFonts() end
+        local selectedPath = M:GetFont()
+        for object, entry in pairs(nativeFonts) do
+            local success, err = pcall(function()
+                local font, size, flags = object:GetFont()
+                if entry.appliedFont
+                    and not SameFont(font, size, flags, entry.appliedFont, entry.appliedSize, entry.appliedFlags) then
+                    entry.font, entry.size, entry.flags = font, size, flags
+                end
+                local applied = object:SetFont(selectedPath, size or entry.size, flags or entry.flags)
+                if applied == false then
+                    object:SetFont(STANDARD_TEXT_FONT, size or entry.size, flags or entry.flags)
+                end
+                entry.appliedFont, entry.appliedSize, entry.appliedFlags = object:GetFont()
+            end)
+            if not success then
+                geterrorhandler()(("EverCore could not update a Blizzard shared font: %s"):format(tostring(err)))
+            end
+        end
+        nativeFontsActive = true
+    elseif nativeFontsActive then
+        for object, entry in pairs(nativeFonts) do
+            local success, err = pcall(function()
+                local font, size, flags = object:GetFont()
+                if SameFont(font, size, flags, entry.appliedFont, entry.appliedSize, entry.appliedFlags) then
+                    object:SetFont(entry.font, entry.size, entry.flags)
+                end
+                entry.appliedFont, entry.appliedSize, entry.appliedFlags = nil, nil, nil
+            end)
+            if not success then
+                geterrorhandler()(("EverCore could not restore a Blizzard shared font: %s"):format(tostring(err)))
+            end
+        end
+        nativeFontsActive = false
+    end
+end
 
 local function ApplyFont(fontString, entry)
     local ok = fontString:SetFont(M:GetFont(entry.name), entry.size, entry.flags)
@@ -148,6 +238,8 @@ function M:Refresh()
         local ok, err = pcall(ApplyTexture, bar)
         if not ok then geterrorhandler()(err) end
     end
+    local ok, err = pcall(ApplyNativeFonts)
+    if not ok then geterrorhandler()(err) end
 end
 
 function M:RegisterAll()
@@ -161,7 +253,24 @@ function M:RegisterAll()
         lsm:Register("font", name, path)
     end
     self.registered = true
+    -- Repaint when a provider registers the saved choice after frames were drawn with the fallback.
+    if type(lsm.RegisterCallback) == "function" then
+        lsm.RegisterCallback(M, "LibSharedMedia_Registered", function(_, mediaType, key)
+            local settings = M:GetSettings()
+            if (mediaType == "font" and key == settings.font) or (mediaType == "statusbar" and key == settings.texture) then
+                M:Refresh()
+            end
+        end)
+    end
 end
 
 M:RegisterAll()
-EC:On("ADDON_LOADED", function() M:RegisterAll() end)
+EC:On("ADDON_LOADED", function()
+    M:RegisterAll()
+end)
+EC:On("PLAYER_LOGIN", function() M:RefreshNativeFonts() end)
+
+function M:RefreshNativeFonts()
+    local ok, err = pcall(ApplyNativeFonts)
+    if not ok then geterrorhandler()(err) end
+end

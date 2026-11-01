@@ -132,14 +132,21 @@ end
 
 if EverHeals and EverHeals.ready and EverHeals.partyContainer then
     local EH = EverHeals
-    check(EH.defaults.grid.point == "BOTTOMLEFT" and EH.defaults.grid.orientation == "horizontal"
-        and EH.defaults.grid.growth == "up" and EH.defaults.partyGrid.growth == "up", "grids default above the chat dock")
+    check(EH.defaults.grid.point == "RIGHT" and EH.defaults.grid.orientation == "vertical"
+        and EH.defaults.grid.growth == "down" and EH.defaults.partyGrid.growth == "down",
+        "grids default to right-side columns")
     check(EH.db.partyGrid.auras.playerBuffs, "heal grids show only your buffs by default")
     local cell = EH.partyContainer.cells[1]
     check(cell.auras == nil or cell.auras.slots[1].queryFilter == "HELPFUL|PLAYER", "buff slots query your own auras")
 
-    -- Raid groups as rows growing up.
     local raid, cfg = EH.raidContainer, EH.db.grid
+    if raid and cfg.orientation == "vertical" and cfg.growth == "down" then
+        local w, sp = EC.Px(cfg.width), EC.Px(cfg.spacing)
+        local p2, p6 = raid.cells[2].points.TOPRIGHT, raid.cells[6].points.TOPRIGHT
+        check(p2 and p2.x == 0 and p2.y < 0, "raid group members stack down")
+        check(p6 and math.abs(p6.x + (w + sp)) < 1e-6 and p6.y == 0,
+            "the next raid group starts a new column toward screen center")
+    end
     if raid and cfg.orientation == "horizontal" and cfg.growth == "up" then
         local w, sp = EC.Px(cfg.width), EC.Px(cfg.spacing)
         local p2, p6 = raid.cells[2].points.BOTTOMLEFT, raid.cells[6].points.BOTTOMLEFT

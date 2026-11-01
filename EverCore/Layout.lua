@@ -1,10 +1,39 @@
 -- Reserve edge space without resizing UIParent or the rendered world.
 local ADDON, EC = ...
-local L = {top = 0, bottom = 0, owned = {}, native = {}}
+local L = {top = 0, bottom = 0, owned = {}, independent = {}, native = {}}
 EC.Layout = L
+local layoutDefaults = { snapToGrid = false, gridSize = 16 }
 
-local function Offset(point)
-    if L.editMode then return 0 end
+function L:GetSettings()
+    return EC:GetModuleDB("EverCore", { layout = layoutDefaults }).layout
+end
+
+function L:GetOptions()
+    local settings = self:GetSettings()
+    return {
+        {
+            type = "toggle", key = "layout.snapToGrid", label = "Snap dragged frames to grid",
+            desc = "After dragging an Ever frame, round its saved anchor offsets to the selected grid spacing.",
+            get = function() return settings.snapToGrid end,
+            set = function(value) settings.snapToGrid = value end,
+        },
+        {
+            type = "range", key = "layout.gridSize", label = "Position grid spacing",
+            min = 8, max = 64, step = 8,
+            hidden = function() return not settings.snapToGrid end,
+            desc = "Grid spacing in UI points. Applies when you drop a movable frame.",
+            get = function() return settings.gridSize end,
+            set = function(value) settings.gridSize = value end,
+        },
+    }
+end
+
+local function Snap(value, spacing)
+    return math.floor(value / spacing + 0.5) * spacing
+end
+
+local function Offset(point, independent)
+    if independent or L.editMode then return 0 end
     if point:find("TOP") then return -L.top end
     if point:find("BOTTOM") then return L.bottom end
     return (L.bottom - L.top) / 2
@@ -13,19 +42,34 @@ end
 local function Anchor(frame, cfg)
     frame:ClearAllPoints()
     frame:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x,
-        cfg.y + Offset(cfg.relPoint or cfg.point))
+        cfg.y + Offset(cfg.relPoint or cfg.point, L.independent[frame]))
 end
 
-function L:Place(frame, cfg)
+function L:Place(frame, cfg, independent)
     self.owned[frame] = cfg
+    self.independent[frame] = independent and true or nil
     if InCombatLockdown() then self.pending, self.pendingOwned = true, true; return end
     Anchor(frame, cfg)
 end
 
 function L:Save(frame, cfg)
     local point, _, relativePoint, x, y = frame:GetPoint()
-    cfg.point, cfg.relPoint, cfg.x = point, relativePoint, x
-    cfg.y = y - Offset(relativePoint or point)
+    local savedY = y - Offset(relativePoint or point, self.independent[frame])
+    local settings = self:GetSettings()
+    if settings.snapToGrid then
+        local spacing = tonumber(settings.gridSize)
+        if not spacing or spacing < 1 then
+            EC:Print("Invalid position grid spacing; use a value of at least 1.")
+            return false
+        end
+        x, savedY = Snap(x, spacing), Snap(savedY, spacing)
+    end
+    cfg.point, cfg.relPoint, cfg.x, cfg.y = point, relativePoint, x, savedY
+    if settings.snapToGrid then
+        if InCombatLockdown() then self:Place(frame, cfg, self.independent[frame])
+        else Anchor(frame, cfg) end
+    end
+    return true
 end
 
 local function ReadPoints(frame)

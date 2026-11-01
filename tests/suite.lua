@@ -23,7 +23,7 @@ if __inCombat then
     __fire("PLAYER_REGEN_ENABLED")
     __fire("PLAYER_ENTERING_WORLD")
 end
-check(EverSuiteDB.schema == 5, "database migrated to schema 5")
+check(EverSuiteDB.schema == 6, "database migrated to schema 6")
 if __migration then
     local profile = EverSuiteDB.profiles.Default
     check(profile.EverChat.buttons == "shown" and profile.EverChat.hideButtons == nil,
@@ -31,8 +31,8 @@ if __migration then
     check(EverSuiteDB.profiles.Other.EverChat.buttons == "mouseover" and EverSuiteDB.profiles.Other.EverChat.hideButtons == nil,
         "hidden chat buttons migrate to mouseover reveal")
     local frames = profile.EverFrames.frames
-    check(frames.player.point == "BOTTOM" and frames.player.x == -310 and frames.player.y == 250,
-        "stock player frame moves to the bottom layout")
+    check(frames.player.point == "BOTTOM" and frames.player.x == -260 and frames.player.y == 305,
+        "stock player frame moves to the symmetric layout")
     check(frames.target.point == "CENTER" and frames.target.x == 200, "custom target frame position is untouched")
     check(profile.EverHeal == nil and profile.EverTip == nil, "old module keys removed")
     check(profile.EverTips.fontSize == 16 and profile.EverTips.smallFontSize == 9, "new settings win and legacy gaps merge")

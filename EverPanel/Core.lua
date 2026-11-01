@@ -214,7 +214,7 @@ local options = {
     { type = "range", key = "height", label = "Bar height", min = 18, max = 40, apply = Apply },
     { type = "range", key = "fontSize", label = "Font size", min = 8, max = 16, apply = Apply },
     { type = "toggle", key = "reserveSpace", label = "Reserve space for the bar", apply = Apply,
-      desc = "Offsets Ever frames and supported native UI anchors. Layout changes wait until combat ends." },
+      desc = "Offsets supported windows and native UI anchors; unit and healing frames stay fixed. Changes wait until combat ends." },
     { type = "range", key = "edgePadding", label = "Space below / above the bar", min = 0, max = 20, apply = Apply },
     { type = "toggle", key = "showLabels", label = "Show labels", apply = Apply },
     { type = "select", key = "valueColor", label = "Value color", apply = Apply,

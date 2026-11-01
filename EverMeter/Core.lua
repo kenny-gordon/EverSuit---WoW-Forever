@@ -21,7 +21,7 @@ local defaults = {
     fontSize = 11,
     showRank = true,
     perSecond = true,
-    point = "BOTTOMRIGHT", relPoint = "BOTTOMRIGHT", x = -20, y = 240,
+    point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 12, y = 240,
 }
 
 local function Enum_(group, name, fallback)
@@ -370,7 +370,11 @@ local function Reset()
         EC:PrintAs("EverMeter", "This client cannot reset meter data.")
         return
     end
-    pcall(C_DamageMeter.ResetAllCombatSessions)
+    local ok, err = pcall(C_DamageMeter.ResetAllCombatSessions)
+    if not ok then
+        EC:PrintAs("EverMeter", "Could not reset meter data: " .. EC.SafeString(err, "restricted error detail"))
+        return
+    end
     EC:PrintAs("EverMeter", "Meter data reset.")
     EM:QueueRefresh()
 end
@@ -407,7 +411,13 @@ local function Report(rest)
         local amount = entry.percent and string.format("%d%%", math.floor(value + 0.5)) or Short(value)
         lines[#lines + 1] = string.format("%d. %s %s", i, name:gsub("%-.*$", ""), amount)
     end
-    for _, line in ipairs(lines) do pcall(send, line, channel) end
+    for _, line in ipairs(lines) do
+        local ok, err = pcall(send, line, channel)
+        if not ok then
+            EC:PrintAs("EverMeter", "Could not send meter report: " .. EC.SafeString(err, "restricted error detail"))
+            return
+        end
+    end
 end
 
 local function SetUnlocked(state, quiet)

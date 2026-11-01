@@ -52,7 +52,7 @@ function EF:ApplyCastBar()
     end
     owner = owner or BuildCastOwner()
     owner:SetSize(Px(cfg.width), Px(cfg.height))
-    EC.Layout:Place(owner, cfg)
+    EC.Layout:Place(owner, cfg, true)
     local bar = EC.CastBar:Configure(owner, { width = cfg.width + 2, cast = {
         enabled = true, height = cfg.height, showIcon = cfg.showIcon, showTime = cfg.showTime } })
     bar:ClearAllPoints()

@@ -14,10 +14,10 @@ local defaults = {
     spacing       = 2,
     perRow        = 10,
     fontSize      = 11,
-    point         = "RIGHT",
-    relPoint      = "RIGHT",
-    x             = -30,
-    y             = 0,
+    point         = "TOPLEFT",
+    relPoint      = "TOPLEFT",
+    x             = 240,
+    y             = -20,
 }
 
 ---------------------------------------------------------------------------

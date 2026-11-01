@@ -74,6 +74,10 @@ const scenarios = [
       __createEditMode(true):Show()
     ` },
   { name: 'Styled client UI', addons, ui: true },
+  { name: 'Audit regressions', addons, ui: true, audit: true },
+  { name: 'Standalone frame layout regressions',
+    addons: ['EverCore', 'EverFrames', 'EverPanel', 'EverBars', 'EverMeter', 'EverChat'],
+    ui: true, audit: true },
   { name: 'Styled client UI in combat login', addons, ui: true, setup: '__inCombat = true' },
   { name: 'Styled client UI with secret meter', addons, ui: true, setup: '__meterSecret = true' },
   ...['EverBars', 'EverMeter', 'EverMaps', 'EverChat'].map(addon => ({ name: addon + ' styled standalone', addons: ['EverCore', addon], ui: true })),
@@ -124,6 +128,7 @@ for (const scenario of selected) {
     execute(L, fs.readFileSync(path.join(__dirname, 'nameplates.lua'), 'utf8'), 'nameplates.lua');
     execute(L, fs.readFileSync(path.join(__dirname, 'modules.lua'), 'utf8'), 'modules.lua');
     execute(L, fs.readFileSync(path.join(__dirname, 'bars-layout.lua'), 'utf8'), 'bars-layout.lua');
+    if (scenario.audit) execute(L, fs.readFileSync(path.join(__dirname, 'audit-regressions.lua'), 'utf8'), 'audit-regressions.lua');
     lua.lua_getglobal(L, to_luastring('__checks'));
     const checks = lua.lua_tointeger(L, -1);
     total += checks;

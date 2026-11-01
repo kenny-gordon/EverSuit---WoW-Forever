@@ -234,16 +234,24 @@ local function ClassName(token, text)
     return string.format("|cff%02x%02x%02x%s|r", math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5), text)
 end
 
-local function Friends()
+local function FriendCounts()
     local online = Number(C_FriendList.GetNumOnlineFriends())
+    local bnetOnline = 0
     if type(BNGetNumFriends) == "function" then
-        local ok, _, bnetOnline = pcall(BNGetNumFriends)
-        if ok then online = online + (EC.SafeNumber(bnetOnline, 0) or 0) end
+        local _, count = BNGetNumFriends()
+        bnetOnline = Number(count)
     end
+    return online, bnetOnline
+end
+
+local function Friends()
+    local online, bnetOnline = FriendCounts()
+    online = online + bnetOnline
     return online .. " online", online > 0 and GREEN or GREY
 end
 
 local function FriendsTooltip(add)
+    local online, bnetOnline = FriendCounts()
     local shown = 0
     for i = 1, Number(C_FriendList.GetNumFriends()) do
         local info = C_FriendList.GetFriendInfoByIndex(i)
@@ -253,7 +261,9 @@ local function FriendsTooltip(add)
             shown = shown + 1
         end
     end
-    if shown == 0 then add("No friends online", nil, GREY) end
+    if bnetOnline > 0 then add("Battle.net", bnetOnline .. " online", GREEN) end
+    if shown == 0 and online > 0 then add("In-game friends", online .. " online", GREEN) end
+    if shown == 0 and online == 0 and bnetOnline == 0 then add("No friends online", nil, GREY) end
 end
 
 local function Guild()
