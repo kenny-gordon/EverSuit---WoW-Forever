@@ -70,12 +70,22 @@ end
 ---------------------------------------------------------------------------
 EP.frames = {} -- every overlay created, so layout changes apply live
 
+local function ApplyPlateLayout(f, db)
+    f:SetSize(EC.Px(db.width), EC.Px(db.height))
+    EC.Skin.Flat(f, { 0.05, 0.05, 0.05, 1 }, { 0, 0, 0, 1 })
+    local inset = EC.Px(1, f)
+    f.health:SetPoint("TOPLEFT", f, "TOPLEFT", inset, -inset)
+    f.health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
+    EC.Media:SetFont(f.name, db.nameFontSize or 11, "OUTLINE")
+    f.name:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, inset)
+    f.name:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -inset, inset)
+end
+
 -- Re-applies size and name font to every overlay after a settings change.
 function EP:ApplyLayout()
     if not self.db then return end
     for _, f in ipairs(self.frames) do
-        f:SetSize(EC.Px(self.db.width), EC.Px(self.db.height))
-        EC.Media:SetFont(f.name, self.db.nameFontSize or 11, "OUTLINE")
+        ApplyPlateLayout(f, self.db)
     end
 end
 
@@ -87,7 +97,6 @@ function EP:SkinPlate(plate, unit)
     local f = plate.EverFrame
     if not f then
         f = CreateFrame("Frame", nil, plate)
-        f:SetSize(EC.Px(self.db.width), EC.Px(self.db.height))
         if uf.healthBar then
             f:SetPoint("CENTER", uf.healthBar, "CENTER", 0, 0)
             uf.healthBar:SetAlpha(0)
@@ -97,12 +106,7 @@ function EP:SkinPlate(plate, unit)
             f:SetPoint("CENTER", plate, "CENTER", 0, 0)
         end
 
-        EC.Skin.Flat(f, { 0.05, 0.05, 0.05, 1 }, { 0, 0, 0, 1 }, EC.Px(1))
-
         local health = EC.Media:CreateStatusBar(f)
-        local inset = EC.Px(1)
-        health:SetPoint("TOPLEFT", f, "TOPLEFT", inset, -inset)
-        health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
         health:SetStatusBarColor(0.6, 0.6, 0.6)
         health:SetMinMaxValues(0, 100)
         health:SetValue(100)
@@ -112,9 +116,8 @@ function EP:SkinPlate(plate, unit)
         health.bg:SetColorTexture(0.1, 0.1, 0.1, 1)
 
         local name = f:CreateFontString(nil, "OVERLAY")
-        EC.Media:SetFont(name, self.db.nameFontSize or 11, "OUTLINE")
-        name:SetPoint("BOTTOM", f, "TOP", 0, EC.Px(1))
-        name:SetJustifyH("CENTER")
+        name:SetJustifyH("LEFT")
+        name:SetWordWrap(false)
 
         f.health = health
         f.name = name
@@ -124,6 +127,7 @@ function EP:SkinPlate(plate, unit)
         plate.EverFrame = f
         self.frames[#self.frames + 1] = f
     end
+    ApplyPlateLayout(f, self.db)
 
     self.platesByUnit = self.platesByUnit or {}
     if f.unit and self.platesByUnit[f.unit] == f then

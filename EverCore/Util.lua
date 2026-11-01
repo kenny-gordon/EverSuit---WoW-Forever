@@ -64,8 +64,13 @@ function EC.GetPixelScale()
     return (768 / physH) / uiScale
 end
 
-function EC.Px(n)
-    return (n or 1) * EC.GetPixelScale()
+-- A region accounts for inherited scale, such as a scaled tooltip or nameplate.
+function EC.Px(n, region)
+    local size = (n or 1) * EC.GetPixelScale()
+    if region then
+        size = size * UIParent:GetEffectiveScale() / region:GetEffectiveScale()
+    end
+    return size
 end
 
 ---------------------------------------------------------------------------
@@ -97,7 +102,7 @@ end
 function EC.Skin.Flat(frame, bg, border, borderSize)
     bg = bg or { 0.08, 0.08, 0.08, 1 }
     border = border or { 0, 0, 0, 1 }
-    local size = borderSize or EC.Px(1)
+    local size = borderSize or EC.Px(1, frame)
 
     if not frame.EverBG then
         frame.EverBG = frame:CreateTexture(nil, "BACKGROUND", nil, -8)

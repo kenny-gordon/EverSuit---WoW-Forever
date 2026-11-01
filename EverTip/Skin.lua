@@ -42,7 +42,10 @@ function ET:SkinTooltip(tt)
     tt.EverTipSkinned = true
 
     HideDefault(tt)
-    EC.Skin.Flat(tt, BG, BORDER, EC.Px(1))
+    EC.Skin.Flat(tt, BG, BORDER)
+    tt:HookScript("OnShow", function(self)
+        EC.Skin.Flat(self, BG, BORDER)
+    end)
 
     if tt.SetPadding then
         pcall(tt.SetPadding, tt, PADDING[1], PADDING[2], PADDING[3], PADDING[4])

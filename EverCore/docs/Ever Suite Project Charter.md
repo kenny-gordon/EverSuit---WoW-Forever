@@ -14,7 +14,7 @@ The Ever Suite is a modular UI replacement for WoW: Forever with one consistent 
 
 Every feature must serve at least one of these, and none may be compromised for the others.
 
-1. **Independence.** Each module works alone. Nothing may hard-require another module except EverCore where unavoidable.
+1. **Independence.** Each module requires EverCore, but must work without any other Ever module installed.
 2. **Pixel-perfection.** Exact 1px borders, aligned to the pixel grid, verified with `/fstack`.
 3. **Performance.** Low memory and CPU use, with no per-frame work that can be event-driven.
 4. **Combat safety.** No taint and no "Action Blocked" errors. Secure code follows Blizzard's secure templates.
@@ -24,9 +24,14 @@ Every feature must serve at least one of these, and none may be compromised for 
 
 - **Geometry:** sharp, square frames with exact 1px dark borders using `Interface\Buttons\WHITE8X8`.
 - **Color:** bright class colors for current health; deeply darkened class colors for missing health.
-- **Typography:** left-aligned unit names with heavy outlines; right-aligned missing-health or damage numbers (for example `-3869`).
+- **Typography:** clear Inter text, left-aligned unit names with thin outlines, and right-aligned missing-health or damage numbers (for example `-3869`). Unoutlined menu text uses a small shadow; outlined text does not add a second shadow. Explicit saved outline choices are preserved.
 - **Texture:** 100% flat. No gradients, gloss, or Blizzard stone or glass artwork.
 - **Power bars:** ultra-thin 4px slivers at the base of unit frames.
+
+HTML/CSS mockups and screenshots are visual guides for clean edges, flat fills
+and readable type, not specifications for gameplay features or layouts. Keep
+the real addon's information, controls and behavior even when absent from a
+mockup. Do not copy sample data or decorative presentation panels.
 
 ## 4. Modules
 
@@ -52,10 +57,16 @@ These points come from published API notes and community documentation (as of th
 - **Secret values.** Midnight's addon restrictions are active. Values like health or names may be secret and cannot be computed with. All code needs safe-handling wrappers and nil-checks.
 - **No combat log for addons.** EverMeter reads Blizzard's `C_DamageMeter` and uses `UnitDetailedThreatSituation` for threat. It does not parse the combat log.
 - **Spec APIs.** Old-style spec globals are absent; class talents use `C_Traits`.
-- **SavedVariables risk.** Reports from beta addon authors say account SavedVariables are written but not read back. EverCore must be tested for this before any settings system is built.
+- **SavedVariables.** An in-game probe on build 70450 read back one earlier session (two recorded), confirming persistence for that run. Recheck after client updates and full logout.
 - **Lua `require`** was renamed `import` in Beta 4.
 - **Taint.** Secure frames (bars, grids, unit frames) must use `SecureActionButtonTemplate` and `SecureHandlerStateTemplate`, with no protected changes in combat.
 - **Beta instability.** Blizzard has said the Camelot game type will be renamed before launch. Everything is re-tested against each new build before release.
+
+The build 70450 combat probe found modern spell/container APIs and no LibStub;
+missing legacy alternatives are not required by the current modules. Player
+health and name were non-secret in that sample, so it does not validate handling
+of secret values. Probe player and target during an encounter before drawing
+that conclusion.
 
 ## 6. Development Workflow
 

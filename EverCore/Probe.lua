@@ -1,6 +1,6 @@
 -- EverCore probe: reports which APIs and frames exist on the current client,
 -- so the rest of the suite is built on facts rather than assumptions.
--- Run with /ever probe (run it again during combat to test secret values).
+-- Run with /ever probe; sample player and target during an encounter.
 local ADDON, EC = ...
 
 local P = {}
@@ -16,8 +16,14 @@ local function has(path)
     return true
 end
 
+local templateResults = {}
 local function templateOK(frameType, template)
-    return (pcall(CreateFrame, frameType, nil, UIParent, template))
+    if templateResults[template] == nil then
+        local ok, frame = pcall(CreateFrame, frameType, nil, UIParent, template)
+        if ok then frame:Hide() end
+        templateResults[template] = ok
+    end
+    return templateResults[template]
 end
 
 local APIS = {
@@ -49,6 +55,54 @@ local TEMPLATES = {
     { "ScrollFrame", "UIPanelScrollFrameTemplate" },
 }
 
+local function ProbeUnit(unit, add)
+    add("-- " .. unit .. " --")
+    local exists = UnitExists(unit)
+    if EC.IsSecret(exists) then
+        add("Unit availability is restricted; sample skipped.")
+        return false
+    elseif not exists then
+        add("Unit not present; sample skipped.")
+        return false
+    end
+
+    local function check(label, fn, ...)
+        local ok, err = pcall(fn, ...)
+        add(label .. ": " .. tostring(ok))
+        if not ok then add("  " .. EC.SafeString(err, "Restricted error detail.")) end
+    end
+
+    local hp, mx = UnitHealth(unit), UnitHealthMax(unit)
+    local hpSecret, maxSecret = EC.IsSecret(hp), EC.IsSecret(mx)
+    local observedSecret = hpSecret or maxSecret
+    add("UnitHealth(" .. unit .. ") secret: " .. tostring(hpSecret))
+    add("UnitHealthMax(" .. unit .. ") secret: " .. tostring(maxSecret))
+    add("UnitName(" .. unit .. ") secret: " .. tostring(EC.IsSecret(UnitName(unit))))
+    add("type(hp) = " .. type(hp))
+    check("StatusBar:SetValue(hp)", P.testBar.SetValue, P.testBar, hp)
+    check("StatusBar:SetMinMaxValues(0,max)", P.testBar.SetMinMaxValues, P.testBar, 0, mx)
+    check("FontString:SetText(hp)", P.testFS.SetText, P.testFS, hp)
+    check("FontString:SetFormattedText('%d', hp)", P.testFS.SetFormattedText, P.testFS, "%d", hp)
+    if UnitHealthMissing then
+        local ok, missing = pcall(UnitHealthMissing, unit)
+        if ok then
+            local missingSecret = EC.IsSecret(missing)
+            observedSecret = observedSecret or missingSecret
+            add("UnitHealthMissing(" .. unit .. ") secret: " .. tostring(missingSecret))
+            check("SetFormattedText('-%d', UnitHealthMissing)",
+                P.testFS.SetFormattedText, P.testFS, "-%d", missing)
+        else
+            add("UnitHealthMissing failed: " .. EC.SafeString(missing, "Restricted error detail."))
+        end
+    else
+        add("UnitHealthMissing: not available")
+    end
+    check("Arithmetic (hp - 1)", function() return hp - 1 end)
+    check("Comparison (hp > 1)", function() return hp > 1 end)
+    check("Concatenation ('x'..hp)", function() return "x" .. hp end)
+    return observedSecret
+end
+
 local function Build()
     local out = {}
     local function add(s) out[#out + 1] = s end
@@ -56,7 +110,8 @@ local function Build()
     add("EverCore probe v" .. EC.version)
     local ver, build = GetBuildInfo()
     add("Client: " .. tostring(ver) .. " (build " .. tostring(build) .. ")")
-    add("In combat: " .. tostring(InCombatLockdown() and true or false))
+    local inCombat = InCombatLockdown() and true or false
+    add("In combat: " .. tostring(inCombat))
     add("")
 
     add("== Globals / APIs ==")
@@ -66,47 +121,39 @@ local function Build()
     add("")
 
     add("== Secure templates ==")
-    for _, t in ipairs(TEMPLATES) do
-        add((templateOK(t[1], t[2]) and "[yes] " or "[ NO] ") .. t[2])
-    end
-    add("")
-
-    add("== Secret values ==")
-    if has("issecretvalue") then
-        local hp = UnitHealth("player")
-        add("UnitHealth(player) secret right now: " .. tostring(EC.IsSecret(hp)))
-        local nm = UnitName("player")
-        add("UnitName(player) secret right now: " .. tostring(EC.IsSecret(nm)))
-        add("(Run this again in combat for the real test.)")
+    if inCombat then
+        add("Skipped during combat; run /ever probe out of combat to check templates.")
     else
-        add("issecretvalue not present on this client.")
+        for _, t in ipairs(TEMPLATES) do
+            add((templateOK(t[1], t[2]) and "[yes] " or "[ NO] ") .. t[2])
+        end
     end
     add("")
 
-    add("== Secret handling (run in combat for the real answer) ==")
+    add("== Secret values and handling ==")
     if not P.testBar then
         P.testBar = CreateFrame("StatusBar", nil, UIParent)
         P.testFS = UIParent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         P.testBar:Hide(); P.testFS:Hide()
     end
-    local hp = UnitHealth("player")
-    local mx = UnitHealthMax("player")
-    add("Health value is secret now: " .. tostring(EC.IsSecret(hp)))
-    add("type(hp) = " .. tostring((pcall(type, hp)) and type(hp) or "error"))
-    add("StatusBar:SetValue(hp): " .. tostring((pcall(P.testBar.SetValue, P.testBar, hp))))
-    add("StatusBar:SetMinMaxValues(0,max): " .. tostring((pcall(P.testBar.SetMinMaxValues, P.testBar, 0, mx))))
-    add("FontString:SetText(hp): " .. tostring((pcall(P.testFS.SetText, P.testFS, hp))))
-    add("FontString:SetFormattedText('%d', hp): " .. tostring((pcall(P.testFS.SetFormattedText, P.testFS, "%d", hp))))
-    if UnitHealthMissing then
-        add("SetFormattedText('-%d', UnitHealthMissing): " ..
-            tostring((pcall(P.testFS.SetFormattedText, P.testFS, "-%d", UnitHealthMissing("player")))))
-    else
-        add("UnitHealthMissing: not available")
+    local observedSecret = false
+    for _, unit in ipairs({ "player", "target" }) do
+        local observed = ProbeUnit(unit, add)
+        observedSecret = observedSecret or observed
     end
-    add("Arithmetic (hp - 1): " .. tostring((pcall(function() return hp - 1 end))))
-    add("Comparison (hp > 1): " .. tostring((pcall(function() return hp > 1 end))))
-    add("Concatenation ('x'..hp): " .. tostring((pcall(function() return "x" .. hp end))))
-    add("(true = allowed. If the value is not secret right now, everything is allowed.)")
+    if not has("issecretvalue") then
+        add("Secret detection unavailable; secret-value handling remains unverified.")
+    elseif observedSecret then
+        add("Secret health values observed; review the allowed/blocked operations above.")
+    else
+        add("No secret health values observed; secret-value handling remains unverified.")
+        if inCombat then
+            add("Combat alone does not guarantee secret values. Repeat with an enemy target during an encounter.")
+        else
+            add("Repeat during combat with an enemy target to sample restricted values.")
+        end
+    end
+    add("(true = allowed for that sample; a non-secret sample does not test secret restrictions.)")
     add("")
 
     add("== Saved variables ==")

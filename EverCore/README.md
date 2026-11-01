@@ -28,6 +28,22 @@ Module shortcuts still work: `/ef` (frames), `/eh` (heal), `/ep` (plates),
 2. Run `/ever probe`, click in the window, press Ctrl+A then Ctrl+C, and paste the result back.
 3. Run `/ever db`, then log out fully, log back in and run `/ever db` again to check saved variables.
 
+The probe samples both player and target. Run it out of combat for template
+checks, then during an encounter with an enemy targeted for secret-value checks.
+Being in combat does not mean those values are secret: the report explicitly
+marks secret handling as unverified when no secret health values were observed.
+Missing legacy APIs or optional libraries are not automatically addon failures.
+
+## Visual style
+Keep square edges, flat dark fills and clear Inter text. Unit labels use a thin
+outline by default; explicit saved outline choices are respected. Menu labels
+and edit fields share a small shadow instead of a heavy outline. Nameplate
+labels stay left-aligned on one line within the bar's width.
+
+Reference mockups guide styling only, not the real addon's features, information
+or layout. Existing settings, secure click actions and independent module
+installation remain unchanged.
+
 ## For other modules
 ```lua
 -- In MyModule.toc:  ## Dependencies: EverCore
@@ -70,5 +86,5 @@ flat controls in `Widgets.lua` (`EC.UI`) are available for custom pages.
 
 ## Notes
 - No libraries are bundled yet. LibSharedMedia-3.0 is used if another addon provides it.
-- Frame names in the Cleaner are unverified on Forever; `/ever probe` lists which exist.
+- `/ever probe` lists which Cleaner frame names exist on the current client; absent alternatives are skipped.
 - No license has been chosen yet.

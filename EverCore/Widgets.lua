@@ -38,8 +38,6 @@ UI.SetColor = SetColor
 function UI.Text(parent, text, size, color, layer)
     local fs = parent:CreateFontString(nil, layer or "OVERLAY")
     EC.Media:SetFont(fs, size or 12, "")
-    fs:SetShadowColor(0, 0, 0, 1)
-    fs:SetShadowOffset(EC.Px(1), -EC.Px(1))
     SetColor(fs, color or C.text)
     fs:SetJustifyH("LEFT")
     if text then fs:SetText(text) end

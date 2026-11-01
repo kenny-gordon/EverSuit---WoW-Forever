@@ -27,6 +27,9 @@ function M:SetFont(fontString, size, flags, name)
     if not ok then
         fontString:SetFont(STANDARD_TEXT_FONT, size, flags)
     end
+    local shadow = flags:find("OUTLINE", 1, true) and 0 or EC.Px(1)
+    fontString:SetShadowColor(0, 0, 0, 1)
+    fontString:SetShadowOffset(shadow, -shadow)
 end
 
 -- Creates a flat StatusBar using the suite texture.
