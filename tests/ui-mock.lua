@@ -35,14 +35,21 @@ C_Map = {
 
 -- Chat
 NUM_CHAT_WINDOWS, CHAT_MSG_GUILD = 2, "Guild"
-ChatTypeInfo = { GUILD = { sticky = 0 }, OFFICER = { sticky = 0 }, WHISPER = { sticky = 0 } }
+ChatTypeInfo = { GUILD = { sticky = 0 }, OFFICER = { sticky = 0 }, WHISPER = { sticky = 0 }, SAY = {} }
+function date(fmt) return ({["%H:%M"] = "15:04", ["%H:%M:%S"] = "15:04:05"})[fmt] or "03:04 PM" end
+function FCF_SavePositionAndDimensions() end
+function FCF_RestorePositionAndDimensions() end
 for i = 1, NUM_CHAT_WINDOWS do
     local name = "ChatFrame" .. i
     local cf = _G[name] or CreateFrame("ScrollingMessageFrame", name, UIParent)
     if cf:GetNumPoints() == 0 then cf:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 30) end
     cf.mocked, cf.lines = true, {}
     cf:SetFont("Fonts\\ARIALN.TTF", 14, "")
-    function cf:AddMessage(text) self.lines[#self.lines + 1] = text end
+    function cf:AddMessage(text, r, g, b) self.lines[#self.lines + 1] = text; self.colors = {r, g, b} end
+    function cf:SetFading(v) self.fading = v end
+    function cf:GetFading() return self.fading ~= false end
+    function cf:SetTimeVisible(v) self.timeVisible = v end
+    function cf:GetTimeVisible() return self.timeVisible or 120 end
     function cf:GetNumMessages() return #self.lines end
     function cf:GetMessageInfo(index) return self.lines[index] end
     function cf:ScrollToTop() self.scrolled = "top" end

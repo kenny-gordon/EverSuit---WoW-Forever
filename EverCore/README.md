@@ -191,6 +191,29 @@ replacing it, and each one depends only on EverCore. Settings live under
   colors links with the shared accent, adds sticky party/raid/guild/whisper/channel
   chat and Shift+wheel jumps to top or bottom.
 
+### EverChat layout and features
+Following ElvUI's left chat panel, the main chat window docks bottom-left
+(420x180, 12 units from the edge, above EverPanel's bottom bar when present).
+Dragging or resizing it with the native chat controls saves the new spot. Use
+**Reset chat position** to return to the default, or turn **Dock** off to give
+the window back to Blizzard's layout.
+
+Features from Prat and ElvUI chat:
+- **Timestamps** (`15:04` by default). Skipped when Blizzard's own timestamps
+  are enabled, and never added to the combat log.
+- **Class-coloured names** in every chat type. Blizzard's choice comes back when
+  the option is turned off.
+- **Keyword highlighting** for your name plus `/ech keywords word, other`, with an
+  optional sound. Hyperlinks and textures are never altered.
+- **Message fading** after a configurable time (60 s by default).
+- **Chat history** across reloads, for the main window and per character (100
+  lines). Restricted text and Battle.net name tokens are never stored. Turning
+  the option off deletes the saved lines.
+
+Research: [Prat-3.0](https://github.com/sylvanaar/prat-3-0) and
+[ElvUI chat](https://github.com/tukui-org/ElvUI). The code is written
+independently.
+
 Frame names, range hooks and chat link handling are best-effort on this build
 and need in-game verification.
 

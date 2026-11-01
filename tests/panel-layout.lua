@@ -69,7 +69,8 @@ panel:Apply()
 near(layout.top, 0, "switching edge releases old reservation")
 near(y(MinimapCluster), -20, "switching edge restores native top anchor")
 near(actionOffset(), inset, "bottom bar pushes action bars up")
-near(y(ChatFrame1), 30 + inset, "bottom bar pushes chat up")
+local chatY = EverChat and EverChat.docked and EverChat.db.layout.y or 30
+near(y(ChatFrame1), chatY + inset, "bottom bar pushes chat up")
 near(y(mover), cfg.y, "top-anchored Ever frames restore on edge switch")
 __inCombat = true
 panel.db.position, panel.db.height = "TOP", 36

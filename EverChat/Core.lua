@@ -22,7 +22,20 @@ local defaults = {
     urls = true,
     sticky = true,
     shiftScroll = true,
+    -- Prat / ElvUI-style additions.
+    timestamps = "%H:%M",
+    highlightName = true,
+    keywords = "",
+    keywordSound = false,
+    classColors = true,
+    fade = true,
+    fadeTime = 60,
+    history = true,
+    historyLines = 100,
+    dock = true,
+    layout = { point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 12, y = 12, width = 420, height = 180 },
 }
+ECh.defaults = defaults
 
 local FRAME_TEXTURES = { "Background", "TopLeftTexture", "BottomLeftTexture", "TopRightTexture",
     "BottomRightTexture", "LeftTexture", "RightTexture", "BottomTexture", "TopTexture" }
@@ -111,16 +124,58 @@ local function ShortChannel(link, label, close)
     if short then return link .. "[" .. short .. "]" .. close end
 end
 
-local function Url(url)
-    local accent = UI.colors.accent
-    local color = string.format("|cff%02x%02x%02x",
-        math.floor(accent[1] * 255 + 0.5),
-        math.floor(accent[2] * 255 + 0.5),
-        math.floor(accent[3] * 255 + 0.5))
-    return color .. "|H" .. URL_LINK .. url .. "|h[" .. url .. "]|h|r"
+local function HexColor(c)
+    return string.format("|cff%02x%02x%02x",
+        math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
 end
 
-function ECh.Transform(text)
+local function Url(url)
+    return HexColor(UI.colors.accent) .. "|H" .. URL_LINK .. url .. "|h[" .. url .. "]|h|r"
+end
+
+-- Keyword highlighting skips hyperlinks and textures so links stay intact.
+local function Escape(word) return (word:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1")) end
+
+local function Keywords()
+    local words = {}
+    local db = ECh.db
+    if db.highlightName and UnitName then
+        local name = UnitName("player")
+        if IsString(name) and name ~= "" then words[#words + 1] = name end
+    end
+    if IsString(db.keywords) then
+        for word in db.keywords:gmatch("[^,]+") do
+            word = word:match("^%s*(.-)%s*$")
+            if word ~= "" then words[#words + 1] = word end
+        end
+    end
+    return words
+end
+
+local function Highlight(text, words)
+    local color, out, pos, hit = HexColor(UI.colors.accent), {}, 1, false
+    local function plain(segment)
+        for _, word in ipairs(words) do
+            local n
+            segment, n = segment:gsub("%f[%w]" .. Escape(word) .. "%f[^%w]", color .. word .. "|r")
+            if n > 0 then hit = true end
+        end
+        return segment
+    end
+    while true do
+        local s1, e1 = text:find("|H.-|h.-|h", pos)
+        local s2, e2 = text:find("|T.-|t", pos)
+        if s2 and (not s1 or s2 < s1) then s1, e1 = s2, e2 end
+        out[#out + 1] = plain(text:sub(pos, s1 and s1 - 1 or -1))
+        if not s1 then break end
+        out[#out + 1] = text:sub(s1, e1)
+        pos = e1 + 1
+    end
+    return table.concat(out), hit
+end
+
+-- frame is passed by the AddMessage hook; timestamps are never added to the combat log.
+function ECh.Transform(text, frame)
     if not ECh.active or not IsString(text) then return text end
     local db = ECh.db
     if db.shortChannels then
@@ -132,6 +187,22 @@ function ECh.Transform(text)
             return space .. Url(url)
         end):sub(2)
     end
+    local words = Keywords()
+    if #words > 0 then
+        local hit
+        text, hit = Highlight(text, words)
+        if hit and frame and db.keywordSound and type(PlaySound) == "function" then
+            local now = GetTime()
+            if not ECh.lastSound or now - ECh.lastSound > 3 then
+                ECh.lastSound = now
+                pcall(PlaySound, (SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 3081)
+            end
+        end
+    end
+    if frame and db.timestamps ~= "" and frame ~= _G.COMBATLOG and not _G.CHAT_TIMESTAMP_FORMAT
+        and type(date) == "function" then
+        text = HexColor(UI.colors.muted) .. date(db.timestamps) .. "|r " .. text
+    end
     return text
 end
 
@@ -140,8 +211,10 @@ local function HookMessages(cf)
     local original = cf.AddMessage
     cf.EverChatAddMessage = original
     cf.AddMessage = function(self, text, ...)
-        local ok, result = pcall(ECh.Transform, text)
-        return original(self, ok and result or text, ...)
+        local ok, result = pcall(ECh.Transform, text, self)
+        result = ok and result or text
+        if ECh.Record then pcall(ECh.Record, self, result, ...) end
+        return original(self, result, ...)
     end
 end
 
@@ -343,12 +416,14 @@ function ECh:Apply()
     end
     for _, name in ipairs(BUTTONS) do SetHidden(_G[name], self.active and self.db.hideButtons) end
     ApplySticky()
+    if self.ApplyExtras then self:ApplyExtras(ChatFrames()) end
 end
 
 local function Setup()
     if ECh.ready then return end
     ECh.db = EC:GetModuleDB("EverChat", defaults)
     ECh:Apply()
+    if ECh.ReplayHistory then ECh:ReplayHistory() end
     if type(SetItemRef) == "function" then hooksecurefunc("SetItemRef", OnItemRef) end
     if type(FCF_OpenTemporaryWindow) == "function" then
         hooksecurefunc("FCF_OpenTemporaryWindow", function() ECh:Apply() end)
@@ -381,6 +456,10 @@ EC:RegisterModule("EverChat", {
     db       = function() return ECh.db end,
     commands = {
         { name = "copy", desc = "copy the selected chat window's recent lines", run = function() ECh:CopyChat() end },
+        { name = "keywords", usage = "[word, word]", desc = "set extra highlighted keywords", run = function(rest)
+            ECh.db.keywords = rest or ""
+            EC:PrintAs("EverChat", "Keywords: " .. (ECh.db.keywords ~= "" and ECh.db.keywords or "none") .. ".")
+        end },
         { name = "toggle", desc = "turn chat styling on or off", run = function()
             EC.Options:SetOption("EverChat", "enabled", not ECh.db.enabled)
             EC:PrintAs("EverChat", "Chat styling: " .. tostring(ECh.db.enabled) .. ".")
@@ -421,8 +500,38 @@ EC:RegisterModule("EverChat", {
           desc = "Web addresses become links that open a copy box.", apply = Apply },
         { type = "toggle", key = "sticky", label = "Remember last channel",
           desc = "Party, raid, guild, officer, instance, whisper and numbered channels stay selected.", apply = Apply },
+        { type = "select", key = "timestamps", label = "Timestamps", default = defaults.timestamps,
+          desc = "Not added when Blizzard's own chat timestamps are on, or to the combat log.",
+          values = {
+              { value = "", label = "Off" },
+              { value = "%H:%M", label = "15:04" },
+              { value = "%H:%M:%S", label = "15:04:05" },
+              { value = "%I:%M %p", label = "03:04 PM" },
+          }, apply = Apply },
+        { type = "toggle", key = "classColors", label = "Class-coloured names", apply = Apply,
+          desc = "Colours player names by class in every chat type, as ElvUI does." },
+        { type = "header", label = "Keywords" },
+        { type = "toggle", key = "highlightName", label = "Highlight my name", apply = Apply },
+        { type = "text", text = "Extra keywords: /ech keywords word, other words (blank clears)." },
+        { type = "toggle", key = "keywordSound", label = "Play a sound on keywords", apply = Apply },
+        { type = "header", label = "Layout and history" },
+        { type = "toggle", key = "dock", label = "Dock the main chat bottom-left", apply = Apply,
+          desc = "Keeps the main chat window at the Ever layout position. Dragging it with the chat tab saves the new spot." },
+        { type = "range", key = "layout.width", label = "Chat width", min = 200, max = 900,
+          default = defaults.layout.width, apply = Apply },
+        { type = "range", key = "layout.height", label = "Chat height", min = 80, max = 600,
+          default = defaults.layout.height, apply = Apply },
+        { type = "toggle", key = "fade", label = "Fade old messages", apply = Apply },
+        { type = "range", key = "fadeTime", label = "Seconds before fading", min = 10, max = 600, step = 5,
+          default = defaults.fadeTime, apply = Apply },
+        { type = "toggle", key = "history", label = "Keep chat history across reloads", apply = Apply,
+          desc = "Stores recent main-window lines for this character. Restricted and Battle.net lines are never stored." },
+        { type = "range", key = "historyLines", label = "History lines", min = 10, max = 500, step = 10,
+          default = defaults.historyLines, apply = Apply },
         { type = "buttons", buttons = {
             { label = "Copy chat", func = function() ECh:CopyChat() end },
+            { label = "Reset chat position", width = 160, func = function() ECh:ResetLayout() end },
+            { label = "Clear history", width = 130, func = function() ECh:ClearHistory() end },
         } },
     },
 })

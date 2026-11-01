@@ -195,7 +195,60 @@ if EverChat then
         check(T("go to www.example.com"):find("everchat:www.example.com", 1, true), "www addresses become links")
         check(T(__secret) == __secret, "secret messages are untouched")
         ChatFrame1:AddMessage("|Hchannel:channel:1|h[1. General]|h hello")
-        check(ChatFrame1.lines[#ChatFrame1.lines] == "|Hchannel:channel:1|h[1]|h hello", "chat frames use the transform")
+        check(ChatFrame1.lines[#ChatFrame1.lines] == "|cff" .. ChatFrame1.lines[#ChatFrame1.lines]:sub(5, 10)
+            .. "15:04|r |Hchannel:channel:1|h[1]|h hello", "chat frames use the transform with a timestamp")
+        ChatFrame2:AddMessage("plain")
+        check(ChatFrame2.lines[#ChatFrame2.lines]:find("15:04", 1, true), "every chat window is stamped")
+        COMBATLOG = ChatFrame2
+        ChatFrame2:AddMessage("plain")
+        check(ChatFrame2.lines[#ChatFrame2.lines] == "plain", "the combat log is never stamped")
+        COMBATLOG = nil
+        CHAT_TIMESTAMP_FORMAT = "%H:%M "
+        ChatFrame1:AddMessage("native stamp")
+        check(ChatFrame1.lines[#ChatFrame1.lines] == "native stamp", "Blizzard timestamps take precedence")
+        CHAT_TIMESTAMP_FORMAT = nil
+
+        -- Keywords skip hyperlinks.
+        local named = T("|Hplayer:Player|h[Player]|h: hi Player and boss")
+        check(named:find("|Hplayer:Player|h[Player]|h", 1, true), "player links are not highlighted")
+        check(named:find("hi |cffffbf40Player|r", 1, true), "my name is highlighted")
+        ECh.db.keywords = "boss, loot"
+        check(T("the boss dropped loot"):find("|cffffbf40boss|r dropped |cffffbf40loot|r", 1, true),
+            "extra keywords are highlighted")
+        check(T("bossy") == "bossy", "keywords match whole words only")
+        ECh.db.keywords = ""
+
+        -- Class colours, fading and docking.
+        check(ChatTypeInfo.SAY.colorNameByClass == true, "names are class coloured")
+        check(ChatFrame1.fading == true and ChatFrame1.timeVisible == 60, "chat fades after the configured time")
+        EC.Options:SetOption("EverChat", "classColors", false)
+        check(ChatTypeInfo.SAY.colorNameByClass == false, "class colours restore the native choice")
+        EC.Options:SetOption("EverChat", "classColors", true)
+        local p, _, rp, x = ChatFrame1:GetPoint()
+        check(p == "BOTTOMLEFT" and rp == "BOTTOMLEFT" and x == 12, "main chat docks bottom-left")
+        check(ChatFrame1:GetWidth() == EC.Px(420), "docked chat uses the default width")
+        EC.Options:SetOption("EverChat", "dock", false)
+        p, _, rp, x = ChatFrame1:GetPoint()
+        check(x == 20, "undocking restores the native position")
+        EC.Options:SetOption("EverChat", "dock", true)
+
+        -- History: recorded, trimmed, replayed and never stores restricted text.
+        ECh:ClearHistory()
+        ChatFrame1:AddMessage("remember me", 1, 0.5, 0)
+        ChatFrame1:AddMessage(__secret)
+        ChatFrame1:AddMessage("|Kq1|k whispers")
+        local store = EverSuiteDB.global.EverChatHistory[EC.Database.charKey]
+        check(#store == 1 and store[1][1]:find("remember me", 1, true) and store[1][3] == 0.5, "history stores plain lines with colour")
+        ECh.db.historyLines = 10
+        for i = 1, 15 do ChatFrame1:AddMessage("line " .. i) end
+        check(#store == 10, "history is trimmed")
+        local count = #ChatFrame1.lines
+        ECh:ReplayHistory()
+        check(#ChatFrame1.lines == count + 11 and #store == 10, "history replays without re-recording")
+        ECh.db.historyLines = 100
+        EC.Options:SetOption("EverChat", "history", false)
+        check(EverSuiteDB.global.EverChatHistory[EC.Database.charKey] == nil, "turning history off deletes it")
+        EC.Options:SetOption("EverChat", "history", true)
         ChatFrame1:AddMessage(__secret)
         check(ChatFrame1.lines[#ChatFrame1.lines] == __secret, "secret chat lines pass through")
         check(ChatFrame1Background.alpha == 0, "native chat textures are faded")
