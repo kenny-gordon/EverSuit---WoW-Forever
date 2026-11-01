@@ -1,9 +1,26 @@
 -- EverPlates: nameplate skinning and update loop.
--- We hide the default healthBar and name text (alpha 0), so the nameplate
--- itself keeps any click handling Blizzard already wired up, then draw
--- our own flat bar on top and mirror SetValue / SetStatusBarColor into it.
+-- We hide the default healthBar and name text (alpha 0), preserve its click
+-- handling, and draw a flat bar updated by unit events and secure post-hooks.
 local ADDON, EP = ...
 local EC = _G.EverCore
+
+local UPDATE_EVENTS = {
+    "UNIT_HEALTH",
+    "UNIT_MAXHEALTH",
+    "UNIT_NAME_UPDATE",
+    "UNIT_FACTION",
+    "UNIT_THREAT_SITUATION_UPDATE",
+}
+
+local function WatchUnit(frame, unit)
+    frame:UnregisterAllEvents()
+    for _, event in ipairs(UPDATE_EVENTS) do
+        frame:RegisterUnitEvent(event, unit)
+    end
+    frame:SetScript("OnEvent", function()
+        EP:UpdatePlate(frame)
+    end)
+end
 
 ---------------------------------------------------------------------------
 -- Threat / reaction color
@@ -43,10 +60,12 @@ end
 
 function EP:UpdatePlate(f)
     local unit = f.unit
-    if not unit or not UnitExists(unit) then return end
+    if not unit then return end
+    local ok, exists = pcall(UnitExists, unit)
+    if not ok or EC.IsSecret(exists) or not exists then return end
 
     local name = UnitName(unit)
-    if name then pcall(f.name.SetText, f.name, name) end
+    pcall(f.name.SetText, f.name, name)
 
     local r, g, b = self:ThreatColor(unit)
     f.health:SetStatusBarColor(r, g, b)
@@ -54,14 +73,11 @@ function EP:UpdatePlate(f)
         f.health.bg:SetColorTexture(EC.Darken(r, g, b, 0.22))
     end
 
-    -- Fill the bar. The default healthBar may already push SetValue into us
-    -- (see hook below), but this also covers the "unit just appeared" case.
+    -- Preserve secret-value handling by passing values straight to the bar.
     local cur = UnitHealth(unit)
     local max = UnitHealthMax(unit)
-    if not EC.IsSecret(cur) and not EC.IsSecret(max) and max and max > 0 then
-        f.health:SetMinMaxValues(0, max)
-        f.health:SetValue(cur)
-    end
+    pcall(f.health.SetMinMaxValues, f.health, 0, max)
+    pcall(f.health.SetValue, f.health, cur)
 end
 
 ---------------------------------------------------------------------------
@@ -74,8 +90,11 @@ function EP:SkinPlate(plate, unit)
 
     -- Already built: just re-point at the current unit and refresh.
     if plate.EverFrame then
-        plate.EverFrame.unit = unit
-        self:UpdatePlate(plate.EverFrame)
+        local f = plate.EverFrame
+        f.unit = unit
+        WatchUnit(f, unit)
+        f:Show()
+        self:UpdatePlate(f)
         return
     end
 
@@ -93,16 +112,16 @@ function EP:SkinPlate(plate, unit)
         f:SetPoint("CENTER", plate, "CENTER", 0, 0)
     end
 
-    -- 1px flat border.
+    -- Use the shared border scale while keeping the plate's content dimensions unchanged.
+    local borderSize = EC.Visual and EC.Visual:BorderSize(self.db) or EC.Px(1)
     local border = f:CreateTexture(nil, "BACKGROUND", nil, -1)
-    border:SetPoint("TOPLEFT",     f, "TOPLEFT",     -1,  1)
-    border:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT",  1, -1)
+    border:SetPoint("TOPLEFT",     f, "TOPLEFT",     -borderSize,  borderSize)
+    border:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT",  borderSize, -borderSize)
     border:SetColorTexture(0, 0, 0, 1)
 
     -- Our flat status bar.
-    local health = CreateFrame("StatusBar", nil, f)
+    local health = EC.Media:CreateStatusBar(f, self.db)
     health:SetAllPoints(f)
-    health:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
     health:SetStatusBarColor(0.6, 0.6, 0.6)
     health:SetMinMaxValues(0, 100)
     health:SetValue(100)
@@ -114,40 +133,23 @@ function EP:SkinPlate(plate, unit)
 
     -- Name text.
     local name = f:CreateFontString(nil, "OVERLAY")
-    name:SetFont(STANDARD_FONT or "Fonts\\FRIZQT__.TTF",
-                 self.db.nameFontSize or 11, "OUTLINE")
+    EC.Media:SetFont(name, self.db.nameFontSize or 11, "OUTLINE")
     name:SetPoint("BOTTOM", f, "TOP", 0, 1)
     name:SetJustifyH("CENTER")
 
     f.health = health
     f.name   = name
     f.unit   = unit
+    WatchUnit(f, unit)
 
-    -- Mirror the default bar's value changes into ours. This is the
-    -- "update loop" the header comment refers to: Blizzard's nameplate
-    -- drives SetValue/SetMinMaxValues every frame.
     if uf.healthBar then
-        local origSetValue = uf.healthBar.SetValue
-        uf.healthBar.SetValue = function(self, v)
-            origSetValue(self, v)
-            health:SetValue(v)
-        end
-
-        local origSetMinMax = uf.healthBar.SetMinMaxValues
-        uf.healthBar.SetMinMaxValues = function(self, mn, mx)
-            origSetMinMax(self, mn, mx)
-            health:SetMinMaxValues(mn, mx)
-        end
+        hooksecurefunc(uf.healthBar, "SetValue", function(_, value)
+            pcall(health.SetValue, health, value)
+        end)
+        hooksecurefunc(uf.healthBar, "SetMinMaxValues", function(_, minimum, maximum)
+            pcall(health.SetMinMaxValues, health, minimum, maximum)
+        end)
     end
-
-    -- Ticker fallback: refresh name/color/health if the client's nameplate
-    -- doesn't route through SetValue (private auras, some secure plates).
-    -- The 0.2s interval is a compromise; SetValue hook covers the fast path.
-    f.ticker = C_Timer.NewTicker(0.2, function()
-        if f.unit and UnitExists(f.unit) and f:IsShown() then
-            EP:UpdatePlate(f)
-        end
-    end)
 
     plate.EverFrame = f
     self:UpdatePlate(f)

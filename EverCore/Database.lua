@@ -15,20 +15,21 @@ function DB:Init()
 
     if type(EverSuiteDB) ~= "table" then EverSuiteDB = {} end
     local db = EverSuiteDB
+    local storedSchema = tonumber(db.schema) or 0
 
     -- Persistence canary: if data from a previous session is present, saved
     -- variables are being read back correctly on this client.
     EC.priorSessions = (type(db.probe) == "table" and tonumber(db.probe.sessions)) or 0
 
     EC.MergeDefaults(db, {
-        schema = SCHEMA,
+        schema = storedSchema,
         global = {},
         profiles = {},
         profileKeys = {},
         probe = { sessions = 0 },
     })
 
-    for v = (db.schema or 0) + 1, SCHEMA do
+    for v = storedSchema + 1, SCHEMA do
         if migrations[v] then migrations[v](db) end
     end
     db.schema = SCHEMA
@@ -40,9 +41,11 @@ function DB:Init()
     local realm = GetRealmName and GetRealmName() or "Unknown"
     self.charKey = name .. "-" .. realm
     self.profile = db.profileKeys[self.charKey] or "Default"
+    self.profileAtInit = self.profile
     db.profileKeys[self.charKey] = self.profile
     db.profiles[self.profile] = db.profiles[self.profile] or {}
 
+    self.reloadRequired = false
     self.ready = true
 end
 
@@ -63,8 +66,60 @@ end
 
 function DB:ResetProfile()
     DB:Init()
+    local shared = false
+    for character, profile in pairs(EverSuiteDB.profileKeys) do
+        if character ~= self.charKey and profile == self.profile then
+            shared = true
+            break
+        end
+    end
+
+    if shared then
+        local base = "Character - " .. self.charKey
+        local name, suffix = base, 1
+        while true do
+            local used = EverSuiteDB.profiles[name] ~= nil
+            for character, profile in pairs(EverSuiteDB.profileKeys) do
+                if character ~= self.charKey and profile == name then
+                    used = true
+                    break
+                end
+            end
+            if not used then break end
+            suffix = suffix + 1
+            name = base .. " " .. suffix
+        end
+        self.profile = name
+        EverSuiteDB.profileKeys[self.charKey] = name
+    end
+
     EverSuiteDB.profiles[self.profile] = {}
-    EC:Print("Profile '" .. self.profile .. "' cleared. Type /reload to apply.")
+    self.reloadRequired = true
+    EC:Print("Settings for this character were reset. Other characters' profiles were preserved. Type /reload to apply.")
+end
+
+function DB:UseProfile(name)
+    DB:Init()
+    name = type(name) == "string" and name:match("^%s*(.-)%s*$") or ""
+    if name == "" or #name > 32 or name:find("[^%w _%-]") then
+        return false, "Profile names may contain only letters, numbers, spaces, '_' and '-'."
+    end
+
+    self.profile = name
+    EverSuiteDB.profileKeys[self.charKey] = name
+    EverSuiteDB.profiles[name] = EverSuiteDB.profiles[name] or {}
+    self.reloadRequired = self.reloadRequired or name ~= self.profileAtInit
+    return true
+end
+
+function DB:ListProfiles()
+    DB:Init()
+    local profiles = { "Default" }
+    for name in pairs(EverSuiteDB.profiles) do
+        if name ~= "Default" then profiles[#profiles + 1] = name end
+    end
+    table.sort(profiles, function(a, b) return a:lower() < b:lower() end)
+    return profiles
 end
 
 function DB:PrintStatus()

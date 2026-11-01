@@ -94,10 +94,10 @@ local function snap(tex)
     if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
 end
 
-function EC.Skin.Flat(frame, bg, border, borderSize)
+function EC.Skin.Flat(frame, bg, border, borderSize, moduleDB)
     bg = bg or { 0.08, 0.08, 0.08, 1 }
     border = border or { 0, 0, 0, 1 }
-    local size = borderSize or EC.Px(1)
+    local size = borderSize or (EC.Visual and EC.Visual:BorderSize(moduleDB)) or EC.Px(1)
 
     if not frame.EverBG then
         frame.EverBG = frame:CreateTexture(nil, "BACKGROUND", nil, -8)

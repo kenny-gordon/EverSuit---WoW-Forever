@@ -23,15 +23,11 @@ local FONT_OBJECTS = {
 
 local function ApplyFonts(db)
     if not db.replaceFont then return end
-    local path = EC.Media:GetFont()
     for _, entry in ipairs(FONT_OBJECTS) do
         local f = _G[entry.name]
         if f and f.SetFont then
             local size = db[entry.sizeKey] or db.fontSize or 12
-            local ok = f:SetFont(path, size, db.fontFlags or "OUTLINE")
-            if not ok and STANDARD_TEXT_FONT then
-                f:SetFont(STANDARD_TEXT_FONT, size, db.fontFlags or "OUTLINE")
-            end
+            EC.Media:SetFont(f, size, db.fontFlags or "OUTLINE")
         end
     end
 end
@@ -45,13 +41,41 @@ local function SkinAll()
     return n
 end
 
+local RegisterOptions
+
 local function Setup()
     local db = EC:GetModuleDB("EverTip", defaults)
     ET.db = db
+    RegisterOptions()
     if not db.enabled then return end
     SkinAll()
     ApplyFonts(db)
     ET.ready = true
+end
+
+RegisterOptions = function()
+    local O, db = EC.Options, ET.db
+    local flags = {
+        { label = "Outline", value = "OUTLINE" },
+        { label = "Thick outline", value = "THICKOUTLINE" },
+        { label = "No outline", value = "" },
+    }
+    O:Register("EverTip", "EverTip", "Flat tooltip skin and optional shared-font replacement.", {
+        O.Header("Appearance"),
+        O.Toggle(db, "enabled", "Enable tooltip skin", "Reload after changing this setting.", true),
+        O.Toggle(db, "replaceFont", "Replace tooltip fonts", "Reload after changing this setting.", true),
+        O.Header("Typography"),
+        O.Range(db, "fontSize", "Main font size", "Text size used by tooltip body and header font objects.", 8, 24, 1, false,
+            function() ApplyFonts(db) end),
+        O.Range(db, "smallFontSize", "Small font size", "Text size used by small tooltip font objects.", 8, 20, 1, false,
+            function() ApplyFonts(db) end),
+        O.Select(db, "fontFlags", "Font outline", nil, flags, false,
+            function() ApplyFonts(db) end),
+        O.Header("Maintenance"),
+        O.Action("Rescan tooltips", "Apply the flat skin to currently loaded tooltip frames.", function()
+            EC:Print("Reskinned " .. SkinAll() .. " tooltip frame(s).")
+        end),
+    })
 end
 
 -- Skin at file load; EverCore's ADDON_LOADED (and its DB:Init) has already
@@ -61,6 +85,7 @@ Setup()
 -- Rescan once login finishes, in case any tooltips were created late.
 EC:On("PLAYER_LOGIN", function()
     if not ET.db or not ET.db.enabled then return end
+    ApplyFonts(ET.db)
     C_Timer.After(0, SkinAll)
 end)
 

@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: EverBars
+## Notes: Customizable multi-bar action replacement for the Ever Suite.
+## Author: Ken Gordon
+## Version: 0.1.0
+## Dependencies: EverCore
+
+Core.lua

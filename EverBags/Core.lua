@@ -28,6 +28,8 @@ local function ApplyPosition(f, cfg)
     f:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x, cfg.y)
 end
 
+local RegisterOptions
+
 function EB:SavePosition()
     if not EB.window or not EB.db then return end
     local point, _, relPoint, x, y = EB.window:GetPoint()
@@ -40,6 +42,7 @@ end
 local function Setup()
     if EB.ready or InCombatLockdown() then return end
     EB.db = EC:GetModuleDB("EverBags", defaults)
+    RegisterOptions()
     if not EB.db.enabled then return end
 
     EB.window = EB:CreateWindow()
@@ -59,12 +62,11 @@ EC:On("PLAYER_LOGIN", Setup)
 EC:On("PLAYER_REGEN_ENABLED", Setup)
 
 ---------------------------------------------------------------------------
--- Refresh. Out of combat: full rebuild. In combat with compact on: refresh
--- the existing bindings in place so items don't reorder under the cursor.
+-- Keep the visual-to-slot mapping fixed in combat, even while filtering.
 ---------------------------------------------------------------------------
 local function RefreshVisible()
     if not (EB.window and EB.window:IsShown()) then return end
-    if InCombatLockdown() and EB.db.compact then
+    if InCombatLockdown() then
         for _, s in ipairs(EB.window.slots) do
             if s.bag then EB:UpdateSlot(s, s.bag, s.bagSlot) end
         end
@@ -73,14 +75,24 @@ local function RefreshVisible()
     end
 end
 
+local function ShowWindow()
+    if not EB.window then return end
+    EB.window:Show()
+    RefreshVisible()
+end
+
 EC:On("BAG_UPDATE_DELAYED", RefreshVisible)
 EC:On("BAG_UPDATE_COOLDOWN", RefreshVisible)
 EC:On("ITEM_LOCK_CHANGED", RefreshVisible)
 EC:On("PLAYER_ENTERING_WORLD", RefreshVisible)
+EC:On("ITEM_DATA_LOAD_RESULT", function(itemID)
+    if EB.pendingItemData then EB.pendingItemData[itemID] = nil end
+    RefreshVisible()
+end)
 
 -- Deferred full rebuild after combat ends, so combat-time loot settles cleanly.
 EC:On("PLAYER_REGEN_ENABLED", function()
-    if EB.ready and EB.window and EB.window:IsShown() then EB:Rebuild() end
+    if EB.ready and EB.window then EB:ApplySettings() end
 end)
 
 -- Sync with the Blizzard bag keybind.
@@ -90,8 +102,7 @@ if type(ToggleAllBags) == "function" then
         if EB.window:IsShown() then
             EB.window:Hide()
         else
-            EB:Rebuild()
-            EB.window:Show()
+            ShowWindow()
         end
     end)
 end
@@ -121,14 +132,61 @@ local function ResetPosition()
     EC:Print("EverBags position reset.")
 end
 
-local function SortBags()
-    if C_Container and C_Container.SortBags then
-        pcall(C_Container.SortBags)
-    elseif SortBags then
-        pcall(SortBags)
-    else
+function EB:SortBags()
+    local sort = C_Container and C_Container.SortBags
+    if type(sort) ~= "function" then sort = _G.SortBags end
+    if type(sort) ~= "function" then
         EC:Print("EverBags: no sort API on this client.")
+        return false
     end
+
+    local ok, err = pcall(sort)
+    if not ok then
+        EC:Print("EverBags: sorting failed: " .. tostring(err))
+        return false
+    end
+    return true
+end
+
+function EB:ApplySettings()
+    if not self.window or not self.db then return end
+    if InCombatLockdown() then
+        EC:Print("EverBags: layout changes will apply after combat.")
+        return
+    end
+    local size = EC.Px(self.db.slotSize or 36)
+    for _, slot in ipairs(self.window.slots) do
+        slot:SetSize(size, size)
+        EC.Media:SetFont(slot.count, self.db.fontSize or 11, "OUTLINE")
+    end
+    EC.Media:SetFont(self.window.title, self.db.fontSize or 11, "OUTLINE")
+    self:Rebuild()
+end
+
+RegisterOptions = function()
+    local O = EC.Options
+    O:Register("EverBags", "EverBags", "A unified inventory grid inspired by Bagnon-style bags.", {
+        O.Header("Behavior"),
+        O.Toggle(EB.db, "enabled", "Enable EverBags", "Reload after changing this setting.", true),
+        O.Toggle(EB.db, "hideBlizzard", "Hide Blizzard bags", "Reload after changing this setting.", true),
+        O.Toggle(EB.db, "compact", "Compact filled slots", "Pack filled slots before empty slots.",
+            false, function() RefreshVisible() end),
+        O.Header("Grid layout"),
+        O.Range(EB.db, "slotSize", "Slot size", "Width and height of each inventory slot.", 24, 56, 1, false,
+            function() EB:ApplySettings() end),
+        O.Range(EB.db, "spacing", "Slot spacing", "Gap between neighboring slots.", 0, 10, 1, false,
+            function() EB:ApplySettings() end),
+        O.Range(EB.db, "perRow", "Slots per row", "Controls the width of the bag grid.", 4, 16, 1, false,
+            function() EB:ApplySettings() end),
+        O.Range(EB.db, "fontSize", "Stack-count font size", "Size of item stack-count text.", 8, 18, 1, false,
+            function() EB:ApplySettings() end),
+        O.Header("Window actions"),
+        O.Action("Unlock / lock window", "Allows moving the bag window while out of combat.", function()
+            SetUnlocked(not EB.unlocked)
+        end),
+        O.Action("Reset position", "Return the bag window to its default anchor.", ResetPosition),
+        O.Action("Sort bags", "Uses the client's supported container sort API.", function() EB:SortBags() end),
+    })
 end
 
 SLASH_EVERBAGS1 = "/eb"
@@ -139,16 +197,16 @@ SlashCmdList["EVERBAGS"] = function(msg)
     if msg == "toggle" then
         if not EB.window then return end
         if EB.window:IsShown() then EB.window:Hide()
-        else EB:Rebuild(); EB.window:Show() end
+        else ShowWindow() end
     elseif msg == "unlock" then
-        if EB.window and not EB.window:IsShown() then EB.window:Show() end
+        if EB.window and not EB.window:IsShown() then ShowWindow() end
         SetUnlocked(true)
     elseif msg == "lock" then
         SetUnlocked(false)
     elseif msg == "reset" then
         ResetPosition()
     elseif msg == "sort" then
-        SortBags()
+        EB:SortBags()
     elseif msg == "compact" then
         EB.db.compact = not EB.db.compact
         EC:Print("One-bag compression: " .. tostring(EB.db.compact))

@@ -40,7 +40,7 @@ function EB:CreateSlot(parent, index, cfg)
     s.index = index
     s.cfg = cfg
 
-    EC.Skin.Flat(s, SLOT_BG, EMPTY_BORDER)
+    EC.Skin.Flat(s, SLOT_BG, EMPTY_BORDER, nil, EB.db)
 
     s.icon = s:CreateTexture(nil, "ARTWORK")
     s.icon:SetPoint("TOPLEFT",     s, "TOPLEFT",     Px(1), -Px(1))
@@ -111,7 +111,7 @@ function EB:UpdateSlot(s, bag, bagSlot)
         s.quest:Hide()
         s.cooldown:Clear()
         s.itemID = nil
-        EC.Skin.Flat(s, SLOT_BG, EMPTY_BORDER)
+        EC.Skin.Flat(s, SLOT_BG, EMPTY_BORDER, nil, EB.db)
         return
     end
 
@@ -128,7 +128,7 @@ function EB:UpdateSlot(s, bag, bagSlot)
     s.new:SetShown(info.isNewItem and true or false)
 
     local qr, qg, qb = QualityColor(info.quality or 1)
-    EC.Skin.Flat(s, SLOT_BG, { qr, qg, qb, 1 })
+    EC.Skin.Flat(s, SLOT_BG, { qr, qg, qb, 1 }, nil, EB.db)
 
     if C_Container.GetContainerItemQuestInfo then
         local qi = C_Container.GetContainerItemQuestInfo(bag, bagSlot)

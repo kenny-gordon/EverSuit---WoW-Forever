@@ -22,7 +22,8 @@ end
 
 local APIS = {
     "C_Spell.GetSpellInfo", "GetSpellInfo", "C_DamageMeter", "C_Traits", "C_CurveUtil",
-    "C_AddOns.GetAddOnMetadata", "C_ClassColor", "C_UnitAuras", "C_NamePlate",
+    "C_AddOns.GetAddOnMetadata", "C_AddOns.IsAddOnLoaded", "C_ClassColor",
+    "C_UnitAuras", "C_NamePlate",
     "C_Item", "issecretvalue",
     "GetPhysicalScreenSize", "UnitDetailedThreatSituation", "hooksecurefunc",
     "LibStub", "RAID_CLASS_COLORS", "UISpecialFrames", "import", "require",
@@ -87,6 +88,7 @@ local function Build()
     if not P.testBar then
         P.testBar = CreateFrame("StatusBar", nil, UIParent)
         P.testFS = UIParent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        EC.Media:SetFont(P.testFS, 12, "OUTLINE")
         P.testBar:Hide(); P.testFS:Hide()
     end
     local hp = UnitHealth("player")
@@ -143,7 +145,7 @@ local function ShowWindow(text)
 
             local edit = CreateFrame("EditBox", nil, scroll)
             edit:SetMultiLine(true)
-            edit:SetFontObject(ChatFontNormal)
+            EC.Media:SetFont(edit, 12, "OUTLINE")
             edit:SetWidth(540)
             edit:SetAutoFocus(false)
             edit:SetScript("OnEscapePressed", function() f:Hide() end)

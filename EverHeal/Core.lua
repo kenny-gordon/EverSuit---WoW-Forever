@@ -1,7 +1,8 @@
 -- EverHeal: setup, party and raid containers, click-cast wiring, /eh commands.
--- Party container: player + party1-4, shown in solo and party (hidden in raid).
+-- Party container includes the player only when EverFrames is absent.
+-- EverFrames keeps its own player frame; the group grid is hidden solo/raid.
 -- Raid container: raid1-40, shown only in raid.
--- In solo, only the player cell exists, so party container = single self-heal.
+-- In solo, EverFrames owns the player frame; hiding this grid avoids a duplicate.
 -- All secure-attribute work happens out of combat; combat-time changes queue.
 local ADDON, EH = ...
 local EC = _G.EverCore
@@ -11,22 +12,36 @@ local RAID_UNITS = {}
 for i = 1, 40 do RAID_UNITS[i] = "raid" .. i end
 
 local PARTY_UNITS = { "player", "party1", "party2", "party3", "party4" }
+local PARTY_UNITS_WITH_FRAMES = { "party1", "party2", "party3", "party4" }
 
 local PARTY_DRIVER = "[group:raid] hide; show"
+local PARTY_DRIVER_WITH_FRAMES = "[group:raid] hide; [group:party] show; hide"
 local RAID_DRIVER  = "[group:raid] show; hide"
 
 local defaults = {
     hideBlizzard = true,
     partyGrid = {
         width = 120, height = 36, spacing = 2, perColumn = 5, fontSize = 10,
-        point = "LEFT", relPoint = "LEFT", x = 30, y = 0,
+        powerHeight = 3,
+        point = "TOPLEFT", relPoint = "TOPLEFT", x = 30, y = -280,
     },
     grid = {
-        width = 72, height = 36, spacing = 2, perColumn = 5, fontSize = 10,
-        point = "CENTER", relPoint = "CENTER", x = 0, y = 0,
+        width = 112, height = 34, spacing = 2, perColumn = 10, fontSize = 10,
+        powerHeight = 3,
+        point = "TOPLEFT", relPoint = "TOPLEFT", x = 30, y = -110,
     },
     bindings = {},
 }
+
+local RegisterOptions
+
+local function HasEverFrames()
+    if type(_G.EverFrames) == "table" then return true end
+    local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+    if not fn then return false end
+    local ok, loaded = pcall(fn, "EverFrames")
+    return ok and loaded and true or false
+end
 
 ---------------------------------------------------------------------------
 -- Position helpers
@@ -39,6 +54,7 @@ end
 local function _SavePosition(f, cfg)
     local point, _, relPoint, x, y = f:GetPoint()
     cfg.point, cfg.relPoint, cfg.x, cfg.y = point, relPoint, x, y
+    cfg.positionCustomized = true
 end
 
 function EH:SavePosition()
@@ -52,7 +68,7 @@ end
 ---------------------------------------------------------------------------
 local function BuildContainer(key, units, cfg, driver)
     local Px = EC.Px
-    local perColumn = cfg.perColumn or 5
+    local perColumn = math.max(1, math.min(cfg.perColumn or #units, #units))
     local cols = math.ceil(#units / perColumn)
     local w, h, sp = Px(cfg.width), Px(cfg.height), Px(cfg.spacing or 2)
 
@@ -95,8 +111,35 @@ local function Setup()
     local db = EC:GetModuleDB("EverHeal", defaults)
     EH.db = db
 
-    -- Party: shown solo and in party, hidden in raid.
-    EH.partyContainer = BuildContainer("Party", PARTY_UNITS, db.partyGrid, PARTY_DRIVER)
+    local oldGrid = db.grid
+    if oldGrid.point == "CENTER" and oldGrid.relPoint == "CENTER"
+        and oldGrid.x == 0 and oldGrid.y == 0
+        and oldGrid.width == 72 and oldGrid.height == 36
+        and oldGrid.perColumn == 5 and oldGrid.spacing == 2
+        and oldGrid.fontSize == 10 then
+        for key, value in pairs(defaults.grid) do oldGrid[key] = value end
+    end
+    local oldParty = db.partyGrid
+    if oldParty.point == "LEFT" and oldParty.relPoint == "LEFT"
+        and oldParty.x == 30 and oldParty.y == 0
+        and oldParty.width == 120 and oldParty.height == 36
+        and oldParty.spacing == 2 and oldParty.perColumn == 5
+        and oldParty.fontSize == 10 then
+        oldParty.point, oldParty.relPoint = defaults.partyGrid.point, defaults.partyGrid.relPoint
+        oldParty.x, oldParty.y = defaults.partyGrid.x, defaults.partyGrid.y
+    end
+
+    EC.Visual:ApplyLayout(db, {
+        partyGrid = db.partyGrid,
+        grid = db.grid,
+    }, EC.Visual.LayoutPresets.EverHeal)
+
+    RegisterOptions()
+
+    EH.hasEverFrames = HasEverFrames()
+    EH.partyUnits = EH.hasEverFrames and PARTY_UNITS_WITH_FRAMES or PARTY_UNITS
+    EH.partyDriver = EH.hasEverFrames and PARTY_DRIVER_WITH_FRAMES or PARTY_DRIVER
+    EH.partyContainer = BuildContainer("Party", EH.partyUnits, db.partyGrid, EH.partyDriver)
 
     -- Raid: shown only in raid.
     EH.raidContainer = BuildContainer("Raid", RAID_UNITS, db.grid, RAID_DRIVER)
@@ -157,7 +200,7 @@ local function SetUnlocked(state)
     end
 
     if not state then
-        RegisterStateDriver(EH.partyContainer, "visibility", PARTY_DRIVER)
+        RegisterStateDriver(EH.partyContainer, "visibility", EH.partyDriver)
         RegisterStateDriver(EH.raidContainer,  "visibility", RAID_DRIVER)
     end
 
@@ -171,13 +214,42 @@ local function ResetPositions()
         return
     end
     if not EH.db then return end
-    local function reset(cfg, d, frame)
-        cfg.point, cfg.relPoint, cfg.x, cfg.y = d.point, d.relPoint, d.x, d.y
+    local preset = EC.Visual.LayoutPresets.EverHeal[EC.Visual:Get("layoutPreset", EH.db)]
+    local function reset(cfg, d, frame, key)
+        local anchor = preset and preset[key] or d
+        cfg.point, cfg.relPoint, cfg.x, cfg.y =
+            anchor.point, anchor.relPoint, anchor.x, anchor.y
+        cfg.positionCustomized = nil
         if frame then ApplyPosition(frame, cfg) end
     end
-    reset(EH.db.partyGrid, defaults.partyGrid, EH.partyContainer)
-    reset(EH.db.grid,      defaults.grid,      EH.raidContainer)
+    reset(EH.db.partyGrid, defaults.partyGrid, EH.partyContainer, "partyGrid")
+    reset(EH.db.grid,      defaults.grid,      EH.raidContainer, "grid")
     EC:Print("EverHeal positions reset.")
+end
+
+RegisterOptions = function()
+    local O, db = EC.Options, EH.db
+    O:Register("EverHeal", "EverHeal", "Party and raid click-casting grids with secure unit buttons.", {
+        O.Header("Visibility"),
+        O.Toggle(db, "hideBlizzard", "Hide Blizzard party/raid frames", "Reload after changing this setting.", true),
+        O.Header("Party grid"),
+        O.Range(db.partyGrid, "width", "Party cell width", "Width of each party unit cell.", 60, 220, 4, true),
+        O.Range(db.partyGrid, "height", "Party cell height", "Height of each party unit cell.", 20, 72, 2, true),
+        O.Header("Raid grid"),
+        O.Range(db.grid, "width", "Raid cell width", "Width of each raid unit cell.", 48, 160, 4, true),
+        O.Range(db.grid, "height", "Raid cell height", "Height of each raid unit cell.", 20, 72, 2, true),
+        O.Range(db.grid, "perColumn", "Raid rows per column", "Number of unit rows before a new column starts.", 1, 10, 1, true),
+        O.Header("Grid actions"),
+        O.Action("Unlock / lock grids", "Run /eh unlock or /eh lock to preview and move grids.", function()
+            SetUnlocked(not EH.unlocked)
+        end),
+        O.Action("Reset positions", "Return party and raid grids to their default anchors.", ResetPositions),
+        O.Action("List click-cast bindings", "Bindings are managed with /eh bind and /eh unbind.", function()
+            EC:Print("Current click-cast bindings:")
+            for _, line in ipairs(EH.ClickCast:List()) do print("  " .. line) end
+            print("Example: /eh bind shift-left spell Flash Heal")
+        end),
+    })
 end
 
 ---------------------------------------------------------------------------
@@ -220,6 +292,8 @@ local function CmdBind(rest)
     if EH.ClickCast:Set(combo, action) then
         EC:Print("Bound " .. combo .. " -> " .. atype
             .. (value and (" " .. value) or "") .. ".")
+    else
+        EC:Print("EverHeal: invalid click combo '" .. combo .. "'.")
     end
 end
 

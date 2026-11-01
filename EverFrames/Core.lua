@@ -9,19 +9,20 @@ local EC = _G.EverCore
 local defaults = {
     hideBlizzard = true,
     frames = {
-        player       = { point = "CENTER", relPoint = "CENTER", x = -260, y = -220, width = 280, height = 36, powerHeight = 4 },
-        target       = { point = "CENTER", relPoint = "CENTER", x = 260,  y = -220, width = 280, height = 36, powerHeight = 4 },
-        targettarget = { point = "CENTER", relPoint = "CENTER", x = 260,  y = -270, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
-        pet          = { point = "CENTER", relPoint = "CENTER", x = -260, y = -270, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
-        focus        = { point = "CENTER", relPoint = "CENTER", x = 0,    y = -300, width = 220, height = 30, powerHeight = 4 },
+        player       = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 30,  y = -190, width = 280, height = 36, powerHeight = 4 },
+        target       = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 320, y = -190, width = 280, height = 36, powerHeight = 4 },
+        targettarget = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 320, y = -235, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        pet          = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 30,  y = -235, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        focus        = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 320, y = -270, width = 220, height = 30, powerHeight = 4 },
     },
-    party = { point = "LEFT",    relPoint = "LEFT",    x = 30,  y = 0,   width = 170, height = 40, powerHeight = 3, spacing = 2, fontSize = 11 },
-    raid  = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 30,  y = -40, width = 96,  height = 38, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 10 },
+    party = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 30,  y = -280, width = 170, height = 40, powerHeight = 3, spacing = 2, fontSize = 11 },
+    raid  = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 30,  y = -110, width = 112, height = 34, powerHeight = 3, spacing = 2, perColumn = 10, fontSize = 10 },
     boss  = { point = "RIGHT",   relPoint = "RIGHT",   x = -30, y = 150, width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
 }
 
 local singles = { "player", "pet", "target", "targettarget", "focus" }
 local groupOrder = { "Party", "Raid", "Boss" }
+local PLAYER_DRIVER = "[group:raid] hide; show"
 
 local function ApplyPosition(f, cfg)
     f:ClearAllPoints()
@@ -31,7 +32,10 @@ end
 local function SavePosition(f, cfg)
     local point, _, relPoint, x, y = f:GetPoint()
     cfg.point, cfg.relPoint, cfg.x, cfg.y = point, relPoint, x, y
+    cfg.positionCustomized = true
 end
+
+local RegisterOptions
 
 local function MakeUnits(prefix, count)
     local t = {}
@@ -40,8 +44,10 @@ local function MakeUnits(prefix, count)
 end
 
 -- True when EverHeal is installed. Checked at Setup time so addon load
--- order does not matter (EverHeal can load before or after EverFrames).
+-- order does not matter. The shared module table also works when this
+-- client's add-on-loaded query API is unavailable.
 local function HealIsLoaded()
+    if type(_G.EverHeal) == "table" then return true end
     local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
     if not fn then return false end
     local ok, loaded = pcall(fn, "EverHeal")
@@ -94,7 +100,55 @@ local function Setup()
     if EF.ready or InCombatLockdown() then return end
     local db = EC:GetModuleDB("EverFrames", defaults)
     EF.db = db
+
+    local oldSingles = {
+        player = { -260, -220, 280, 36, 4 },
+        target = { 260, -220, 280, 36, 4 },
+        targettarget = { 260, -270, 140, 24, 0 },
+        pet = { -260, -270, 140, 24, 0 },
+        focus = { 0, -300, 220, 30, 4 },
+    }
+    for unit, old in pairs(oldSingles) do
+        local cfg = db.frames[unit]
+        if cfg.point == "CENTER" and cfg.relPoint == "CENTER"
+            and cfg.x == old[1] and cfg.y == old[2]
+            and cfg.width == old[3] and cfg.height == old[4]
+            and cfg.powerHeight == old[5] then
+            local position = defaults.frames[unit]
+            cfg.point, cfg.relPoint = position.point, position.relPoint
+            cfg.x, cfg.y = position.x, position.y
+        end
+    end
+
+    local oldParty = db.party
+    if oldParty.point == "LEFT" and oldParty.relPoint == "LEFT"
+        and oldParty.x == 30 and oldParty.y == 0
+        and oldParty.width == 170 and oldParty.height == 40
+        and oldParty.powerHeight == 3
+        and oldParty.spacing == 2 and oldParty.fontSize == 11 then
+        oldParty.point, oldParty.relPoint = defaults.party.point, defaults.party.relPoint
+        oldParty.x, oldParty.y = defaults.party.x, defaults.party.y
+    end
+
+    local oldRaid = db.raid
+    if oldRaid.point == "TOPLEFT" and oldRaid.relPoint == "TOPLEFT"
+        and oldRaid.x == 30 and oldRaid.y == -40
+        and oldRaid.width == 96 and oldRaid.height == 38
+        and oldRaid.perColumn == 5 and oldRaid.spacing == 2
+        and oldRaid.powerHeight == 0 and oldRaid.fontSize == 10 then
+        for key, value in pairs(defaults.raid) do oldRaid[key] = value end
+    end
+
+    local layoutConfigs = {}
+    for unit, cfg in pairs(db.frames) do layoutConfigs[unit] = cfg end
+    for _, key in ipairs({ "party", "raid", "boss" }) do
+        layoutConfigs[key] = db[key]
+    end
+    EC.Visual:ApplyLayout(db, layoutConfigs, EC.Visual.LayoutPresets.EverFrames)
+
+    RegisterOptions()
     local healPresent = HealIsLoaded()
+    EF.hidePlayerInRaid = true
 
     for _, unit in ipairs(singles) do
         local cfg = db.frames[unit]
@@ -105,7 +159,7 @@ local function Setup()
         EF.frames[unit] = f
 
         if unit == "player" then
-            f:Show()
+            RegisterStateDriver(f, "visibility", PLAYER_DRIVER)
         else
             RegisterUnitWatch(f)
         end
@@ -156,7 +210,14 @@ local function SetUnlocked(state)
         local f = EF.frames[unit]
         if f then
             f.preview = state
-            if unit ~= "player" then
+            if unit == "player" and EF.hidePlayerInRaid then
+                if state then
+                    UnregisterStateDriver(f, "visibility")
+                    f:Show()
+                else
+                    RegisterStateDriver(f, "visibility", PLAYER_DRIVER)
+                end
+            elseif unit ~= "player" then
                 if state then
                     UnregisterUnitWatch(f)
                     f:Show()
@@ -202,19 +263,43 @@ local function ResetPositions()
         EC:Print("EverFrames: can't reset in combat.")
         return
     end
-    local function reset(cfg, d, frame)
-        cfg.point, cfg.relPoint, cfg.x, cfg.y = d.point, d.relPoint, d.x, d.y
+    local preset = EC.Visual.LayoutPresets.EverFrames[EC.Visual:Get("layoutPreset", EF.db)]
+    local function reset(cfg, d, frame, key)
+        local anchor = preset and preset[key] or d
+        cfg.point, cfg.relPoint, cfg.x, cfg.y =
+            anchor.point, anchor.relPoint, anchor.x, anchor.y
+        cfg.positionCustomized = nil
         if frame then ApplyPosition(frame, cfg) end
     end
     for _, unit in ipairs(singles) do
-        reset(EF.db.frames[unit], defaults.frames[unit], EF.frames[unit])
+        reset(EF.db.frames[unit], defaults.frames[unit], EF.frames[unit], unit)
     end
     for _, key in ipairs(groupOrder) do
         local k = key:lower()
         local g = EF.groups[key]
-        reset(EF.db[k], defaults[k], g and g.container)
+        reset(EF.db[k], defaults[k], g and g.container, k)
     end
     EC:Print("EverFrames positions reset.")
+end
+
+RegisterOptions = function()
+    local O, db = EC.Options, EF.db
+    O:Register("EverFrames", "EverFrames", "Player, target, focus, pet, boss and fallback group frames.", {
+        O.Header("Visibility"),
+        O.Toggle(db, "hideBlizzard", "Hide replaced Blizzard frames", "Reload after changing this setting.", true),
+        O.Header("Player and target"),
+        O.Range(db.frames.player, "width", "Player frame width", "Width of the player unit frame.", 100, 500, 10, true),
+        O.Range(db.frames.player, "height", "Player frame height", "Height of the player unit frame.", 20, 100, 2, true),
+        O.Range(db.frames.target, "width", "Target frame width", "Width of the target unit frame.", 100, 500, 10, true),
+        O.Range(db.frames.target, "height", "Target frame height", "Height of the target unit frame.", 20, 100, 2, true),
+        O.Header("Fallback raid"),
+        O.Range(db.raid, "perColumn", "Fallback raid rows", "Used only when EverHeal is not installed.", 1, 10, 1, true),
+        O.Header("Frame actions"),
+        O.Action("Unlock / lock frames", "Run /ef unlock or /ef lock to preview and move frames.", function()
+            SetUnlocked(not EF.unlocked)
+        end),
+        O.Action("Reset positions", "Return all configured frame anchors to defaults.", ResetPositions),
+    })
 end
 
 SLASH_EVERFRAMES1 = "/ef"

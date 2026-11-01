@@ -1,0 +1,11 @@
+test("bag search matches item names case-insensitively", function()
+    assertTrue(EverBags.MatchesSearch("Linen Cloth", "linen"))
+    assertTrue(EverBags.MatchesSearch("Linen Cloth", " CLOTH "))
+    assertFalse(EverBags.MatchesSearch("Linen Cloth", "silk"))
+end)
+
+test("empty or unavailable item names do not filter items", function()
+    assertTrue(EverBags.MatchesSearch("Linen Cloth", ""))
+    assertTrue(EverBags.MatchesSearch(nil, ""))
+    assertFalse(EverBags.MatchesSearch(nil, "linen"))
+end)

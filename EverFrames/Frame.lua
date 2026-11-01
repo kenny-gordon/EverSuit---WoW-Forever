@@ -38,11 +38,12 @@ function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
     f:SetClampedToScreen(true)
     f:SetMovable(true)
 
-    EC.Skin.Flat(f, { 0.05, 0.05, 0.05, 1 }, { 0, 0, 0, 1 })
+    EC.Skin.Flat(f, { 0.05, 0.05, 0.05, 1 }, { 0, 0, 0, 1 }, nil, EF.db)
 
-    local b = Px(1)
+    local b = EC.Visual:BorderSize(EF.db)
     local noPower = (cfg.powerHeight == 0)
-    local pw = noPower and 0 or Px(cfg.powerHeight or 4)
+    local pw = noPower and 0
+        or Px(EC.Visual:PowerHeight(cfg.powerHeight or 4, EF.db))
     f.noPower = noPower
 
     -- Health bar

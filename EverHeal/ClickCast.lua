@@ -12,6 +12,7 @@ EH.ClickCast = EH.ClickCast or {}
 ---------------------------------------------------------------------------
 local BUTTON_NUM = { left = 1, right = 2, middle = 3 }
 local MOD_ORDER  = { "shift", "ctrl", "alt" }
+local MODIFIERS  = { shift = true, ctrl = true, alt = true }
 
 -- All attribute prefixes in the order the engine builds them.
 local ALL_PREFIXES = {
@@ -36,13 +37,26 @@ local DEFAULTS = {
 -- "ctrl-alt-right" -> "ctrl-alt-", 2, "right"
 function EH.ClickCast:ParseCombo(combo)
     if type(combo) ~= "string" then return nil end
-    local btnName = combo:match("([^-]+)$")
+    combo = combo:lower()
+    if combo:match("^%-") or combo:match("%-$") or combo:find("%-%-")
+        or combo:find("[^%a%-]") then
+        return nil
+    end
+
+    local tokens = {}
+    for part in combo:gmatch("[^-]+") do
+        tokens[#tokens + 1] = part
+    end
+    local btnName = tokens[#tokens]
     local num = BUTTON_NUM[btnName]
-    if not num then return nil end
+    if not num or #tokens == 0 then return nil end
 
     local mods = {}
-    for part in combo:gmatch("([^-]+)") do
-        if part ~= btnName then mods[part] = true end
+    for i = 1, #tokens - 1 do
+        local part = tokens[i]
+        if not MODIFIERS[part] then return nil end
+        if mods[part] then return nil end
+        mods[part] = true
     end
     local parts = {}
     for _, m in ipairs(MOD_ORDER) do
@@ -123,12 +137,15 @@ end
 
 function EH.ClickCast:Set(combo, action)
     if not EH.db then return false end
+    if not self:ParseCombo(combo) then return false end
+    combo = combo:lower()
     EH.db.bindings[combo] = action
     self:ApplyAll()
     return true
 end
 
 function EH.ClickCast:Clear(combo)
+    if type(combo) == "string" then combo = combo:lower() end
     if not EH.db or not EH.db.bindings[combo] then return false end
     EH.db.bindings[combo] = nil
     self:ApplyAll()
@@ -137,6 +154,7 @@ end
 
 function EH.ClickCast:Get(combo)
     if not EH.db then return nil end
+    if type(combo) == "string" then combo = combo:lower() end
     return EH.db.bindings[combo] or DEFAULTS[combo]
 end
 
@@ -149,8 +167,10 @@ function EH.ClickCast:List()
         out[#out + 1] = string.format("%-16s -> %s%s",
             combo, action.type, v ~= "" and (" " .. v) or "")
     end
-    for combo, action in pairs(DEFAULTS) do addRow(combo, action) end
     local db = EH.db and EH.db.bindings
+    for combo, action in pairs(DEFAULTS) do
+        if not db or not db[combo] then addRow(combo, action) end
+    end
     if db then
         for combo, action in pairs(db) do addRow(combo, action) end
     end

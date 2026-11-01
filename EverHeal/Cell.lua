@@ -39,23 +39,42 @@ function EH:CreateCell(unit, index, parent, cfg, cellName)
     f:SetSize(Px(cfg.width), Px(cfg.height))
     f:SetClampedToScreen(true)
 
-    EC.Skin.Flat(f, { 0.05, 0.05, 0.05, 1 }, { 0, 0, 0, 1 })
+    EC.Skin.Flat(f, { 0.05, 0.05, 0.05, 1 }, { 0, 0, 0, 1 }, nil, EH.db)
 
-    local b = Px(1)
+    local b = EC.Visual:BorderSize(EH.db)
 
     -- Health bar
+    local noPower = cfg.powerHeight == 0
+    local powerHeight = noPower and 0
+        or Px(EC.Visual:PowerHeight(cfg.powerHeight or 3, EH.db))
+
     local health = EC.Media:CreateStatusBar(f)
     health:SetPoint("TOPLEFT", f, "TOPLEFT", b, -b)
-    health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b)
+    if noPower then
+        health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b)
+    else
+        health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b + powerHeight + b)
+    end
     health.bg = health:CreateTexture(nil, "BACKGROUND")
     health.bg:SetAllPoints(health)
     f.health = health
+
+    local power = EC.Media:CreateStatusBar(f)
+    power:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", b, b)
+    power:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b)
+    power:SetHeight(noPower and 1 or powerHeight)
+    power.bg = power:CreateTexture(nil, "BACKGROUND")
+    power.bg:SetAllPoints(power)
+    if noPower then power:Hide() end
+    f.power = power
+    f.noPower = noPower
 
     -- Text overlay (name + missing health)
     f.name, f.missing = UF.BuildTextOverlay(f, health, cfg)
 
     -- Unit events
-    for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE",
+    for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE",
+                          "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UNIT_NAME_UPDATE",
                           "UNIT_CONNECTION", "UNIT_IN_RANGE_UPDATE" }) do
         pcall(f.RegisterUnitEvent, f, ev, unit)
     end

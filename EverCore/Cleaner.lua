@@ -21,6 +21,9 @@ C.groups = {
     buffs    = { "BuffFrame", "DebuffFrame" },
     bars     = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight",
                  "MultiBarLeft", "MultiBarRight", "StanceBar", "PetActionBar" },
+    mainActionBar = { "MainActionBar" },
+    actionBars = { "MainMenuBar", "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight",
+                   "MultiBarLeft", "MultiBarRight" },
     bags     = { "BagsBar", "MicroMenu" },
 
     -- Blizzard bag frames. Separate group from "bags" (bag bar + micro menu)

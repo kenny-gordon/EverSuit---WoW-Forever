@@ -6,19 +6,48 @@ local EC = _G.EverCore
 _G.EverPlates = EP
 
 local defaults = {
+    enabled      = true,
     width       = 110,
     height      = 10,
     nameFontSize = 11,
     threatColor = true,
 }
 
+local function RefreshAll()
+    if not (C_NamePlate and type(C_NamePlate.GetNamePlates) == "function") then return end
+    for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
+        if plate.EverFrame then EP:UpdatePlate(plate.EverFrame) end
+    end
+end
+
 local function Setup()
     if EP.ready or InCombatLockdown() then return end
+    EP.db = EC:GetModuleDB("EverPlates", defaults)
+    EC.Options:Register("EverPlates", "EverPlates", "Event-driven nameplates with class, reaction and threat colors.", {
+        EC.Options.Header("Behavior"),
+        EC.Options.Toggle(EP.db, "enabled", "Enable EverPlates", "Reload after changing this setting.", true),
+        EC.Options.Toggle(EP.db, "threatColor", "Use threat colors", "Update threat coloring on visible plates.",
+            false, RefreshAll),
+        EC.Options.Header("Nameplate layout"),
+        EC.Options.Range(EP.db, "width", "Plate width", "Width of the nameplate health bar.", 60, 220, 5, true),
+        EC.Options.Range(EP.db, "height", "Plate height", "Height of the nameplate health bar.", 6, 32, 1, true),
+        EC.Options.Range(EP.db, "nameFontSize", "Name font size", "Size of the name displayed above each plate.", 8, 20, 1, true),
+        EC.Options.Header("Maintenance"),
+        EC.Options.Action("Reskin visible nameplates", "Re-apply the current style to all active plates.", function()
+            if C_NamePlate and type(C_NamePlate.GetNamePlates) == "function" then
+                for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
+                    if plate.namePlateUnitToken then
+                        EP:SkinPlate(plate, plate.namePlateUnitToken)
+                    end
+                end
+            end
+        end),
+    })
+    if not EP.db.enabled then return end
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then
         EC:Print("EverPlates: C_NamePlate is not available on this client.")
         return
     end
-    EP.db = EC:GetModuleDB("EverPlates", defaults)
     EP.ready = true
 
     EC:On("NAME_PLATE_UNIT_ADDED", function(_, unit)

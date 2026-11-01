@@ -77,20 +77,40 @@ end)
 ---------------------------------------------------------------------------
 local function ShowHelp()
     EC:Print("v" .. EC.version .. " commands:")
+    print("  /ever config [module] - open the Ever Suite options")
     print("  /ever probe  - report which APIs exist on this client")
     print("  /ever db     - show saved-variable persistence status")
-    print("  /ever reset  - reset this character's profile (then /reload)")
+    print("  /ever profile <name> - select or create a shared profile")
+    print("  /ever profiles       - list saved profiles")
+    print("  /ever reset  - reset this character's settings (then /reload)")
 end
 
 SLASH_EVERCORE1 = "/ever"
 SlashCmdList["EVERCORE"] = function(msg)
-    msg = (msg or ""):lower():match("^%s*(%S*)") or ""
-    if msg == "probe" then
+    local command, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+    command = (command or ""):lower()
+    if command == "config" then
+        EC.Options:Open(rest)
+    elseif command == "probe" then
         EC.Probe:Run()
-    elseif msg == "db" then
+    elseif command == "db" then
         EC.Database:PrintStatus()
-    elseif msg == "reset" then
+    elseif command == "profile" then
+        local ok, err = EC.Database:UseProfile(rest)
+        if ok then
+            EC:Print("Profile set to '" .. rest .. "'. Type /reload to apply.")
+            if EC.Options.root then EC.Options.root:Hide() end
+        else
+            EC:Print(err)
+        end
+    elseif command == "profiles" then
+        EC:Print("Saved profiles:")
+        for _, name in ipairs(EC.Database:ListProfiles()) do
+            print("  " .. name .. (name == EC.Database.profile and " (current)" or ""))
+        end
+    elseif command == "reset" then
         EC.Database:ResetProfile()
+        if EC.Options.root then EC.Options.root:Hide() end
     else
         ShowHelp()
     end

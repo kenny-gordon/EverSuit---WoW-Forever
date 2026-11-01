@@ -10,6 +10,8 @@ Core.lua
 Util.lua
 Database.lua
 Media.lua
+Visual.lua
+Options.lua
 UnitFrame.lua
 Cleaner.lua
 Probe.lua
