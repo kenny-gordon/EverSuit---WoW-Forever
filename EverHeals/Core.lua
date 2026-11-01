@@ -1,7 +1,6 @@
 -- EverHeals: setup, party and raid containers, click-cast wiring, /eh commands.
--- Party container: player + party1-4, shown in solo and party (hidden in raid).
+-- Party container: player + party1-4, hidden solo unless explicitly enabled.
 -- Raid container: raid1-40, shown only in raid.
--- In solo, only the player cell exists, so party container = single self-heal.
 -- All secure-attribute work happens out of combat; combat-time changes queue.
 local ADDON, EH = ...
 local EC = _G.EverCore
@@ -12,7 +11,8 @@ for i = 1, 40 do RAID_UNITS[i] = "raid" .. i end
 
 local PARTY_UNITS = { "player", "party1", "party2", "party3", "party4" }
 
-local PARTY_DRIVER = "[group:raid] hide; show"
+local PARTY_DRIVER = "[group:raid] hide; [group:party] show; hide"
+local SOLO_PARTY_DRIVER = "[group:raid] hide; show"
 local RAID_DRIVER  = "[group:raid] show; hide"
 
 local defaults = {
@@ -20,6 +20,7 @@ local defaults = {
     partyGrid = {
         width = 120, height = 36, spacing = 2, perColumn = 5, fontSize = 10,
         point = "LEFT", relPoint = "LEFT", x = 30, y = 0,
+        showSolo = false,
     },
     grid = {
         width = 72, height = 36, spacing = 2, perColumn = 5, fontSize = 10,
@@ -34,19 +35,20 @@ end
 for _, cfg in ipairs({ defaults.partyGrid, defaults.grid }) do
     cfg.auras = EC.DeepCopy(EC.Auras.defaults)
     cfg.auras.iconSize = 10
+    cfg.details = EC.DeepCopy(EC.UnitFrame.defaults)
+    cfg.cast = EC.DeepCopy(EC.CastBar.defaults)
+    cfg.powerHeight, cfg.display, cfg.nativeFallback = 0, "ever", true
 end
 
 ---------------------------------------------------------------------------
 -- Position helpers
 ---------------------------------------------------------------------------
 local function ApplyPosition(f, cfg)
-    f:ClearAllPoints()
-    f:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x, cfg.y)
+    EC.Layout:Place(f, cfg)
 end
 
 local function _SavePosition(f, cfg)
-    local point, _, relPoint, x, y = f:GetPoint()
-    cfg.point, cfg.relPoint, cfg.x, cfg.y = point, relPoint, x, y
+    EC.Layout:Save(f, cfg)
 end
 
 function EH:SavePosition()
@@ -56,43 +58,150 @@ function EH:SavePosition()
 end
 
 ---------------------------------------------------------------------------
--- Container builder
+-- Containers. Cells are created once and reconfigured; settings apply live.
 ---------------------------------------------------------------------------
-local function BuildContainer(key, units, cfg, driver)
-    local Px = EC.Px
-    local perColumn = cfg.perColumn or 5
-    local cols = math.ceil(#units / perColumn)
-    local w, h, sp = Px(cfg.width), Px(cfg.height + EC.Auras:GetHeight(cfg)), Px(cfg.spacing or 2)
+EH.containerPool, EH.nativeHidden = {}, {}
 
+local GRIDS = {
+    Party = { db = "partyGrid", units = PARTY_UNITS, capability = "partyFrames", native = "party", field = "partyContainer" },
+    Raid  = { db = "grid", units = RAID_UNITS, capability = "raidFrames", native = "raid", field = "raidContainer" },
+}
+local gridOrder = { "Party", "Raid" }
+
+local function Driver(key, cfg)
+    if key == "Raid" then return RAID_DRIVER end
+    return cfg.showSolo and SOLO_PARTY_DRIVER or PARTY_DRIVER
+end
+
+-- Hides native frames EverHeals replaces; restores only groups EverHeals hid itself.
+local function SetNative(group, hide)
+    if hide then
+        EH.nativeHidden[group] = true
+        EC.Cleaner:Hide(group)
+    elseif EH.nativeHidden[group] then
+        EH.nativeHidden[group] = nil
+        EC.Cleaner:Restore(group)
+    end
+end
+
+local function LayoutContainer(container, cfg, configure)
+    local Px = EC.Px
+    local cells = container.cells
+    local perColumn = cfg.perColumn or 5
+    local cols = math.ceil(#cells / perColumn)
+    local w, h, sp = Px(cfg.width), Px(cfg.height + EC.UnitFrame.ExtraHeight(cfg)), Px(cfg.spacing or 2)
+    container:SetSize(cols * w + (cols - 1) * sp, perColumn * h + (perColumn - 1) * sp)
+    for i, cell in ipairs(cells) do
+        if configure then EH:ConfigureCell(cell, cfg) end
+        local col = math.floor((i - 1) / perColumn)
+        local row = (i - 1) % perColumn
+        cell:ClearAllPoints()
+        cell:SetPoint("TOPLEFT", container, "TOPLEFT", col * (w + sp), -row * (h + sp))
+    end
+end
+
+local function BuildContainer(key, units, cfg)
     local container = CreateFrame("Frame", "EverHeals" .. key .. "Container", UIParent)
-    container:SetSize(cols * w + (cols - 1) * sp,
-                      perColumn * h + (perColumn - 1) * sp)
+    container.key, container.cells = key, {}
     container:SetMovable(true)
     container:SetClampedToScreen(true)
-    ApplyPosition(container, cfg)
     container:Hide()
 
     for i, unit in ipairs(units) do
-        local col = math.floor((i - 1) / perColumn)
-        local row = (i - 1) % perColumn
-        local cellName = "EverHeals" .. key .. i
-        local cell = EH:CreateCell(unit, i, container, cfg, cellName)
-        cell:SetPoint("TOPLEFT", container, "TOPLEFT",
-            col * (w + sp), -row * (h + sp))
+        local cell = EH:CreateCell(unit, i, container, cfg, "EverHeals" .. key .. i)
         cell.container = container
         cell.previewClass = EH.PREVIEW_CLASSES[((i - 1) % #EH.PREVIEW_CLASSES) + 1]
         cell.previewPct = 35 + ((i * 17) % 66)
+        container.cells[i] = cell
         EH.cells[#EH.cells + 1] = cell
         EH.ClickCast:Apply(cell)
-        RegisterUnitWatch(cell)
     end
-
-    if driver then
-        RegisterStateDriver(container, "visibility", driver)
-    else
-        container:Show()
-    end
+    LayoutContainer(container, cfg, false)
     return container
+end
+
+-- Shows a container's cells in their locked or preview state and (re)applies its visibility driver.
+local function ApplyVisibility(container)
+    if EH.unlocked then
+        UnregisterStateDriver(container, "visibility")
+        container:SetShown(EH.previewGroup == container.key)
+    else
+        RegisterStateDriver(container, "visibility", container.visibilityDriver)
+    end
+end
+
+local function ShowCells(container)
+    for _, cell in ipairs(container.cells) do
+        cell.preview = EH.unlocked
+        if EH.unlocked then
+            UnregisterUnitWatch(cell)
+            cell:Show()
+            EH.UpdateCell(cell)
+        else
+            RegisterUnitWatch(cell)
+        end
+    end
+end
+
+local function ApplyGrid(key)
+    local spec, db = GRIDS[key], EH.db
+    local cfg = db[spec.db]
+    local owned = Owns(spec.capability)
+    local container = EH[spec.field]
+    if owned and EC.UnitFrame.UsesEver(cfg) then
+        if container then
+            LayoutContainer(container, cfg, true)
+        else
+            container = EH.containerPool[key]
+            if container then
+                for _, cell in ipairs(container.cells) do EH:RegisterCellEvents(cell) end
+                LayoutContainer(container, cfg, true)
+            else
+                container = BuildContainer(key, spec.units, cfg)
+                EH.containerPool[key] = container
+            end
+            EH[spec.field] = container
+            ShowCells(container)
+        end
+        container.visibilityDriver = Driver(key, cfg)
+        ApplyVisibility(container)
+        ApplyPosition(container, cfg)
+    elseif container then
+        UnregisterStateDriver(container, "visibility")
+        for _, cell in ipairs(container.cells) do EH:DeactivateCell(cell) end
+        container:Hide()
+        EH[spec.field] = nil
+        container = nil
+    end
+    if owned then
+        SetNative(spec.native, EC.UnitFrame.HideNative(cfg, db.hideBlizzard,
+            container and EC.UnitFrame.FindUnavailable(container.cells, spec.native)))
+    end
+end
+
+local function ApplyNow(scope)
+    for _, key in ipairs(gridOrder) do
+        if not scope or scope == key then ApplyGrid(key) end
+    end
+end
+
+-- Applies saved settings to live grids. scope: "Party", "Raid" or nil (both).
+-- Secure cell changes wait for the end of combat.
+function EH:ApplySettings(scope)
+    if not EH.ready then return false end
+    return EC:ApplyWhenSafe("EverHeals:" .. (scope or "all"), function() ApplyNow(scope) end)
+end
+
+-- Cells belonging to grids that are currently active.
+local function ActiveCells()
+    local list = {}
+    for _, key in ipairs(gridOrder) do
+        local container = EH[GRIDS[key].field]
+        if container then
+            for _, cell in ipairs(container.cells) do list[#list + 1] = cell end
+        end
+    end
+    return list
 end
 
 ---------------------------------------------------------------------------
@@ -100,25 +209,9 @@ end
 ---------------------------------------------------------------------------
 local function Setup()
     if EH.ready or InCombatLockdown() then return end
-    local db = EC:GetModuleDB("EverHeals", defaults)
-    EH.db = db
+    EH.db = EC:GetModuleDB("EverHeals", defaults)
     EH.ClickCast:Normalize()
-
-    -- Party: shown solo and in party, hidden in raid.
-    if Owns("partyFrames") then
-        EH.partyContainer = BuildContainer("Party", PARTY_UNITS, db.partyGrid, PARTY_DRIVER)
-    end
-
-    -- Raid: shown only in raid.
-    if Owns("raidFrames") then
-        EH.raidContainer = BuildContainer("Raid", RAID_UNITS, db.grid, RAID_DRIVER)
-    end
-
-    if db.hideBlizzard then
-        if EH.partyContainer then EC.Cleaner:Hide("party") end
-        if EH.raidContainer then EC.Cleaner:Hide("raid") end
-    end
-
+    ApplyNow()
     EH.ready = true
 end
 
@@ -133,7 +226,6 @@ EC:On("PLAYER_REGEN_ENABLED", function()
         end
     end
 end)
-
 ---------------------------------------------------------------------------
 -- Unlock / lock (preview mode)
 ---------------------------------------------------------------------------
@@ -142,6 +234,7 @@ local function SetUnlocked(state, quiet, group)
         EC:PrintAs("EverHeals", "Can't change lock state in combat.")
         return
     end
+    if state and not EC:CanEnterMoveMode() then return false end
     if not EH.ready then
         EC:PrintAs("EverHeals", "Not ready yet (are you in combat?).")
         return
@@ -163,6 +256,7 @@ local function SetUnlocked(state, quiet, group)
         previewGroup = EH.partyContainer and "Party" or "Raid"
     end
     EH.unlocked = state
+    EH.previewGroup = state and previewGroup or nil
 
     if state then
         if EH.partyContainer then
@@ -175,7 +269,7 @@ local function SetUnlocked(state, quiet, group)
         end
     end
 
-    for _, cell in ipairs(EH.cells) do
+    for _, cell in ipairs(ActiveCells()) do
         if state then
             cell.preview = true
             UnregisterUnitWatch(cell)
@@ -189,8 +283,8 @@ local function SetUnlocked(state, quiet, group)
     end
 
     if not state then
-        if EH.partyContainer then RegisterStateDriver(EH.partyContainer, "visibility", PARTY_DRIVER) end
-        if EH.raidContainer then RegisterStateDriver(EH.raidContainer, "visibility", RAID_DRIVER) end
+        if EH.partyContainer then RegisterStateDriver(EH.partyContainer, "visibility", EH.partyContainer.visibilityDriver) end
+        if EH.raidContainer then RegisterStateDriver(EH.raidContainer, "visibility", EH.raidContainer.visibilityDriver) end
     end
 
     if not quiet then
@@ -249,10 +343,16 @@ local function GridOptions(list, label, path, d, maxPerColumn)
             return label .. " and its auras are handled by " .. (owner and owner.name or "Blizzard") .. "."
         end }
     list[#list + 1] = { type = "header", label = label, hidden = hidden }
+    local scope = path == "grid" and "Raid" or "Party"
+    local function apply() EH:ApplySettings(scope) end
     local function add(opt)
-        opt.reload = true
+        opt.apply = apply
         opt.hidden = hidden
         list[#list + 1] = opt
+    end
+    if path == "partyGrid" then
+        add({type = "toggle", key = path .. ".showSolo", label = "Show healing frame while solo",
+            desc = "Optional self-healing cell outside a group. Off by default to avoid a duplicate player frame."})
     end
     add({ type = "range", key = path .. ".width", label = "Cell width", min = 30, max = 400, default = d.width })
     add({ type = "range", key = path .. ".height", label = "Cell height", min = 10, max = 120, default = d.height })
@@ -260,14 +360,18 @@ local function GridOptions(list, label, path, d, maxPerColumn)
     add({ type = "range", key = path .. ".perColumn", label = "Cells per column", min = 1,
           max = maxPerColumn, default = d.perColumn })
     add({ type = "range", key = path .. ".fontSize", label = "Font size", min = 6, max = 24, default = d.fontSize })
-    EC.Auras:AppendOptions(list, path .. ".auras", hidden)
+    add({ type = "range", key = path .. ".powerHeight", label = "Power bar height", min = 0, max = 12,
+        default = 0, desc = "0 hides the bar; power text can still be shown." })
+    EC.UnitFrame.AppendOptions(list, path, hidden, nil, apply)
+    EC.CastBar:AppendOptions(list, path .. ".cast", hidden, apply)
+    EC.Auras:AppendOptions(list, path .. ".auras", hidden, apply)
 end
 
 local function BuildOptions()
     local list = {
         { type = "header", label = "General" },
         { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard party and raid frames",
-          reload = true },
+          apply = function() EH:ApplySettings() end },
         { type = "buttons", buttons = {
             { label = "Unlock party", width = 110, func = function() SetUnlocked(true, false, "party") end },
             { label = "Unlock raid", width = 110, func = function() SetUnlocked(true, false, "raid") end },
@@ -311,12 +415,9 @@ EC:RegisterModule("EverHeals", {
         end },
         { name = "hideblizzard", desc = "toggle hiding Blizzard party/raid frames", run = function()
             EH.db.hideBlizzard = not EH.db.hideBlizzard
-            EC:PrintAs("EverHeals", "Hide Blizzard party/raid frames: " .. tostring(EH.db.hideBlizzard)
-                .. " (takes effect on /reload).")
-            if EC.Options then
-                EC.Options:MarkReload()
-                EC.Options:Refresh()
-            end
+            EC:PrintAs("EverHeals", "Hide Blizzard party/raid frames: " .. tostring(EH.db.hideBlizzard) .. ".")
+            EH:ApplySettings()
+            if EC.Options then EC.Options:Refresh() end
         end },
     },
     examples = {

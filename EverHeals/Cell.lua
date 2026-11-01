@@ -2,7 +2,7 @@
 -- Each cell is a SecureUnitButtonTemplate + SecureActionButtonTemplate button,
 -- pre-configured out of combat, so click-casting works without taint in combat.
 -- Layout matches EverFrames: 1px border, class-colored health, name on left,
--- missing-health on right. All updaters come from EverCore/UnitFrame.lua.
+-- configurable health on right. All updaters come from EverCore/UnitFrame.lua.
 local ADDON, EH = ...
 _G.EverHeals = EH
 local EC = _G.EverCore
@@ -22,12 +22,70 @@ end
 -- Factory
 -- cellName: optional unique frame name (defaults to EverHealsCell<index>).
 ---------------------------------------------------------------------------
+-- Registers unit events; repeated when a deactivated grid returns.
+function EH:RegisterCellEvents(f)
+    for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE",
+                          "UNIT_CONNECTION", "UNIT_IN_RANGE_UPDATE", "UNIT_POWER_UPDATE",
+                          "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do
+        pcall(f.RegisterUnitEvent, f, ev, f.unit)
+    end
+    f:RegisterEvent("PLAYER_ENTERING_WORLD")
+    f:RegisterEvent("GROUP_ROSTER_UPDATE")
+    UF.RegisterStatusEvents(f)
+end
+
+-- Reapplies size, power and information settings to an existing cell.
+-- Secure cells: call out of combat only (EverHeals queues this through EC:ApplyWhenSafe).
+function EH:ConfigureCell(f, cfg)
+    f:SetSize(Px(cfg.width), Px(cfg.height))
+    local b = Px(1)
+    local powerHeight = math.min(cfg.powerHeight or 0, math.max(0, cfg.height - 4))
+    local health = f.health
+    health:ClearAllPoints()
+    health:SetPoint("TOPLEFT", f, "TOPLEFT", b, -b)
+    health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b + (powerHeight > 0 and Px(powerHeight) + b or 0))
+    if powerHeight > 0 then
+        if not f.power then
+            f.power = EC.Media:CreateStatusBar(f)
+            f.power:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", b, b)
+            f.power:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b)
+            f.power.bg = f.power:CreateTexture(nil, "BACKGROUND")
+            f.power.bg:SetAllPoints(f.power)
+        end
+        f.power:SetHeight(Px(powerHeight))
+        f.power:Show()
+        f.noPower = nil
+    elseif f.power then
+        f.power:Hide()
+        f.noPower = true
+    end
+
+    UF.Configure(f, cfg)
+    if f:IsShown() then EH.UpdateCell(f) end
+    return f
+end
+
+-- Deactivated cells keep their objects and click-cast attributes but stop all work.
+function EH:DeactivateCell(f)
+    UnregisterUnitWatch(f)
+    f:UnregisterAllEvents()
+    if f.castBarFrame then
+        f.castBarFrame:UnregisterAllEvents()
+        EC.CastBar:Stop(f.castBarFrame)
+    end
+    f.castBar = nil
+    EC.Auras:Disable(f)
+    f.preview = nil
+    f:Hide()
+end
+
 function EH:CreateCell(unit, index, parent, cfg, cellName)
     local f = CreateFrame("Button",
         cellName or ("EverHealsCell" .. index),
         parent or UIParent,
         "SecureUnitButtonTemplate,SecureActionButtonTemplate")
     f.unit = unit
+    f.nativeGroup = unit:match("^raid") and "raid" or "party"
     f.index = index
     f.fadeRange = true
 
@@ -36,33 +94,21 @@ function EH:CreateCell(unit, index, parent, cfg, cellName)
     f:SetAttribute("*type1", "target")
     f:SetAttribute("*type2", "togglemenu")
     f:RegisterForClicks("AnyUp")
-    f:SetSize(Px(cfg.width), Px(cfg.height))
     f:SetClampedToScreen(true)
 
-    EC.Skin.Flat(f, { 0.05, 0.05, 0.05, 1 }, { 0, 0, 0, 1 })
-
-    local b = Px(1)
+    EC.Skin.Flat(f, EC.Skin.colors.surface)
 
     -- Health bar
     local health = EC.Media:CreateStatusBar(f)
-    health:SetPoint("TOPLEFT", f, "TOPLEFT", b, -b)
-    health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b)
     health.bg = health:CreateTexture(nil, "BACKGROUND")
     health.bg:SetAllPoints(health)
     f.health = health
 
-    -- Text overlay (name + missing health)
+    -- Text overlay (name + missing health); the rest is applied by ConfigureCell.
     f.name, f.missing = UF.BuildTextOverlay(f, health, cfg)
-    f.auras = EC.Auras:Create(f, unit, cfg)
-
-    -- Unit events
-    for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE",
-                          "UNIT_CONNECTION", "UNIT_IN_RANGE_UPDATE" }) do
-        pcall(f.RegisterUnitEvent, f, ev, unit)
-    end
-    f:RegisterEvent("PLAYER_ENTERING_WORLD")
-    f:RegisterEvent("GROUP_ROSTER_UPDATE")
+    EH:RegisterCellEvents(f)
     f:SetScript("OnEvent", UF.OnEvent)
+    f:SetScript("OnShow", EH.UpdateCell)
 
     -- Tooltip
     f:SetScript("OnEnter", function(self)
@@ -87,5 +133,6 @@ function EH:CreateCell(unit, index, parent, cfg, cellName)
         end
     end)
 
+    EH:ConfigureCell(f, cfg)
     return f
 end

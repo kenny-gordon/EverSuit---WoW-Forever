@@ -79,7 +79,7 @@ function EH:BuildBindingEditor(parent, width)
     local function Feedback(text, ok)
         feedback:SetText(text or "")
         if ok == false then
-            feedback:SetTextColor(1, 0.4, 0.4, 1)
+            UI.SetColor(feedback, { 1, 0.4, 0.4, 1 })
         else
             UI.SetColor(feedback, C.accent)
         end
@@ -140,7 +140,7 @@ function EH:BuildBindingEditor(parent, width)
         line:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
         line:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
         line:SetHeight(EC.Px(1))
-        line:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
+        UI.SetTextureColor(line, C.line)
         row.combo = UI.Text(row, "", 12, C.accent)
         row.combo:SetPoint("LEFT", row, "LEFT", 0, 0)
         row.combo:SetWidth(S(140))

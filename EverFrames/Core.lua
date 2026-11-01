@@ -13,25 +13,34 @@ local defaults = {
         targettarget = { point = "CENTER", relPoint = "CENTER", x = 260,  y = -270, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
         pet          = { point = "CENTER", relPoint = "CENTER", x = -260, y = -270, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
         focus        = { point = "CENTER", relPoint = "CENTER", x = 0,    y = -300, width = 220, height = 30, powerHeight = 4 },
+        focustarget  = { point = "CENTER", relPoint = "CENTER", x = 0,    y = -350, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
     },
     party = { point = "LEFT",    relPoint = "LEFT",    x = 30,  y = 0,   width = 170, height = 40, powerHeight = 3, spacing = 2, fontSize = 11 },
     raid  = { point = "LEFT",    relPoint = "LEFT",    x = 30,  y = 0,   width = 96,  height = 38, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 10 },
     boss  = { point = "RIGHT",   relPoint = "RIGHT",   x = -30, y = 150, width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
 }
 
-local singles = { "player", "pet", "target", "targettarget", "focus" }
+local singles = { "player", "pet", "target", "targettarget", "focus", "focustarget" }
 local groupOrder = { "Party", "Raid", "Boss" }
-for _, cfg in pairs(defaults.frames) do cfg.auras = EC.DeepCopy(EC.Auras.defaults) end
-for _, key in ipairs(groupOrder) do defaults[key:lower()].auras = EC.DeepCopy(EC.Auras.defaults) end
+local function InformationDefaults(cfg, casts)
+    cfg.auras = EC.DeepCopy(EC.Auras.defaults)
+    cfg.details = EC.DeepCopy(EC.UnitFrame.defaults)
+    cfg.cast = EC.DeepCopy(EC.CastBar.defaults)
+    cfg.cast.enabled = casts or false
+    cfg.display, cfg.nativeFallback = "ever", true
+end
+for unit, cfg in pairs(defaults.frames) do
+    InformationDefaults(cfg, unit == "target" or unit == "focus")
+    cfg.cast.above = true
+end
+for _, key in ipairs(groupOrder) do InformationDefaults(defaults[key:lower()], key == "Boss") end
 
 local function ApplyPosition(f, cfg)
-    f:ClearAllPoints()
-    f:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x, cfg.y)
+    EC.Layout:Place(f, cfg)
 end
 
 local function SavePosition(f, cfg)
-    local point, _, relPoint, x, y = f:GetPoint()
-    cfg.point, cfg.relPoint, cfg.x, cfg.y = point, relPoint, x, y
+    EC.Layout:Save(f, cfg)
 end
 
 local function MakeUnits(prefix, count)
@@ -45,42 +54,170 @@ local function Owns(capability)
 end
 
 ---------------------------------------------------------------------------
--- Group builder
+-- Frame pools. Frames are created once and reconfigured; settings apply live.
 ---------------------------------------------------------------------------
-local function BuildGroup(key, units, cfg, driver, opts)
-    local Px = EC.Px
-    local perColumn = (key == "Raid") and (cfg.perColumn or 5) or #units
-    if key ~= "Raid" then perColumn = #units end
-    local cols = math.ceil(#units / perColumn)
-    local w, h, sp = Px(cfg.width), Px(cfg.height + EC.Auras:GetHeight(cfg)), Px(cfg.spacing or 2)
+EF.pool, EF.groupPool, EF.nativeHidden = {}, {}, {}
 
+local GROUPS = {
+    Party = { db = "party", units = MakeUnits("party", 4), capability = "partyFrames",
+              driver = "[group:raid] hide; [group:party] show; hide", opts = { fadeRange = true, roster = true } },
+    Raid  = { db = "raid", units = MakeUnits("raid", 40), capability = "raidFrames",
+              driver = "[group:raid] show; hide", opts = { fadeRange = true, roster = true } },
+    Boss  = { db = "boss", units = MakeUnits("boss", 5), opts = { boss = true } },
+}
+
+-- Hides native frames EverFrames replaces; restores only groups EverFrames hid itself.
+local function SetNative(group, hide)
+    if hide then
+        EF.nativeHidden[group] = true
+        EC.Cleaner:Hide(group)
+    elseif EF.nativeHidden[group] then
+        EF.nativeHidden[group] = nil
+        EC.Cleaner:Restore(group)
+    end
+end
+
+-- Shows a (re)activated frame in its locked or preview state.
+local function ShowFrame(f, alwaysShown)
+    f.preview = EF.unlocked
+    if EF.unlocked or alwaysShown then
+        UnregisterUnitWatch(f)
+        f:Show()
+    else
+        RegisterUnitWatch(f)
+    end
+end
+
+local function ApplySingle(unit)
+    local db = EF.db
+    local cfg = db.frames[unit]
+    local f = EF.frames[unit]
+    if EC.UnitFrame.UsesEver(cfg) then
+        if f then
+            EF:ConfigureUnitFrame(f, cfg)
+        else
+            f = EF.pool[unit]
+            if f then
+                EF:RegisterFrameEvents(f)
+                EF:ConfigureUnitFrame(f, cfg)
+            else
+                f = EF:CreateUnitFrame(unit, "EverFrames" .. (unit:gsub("^%l", string.upper)), cfg)
+                EF.pool[unit] = f
+            end
+            f.OnMoved = function(self) SavePosition(self, cfg) end
+            EF.frames[unit] = f
+            ShowFrame(f, unit == "player")
+            if f:IsShown() then EF.UpdateAll(f) end
+        end
+        ApplyPosition(f, cfg)
+    elseif f then
+        EF:DeactivateUnitFrame(f)
+        EF.frames[unit] = nil
+    end
+    SetNative(unit, EC.UnitFrame.HideNative(cfg, db.hideBlizzard, EF.frames[unit]))
+end
+
+local function BuildGroup(key, spec, cfg)
     local c = CreateFrame("Frame", "EverFrames" .. key .. "Container", UIParent)
-    c:SetSize(cols * w + (cols - 1) * sp, perColumn * h + (perColumn - 1) * sp)
     c:SetMovable(true)
     c:SetClampedToScreen(true)
-    ApplyPosition(c, cfg)
     c.OnMoved = function(self) SavePosition(self, cfg) end
-
-    local g = { container = c, frames = {}, driver = driver, cfg = cfg }
-
-    for i, unit in ipairs(units) do
-        local f = EF:CreateUnitFrame(unit, "EverFrames" .. key .. i, cfg, c, opts)
-        local col = math.floor((i - 1) / perColumn)
-        local row = (i - 1) % perColumn
-        f:SetPoint("TOPLEFT", c, "TOPLEFT", col * (w + sp), -row * (h + sp))
+    local g = { key = key, container = c, frames = {}, driver = spec.driver, cfg = cfg }
+    for i, unit in ipairs(spec.units) do
+        local f = EF:CreateUnitFrame(unit, "EverFrames" .. key .. i, cfg, c, spec.opts)
         f.container = c
         f.previewClass = EF.PREVIEW_CLASSES[((i - 1) % #EF.PREVIEW_CLASSES) + 1]
         f.previewPct = 35 + ((i * 17) % 66)
         g.frames[i] = f
-        RegisterUnitWatch(f)
-    end
-
-    if driver then
-        RegisterStateDriver(c, "visibility", driver)
-    else
-        c:Show()
     end
     return g
+end
+
+-- Sizes the container and places every member from the current settings.
+local function LayoutGroup(g, cfg, configure)
+    local Px = EC.Px
+    local count = #g.frames
+    local perColumn = (g.key == "Raid") and math.min(count, cfg.perColumn or 5) or count
+    local cols = math.ceil(count / perColumn)
+    local w, h, sp = Px(cfg.width), Px(cfg.height + EC.UnitFrame.ExtraHeight(cfg)), Px(cfg.spacing or 2)
+    g.container:SetSize(cols * w + (cols - 1) * sp, perColumn * h + (perColumn - 1) * sp)
+    for i, f in ipairs(g.frames) do
+        if configure then EF:ConfigureUnitFrame(f, cfg) end
+        local col = math.floor((i - 1) / perColumn)
+        local row = (i - 1) % perColumn
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", g.container, "TOPLEFT", col * (w + sp), -row * (h + sp))
+    end
+end
+
+local function ShowGroup(g)
+    for _, f in ipairs(g.frames) do ShowFrame(f) end
+    if g.driver then
+        if EF.unlocked then
+            UnregisterStateDriver(g.container, "visibility")
+            g.container:SetShown(g.key == EF.previewGroup)
+        else
+            RegisterStateDriver(g.container, "visibility", g.driver)
+        end
+    else
+        g.container:Show()
+    end
+end
+
+local function HideGroup(g)
+    if g.driver then UnregisterStateDriver(g.container, "visibility") end
+    for _, f in ipairs(g.frames) do EF:DeactivateUnitFrame(f) end
+    g.container:Hide()
+end
+
+local function ApplyGroup(key)
+    local spec = GROUPS[key]
+    local db = EF.db
+    local cfg = db[spec.db]
+    local owned = not spec.capability or Owns(spec.capability)
+    local g = EF.groups[key]
+    if owned and EC.UnitFrame.UsesEver(cfg) then
+        if g then
+            LayoutGroup(g, cfg, true)
+        else
+            g = EF.groupPool[key]
+            if g then
+                for _, f in ipairs(g.frames) do EF:RegisterFrameEvents(f) end
+                LayoutGroup(g, cfg, true)
+            else
+                g = BuildGroup(key, spec, cfg)
+                EF.groupPool[key] = g
+                LayoutGroup(g, cfg, false)
+            end
+            EF.groups[key] = g
+            ShowGroup(g)
+        end
+        ApplyPosition(g.container, cfg)
+    elseif g then
+        HideGroup(g)
+        EF.groups[key] = nil
+        g = nil
+    end
+    if owned then
+        SetNative(spec.db, EC.UnitFrame.HideNative(cfg, db.hideBlizzard,
+            g and EC.UnitFrame.FindUnavailable(g.frames)))
+    end
+end
+
+local function ApplyNow(scope)
+    for _, unit in ipairs(singles) do
+        if not scope or scope == "frames." .. unit then ApplySingle(unit) end
+    end
+    for _, key in ipairs(groupOrder) do
+        if not scope or scope == GROUPS[key].db then ApplyGroup(key) end
+    end
+end
+
+-- Applies saved settings to live frames. scope: "frames.<unit>", "party", "raid", "boss" or nil (all).
+-- Secure frame changes wait for the end of combat.
+function EF:ApplySettings(scope)
+    if not EF.ready then return false end
+    return EC:ApplyWhenSafe("EverFrames:" .. (scope or "all"), function() ApplyNow(scope) end)
 end
 
 ---------------------------------------------------------------------------
@@ -88,54 +225,13 @@ end
 ---------------------------------------------------------------------------
 local function Setup()
     if EF.ready or InCombatLockdown() then return end
-    local db = EC:GetModuleDB("EverFrames", defaults)
-    EF.db = db
-
-    for _, unit in ipairs(singles) do
-        local cfg = db.frames[unit]
-        local fname = "EverFrames" .. (unit:gsub("^%l", string.upper))
-        local f = EF:CreateUnitFrame(unit, fname, cfg)
-        ApplyPosition(f, cfg)
-        f.OnMoved = function(self) SavePosition(self, cfg) end
-        EF.frames[unit] = f
-
-        if unit == "player" then
-            f:Show()
-        else
-            RegisterUnitWatch(f)
-        end
-    end
-
-    if Owns("partyFrames") then
-        EF.groups.Party = BuildGroup("Party", MakeUnits("party", 4), db.party,
-            "[group:raid] hide; [group:party] show; hide",
-            { fadeRange = true, roster = true })
-    end
-    if Owns("raidFrames") then
-        EF.groups.Raid = BuildGroup("Raid", MakeUnits("raid", 40), db.raid,
-            "[group:raid] show; hide",
-            { fadeRange = true, roster = true })
-    end
-
-    -- Boss: each frame appears when its boss unit exists.
-    EF.groups.Boss = BuildGroup("Boss", MakeUnits("boss", 5), db.boss, nil, { boss = true })
-
-    if db.hideBlizzard then
-        local groups = { "player", "pet", "target", "focus", "boss" }
-        if Owns("partyFrames") then groups[#groups + 1] = "party" end
-        if Owns("raidFrames") then groups[#groups + 1] = "raid" end
-        for _, group in ipairs(groups) do
-            EC.Cleaner:Hide(group)
-        end
-    end
-
+    EF.db = EC:GetModuleDB("EverFrames", defaults)
+    ApplyNow()
     EF.ready = true
 end
 
 EC:On("PLAYER_LOGIN", Setup)
-EC:On("PLAYER_REGEN_ENABLED", Setup) -- if we logged in during combat
-
----------------------------------------------------------------------------
+EC:On("PLAYER_REGEN_ENABLED", Setup) -- if we logged in during combat---------------------------------------------------------------------------
 -- Unlock / lock (preview mode)
 ---------------------------------------------------------------------------
 local function SetUnlocked(state, quiet, group)
@@ -143,6 +239,7 @@ local function SetUnlocked(state, quiet, group)
         EC:PrintAs("EverFrames", "Can't change lock state in combat.")
         return
     end
+    if state and not EC:CanEnterMoveMode() then return false end
     local previewGroup = EC.UnitFrame.PreviewGroup(group)
     if state and not previewGroup then
         EC:PrintAs("EverFrames", "Usage: /ef unlock [party|raid]")
@@ -153,7 +250,7 @@ local function SetUnlocked(state, quiet, group)
         return false
     end
     EF.unlocked = state
-
+    EF.previewGroup = state and previewGroup or nil
     for _, unit in ipairs(singles) do
         local f = EF.frames[unit]
         if f then
@@ -226,14 +323,16 @@ end
 ---------------------------------------------------------------------------
 local FRAME_LABELS = {
     player = "Player", target = "Target", targettarget = "Target of target",
-    pet = "Pet", focus = "Focus",
+    pet = "Pet", focus = "Focus", focustarget = "Focus target",
 }
 
 local function SizeOptions(list, label, path, d, extra)
     list[#list + 1] = { type = "header", label = label, hidden = extra and extra.hidden }
+    local hidden = extra and extra.hidden
+    local function apply() EF:ApplySettings(path) end
     local function add(opt)
-        opt.reload = true
-        opt.hidden = extra and extra.hidden
+        opt.apply = apply
+        opt.hidden = hidden
         list[#list + 1] = opt
     end
     add({ type = "range", key = path .. ".width", label = "Width", min = 40, max = 600, default = d.width })
@@ -250,7 +349,9 @@ local function SizeOptions(list, label, path, d, extra)
         add({ type = "range", key = path .. ".perColumn", label = "Frames per column", min = 1, max = 40,
               default = d.perColumn })
     end
-    EC.Auras:AppendOptions(list, path .. ".auras", extra and extra.hidden)
+    EC.UnitFrame.AppendOptions(list, path, hidden, nil, apply)
+    EC.CastBar:AppendOptions(list, path .. ".cast", hidden, apply)
+    EC.Auras:AppendOptions(list, path .. ".auras", hidden, apply)
 end
 
 local function BuildOptions()
@@ -258,8 +359,9 @@ local function BuildOptions()
     local raidHidden = function() return not Owns("raidFrames") end
     local list = {
         { type = "header", label = "General" },
-        { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard unit frames", reload = true,
-          desc = "Hides the default frames that EverFrames replaces." },
+        { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard unit frames",
+          apply = function() EF:ApplySettings() end,
+          desc = "Hides default frames in Ever display mode. Blizzard/Both and API fallbacks retain native detail." },
         { type = "buttons", buttons = {
             { label = "Unlock", func = function() SetUnlocked(true) end,
               desc = "Preview every frame and drag them into place." },
@@ -272,7 +374,7 @@ local function BuildOptions()
             { label = "Preview raid", width = 140, func = function() SetUnlocked(true, false, "raid") end },
         } },
     }
-    for _, unit in ipairs({ "player", "target", "targettarget", "pet", "focus" }) do
+    for _, unit in ipairs({ "player", "target", "targettarget", "pet", "focus", "focustarget" }) do
         SizeOptions(list, FRAME_LABELS[unit], "frames." .. unit, defaults.frames[unit])
     end
     for _, entry in ipairs({ { "Party", "partyFrames" }, { "Raid", "raidFrames" } }) do

@@ -1,6 +1,6 @@
 -- EverFrames: the flat unit frame factory.
 -- Layout: 1px border, health bar, 1px gap, thin power sliver (optional).
--- Name is left-aligned, missing health is right-aligned (e.g. -3869).
+-- Name and health text default to left/right alignment; detail is configurable.
 -- All updaters live in EverCore/UnitFrame.lua; this file builds the frames.
 local ADDON, EF = ...
 _G.EverFrames = EF
@@ -25,53 +25,9 @@ end
 -- opts: fadeRange (dim when out of range), roster (refresh on roster change),
 --       boss (refresh on boss engage)
 ---------------------------------------------------------------------------
-function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
-    opts = opts or {}
-    local f = CreateFrame("Button", name, parent or UIParent, "SecureUnitButtonTemplate")
-    f.unit = unit
-    f.fadeRange = opts.fadeRange
-    f:SetAttribute("unit", unit)
-    f:SetAttribute("*type1", "target")
-    f:SetAttribute("*type2", "togglemenu")
-    f:RegisterForClicks("AnyUp")
-    f:SetSize(Px(cfg.width), Px(cfg.height))
-    f:SetClampedToScreen(true)
-    f:SetMovable(true)
-
-    EC.Skin.Flat(f, { 0.05, 0.05, 0.05, 1 }, { 0, 0, 0, 1 })
-
-    local b = Px(1)
-    local noPower = (cfg.powerHeight == 0)
-    local pw = noPower and 0 or Px(cfg.powerHeight or 4)
-    f.noPower = noPower
-
-    -- Health bar
-    local health = EC.Media:CreateStatusBar(f)
-    health:SetPoint("TOPLEFT", f, "TOPLEFT", b, -b)
-    if noPower then
-        health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b)
-    else
-        health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b + pw + b)
-    end
-    health.bg = health:CreateTexture(nil, "BACKGROUND")
-    health.bg:SetAllPoints(health)
-    f.health = health
-
-    -- Power sliver
-    local power = EC.Media:CreateStatusBar(f)
-    power:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", b, b)
-    power:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b)
-    power:SetHeight(noPower and 1 or pw)
-    power.bg = power:CreateTexture(nil, "BACKGROUND")
-    power.bg:SetAllPoints(power)
-    if noPower then power:Hide() end
-    f.power = power
-
-    -- Text overlay (name + missing health)
-    f.name, f.missing = UF.BuildTextOverlay(f, health, cfg)
-    f.auras = EC.Auras:Create(f, unit, cfg)
-
-    -- Events
+-- Registers the frame's own unit events; repeated after a deactivated frame returns.
+function EF:RegisterFrameEvents(f)
+    local unit, opts = f.unit, f.opts
     for _, ev in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE",
                           "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UNIT_NAME_UPDATE",
                           "UNIT_CONNECTION", "UNIT_IN_RANGE_UPDATE" }) do
@@ -84,9 +40,91 @@ function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
         f:RegisterEvent("PLAYER_TARGET_CHANGED")
         pcall(f.RegisterUnitEvent, f, "UNIT_TARGET", "target")
     end
+    if unit == "focustarget" then
+        f:RegisterEvent("PLAYER_FOCUS_CHANGED")
+        UF.Try("UNIT_TARGET", f.RegisterUnitEvent, f, "UNIT_TARGET", "focus")
+    end
     if unit == "pet" then pcall(f.RegisterUnitEvent, f, "UNIT_PET", "player") end
     if opts.roster then f:RegisterEvent("GROUP_ROSTER_UPDATE") end
     if opts.boss then pcall(f.RegisterEvent, f, "INSTANCE_ENCOUNTER_ENGAGE_UNIT") end
+    UF.RegisterStatusEvents(f)
+end
+
+-- Reapplies size, bars and every information surface to an existing frame.
+-- Secure frames: call out of combat only (EverFrames queues this through EC:ApplyWhenSafe).
+function EF:ConfigureUnitFrame(f, cfg)
+    f.cfg = cfg
+    f:SetSize(Px(cfg.width), Px(cfg.height))
+
+    local b = Px(1)
+    local powerHeight = math.min(cfg.powerHeight or 4, math.max(0, cfg.height - 4))
+    local noPower = (powerHeight == 0)
+    local pw = Px(powerHeight)
+    f.noPower = noPower
+
+    local health = f.health
+    health:ClearAllPoints()
+    health:SetPoint("TOPLEFT", f, "TOPLEFT", b, -b)
+    if noPower then
+        health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b)
+    else
+        health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b + pw + b)
+    end
+    f.power:SetHeight(noPower and 1 or pw)
+    f.power:SetShown(not noPower)
+
+    UF.Configure(f, cfg)
+    if f:IsShown() then EF.UpdateAll(f) end
+    return f
+end
+
+-- Deactivated frames keep their objects (WoW frames cannot be destroyed) but stop all work.
+function EF:DeactivateUnitFrame(f)
+    UnregisterUnitWatch(f)
+    f:UnregisterAllEvents()
+    if f.castBarFrame then
+        f.castBarFrame:UnregisterAllEvents()
+        EC.CastBar:Stop(f.castBarFrame)
+    end
+    f.castBar = nil
+    EC.Auras:Disable(f)
+    f.preview = nil
+    f:Hide()
+end
+
+function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
+    opts = opts or {}
+    local f = CreateFrame("Button", name, parent or UIParent, "SecureUnitButtonTemplate")
+    f.unit = unit
+    f.opts = opts
+    f.nativeGroup = unit:match("^(party)") or unit:match("^(raid)") or unit:match("^(boss)") or unit
+    f.fadeRange = opts.fadeRange
+    f:SetAttribute("unit", unit)
+    f:SetAttribute("*type1", "target")
+    f:SetAttribute("*type2", "togglemenu")
+    f:RegisterForClicks("AnyUp")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+
+    EC.Skin.Flat(f, EC.Skin.colors.surface)
+
+    -- Health bar
+    local health = EC.Media:CreateStatusBar(f)
+    health.bg = health:CreateTexture(nil, "BACKGROUND")
+    health.bg:SetAllPoints(health)
+    f.health = health
+
+    -- Power sliver
+    local power = EC.Media:CreateStatusBar(f)
+    power:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", Px(1), Px(1))
+    power:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -Px(1), Px(1))
+    power.bg = power:CreateTexture(nil, "BACKGROUND")
+    power.bg:SetAllPoints(power)
+    f.power = power
+
+    -- Text overlay (name + missing health); the rest is applied by ConfigureUnitFrame.
+    f.name, f.missing = UF.BuildTextOverlay(f, health, cfg)
+    EF:RegisterFrameEvents(f)
     f:SetScript("OnEvent", UF.OnEvent)
     f:SetScript("OnShow", EF.UpdateAll)
 
@@ -113,5 +151,6 @@ function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
         if target.OnMoved then target:OnMoved() end
     end)
 
+    EF:ConfigureUnitFrame(f, cfg)
     return f
 end

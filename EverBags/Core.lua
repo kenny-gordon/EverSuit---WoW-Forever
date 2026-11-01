@@ -24,34 +24,53 @@ local defaults = {
 -- Position
 ---------------------------------------------------------------------------
 local function ApplyPosition(f, cfg)
-    f:ClearAllPoints()
-    f:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x, cfg.y)
+    EC.Layout:Place(f, cfg)
 end
 
 function EB:SavePosition()
     if not EB.window or not EB.db then return end
-    local point, _, relPoint, x, y = EB.window:GetPoint()
-    EB.db.point, EB.db.relPoint, EB.db.x, EB.db.y = point, relPoint, x, y
+    EC.Layout:Save(EB.window, EB.db)
 end
 
 ---------------------------------------------------------------------------
--- Setup
+-- Setup and live settings
 ---------------------------------------------------------------------------
+local function ApplyNow()
+    local db = EB.db
+    EB.layoutCfg = EC.DeepCopy(db)
+    EB.active = db.enabled and true or false
+    if EB.active and not EB.window then
+        EB.window = EB:CreateWindow()
+        ApplyPosition(EB.window, db)
+        EB:Rebuild()
+        EB.window:Hide()
+    end
+    if EB.window then
+        if EB.active then
+            EB:Restyle()
+        else
+            EB.unlocked, EB.shownForMove = nil, nil
+            EB.window:Hide()
+        end
+    end
+    -- Blizzard's bag frames lose their events when hidden, so hiding is live
+    -- but showing them again waits for a reload.
+    if EB.active and db.hideBlizzard and not EB.blizzardHidden then
+        EC.Cleaner:Hide("containerFrames")
+        EC.Cleaner:Hide("bags")
+        EB.blizzardHidden = true
+    end
+end
+
+function EB:ApplySettings()
+    if not EB.db then return end
+    return EC:ApplyWhenSafe("EverBags", ApplyNow)
+end
+
 local function Setup()
     if EB.ready or InCombatLockdown() then return end
     EB.db = EC:GetModuleDB("EverBags", defaults)
-    if not EB.db.enabled then return end
-
-    EB.window = EB:CreateWindow()
-    ApplyPosition(EB.window, EB.db)
-    EB:Rebuild()
-    EB.window:Hide()
-
-    if EB.db.hideBlizzard then
-        EC.Cleaner:Hide("containerFrames")
-        EC.Cleaner:Hide("bags")
-    end
-
+    ApplyNow()
     EB.ready = true
 end
 
@@ -64,7 +83,7 @@ EC:On("PLAYER_REGEN_ENABLED", Setup)
 ---------------------------------------------------------------------------
 local function RefreshVisible()
     if not (EB.window and EB.window:IsShown()) then return end
-    if InCombatLockdown() and EB.db.compact then
+    if InCombatLockdown() and EB.layoutCfg.compact then
         for _, s in ipairs(EB.window.slots) do
             if s.bag then EB:UpdateSlot(s, s.bag, s.bagSlot) end
         end
@@ -86,7 +105,7 @@ end)
 -- Sync with the Blizzard bag keybind.
 if type(ToggleAllBags) == "function" then
     pcall(hooksecurefunc, "ToggleAllBags", function()
-        if not EB.window then return end
+        if not EB.active or not EB.window then return end
         EB.shownForMove = nil
         if EB.window:IsShown() then
             EB.window:Hide()
@@ -105,6 +124,7 @@ local function SetUnlocked(state, quiet)
         EC:PrintAs("EverBags", "Can't change lock state in combat.")
         return
     end
+    if state and not EC:CanEnterMoveMode() then return false end
     EB.unlocked = state
     -- The window has to be visible to be dragged; close it again on lock
     -- only if unlocking is what opened it.
@@ -144,7 +164,7 @@ local function SortBags()
 end
 
 local function ToggleWindow()
-    if not EB.window then
+    if not EB.active or not EB.window then
         EC:PrintAs("EverBags", "The bag window is disabled. Enable it on the EverBags options page.")
         return
     end
@@ -158,20 +178,20 @@ local function ToggleWindow()
 end
 
 local function ToggleCompact()
-    EB.db.compact = not EB.db.compact
+    EC.Options:SetOption("EverBags", "compact", not EB.db.compact)
     EC:PrintAs("EverBags", "One-bag compression: " .. tostring(EB.db.compact))
-    if EB.window and EB.window:IsShown() then EB:Rebuild() end
-    if EC.Options then EC.Options:Refresh() end
 end
 
+local function NeedsRestore(value)
+    return not value and EB.blizzardHidden
+end
+local RESTORE_NOTE = "Hiding Blizzard bags is immediate; showing them again requires a UI reload."
+
 local function ToggleHideBlizzard()
-    EB.db.hideBlizzard = not EB.db.hideBlizzard
-    EC:PrintAs("EverBags", "Hide Blizzard bag UI: " .. tostring(EB.db.hideBlizzard)
-        .. " (takes effect on /reload).")
-    if EC.Options then
-        EC.Options:MarkReload()
-        EC.Options:Refresh()
-    end
+    local value = not EB.db.hideBlizzard
+    EC.Options:SetOption("EverBags", "hideBlizzard", value)
+    EC:PrintAs("EverBags", "Hide Blizzard bag UI: " .. tostring(value)
+        .. (NeedsRestore(value) and " (Blizzard's bags return after /reload)." or "."))
 end
 
 local function Diagnostics()
@@ -188,11 +208,8 @@ local function Diagnostics()
     print("  ITEM_QUALITY_COLORS:                 " .. tostring(ITEM_QUALITY_COLORS ~= nil))
 end
 
--- Spacing and slots per row are read on every layout; slots are secure
--- buttons, so re-layout waits until combat ends.
-local function LiveLayout()
-    if EB.window and not InCombatLockdown() then EB:Layout() end
-end
+-- Layout changes wait for combat to end so slots never move under the cursor.
+local function ApplySettings() EB:ApplySettings() end
 
 EC:RegisterModule("EverBags", {
     command  = "bags",
@@ -203,7 +220,7 @@ EC:RegisterModule("EverBags", {
     notReady = "Not ready.",
     db       = function() return EB.db end,
     setMoveMode = function(state, quiet)
-        if EB.window then SetUnlocked(state, quiet) end
+        if EB.active and EB.window then SetUnlocked(state, quiet) end
     end,
     commands = {
         { name = "toggle",       desc = "open or close the bag window", run = ToggleWindow },
@@ -212,18 +229,18 @@ EC:RegisterModule("EverBags", {
         { name = "reset",        desc = "reset position to default", run = ResetPosition },
         { name = "sort",         desc = "sort all bags", run = SortBags },
         { name = "compact",      desc = "toggle one-bag compression", run = ToggleCompact },
-        { name = "hideblizzard", desc = "toggle hiding Blizzard bags (needs /reload)", run = ToggleHideBlizzard },
+        { name = "hideblizzard", desc = "toggle hiding Blizzard bags", run = ToggleHideBlizzard },
         { name = "diag",         desc = "print bag slot counts and API availability", run = Diagnostics },
     },
     options = {
         { type = "header", label = "General" },
-        { type = "toggle", key = "enabled", label = "Use the EverBags window", reload = true },
-        { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard bags", reload = true },
+        { type = "toggle", key = "enabled", label = "Use the EverBags window", apply = ApplySettings,
+          reload = NeedsRestore, reloadNote = RESTORE_NOTE },
+        { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard bags", apply = ApplySettings,
+          reload = NeedsRestore, reloadNote = RESTORE_NOTE },
         { type = "toggle", key = "compact", label = "One-bag compression",
           desc = "Shows items first and empty slots last, as one combined bag.",
-          apply = function()
-              if EB.window and EB.window:IsShown() then EB:Rebuild() end
-          end },
+          apply = ApplySettings },
         { type = "buttons", buttons = {
             { label = "Open bags", func = ToggleWindow },
             { label = "Sort", func = SortBags },
@@ -236,12 +253,12 @@ EC:RegisterModule("EverBags", {
         } },
         { type = "header", label = "Layout" },
         { type = "range", key = "perRow", label = "Slots per row", min = 4, max = 24,
-          default = defaults.perRow, apply = LiveLayout },
+          default = defaults.perRow, apply = ApplySettings },
         { type = "range", key = "spacing", label = "Spacing", min = 0, max = 12,
-          default = defaults.spacing, apply = LiveLayout },
+          default = defaults.spacing, apply = ApplySettings },
         { type = "range", key = "slotSize", label = "Slot size", min = 20, max = 64,
-          default = defaults.slotSize, reload = true },
+          default = defaults.slotSize, apply = ApplySettings },
         { type = "range", key = "fontSize", label = "Count font size", min = 6, max = 20,
-          default = defaults.fontSize, reload = true },
+          default = defaults.fontSize, apply = ApplySettings },
     },
 })

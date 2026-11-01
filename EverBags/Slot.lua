@@ -17,7 +17,7 @@ local DEFAULT_QUALITY = {
 }
 
 local EMPTY_BORDER = { 0.15, 0.15, 0.15, 1 }
-local SLOT_BG      = { 0.05, 0.05, 0.05, 1 }
+local SLOT_BG      = EC.Skin.colors.surface
 
 local function QualityColor(q)
     local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
@@ -33,12 +33,17 @@ local function FormatCount(n)
     return tostring(n)
 end
 
-function EB:CreateSlot(parent, index, cfg)
+-- Size and count font follow the saved settings; called again on live changes.
+function EB:StyleSlot(s, cfg)
     local size = Px(cfg.slotSize or 36)
-    local s = CreateFrame("Button", nil, parent)
     s:SetSize(size, size)
-    s.index = index
     s.cfg = cfg
+    EC.Media:SetFont(s.count, cfg.fontSize or 11, "OUTLINE")
+end
+
+function EB:CreateSlot(parent, index, cfg)
+    local s = CreateFrame("Button", nil, parent)
+    s.index = index
 
     EC.Skin.Flat(s, SLOT_BG, EMPTY_BORDER)
 
@@ -48,7 +53,6 @@ function EB:CreateSlot(parent, index, cfg)
     s.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
     s.count = s:CreateFontString(nil, "OVERLAY")
-    EC.Media:SetFont(s.count, cfg.fontSize or 11, "OUTLINE")
     s.count:SetPoint("BOTTOMRIGHT", s, "BOTTOMRIGHT", -Px(3), Px(2))
     s.count:SetJustifyH("RIGHT")
 
@@ -96,6 +100,7 @@ function EB:CreateSlot(parent, index, cfg)
     end)
     s:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
+    EB:StyleSlot(s, cfg)
     return s
 end
 

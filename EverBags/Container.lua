@@ -10,11 +10,11 @@ local ADDON, EB = ...
 local EC = _G.EverCore
 local Px = EC.Px
 
-local WINDOW_BG     = { 0.05, 0.05, 0.05, 0.96 }
-local WINDOW_BORDER = { 0, 0, 0, 1 }
+local WINDOW_BG     = EC.Skin.colors.window
+local WINDOW_BORDER = EC.Skin.colors.border
 
 function EB:CreateWindow()
-    local db = EB.db
+    local db = EB.layoutCfg
     local f = CreateFrame("Frame", "EverBagsFrame", UIParent)
     f:SetFrameStrata("MEDIUM")
     f:SetToplevel(true)
@@ -65,8 +65,17 @@ function EB:CreateWindow()
     return f
 end
 
+-- Re-applies size and font settings to the existing window and slots.
+function EB:Restyle()
+    local f = EB.window
+    if not f then return end
+    EC.Media:SetFont(f.title, EB.layoutCfg.fontSize or 12, "OUTLINE")
+    for _, s in ipairs(f.slots) do EB:StyleSlot(s, EB.layoutCfg) end
+    if f:IsShown() then EB:Rebuild() else EB:Layout() end
+end
+
 function EB:Layout()
-    local db = EB.db
+    local db = EB.layoutCfg
     local perRow = db.perRow or 10
     local size = Px(db.slotSize or 36)
     local sp = Px(db.spacing or 2)
@@ -95,7 +104,7 @@ end
 
 function EB:Rebuild()
     if not EB.window then return end
-    local db = EB.db
+    local db = EB.layoutCfg
 
     local all, filled, empty = {}, {}, {}
     for bag = 0, 5 do

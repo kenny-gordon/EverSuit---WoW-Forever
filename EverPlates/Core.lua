@@ -1,6 +1,5 @@
 -- EverPlates: flat nameplate overlay with threat-based coloring.
--- Attaches to nameplates via C_NamePlate; hides the default health bar and
--- name text and draws our own flat 1px-bordered bar underneath.
+-- Attaches to nameplates via C_NamePlate and replaces native presentation.
 local ADDON, EP = ...
 local EC = _G.EverCore
 _G.EverPlates = EP
@@ -11,7 +10,16 @@ local defaults = {
     nameFontSize = 11,
     threatColor = true,
     auras = EC.DeepCopy(EC.Auras.defaults),
+    details = EC.DeepCopy(EC.UnitFrame.defaults),
+    display = "ever", showCast = true, nativeAuras = false, showTarget = true,
 }
+defaults.details.healthFormat = "none"
+defaults.details.showStatus = false
+defaults.details.showRaidTarget = true
+
+function EP:NormalizeSettings()
+    if self.db.display == "both" then self.db.display = "ever" end
+end
 
 local function RefreshAll()
     if not (C_NamePlate and C_NamePlate.GetNamePlates) then return 0 end
@@ -36,6 +44,9 @@ local function Setup()
         return
     end
     EP.db = EC:GetModuleDB("EverPlates", defaults)
+    EP:NormalizeSettings()
+    EP.layoutCfg = EC.DeepCopy(EP.db)
+    EP.configVersion = 1
     EP.ready = true
 
     EC:On("NAME_PLATE_UNIT_ADDED", function(_, unit)
@@ -47,8 +58,7 @@ local function Setup()
         local frame = EP.platesByUnit and EP.platesByUnit[unit]
         if frame then
             EP.platesByUnit[unit] = nil
-            frame:UnregisterAllEvents()
-            EC.Auras:Deactivate(frame.auras)
+            EP:Deactivate(frame)
             frame.unit = nil
             frame:Hide()
         end
@@ -64,7 +74,7 @@ EC:On("PLAYER_REGEN_ENABLED", Setup)
 ---------------------------------------------------------------------------
 -- Commands (/ever plates, /ep) and settings
 ---------------------------------------------------------------------------
-local function ApplyLayout() EP:ApplyLayout() end
+local function ApplySettings() EP:ApplySettings() end
 
 local function ToggleThreat()
     EP.db.threatColor = not EP.db.threatColor
@@ -92,18 +102,29 @@ EC:RegisterModule("EverPlates", {
         { type = "toggle", key = "threatColor", label = "Threat coloring",
           desc = "Colors enemy bars by your threat: red when tanking or pulling aggro, "
               .. "orange when high, yellow when low. Players always use class colors.",
-          apply = function() RefreshAll() end },
+          apply = ApplySettings },
+        { type = "toggle", key = "showTarget", label = "Highlight current target",
+          desc = "A bright border identifies your selected unit.", apply = ApplySettings },
         { type = "header", label = "Size" },
         { type = "range", key = "width", label = "Width", min = 40, max = 300, default = defaults.width,
-          apply = ApplyLayout },
+          apply = ApplySettings },
         { type = "range", key = "height", label = "Height", min = 4, max = 40, default = defaults.height,
-          apply = ApplyLayout },
+          apply = ApplySettings },
         { type = "range", key = "nameFontSize", label = "Name font size", min = 6, max = 24,
-          default = defaults.nameFontSize, apply = ApplyLayout },
+          default = defaults.nameFontSize, apply = ApplySettings },
         { type = "buttons", buttons = {
             { label = "Refresh plates", func = function() RefreshAll() end,
               desc = "Reskins every visible nameplate." },
         } },
     },
 })
-EC.Auras:AppendOptions(EC:GetModule("EverPlates").options, "auras")
+EC.Auras:AppendOptions(EC:GetModule("EverPlates").options, "auras", nil, ApplySettings)
+EC.UnitFrame.AppendOptions(EC:GetModule("EverPlates").options, "", nil, true, ApplySettings)
+table.insert(EC:GetModule("EverPlates").options, {
+    type = "toggle", key = "showCast", label = "Show native cast bars", apply = ApplySettings,
+    desc = "Preserves Blizzard's cast, channel and empowered-cast information.",
+})
+table.insert(EC:GetModule("EverPlates").options, {
+    type = "toggle", key = "nativeAuras", label = "Use Blizzard aura display", apply = ApplySettings,
+    desc = "Uses native aura filtering instead of Ever's read-only aura row.",
+})
