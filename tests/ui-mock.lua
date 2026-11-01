@@ -26,6 +26,15 @@ MinimapZoomOut = CreateFrame("Button", "MinimapZoomOut", Minimap)
 MinimapCompassTexture = texture(Minimap, nil, "MinimapCompassTexture")
 CreateFrame("Button", "LibDBIcon10_TestAddon", Minimap)
 function GetMinimapShape() return "ROUND" end
+MiniMapTracking = CreateFrame("Frame", "MiniMapTracking", Minimap)
+MiniMapTrackingDropDown = CreateFrame("Frame", "MiniMapTrackingDropDown", UIParent)
+function ToggleDropDownMenu(level, value, dropdown, anchor) __dropdownOpened = dropdown end
+GameTimeFrame = CreateFrame("Button", "GameTimeFrame", Minimap)
+function ToggleCalendar() __calendarOpened = (__calendarOpened or 0) + 1 end
+TimeManagerClockButton = CreateFrame("Button", "TimeManagerClockButton", Minimap)
+MiniMapMailFrame = CreateFrame("Frame", "MiniMapMailFrame", Minimap)
+MiniMapMailFrame:SetPoint("TOPRIGHT", Minimap, "TOPRIGHT", 4, 4)
+MiniMapMailBorder = texture(MiniMapMailFrame, nil, "MiniMapMailBorder")
 function GetMinimapZoneText() return "Stormwind City" end
 function GetZonePVPInfo() return "friendly" end
 C_Map = {

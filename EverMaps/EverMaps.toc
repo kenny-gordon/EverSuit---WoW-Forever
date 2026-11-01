@@ -1,8 +1,9 @@
 ## Interface: 16001
 ## Title: EverMaps
-## Notes: Square, flat minimap with zone text, coordinates and an addon button drawer.
+## Notes: Square, flat minimap with zone text, coordinates, ping names, click menus and an addon button drawer.
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore
 
 Core.lua
+Extras.lua

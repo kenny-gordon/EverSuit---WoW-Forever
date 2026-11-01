@@ -186,6 +186,15 @@ replacing it, and each one depends only on EverCore. Settings live under
   LibDBIcon buttons into a drawer. Addon buttons already moved into the drawer
   return to their original minimap only after a UI reload if collection is
   stopped or EverMaps is disabled.
+  - **Minimap extras** follow [SexyMap](https://github.com/funkydude/SexyMap),
+    [BasicMinimap](https://github.com/funkydude/BasicMinimap) and
+    [ElvUI](https://github.com/tukui-org/ElvUI)'s minimap. Right-click opens the
+    tracking menu and middle-click opens the calendar. The tracking and calendar
+    buttons are hidden only when those clicks can replace them. A flat mail icon
+    sits in the bottom-right corner. Other players' pings show their class-colored
+    name for three seconds. The map zooms back out 10 seconds after you zoom (set
+    0 to turn this off). The minimap clock can be hidden because EverPanel shows
+    one. Every change is undone when its option is turned off.
 - **EverChat** (Glass/Prat style) flattens chat windows, tabs and the edit box,
   shortens channel names, turns URLs into copyable links, adds `/ech copy`,
   colors links with the shared accent, adds sticky party/raid/guild/whisper/channel

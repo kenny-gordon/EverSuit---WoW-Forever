@@ -171,6 +171,50 @@ if EverMaps then
         check(EC.Options.reloadPending, "stopping collection warns when existing buttons are still parented to the drawer")
         EC.Options.reloadPending = nil
         EC.Options:SetOption("EverMaps", "collectButtons", true)
+
+        -- Extras
+        check(MiniMapTracking:IsShown() == false and GameTimeFrame:IsShown() == false,
+            "tracking and calendar buttons hide when clicks replace them")
+        check(TimeManagerClockButton:IsShown() ~= false, "the minimap clock stays by default")
+        check(MiniMapMailBorder:IsShown() == false and select(2, MiniMapMailFrame:GetPoint(1)) == Minimap
+            and select(1, MiniMapMailFrame:GetPoint(1)) == "BOTTOMRIGHT", "mail sits flat in the corner")
+        Minimap.scripts.OnMouseUp(Minimap, "RightButton")
+        check(__dropdownOpened == MiniMapTrackingDropDown, "right-click opens tracking")
+        Minimap.scripts.OnMouseUp(Minimap, "MiddleButton")
+        check(__calendarOpened == 1, "middle-click opens the calendar")
+        EC.Options:SetOption("EverMaps", "clickActions", false)
+        check(MiniMapTracking:IsShown() and GameTimeFrame:IsShown(), "buttons return without click actions")
+        Minimap.scripts.OnMouseUp(Minimap, "MiddleButton")
+        check(__calendarOpened == 1, "clicks do nothing when disabled")
+        EC.Options:SetOption("EverMaps", "clickActions", true)
+        EC.Options:SetOption("EverMaps", "flatMail", false)
+        check(MiniMapMailBorder:IsShown() and select(1, MiniMapMailFrame:GetPoint(1)) == "TOPRIGHT",
+            "the native mail position returns")
+        EC.Options:SetOption("EverMaps", "flatMail", true)
+        EC.Options:SetOption("EverMaps", "hideClock", true)
+        check(TimeManagerClockButton:IsShown() == false, "the clock can be hidden")
+        EC.Options:SetOption("EverMaps", "hideClock", false)
+
+        __units.party1 = { name = "Pinger", class = "MAGE" }
+        __fire("MINIMAP_PING", "party1", 0, 0)
+        check(EM.ping and EM.ping:IsShown() and EM.ping.text:GetText() == "Pinger", "pings show who pinged")
+        __advance()
+        check(not EM.ping:IsShown(), "the ping label fades out")
+        __fire("MINIMAP_PING", "player", 0, 0)
+        check(not EM.ping:IsShown(), "your own pings are not labelled")
+        __units.party1 = nil
+
+        __timers = {}
+        Minimap:SetZoom(4)
+        __advance()
+        check(Minimap.zoom == 0, "the minimap zooms back out")
+        EC.Options:SetOption("EverMaps", "autoZoom", 0)
+        Minimap:SetZoom(4)
+        __advance()
+        check(Minimap.zoom == 4, "auto zoom-out can be turned off")
+        EC.Options:SetOption("EverMaps", "autoZoom", 10)
+        Minimap:SetZoom(2)
+        __advance()
     end
 end
 

@@ -21,6 +21,14 @@ local defaults = {
     coords = false,
     collectButtons = true,
     drawerColumns = 6,
+    -- SexyMap / BasicMinimap / ElvUI additions.
+    clickActions = true,
+    hideTracking = true,
+    hideCalendar = true,
+    hideClock = false,
+    flatMail = true,
+    showPings = true,
+    autoZoom = 10,
 }
 
 local SQUARE_MASK = "Interface\\Buttons\\WHITE8X8"
@@ -84,6 +92,7 @@ local function ApplyClutter(db)
     for _, path in ipairs(CLUTTER.worldMap) do SetHidden(path, on and db.hideWorldMap) end
     for _, path in ipairs(CLUTTER.zone) do SetHidden(path, on and db.zoneText) end
 end
+EM.SetHidden, EM.Resolve, EM.Try = SetHidden, Resolve, Try
 
 ---------------------------------------------------------------------------
 -- Map shape, border and size
@@ -320,6 +329,7 @@ local function ApplyNow()
     EM:ScheduleCoords()
     if EM.active and db.collectButtons then EM:CollectButtons() end
     if EM.toggle then EM.toggle:SetShown(EM.active and db.collectButtons and #EM.collected > 0) end
+    EM:ApplyExtras(db)
 end
 
 function EM:Apply()
@@ -400,6 +410,18 @@ EC:RegisterModule("EverMaps", {
         { type = "toggle", key = "hideZoom", label = "Hide zoom buttons", apply = Apply },
         { type = "toggle", key = "hideClutter", label = "Hide border art and compass", apply = Apply },
         { type = "toggle", key = "hideWorldMap", label = "Hide the world map button", apply = Apply },
+        { type = "toggle", key = "hideTracking", label = "Hide the tracking button", apply = Apply,
+          desc = "Only hidden when right-click can open the tracking menu instead." },
+        { type = "toggle", key = "hideCalendar", label = "Hide the calendar / day-night button", apply = Apply,
+          desc = "Only hidden when middle-click can open the calendar instead." },
+        { type = "toggle", key = "hideClock", label = "Hide the minimap clock", apply = Apply,
+          desc = "EverPanel shows a clock too." },
+        { type = "toggle", key = "flatMail", label = "Flat mail icon in the corner", apply = Apply },
+        { type = "header", label = "Behaviour" },
+        { type = "toggle", key = "clickActions", label = "Right-click tracking, middle-click calendar", apply = Apply },
+        { type = "toggle", key = "showPings", label = "Show who pinged the map", apply = Apply },
+        { type = "range", key = "autoZoom", label = "Zoom out after (seconds, 0 = never)", min = 0, max = 60,
+          default = defaults.autoZoom, apply = Apply },
         { type = "header", label = "Text" },
         { type = "toggle", key = "zoneText", label = "Flat zone text", apply = Apply,
           desc = "Replaces the native zone label with one colored by PvP status." },
