@@ -564,7 +564,8 @@ if EverMaps then
         -- Extras
         check(MiniMapTracking:IsShown() == false and GameTimeFrame:IsShown() == false,
             "tracking and calendar buttons hide when clicks replace them")
-        check(TimeManagerClockButton:IsShown() ~= false, "the minimap clock stays by default")
+        check(TimeManagerClockButton:IsShown() == not EC.Layout:GetShared("panelClock"),
+            "the minimap clock gives way only to EverPanel's Time readout by default")
         check(MiniMapMailBorder:IsShown() == false and select(2, MiniMapMailFrame:GetPoint(1)) == Minimap
             and select(1, MiniMapMailFrame:GetPoint(1)) == "BOTTOMRIGHT", "mail sits flat in the corner")
         Minimap.scripts.OnMouseUp(Minimap, "RightButton")
@@ -580,9 +581,11 @@ if EverMaps then
         check(MiniMapMailBorder:IsShown() and select(1, MiniMapMailFrame:GetPoint(1)) == "TOPRIGHT",
             "the native mail position returns")
         EC.Options:SetOption("EverMaps", "flatMail", true)
-        EC.Options:SetOption("EverMaps", "hideClock", true)
+        EC.Options:SetOption("EverMaps", "clockMode", "hide")
         check(TimeManagerClockButton:IsShown() == false, "the clock can be hidden")
-        EC.Options:SetOption("EverMaps", "hideClock", false)
+        EC.Options:SetOption("EverMaps", "clockMode", "show")
+        check(TimeManagerClockButton:IsShown() ~= false, "the clock can be kept beside EverPanel's")
+        EC.Options:SetOption("EverMaps", "clockMode", "auto")
 
         __units.party1 = { name = "Pinger", class = "MAGE" }
         __fire("MINIMAP_PING", "party1", 0, 0)

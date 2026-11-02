@@ -121,7 +121,20 @@ function EM:ApplyExtras(db)
     EM.SetAllHidden(TRACKING, clicks and db.hideTracking and EM.TrackingOpener() ~= nil)
     EM.SetAllHidden(CALENDAR, clicks and db.hideCalendar and EM.CalendarOpener() ~= nil)
     EM.SetAllHidden(DIEL, on and db.hideDiel)
-    EM.SetAllHidden(CLOCK, on and db.hideClock)
+    self:ApplyClock(db)
     ApplyMail(on and db.flatMail)
     if not (on and db.autoZoom > 0) then self.zoomToken = (self.zoomToken or 0) + 1 end
+end
+
+-- "auto" hides the minimap clock while EverPanel's Time readout is on screen;
+-- that readout opens the calendar and the stopwatch, so nothing is lost.
+function EM.ClockHidden(db)
+    if not EM.active then return false end
+    if db.clockMode == "hide" then return true end
+    if db.clockMode == "show" then return false end
+    return EC.Layout:GetShared("panelClock") == true
+end
+
+function EM:ApplyClock(db)
+    EM.SetAllHidden(CLOCK, EM.ClockHidden(db))
 end

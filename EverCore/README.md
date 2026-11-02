@@ -42,7 +42,8 @@ Module shortcuts still work: `/ef` (frames), `/eh` (heals), `/ep` (plates),
 `/et` (tips), `/eb` (bags), `/evp` (panel), `/ebar` (bars),
 `/emeter` (meter), `/emap` (minimap), `/ech` (chat). The older `/ever heal` and
 `/ever tip` commands remain aliases. Settings are also listed under
-**Options > AddOns > EverUI** and in the addon compartment; both open the
+**Options > AddOns > EverUI** and in the addon compartment (the minimap
+AddOns menu, where the entry reads "EverUI"); both open the
 EverUI window.
 
 ## Settings window
@@ -166,7 +167,12 @@ value and fires `EverCore_LayoutShared` when it changes; `EC.Layout:GetShared(na
 reads it, and nil means the publisher is absent. EverBars publishes
 `barClearance` (the top of its stock bar stack, 0 when user-placed), which
 EverFrames clears; EverChat publishes `chatPanel` (its panel behind
-`ChatFrame1`), which EverMeter lines up with.
+`ChatFrame1`), which EverMeter lines up with. EverPanel publishes `panelClock`
+(true while its Time readout is on screen), which EverMaps' automatic minimap
+clock gives way to, and `panelAddons` (true while its Addons readout is on
+screen). EverMaps publishes `addonButtons` (`"panel"` when its addon button is
+set to **In the info panel**), which turns EverPanel's Addons readout on;
+EverMaps hides its minimap button only once `panelAddons` confirms it.
 
 ## Live settings
 Settings apply as soon as they change; the options footer reads "Changes save
@@ -462,6 +468,13 @@ longer values more room without overflowing the bar.
 | Durability (green/yellow/red) | every equipped slot | character window |
 | Performance (green/yellow/red) | home and world latency, frame rate, addon memory | free addon memory |
 | Time | local and realm time | calendar; right-click stopwatch and alarm |
+| Addons (off by default) | addon menu entries and launchers, with icons | menu that launches each one |
+
+The Addons readout lists the addon compartment (Blizzard's minimap AddOns
+menu, including EverUI's own entry) and LibDataBroker launchers, once per name.
+It turns on by itself, with its option greyed out, while EverMaps' **Addon menu
+button** is set to **In the info panel**; a click elsewhere or Escape closes
+its menu.
 
 Gold per character is kept account-wide in `EverUIDB.global.EverPanelGold`.
 Feeds from other addons (LibDataBroker data sources and launchers) appear under
@@ -559,8 +572,16 @@ replacing it, and each one depends only on EverCore. Settings live under
     zone and PvP tooltip. A flat mail icon
     sits in the bottom-right corner. Other players' pings show their class-colored
     name for three seconds. The map zooms back out 10 seconds after you zoom (set
-    0 to turn this off). The minimap clock can be hidden because EverPanel shows
-    one, and so can WoW: Forever's day/night badge. Every change is undone when
+    0 to turn this off). **Minimap clock** is Automatic by default: the clock
+    hides while EverPanel's Time readout is on screen (it opens the calendar,
+    stopwatch and alarms) and returns when that readout, the panel or EverPanel
+    goes away, including when Blizzard_TimeManager loads late; Show and Hide
+    override it. WoW: Forever's day/night badge can be hidden too.
+    Blizzard's addon compartment (**Addon menu button**) is flat-skinned in the
+    top-right corner, beside the drawer toggle, with an "Addons" tooltip; it can
+    stay on the minimap (default), be hidden, or move **In the info panel** to
+    EverPanel's Addons readout. That last choice falls back to the minimap
+    while EverPanel is not loaded or not showing. Every change is undone when
     its option is turned off, and hidden Blizzard parts come back in the state
     the client last asked for.
 - **EverChat** (Glass/Prat style) flattens chat windows, tabs and the edit box,

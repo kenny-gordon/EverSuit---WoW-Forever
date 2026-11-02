@@ -6,7 +6,6 @@
 ## SavedVariables: EverUIDB
 ## OptionalDeps: LibSharedMedia-3.0
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
-## AddonCompartmentFunc: EverCore_OnAddonCompartmentClick
 
 libs\LibStub\LibStub.lua
 libs\CallbackHandler-1.0\CallbackHandler-1.0.lua

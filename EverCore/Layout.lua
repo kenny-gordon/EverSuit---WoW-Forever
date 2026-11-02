@@ -364,6 +364,10 @@ end
 -- EverCore_LayoutShared(name, value).
 --   barClearance  (number) top of EverBars' stock bar stack, 0 when user-placed
 --   chatPanel     (frame)  EverChat's visible panel behind ChatFrame1
+--   panelClock    (true)   EverPanel's Time readout is on screen (EverMaps' auto clock)
+--   addonButtons  ("panel") EverMaps asks for the addon menu in the info panel
+--   panelAddons   (true)   EverPanel's Addons readout is on screen, so EverMaps
+--                          may hide its minimap button; nil keeps it on the minimap
 function L:Publish(name, value)
     if self.shared[name] == value then return end
     self.shared[name] = value

@@ -11,4 +11,5 @@ Map.lua
 Info.lua
 Buttons.lua
 Extras.lua
+Compartment.lua
 Settings.lua

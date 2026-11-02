@@ -1,11 +1,12 @@
 ## Interface: 16001
 ## Title: EverPanel
-## Notes: Flat information bar for EverUI: zone, friends, guild, gold, bags, durability, performance, time and other addons' data feeds.
+## Notes: Flat information bar for EverUI: zone, friends, guild, gold, bags, durability, performance, time, an addon menu and other addons' data feeds.
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 
 Data.lua
+Addons.lua
 Core.lua
 Broker.lua

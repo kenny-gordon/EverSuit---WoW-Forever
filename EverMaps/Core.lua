@@ -7,7 +7,8 @@
 --
 -- Files: Core (shared helpers, apply, setup), Map (shape, size, zoom),
 -- Info (zone, coordinates, difficulty, pings), Buttons (drawer),
--- Extras (click menus, mail, native buttons), Settings (registration).
+-- Extras (click menus, mail, native buttons, clock), Compartment (Blizzard's
+-- addon menu button), Settings (registration).
 local ADDON, EM = ...
 local EC = _G.EverCore
 _G.EverMaps = EM
@@ -36,7 +37,8 @@ EM.defaults = {
     hideTracking = true,
     hideCalendar = true,
     hideDiel = false,
-    hideClock = false,
+    clockMode = "auto",    -- auto hides it while EverPanel shows the time
+    addonButton = "show",  -- show / hide / panel (EverPanel's Addons readout)
     flatMail = true,
     showPings = true,
     autoZoom = 10,
@@ -149,7 +151,22 @@ local function ApplyNow()
     EM:ApplyInfo(db)
     EM:ApplyButtons(db)
     EM:ApplyExtras(db)
+    EM:ApplyCompartment(db)
 end
+
+-- Parts that follow other modules' shared values (EverPanel's clock and
+-- Addons readout) re-apply alone, without redoing the whole map.
+function EM:ApplyLinked()
+    if not (self.ready and self.db and Minimap and self.zone) then return end
+    return EC:ApplyWhenSafe("EverMaps:linked", function()
+        EM:ApplyClock(EM.db)
+        EM:ApplyCompartment(EM.db)
+        EC.Options:Refresh()
+    end)
+end
+EC.RegisterCallback(EM, "EverCore_LayoutShared", function(_, name)
+    if name == "panelClock" or name == "panelAddons" then EM:ApplyLinked() end
+end)
 
 function EM:ApplyPosition()
     local L = EC.Layout
@@ -172,7 +189,14 @@ function EM:Apply()
     return EC:ApplyWhenSafe("EverMaps", ApplyNow)
 end
 
+-- The old on/off clock switch becomes the three-way clock setting.
+function EM.Migrate(db)
+    if db.clockMode == nil and db.hideClock ~= nil then db.clockMode = db.hideClock and "hide" or "auto" end
+    db.hideClock = nil
+end
+
 function EM.Setup()
+    EM.Migrate(EC:GetModuleDB("EverMaps"))
     EM.db = EC:GetModuleDB("EverMaps", EM.defaults)
     EM.NormalizeSize(EM.db)
     if not Minimap then

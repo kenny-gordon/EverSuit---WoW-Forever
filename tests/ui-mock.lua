@@ -35,6 +35,28 @@ function ToggleDropDownMenu(level, value, dropdown, anchor) __dropdownOpened = d
 GameTimeFrame = CreateFrame("Button", "GameTimeFrame", Minimap)
 function ToggleCalendar() __calendarOpened = (__calendarOpened or 0) + 1 end
 TimeManagerClockButton = CreateFrame("Button", "TimeManagerClockButton", Minimap)
+-- Retail-style addon compartment (the minimap "AddOns" menu button).
+AddonCompartmentFrame = CreateFrame("Button", "AddonCompartmentFrame", MinimapCluster)
+AddonCompartmentFrame:SetSize(20, 20)
+AddonCompartmentFrame:SetPoint("TOPRIGHT", MinimapCluster, "TOPRIGHT", -4, -4)
+texture(AddonCompartmentFrame, "Background", "AddonCompartmentFrameBackground")
+AddonCompartmentFrame.Text = AddonCompartmentFrame:CreateFontString(nil, "OVERLAY")
+AddonCompartmentFrame.Text:SetPoint("CENTER", AddonCompartmentFrame, "CENTER", 0, 1)
+AddonCompartmentFrame.registeredAddons = {
+    { text = "Test Addon", icon = "Interface\\Icons\\INV_Misc_QuestionMark", notCheckable = true,
+      func = function(_, menuInputData) __compartmentClicked = menuInputData and menuInputData.buttonName end },
+}
+function AddonCompartmentFrame:UpdateDisplay()
+    self.Text:SetText(tostring(#self.registeredAddons))
+    self:SetShown(#self.registeredAddons > 0)
+end
+function AddonCompartmentFrame:RegisterAddon(data)
+    table.insert(self.registeredAddons, data)
+    self:UpdateDisplay()
+end
+function AddonCompartmentFrame:OpenMenu() __compartmentMenuOpened = (__compartmentMenuOpened or 0) + 1 end
+AddonCompartmentFrame:SetScript("OnClick", function(self) self:OpenMenu() end)
+AddonCompartmentFrame:UpdateDisplay()
 MiniMapMailFrame = CreateFrame("Frame", "MiniMapMailFrame", Minimap)
 MiniMapMailFrame:SetPoint("TOPRIGHT", Minimap, "TOPRIGHT", 4, 4)
 MiniMapMailBorder = texture(MiniMapMailFrame, nil, "MiniMapMailBorder")

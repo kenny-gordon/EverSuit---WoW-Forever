@@ -607,10 +607,37 @@ function O:Toggle()
     end
 end
 
--- Named in EverCore.toc for clients with an addon compartment (minimap addon list).
+-- Kept for macros and older layouts that call it directly.
 function EverCore_OnAddonCompartmentClick()
     O:OpenMenu()
 end
+
+-- EverUI's own entry in the client's addon compartment (the minimap AddOns
+-- menu, also listed by EverPanel's Addons readout). Registered at runtime
+-- rather than through the TOC so it reads "EverUI" instead of "EverCore".
+function O:RegisterCompartment()
+    local frame = _G.AddonCompartmentFrame
+    if self.compartmentEntry or type(frame) ~= "table" or type(frame.RegisterAddon) ~= "function" then return end
+    local entry = {
+        text = "EverUI", icon = EC:GetModuleIcon(ADDON), notCheckable = true, registerForAnyClick = true,
+        func = function() O:OpenMenu() end,
+        funcOnEnter = function(button)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+            GameTooltip:SetText("EverUI", C.accent[1], C.accent[2], C.accent[3])
+            GameTooltip:AddLine("Click: open EverUI settings", 0.6, 0.6, 0.6)
+            GameTooltip:Show()
+        end,
+        funcOnLeave = function(button)
+            if GameTooltip and GameTooltip:GetOwner() == button then GameTooltip:Hide() end
+        end,
+    }
+    self.compartmentEntry = entry
+    local ok, err = pcall(frame.RegisterAddon, frame, entry)
+    if not ok then geterrorhandler()(err) end
+end
+EC:On("ADDON_LOADED", function(_, name) if name == ADDON then O:RegisterCompartment() end end)
+EC:On("PLAYER_LOGIN", function() O:RegisterCompartment() end)
 
 -- Re-reads every value on the visible page (after commands or resets).
 function O:Refresh()

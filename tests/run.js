@@ -158,6 +158,18 @@ const scenarios = [
   { name: 'Settings journeys', addons, ui: true, aceUI: true, only: ['settings-journeys.lua'] },
   { name: 'Appearance surface integration', addons, ui: true, only: ['appearance-surfaces.lua'] },
   { name: 'Architecture repair regressions', addons, ui: true, only: ['architecture-repairs.lua'] },
+  { name: 'Minimap clock and addon menu', addons, ui: true, only: ['minimap-addons.lua'] },
+  { name: 'Minimap addon menu without EverPanel', addons: ['EverCore', 'EverMaps'], ui: true,
+    only: ['minimap-addons.lua'] },
+  { name: 'Panel addon menu without EverMaps', addons: ['EverCore', 'EverPanel'], ui: true,
+    only: ['minimap-addons.lua'] },
+  { name: 'Minimap clock loaded late', addons: ['EverCore', 'EverMaps', 'EverPanel'], ui: true,
+    only: ['minimap-addons.lua'], setup: 'TimeManagerClockButton = nil; __lateTimeManager = true' },
+  { name: 'Minimap clock saved setting migration', addons: ['EverCore', 'EverMaps'], ui: true,
+    only: ['minimap-addons.lua'], setup: `
+      __clockMigrated = true
+      EverUIDB = {schema = 2, profiles = {Default = {EverMaps = {hideClock = true}}}}
+    ` },
   { name: 'EverTips refresh regressions', addons: ['EverCore', 'EverTips'], only: ['tooltips.lua'] },
   { name: 'EverChat functionality regressions', addons: ['EverCore', 'EverChat'], ui: true, only: ['chat.lua'] },
   { name: 'EverChat full-suite regressions', addons, ui: true, only: ['chat.lua'] },

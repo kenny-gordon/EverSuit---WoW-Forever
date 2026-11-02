@@ -8,7 +8,7 @@ local function Colors() return EC.Skin:GetColors("EverPanel") end
 local defaults = {
     enabled = true, position = "TOP", height = 24, fontSize = 11,
     location = true, xp = false, friends = true, guild = true,
-    gold = true, bags = true, durability = true, performance = true, clock = true,
+    gold = true, bags = true, durability = true, performance = true, clock = true, addons = false,
     showLabels = true, valueColor = "accent", clockSource = "local", clock24 = true,
     reserveSpace = true, edgePadding = 4, sizing = "equal",
     brokers = {},
@@ -78,7 +78,22 @@ function EP:Shown(spec)
     local on
     if spec.broker then on = self.active.brokers and self.active.brokers[spec.broker]
     else on = self.active[spec.id] end
+    -- Another module can ask for a readout through an EverCore shared value.
+    if not on and spec.requested then on = spec.requested() end
     return on and self:Supported(spec)
+end
+
+local function SpecById(id)
+    for _, spec in ipairs(items) do if spec.id == id then return spec end end
+end
+
+-- Tells other modules which readouts are on screen: EverMaps hides its own
+-- clock and addon button while these duplicate them.
+function EP:PublishShared()
+    local shown = self.frame and self.frame:IsShown()
+    local clock, addons = SpecById("clock"), SpecById("addons")
+    EC.Layout:Publish("panelClock", (shown and clock and self:Shown(clock)) and true or nil)
+    EC.Layout:Publish("panelAddons", (shown and addons and self:Shown(addons)) and true or nil)
 end
 
 -- Plain text of a readout, without color codes; handy for tests and the probe.
@@ -168,6 +183,7 @@ function EP:Layout()
     for _, spec in ipairs(items) do if self:Shown(spec) then count = count + 1 end end
     self.frame:SetShown(db.enabled and count > 0 and not self.editModeSuspended)
     self:ReserveSpace()
+    self:PublishShared()
     if count == 0 then
         for _, widget in pairs(self.widgets) do widget:Hide() end
         return
@@ -315,6 +331,11 @@ EC.RegisterCallback(EP, "EverCore_GeometryChanged", function(_, moduleName)
     if moduleName and moduleName ~= "EverPanel" then return end
     if EP.frame then EP:Apply() end
 end)
+EC.RegisterCallback(EP, "EverCore_LayoutShared", function(_, name)
+    if name ~= "addonButtons" or not EP.frame then return end
+    EP:Apply()
+    EC.Options:Refresh()
+end)
 
 local function Apply() EP:Apply() end
 local options = {
@@ -341,7 +362,13 @@ local options = {
     { type = "header", label = "Displayed information" },
 }
 for _, spec in ipairs(items) do
-    options[#options + 1] = { type = "toggle", key = spec.id, label = spec.label, desc = spec.desc, apply = Apply }
+    local option = { type = "toggle", key = spec.id, label = spec.label, desc = spec.desc, apply = Apply }
+    if spec.requested then
+        option.get = function() return (EP.db and EP.db[spec.id]) or spec.requested() or false end
+        option.disabled = spec.requested
+        option.disabledReason = "Shown because EverMaps' Addon menu button option is set to In the info panel."
+    end
+    options[#options + 1] = option
 end
 
 EC:RegisterModule("EverPanel", {

@@ -83,8 +83,11 @@ EC:RegisterModule("EverMaps", {
           desc = "Only hidden when middle-click can open the calendar instead." },
         { type = "toggle", key = "hideDiel", label = "Hide the day/night indicator", apply = Apply,
           desc = "WoW: Forever's day and night cycle badge on the minimap." },
-        { type = "toggle", key = "hideClock", label = "Hide the minimap clock", apply = Apply,
-          desc = "EverPanel shows a clock too." },
+        { type = "select", key = "clockMode", label = "Minimap clock", apply = Apply, values = {
+            { value = "auto", label = "Automatic" }, { value = "show", label = "Show" }, { value = "hide", label = "Hide" },
+          },
+          desc = "Automatic hides the minimap clock while EverPanel shows its Time readout, which also opens the "
+              .. "calendar (click) and the stopwatch and alarms (right-click). It returns when that readout goes away." },
         { type = "toggle", key = "flatMail", label = "Flat mail icon in the corner", apply = Apply },
         { type = "toggle", key = "flatDifficulty", label = "Flat instance difficulty", apply = Apply,
           desc = "Replaces the native difficulty flag with a small badge such as 5, 40 or 10H inside instances." },
@@ -106,6 +109,20 @@ EC:RegisterModule("EverMaps", {
             { value = 2, label = "Two (45.31, 62.08)" },
           } },
         { type = "header", label = "Addon buttons" },
+        { type = "select", key = "addonButton", label = "Addon menu button", apply = Apply, values = {
+            { value = "show", label = "On the minimap" }, { value = "hide", label = "Hidden" },
+            { value = "panel", label = "In the info panel" },
+          },
+          desc = "Blizzard's AddOns menu button, shown flat in the minimap's top-right corner. In the info panel "
+              .. "moves it to EverPanel's Addons readout; it stays on the minimap while EverPanel is not loaded or hidden." },
+        { type = "text", text = function()
+              if EM.compartmentPlacement == "panel" then
+                  return "EverPanel's Addons readout now lists the addon menu entries."
+              end
+              return "EverPanel is not showing its Addons readout (not loaded, hidden or in Edit Mode), "
+                  .. "so the button stays on the minimap."
+          end,
+          hidden = function() return not (EM.db and EM.db.addonButton == "panel") end },
         { type = "toggle", key = "collectButtons", label = "Collect addon buttons into a drawer", apply = Apply,
           reload = NeedsReload, reloadNote = BUTTON_RESTORE_NOTE,
           disabled = function() return CollectorNote() ~= nil end, disabledReason = CollectorNote,

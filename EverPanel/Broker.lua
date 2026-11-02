@@ -88,6 +88,7 @@ local function Add(name, obj)
     spec.rightClick = spec.click
     feeds[name] = spec
     EP:AddItem(spec)
+    if obj.type == "launcher" then EP:RefreshAddons() end
     EC.Options:Refresh()
 end
 
