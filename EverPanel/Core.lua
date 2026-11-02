@@ -345,6 +345,7 @@ for _, spec in ipairs(items) do
 end
 
 EC:RegisterModule("EverPanel", {
+    minCoreApi = 1,
     title    = "Info panel",
     setup = Setup,
     conflicts = { "ElvUI", "Titan", "ChocolateBar" },

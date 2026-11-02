@@ -973,6 +973,7 @@ EC:RegisterModule("EverFrames", {
     setup    = function() EF:Build() end,     -- runs once after login
     secure   = true,                          -- setup builds protected frames
     conflicts = { "ShadowedUnitFrames" },     -- pause while these addons are loaded
+    minCoreApi = 1,                           -- lowest EverCore.apiVersion required
     setMoveMode = function(state, quiet) end, -- used by /ever unlock and lock
     commands = {
         { name = "reset", desc = "reset positions", run = function(rest) end },
@@ -986,6 +987,12 @@ EC:RegisterModule("EverFrames", {
     },
 })
 ```
+`EverCore.apiVersion` rises whenever the module-facing API gains something a
+module may rely on. A module whose `minCoreApi` is higher than the installed
+EverCore registers but never runs setup, commands or move mode; login and its
+settings page explain that EverUI needs updating, so mismatched releases fail
+clearly instead of erroring.
+
 Option types: `header`, `text`, `toggle`, `range`, `select`, `buttons` and
 `custom`. See `Options.lua` for the fields. Use `apply = function(value) end`
 to update frames live, and wrap protected work in

@@ -330,6 +330,7 @@ local function NoKeyring() return EB.KEYRING == nil end
 local function NoReverseSort() return not EB:CanReverseSort() end
 
 EC:RegisterModule("EverBags", {
+    minCoreApi = 1,
     title    = "Bags",
     setup    = Setup,
     secure   = true,

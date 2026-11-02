@@ -131,6 +131,7 @@ local function ScreenHidden() return Inactive() or ET.db.anchor ~= "screen" end
 local INACTIVE = "Turn on Style tooltips first."
 
 EC:RegisterModule("EverTips", {
+    minCoreApi = 1,
     title    = "Tooltips",
     setup    = Setup,
     conflicts = { "ElvUI", "TipTac", "TinyTooltip", "TinyTooltip-Remake" },

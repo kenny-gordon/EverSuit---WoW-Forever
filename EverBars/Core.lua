@@ -666,6 +666,7 @@ function EB:OpenKeybindMode()
 end
 
 EC:RegisterModule("EverBars", {
+    minCoreApi = 1,
     title    = "Action bars",
     setup    = Setup,
     secure   = true,

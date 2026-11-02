@@ -102,6 +102,15 @@ const scenarios = [
   { name: 'Frames + Heals', addons: ['EverCore', 'EverFrames', 'EverHeals'] },
   { name: 'Reversed group load order', addons: ['EverCore', 'EverHeals', 'EverFrames'] },
   { name: 'Reversed full load order', addons: ['EverCore', ...addons.slice(1).reverse()] },
+  { name: 'Module API contract', addons, ui: true, only: ['module-api.lua'], beforeLogin: `
+      __futureSetups = 0
+      EverCore:RegisterModule("FutureModule", { minCoreApi = EverCore.apiVersion + 1,
+          setup = function() __futureSetups = __futureSetups + 1 end,
+          setMoveMode = function() __futureSetups = __futureSetups + 1 end,
+          commands = { { name = "go", run = function() __futureSetups = __futureSetups + 1 end } } })
+      EverCore:RegisterModule("CurrentModule", { minCoreApi = EverCore.apiVersion,
+          setup = function() __currentSetups = (__currentSetups or 0) + 1 end })
+    ` },
   { name: 'Missing aura API', addons, setup: 'C_UnitAuras.GetAuraDataByIndex = nil' },
   { name: 'Combat login', addons, setup: '__inCombat = true' },
   { name: 'Higher-weight group provider', addons, beforeLogin: `

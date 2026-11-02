@@ -6,6 +6,8 @@ _G.EverCore = EC
 EC.name = ADDON
 local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 EC.version = (GetMeta and GetMeta(ADDON, "Version")) or "dev"
+-- Raise when the module-facing API gains something modules may require.
+EC.apiVersion = 1
 EC.modules = {}
 local databaseInitializationAttempted = false
 
@@ -160,6 +162,7 @@ end)
 --     setup    = function() end,    -- runs once after login (see Module lifecycle)
 --     secure   = true,              -- setup builds protected frames: wait for combat to end
 --     conflicts = { "Plater" },     -- addons that replace the same UI; the module pauses
+--     minCoreApi = 1,               -- lowest EC.apiVersion this module needs
 --     commands = { { name = "unlock", desc = "...", run = function(rest) end,
 --                    usage = "<arg>", anytime = true } },
 --     options  = { ... },           -- see EverCore/Options.lua
@@ -185,6 +188,15 @@ function EC:RegisterModule(name, info)
     info.commands = info.commands or {}
     self.modules[name] = info
 
+    local needs = tonumber(info.minCoreApi)
+    if needs and needs > self.apiVersion then
+        -- An older EverCore must not run a module that relies on newer APIs.
+        info.incompatible = needs
+        info.isReady = function() return false end
+        info.notReady = name .. " needs a newer EverCore (API " .. needs .. "; installed API "
+            .. self.apiVersion .. "). Update EverUI so every addon comes from the same release."
+    end
+
     commandIndex[name:lower()] = name
     if info.command then commandIndex[info.command:lower()] = name end
     for _, alias in ipairs(info.aliases or {}) do commandIndex[alias:lower()] = name end
@@ -194,7 +206,7 @@ function EC:RegisterModule(name, info)
         _G["SLASH_" .. key .. "1"] = info.shortcut
         SlashCmdList[key] = function(msg) EC:RunModuleCommand(name, msg) end
     end
-    if info.setup then EC:QueueSetup(info) end
+    if info.setup and not info.incompatible then EC:QueueSetup(info) end
     return info
 end
 
@@ -336,6 +348,9 @@ EC:On("ADDON_LOADED", function(_, name)
         if not EC:DatabaseAvailable() then return end
         loggedIn = true
         RunSetups()
+        for _, info in ipairs(EC:GetModules()) do
+            if info.incompatible then EC:PrintAs("EverUI", info.notReady) end
+        end
     end)
 end)
 

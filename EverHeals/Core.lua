@@ -434,6 +434,7 @@ local function BuildOptions()
 end
 
 EC:RegisterModule("EverHeals", {
+    minCoreApi = 1,
     title    = "Healer frames",
     setup    = Setup,
     secure   = true,

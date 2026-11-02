@@ -165,6 +165,7 @@ local roleValues = {
 }
 
 EC:RegisterModule("EverPlates", {
+    minCoreApi = 1,
     title    = "Nameplates",
     setup    = Setup,
     secure   = true,

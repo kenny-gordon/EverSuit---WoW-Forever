@@ -410,7 +410,7 @@ function L:ApplyEditMode(active)
     end
     EC.Cleaner:SetEditMode(active)
     for _, info in ipairs(EC:GetModules()) do
-        if info.onEditModeChanged then
+        if info.onEditModeChanged and not info.incompatible then
             local ok, err = pcall(info.onEditModeChanged, active)
             if not ok then geterrorhandler()(err) end
         end

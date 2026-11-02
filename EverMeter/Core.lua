@@ -210,6 +210,7 @@ local modeValues = {}
 for _, mode in ipairs(EM:AvailableModes()) do modeValues[#modeValues + 1] = { value = mode.id, label = mode.label } end
 
 EC:RegisterModule("EverMeter", {
+    minCoreApi = 1,
     title    = "Damage meter",
     setup    = Setup,
     conflicts = { "Details", "Skada", "Recount" },

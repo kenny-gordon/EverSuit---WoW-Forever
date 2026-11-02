@@ -638,6 +638,8 @@ local function BuildModuleList(parent, width)
             local state = ""
             if info.paused then
                 state = "  (paused: " .. info.paused .. ")"
+            elseif info.incompatible then
+                state = "  (needs a newer EverCore)"
             elseif not ready then
                 state = "  (not active yet)"
             end
@@ -1441,6 +1443,7 @@ end
 local function NavState(info)
     if not info then return "" end
     if info.paused then return "paused" end
+    if info.incompatible then return "update" end
     if not EC:IsModuleReady(info) then return "loading" end
     return ""
 end

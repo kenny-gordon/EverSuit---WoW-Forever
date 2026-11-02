@@ -30,6 +30,7 @@ local function CollectorNote()
 end
 
 EC:RegisterModule("EverMaps", {
+    minCoreApi = 1,
     title    = "Minimap and map",
     setup    = EM.Setup,
     secure   = true,
