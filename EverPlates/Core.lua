@@ -77,6 +77,7 @@ local function ToggleThreat()
 end
 
 EC:RegisterModule("EverPlates", {
+    title    = "Nameplates",
     setup    = Setup,
     secure   = true,
     conflicts = { "ElvUI", "Plater", "Kui_Nameplates", "TidyPlates_ThreatPlates" },

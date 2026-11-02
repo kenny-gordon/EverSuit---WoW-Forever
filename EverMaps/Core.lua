@@ -422,6 +422,7 @@ local function Collect()
 end
 
 EC:RegisterModule("EverMaps", {
+    title    = "Minimap and map",
     setup    = Setup,
     secure   = true,
     conflicts = { "ElvUI", "SexyMap", "BasicMinimap" },

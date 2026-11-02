@@ -262,6 +262,7 @@ for _, spec in ipairs(items) do
 end
 
 EC:RegisterModule("EverPanel", {
+    title    = "Info panel",
     setup = Setup,
     conflicts = { "ElvUI", "Titan", "ChocolateBar" },
     command = "panel", shortcut = "/evp", order = 60,

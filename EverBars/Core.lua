@@ -344,6 +344,7 @@ function EB:OpenKeybindMode()
 end
 
 EC:RegisterModule("EverBars", {
+    title    = "Action bars",
     setup    = Setup,
     secure   = true,
     conflicts = { "ElvUI", "Bartender4", "Dominos" },

@@ -256,6 +256,7 @@ end
 local function ApplySettings() EB:ApplySettings() end
 
 EC:RegisterModule("EverBags", {
+    title    = "Bags",
     setup    = Setup,
     secure   = true,
     conflicts = { "ElvUI", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Baganator" },
@@ -293,7 +294,8 @@ EC:RegisterModule("EverBags", {
             { label = "Sort", func = SortBags },
         } },
         { type = "buttons", buttons = {
-            { label = "Reset position", width = 150, confirm = "Click again to reset",
+            { label = "Reset position", width = 170, confirm = "Click again to reset position",
+              desc = "Returns the bag window to its default position. Layout and other settings are unchanged.",
               func = ResetPosition },
         } },
         { type = "header", label = "Layout" },

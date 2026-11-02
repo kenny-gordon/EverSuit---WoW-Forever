@@ -356,12 +356,14 @@ end
 local function GridOptions(list, label, path, d, maxPerColumn)
     local capability = path == "grid" and "raidFrames" or "partyFrames"
     local hidden = function() return not Owns(capability) end
+    list[#list + 1] = { type = "header", label = label }
     list[#list + 1] = { type = "text", hidden = function() return Owns(capability) end,
         text = function()
             local owner = EC:GetProvider(capability)
-            return label .. " and its auras are handled by " .. (owner and owner.name or "Blizzard") .. "."
+            return label .. " and its auras are handled by " .. (owner and owner.name or "Blizzard")
+                .. ", so its settings live there. Disable that module to use EverHeals for it."
         end }
-    list[#list + 1] = { type = "header", label = label, hidden = hidden }
+    list[#list + 1] = { type = "subheader", label = "Layout and size", hidden = hidden }
     local scope = path == "grid" and "Raid" or "Party"
     local function apply() EH:ApplySettings(scope) end
     local function add(opt)
@@ -388,7 +390,7 @@ local function GridOptions(list, label, path, d, maxPerColumn)
     add({ type = "select", key = path .. ".healthColor", label = "Health color",
         values = { { value = "class", label = "Class" }, { value = "dark", label = "Dark (ElvUI)" },
                    { value = "gradient", label = "Health gradient" } } })
-    add({ type = "header", label = label .. " highlights" })
+    add({ type = "subheader", label = "Highlights" })
     add({ type = "toggle", key = path .. ".highlights.dispel", label = "Dispellable debuffs",
         desc = "Tints the cell and colors its border by debuff type, like Grid2 and Cell." })
     add({ type = "toggle", key = path .. ".highlights.dispelOnlyMine", label = "Only debuffs I can dispel" })
@@ -409,7 +411,8 @@ local function BuildOptions()
             { label = "Unlock party", width = 110, func = function() SetUnlocked(true, false, "party") end },
             { label = "Unlock raid", width = 110, func = function() SetUnlocked(true, false, "raid") end },
             { label = "Lock", width = 80, func = function() SetUnlocked(false) end },
-            { label = "Reset positions", confirm = "Click again to reset", width = 160,
+            { label = "Reset positions", confirm = "Click again to reset positions", width = 190,
+              desc = "Returns the party and raid grids to their default positions. Sizes and other settings are unchanged.",
               func = ResetPositions },
         } },
     }
@@ -417,14 +420,16 @@ local function BuildOptions()
     GridOptions(list, "Raid grid", "grid", defaults.grid, 40)
     list[#list + 1] = { type = "header", label = "Click-casting" }
     list[#list + 1] = { type = "text", text = "Pick modifiers, a mouse button and an action, then "
-        .. "Add. Left-click targets and right-click opens the unit menu unless you bind over them." }
-    list[#list + 1] = { type = "custom", build = function(parent, width)
+        .. "Add. Left-click targets and right-click opens the unit menu unless you bind over them. "
+        .. "Bindings apply to EverHeals party and raid cells and are saved in the active profile." }
+    list[#list + 1] = { type = "custom", label = "Click-casting bindings", build = function(parent, width)
         return EH:BuildBindingEditor(parent, width)
     end }
     return list
 end
 
 EC:RegisterModule("EverHeals", {
+    title    = "Healer frames",
     setup    = Setup,
     secure   = true,
     conflicts = { "ElvUI", "Grid2", "VuhDo", "Cell", "HealBot" },

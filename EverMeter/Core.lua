@@ -510,6 +510,7 @@ local modeValues = {}
 for _, mode in ipairs(EM.modes) do modeValues[#modeValues + 1] = { value = mode.id, label = mode.label } end
 
 EC:RegisterModule("EverMeter", {
+    title    = "Damage meter",
     setup    = Setup,
     conflicts = { "Details", "Skada", "Recount" },
     command  = "meter",
@@ -553,7 +554,8 @@ EC:RegisterModule("EverMeter", {
         { type = "buttons", buttons = {
             { label = "Unlock", func = function() SetUnlocked(true) end },
             { label = "Lock", func = function() SetUnlocked(false) end },
-            { label = "Reset data", confirm = "Click again to reset", func = Reset },
+            { label = "Reset meter data", width = 170, confirm = "Click again to clear data", func = Reset,
+              desc = "Clears recorded damage and healing sessions. Meter settings and position are unchanged." },
         } },
     },
 })

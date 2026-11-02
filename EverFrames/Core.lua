@@ -395,8 +395,17 @@ local HEALTH_COLORS = {
 }
 
 local function SizeOptions(list, label, path, d, extra)
-    list[#list + 1] = { type = "header", label = label, hidden = extra and extra.hidden }
+    list[#list + 1] = { type = "header", label = label }
     local hidden = extra and extra.hidden
+    if extra and extra.capability then
+        list[#list + 1] = { type = "text", hidden = function() return Owns(extra.capability) end,
+            text = function()
+                local owner = EC:GetProvider(extra.capability)
+                return label .. " frames and their auras are handled by " .. (owner and owner.name or "Blizzard")
+                    .. ", so their settings live there. Disable that module to use EverFrames for them."
+            end }
+    end
+    list[#list + 1] = { type = "subheader", label = "Size and colors", hidden = hidden }
     local function apply() EF:ApplySettings(path) end
     local function add(opt)
         opt.apply = apply
@@ -436,7 +445,8 @@ local function BuildOptions()
             { label = "Unlock", func = function() SetUnlocked(true) end,
               desc = "Preview every frame and drag them into place." },
             { label = "Lock", func = function() SetUnlocked(false) end },
-            { label = "Reset positions", confirm = "Click again to reset", width = 160,
+            { label = "Reset positions", confirm = "Click again to reset positions", width = 190,
+              desc = "Returns every EverFrames frame to its default position. Sizes and other settings are unchanged.",
               func = ResetPositions },
         } },
         { type = "buttons", hidden = function() return partyHidden() and raidHidden() end, buttons = {
@@ -471,22 +481,16 @@ local function BuildOptions()
     for _, unit in ipairs({ "player", "target", "targettarget", "pet", "focus", "focustarget" }) do
         SizeOptions(list, FRAME_LABELS[unit], "frames." .. unit, defaults.frames[unit])
     end
-    for _, entry in ipairs({ { "Party", "partyFrames" }, { "Raid", "raidFrames" } }) do
-        local label, capability = entry[1], entry[2]
-        list[#list + 1] = { type = "text", hidden = function() return Owns(capability) end,
-            text = function()
-                local owner = EC:GetProvider(capability)
-                return label .. " frames and their auras are handled by "
-                    .. (owner and owner.name or "Blizzard") .. "."
-            end }
-    end
-    SizeOptions(list, "Party", "party", defaults.party, { spacing = true, hidden = partyHidden })
-    SizeOptions(list, "Raid", "raid", defaults.raid, { spacing = true, perColumn = true, hidden = raidHidden })
+    SizeOptions(list, "Party", "party", defaults.party,
+        { spacing = true, hidden = partyHidden, capability = "partyFrames" })
+    SizeOptions(list, "Raid", "raid", defaults.raid,
+        { spacing = true, perColumn = true, hidden = raidHidden, capability = "raidFrames" })
     SizeOptions(list, "Boss", "boss", defaults.boss, { spacing = true })
     return list
 end
 
 EC:RegisterModule("EverFrames", {
+    title    = "Unit frames",
     setup    = Setup,
     secure   = true,
     conflicts = { "ElvUI", "ShadowedUnitFrames", "PitBull4", "ZPerl" },

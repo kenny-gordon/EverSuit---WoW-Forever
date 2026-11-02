@@ -543,6 +543,7 @@ local MOVE_NOTE = "The edit box returns to its native position after a UI reload
 local function EditReload(value) return not value and ECh.movedEditBox end
 
 EC:RegisterModule("EverChat", {
+    title    = "Chat",
     setup    = Setup,
     conflicts = { "ElvUI", "Prat-3.0", "Chatter", "Glass" },
     command  = "chat",
@@ -637,8 +638,12 @@ EC:RegisterModule("EverChat", {
           default = defaults.historyLines, apply = Apply },
         { type = "buttons", buttons = {
             { label = "Copy chat", func = function() ECh:CopyChat() end },
-            { label = "Reset chat position", width = 160, func = function() ECh:ResetLayout() end },
-            { label = "Clear history", width = 130, func = function() ECh:ClearHistory() end },
+            { label = "Reset chat position", width = 170, confirm = "Click again to reset position",
+              desc = "Returns the main chat window to its default position and size. Other chat settings are unchanged.",
+              func = function() ECh:ResetLayout() end },
+            { label = "Clear history", width = 130, confirm = "Click again to clear history",
+              desc = "Erases the stored chat history for this character.",
+              func = function() ECh:ClearHistory() end },
         } },
     },
 })

@@ -151,6 +151,7 @@ local function Reskin()
 end
 
 EC:RegisterModule("EverTips", {
+    title    = "Tooltips",
     setup    = Setup,
     conflicts = { "ElvUI", "TipTac", "TinyTooltip" },
     command  = "tips",
