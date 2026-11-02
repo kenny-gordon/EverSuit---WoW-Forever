@@ -4,5 +4,6 @@
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore
+## IconTexture: Interface\Icons\Ability_Rogue_Eviscerate
 
 Core.lua

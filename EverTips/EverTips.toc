@@ -4,6 +4,7 @@
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore
+## IconTexture: Interface\Icons\INV_Misc_Note_01
 
 Skin.lua
 Core.lua

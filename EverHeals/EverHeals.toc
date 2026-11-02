@@ -4,6 +4,7 @@
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore
+## IconTexture: Interface\Icons\Spell_Holy_FlashHeal
 
 Cell.lua
 Indicators.lua
