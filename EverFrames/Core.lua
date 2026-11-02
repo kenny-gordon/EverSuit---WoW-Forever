@@ -67,9 +67,7 @@ end
 
 function EF:ApplyBarClearance()
     if not self.db then return end
-    local bars = _G.EverBars
-    -- Automatic clearance belongs to the stock stack, not a user-arranged layout.
-    local top = bars and not (bars.db and bars.db.position) and bars.layoutTop or 0
+    local top = tonumber(EC.Layout:GetShared("barClearance")) or 0
     local lift = 0
     for unit, stock in pairs(defaults.frames) do
         local cfg = self.db.frames[unit]
@@ -94,8 +92,8 @@ function EF:ApplyBarClearance()
     end
 end
 
-EC.RegisterCallback(EF, "EverBars_LayoutChanged", function()
-    if EF.ready then EC:ApplyWhenSafe("EverFrames:bar-clearance", function() EF:ApplyBarClearance() end) end
+EC.RegisterCallback(EF, "EverCore_LayoutShared", function(_, name)
+    if name == "barClearance" and EF.ready then EC:ApplyWhenSafe("EverFrames:bar-clearance", function() EF:ApplyBarClearance() end) end
 end)
 
 local function MakeUnits(prefix, count)

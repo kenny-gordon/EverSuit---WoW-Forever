@@ -1,7 +1,7 @@
 -- Reserve edge space without resizing UIParent or the rendered world.
 local ADDON, EC = ...
 local L = {top = 0, bottom = 0, owned = {}, independent = {}, native = {}, moverConfigs = {},
-    moving = {}, moveHooks = {}, pendingStops = {}}
+    moving = {}, moveHooks = {}, pendingStops = {}, shared = {}}
 EC.Layout = L
 local layoutDefaults = { snapToGrid = false, gridSize = 16 }
 
@@ -356,6 +356,22 @@ function L:CaptureNativePosition(frame, owner, independent)
     return {point = "TOPLEFT", relPoint = "TOPRIGHT",
         x = left - UIParent:GetWidth() / ratio,
         y = top - UIParent:GetHeight() / ratio - Offset("TOPRIGHT", independent ~= false) / ratio}
+end
+
+-- Named layout values shared between modules without either reading the
+-- other's globals. A publisher owns its name; nil means the publisher is
+-- absent or inactive, so readers must fall back. Changes fire
+-- EverCore_LayoutShared(name, value).
+--   barClearance  (number) top of EverBars' stock bar stack, 0 when user-placed
+--   chatPanel     (frame)  EverChat's visible panel behind ChatFrame1
+function L:Publish(name, value)
+    if self.shared[name] == value then return end
+    self.shared[name] = value
+    EC:Fire("EverCore_LayoutShared", name, value)
+end
+
+function L:GetShared(name)
+    return self.shared[name]
 end
 
 function L:SetInsets(top, bottom)

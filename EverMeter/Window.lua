@@ -22,7 +22,7 @@ local function RowStep() return RowHeight() + UI.Snap(EM.db.spacing) end
 ---------------------------------------------------------------------------
 -- Horizontal padding between the chat frame and its visible flat panel.
 local function ChatPanelInset(chat)
-    local bg = chat.EverChatBG
+    local bg = EC.Layout:GetShared("chatPanel")
     if not (bg and bg.IsShown and bg:IsShown() and bg.GetPoint) then return 0 end
     local _, relative, _, x = bg:GetPoint(1)
     if relative ~= chat or type(x) ~= "number" then return 0 end
@@ -146,6 +146,10 @@ function EM:Layout()
         self.frame:SetResizeBounds(140, minH, 480, UI.Snap(HEADER) + 25 * step + px)
     end
 end
+
+EC.RegisterCallback(EM, "EverCore_LayoutShared", function(_, name)
+    if name == "chatPanel" and EM.frame and not EM.unlocked then EM:QueuePosition() end
+end)
 
 EC.RegisterCallback(EM, "EverCore_GeometryChanged", function(_, moduleName)
     if moduleName and moduleName ~= "EverMeter" then return end

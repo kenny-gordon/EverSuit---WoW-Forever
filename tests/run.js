@@ -31,6 +31,21 @@ for (const addon of addons) {
 }
 console.log(`Lua 5.1 syntax: ${count} files passed`);
 
+// Modules communicate only through EverCore: no module code may name another module's
+// global or fields (strings such as owner names and comments are allowed).
+const modules = addons.slice(1);
+const foreign = new RegExp(`\\b(${modules.join('|')})\\w*`, 'g');
+for (const addon of modules) {
+  for (const { file, text } of sources.get(addon)) {
+    const code = text.replace(/--\[(=*)\[[\s\S]*?\]\1\]/g, '').replace(/--[^\n]*/g, '')
+      .replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, '""');
+    for (const match of code.matchAll(foreign)) {
+      if (match[1] !== addon) throw new Error(`${addon}\\${file} references ${match[0]}; use EverCore events or EC.Layout shared values`);
+    }
+  }
+}
+console.log(`Module boundaries: ${modules.length} modules isolated`);
+
 function execute(L, text, name) {
   const status = lauxlib.luaL_loadbuffer(L, to_luastring(text), null, to_luastring('@' + name));
   if (status !== lua.LUA_OK || lua.lua_pcall(L, 0, 0, 0) !== lua.LUA_OK) {

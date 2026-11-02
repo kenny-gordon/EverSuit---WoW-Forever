@@ -928,6 +928,9 @@ if EverMeter then
         local _, _, _, alignedX = EM.frame:GetPoint()
         local panelInset = 12 - alignedX
         check(panelInset >= 0 and panelInset < 20, "stock meter lines up with the chat panel's left edge")
+        local panel = chat.EverChatBG
+        check(EC.Layout:GetShared("chatPanel") == (panel and panel:IsShown() and panel or nil),
+            "the meter reads the chat panel only through EverCore's shared layout value")
         check(math.abs(EM.frame:GetWidth() - EC.UI.Snap(math.min(480, 488 + 2 * panelInset))) < 0.001,
             "stock meter width follows the chat panel")
         EM.db.width = 300

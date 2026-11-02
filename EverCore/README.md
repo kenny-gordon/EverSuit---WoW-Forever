@@ -152,9 +152,19 @@ EverCore.RegisterCallback(MyAddon, "EverCore_MediaChanged",
 -- moduleName is nil for a suite refresh.
 -- Also: EverCore_SkinChanged (palette, accent, surfaceOpacity, moduleName),
 -- EverCore_AppearanceChanged (moduleName), EverCore_GeometryChanged (moduleName),
--- EverCore_ModuleReady (moduleName), EverCore_ModulePaused (moduleName, addon).
+-- EverCore_ModuleReady (moduleName), EverCore_ModulePaused (moduleName, addon),
+-- EverCore_MoverSaved (frame), EverCore_LayoutShared (name, value).
 EverCore.UnregisterCallback(MyAddon, "EverCore_MediaChanged")
 ```
+
+Ever modules never read each other's globals, saved settings or frames (the
+test runner rejects it). They coordinate through these events, capability
+ownership, and named layout values: `EC.Layout:Publish(name, value)` stores a
+value and fires `EverCore_LayoutShared` when it changes; `EC.Layout:GetShared(name)`
+reads it, and nil means the publisher is absent. EverBars publishes
+`barClearance` (the top of its stock bar stack, 0 when user-placed), which
+EverFrames clears; EverChat publishes `chatPanel` (its panel behind
+`ChatFrame1`), which EverMeter lines up with.
 
 ## Live settings
 Settings apply as soon as they change; the options footer reads "Changes save

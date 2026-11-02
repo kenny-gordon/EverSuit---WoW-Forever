@@ -380,6 +380,7 @@ function ECh:SkinFrame(cf)
     EC.Skin.Flat(bg, UI.colors.window, UI.colors.border)
     EC.Skin.ColorTexture(bg.EverBG, UI.colors.window, db.backgroundAlpha)
     bg:SetShown(on)
+    if cf == _G.ChatFrame1 then EC.Layout:Publish("chatPanel", on and bg or nil) end
 
     ChatFont(cf)
 

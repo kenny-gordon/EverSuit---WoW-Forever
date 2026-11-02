@@ -627,6 +627,16 @@ if EverFrames and EverFrames.ready then
     set("progressHeight", 24)
     clearOfBars()
     check(EF.db.frames.focus.y == stockY, "automatic clearance never rewrites saved stock anchors")
+    check(EC.Layout:GetShared("barClearance") == EB.layoutTop and EB.layoutTop > 0,
+        "EverBars publishes its stock stack clearance through EverCore")
+    local liftedY = y(EF.frames.focus)
+    EB.db.position = {point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 40}
+    EB:Apply()
+    check(EC.Layout:GetShared("barClearance") == 0, "a user-placed bar stack publishes no clearance")
+    check(y(EF.frames.focus) < liftedY, "unit frames drop their lift once the bars are user-placed")
+    EB.db.position = nil
+    EB:Apply()
+    near(y(EF.frames.focus), liftedY, "unit frames lift again when the bars return to the stock stack")
     local customY = 123
     EF.db.frames.focus.y = customY
     EF:ApplySettings("frames.focus")

@@ -15,9 +15,14 @@ local databaseInitializationAttempted = false
 --   EverCore_MediaChanged  (fontName, fontPath, textureName, texturePath)
 --   EverCore_SkinChanged   (palette, accent, surfaceOpacity)
 --   EverCore_AppearanceChanged (moduleName)
---   EverCore_GeometryChanged
+--   EverCore_GeometryChanged (moduleName or nil for all)
 --   EverCore_ModuleReady   (moduleName)
 --   EverCore_ModulePaused  (moduleName, competingAddon)
+--   EverCore_MoverSaved    (frame)            a move-mode drag was saved
+--   EverCore_LayoutShared  (name, value)      see EC.Layout:Publish
+-- Modules communicate only through these events, capability ownership and
+-- EC.Layout shared values, never by reading another module's globals.
+-- Module-owned events are named Ever<Module>_<Change> and listed here.
 ---------------------------------------------------------------------------
 local CallbackHandler = LibStub and LibStub("CallbackHandler-1.0", true)
 if CallbackHandler then EC.callbacks = CallbackHandler:New(EC) end

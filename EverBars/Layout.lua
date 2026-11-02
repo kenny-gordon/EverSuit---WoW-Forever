@@ -668,10 +668,9 @@ function EB:ApplyLayout()
         ReleaseUnused()
         ReleaseProgressSkins()
         for region, entry in pairs(layers) do if not entry.used then Suppress(region, false) end end
-        if self.layoutTop ~= layoutTop then
-            self.layoutTop = layoutTop
-            EC:Fire("EverBars_LayoutChanged", layoutTop)
-        end
+        self.layoutTop = layoutTop
+        -- Automatic clearance belongs to the stock stack, not a user-arranged layout.
+        L:Publish("barClearance", not self.db.position and layoutTop or 0)
     end)
     self.layoutApplying = nil
     if not ok then
@@ -690,7 +689,7 @@ function EB:ApplyLayout()
         end
         self.layoutApplying = nil
         self.layoutTop = 0
-        EC:Fire("EverBars_LayoutChanged", 0)
+        L:Publish("barClearance", 0)
         error(err)
     end
 end
