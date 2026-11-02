@@ -1833,11 +1833,5 @@ function O:RegisterBlizzardPanel()
     self.blizzardPanel = panel
 end
 
-EC:On("PLAYER_LOGIN", function()
-    if EC.Database.ready then
-        local menu = EC.Database.ace.global.EverCoreMenu
-        if type(menu) == "table" then menu.style = nil end
-    end
-    O:RegisterBlizzardPanel()
-end)
+EC:On("PLAYER_LOGIN", function() O:RegisterBlizzardPanel() end)
 EC.RegisterCallback(O, "EverCore_MediaChanged", function() O:Refresh() end)

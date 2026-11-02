@@ -512,28 +512,6 @@ CreateFrame("Frame", "MainActionBar", UIParent):SetPoint("BOTTOM", UIParent, "BO
 MainActionBar.template = "SecureHandlerStateTemplate"
 CreateFrame("Frame", "ChatFrame1", UIParent):SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 30)
 
-function __seedLegacy()
-    EverUIDB = {
-        schema = 1, probe = {sessions = 4},
-        global = { EverTip = {fontSize = 17} },
-        profiles = {
-            Default = {
-                EverHeal = { partyGrid = {point = "LEFT", relPoint = "LEFT", x = 60, y = 25},
-                    grid = {point = "CENTER", relPoint = "CENTER", x = 0, y = 0, width = 86}, hideBlizzard = false,
-                    bindings = {["shift-left"] = {type = "spell", spell = "Flash Heal"}} },
-                EverTip = {fontSize = 14, smallFontSize = 9},
-                EverTips = {fontSize = 16},
-                EverChat = {hideButtons = false},
-                EverFrames = {raid = {point = "TOPLEFT", relPoint = "TOPLEFT", x = 30, y = -40},
-                    frames = {player = {point = "CENTER", relPoint = "CENTER", x = -260, y = -220},
-                              target = {point = "CENTER", relPoint = "CENTER", x = 200, y = -220}}},
-            },
-            Other = { EverHeal = {grid = {point = "LEFT", relPoint = "LEFT", x = 99, y = 123}},
-                EverTip = {enabled = false}, EverChat = {hideButtons = true} },
-        },
-    }
-end
-
 function __seedDetails(mode)
     __detailMode = mode
     local function cfg()

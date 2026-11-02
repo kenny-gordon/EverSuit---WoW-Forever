@@ -135,7 +135,7 @@ EC:RegisterModule("EverTips", {
     setup    = Setup,
     conflicts = { "ElvUI", "TipTac", "TinyTooltip", "TinyTooltip-Remake" },
     command  = "tips",
-    aliases  = { "tip", "EverTip" },
+    aliases  = { "tip" },
     shortcut = "/et",
     desc     = "Flat tooltips with class, reaction and quality borders, target and ID lines.",
     order    = 40,

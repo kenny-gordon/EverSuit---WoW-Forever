@@ -5,179 +5,13 @@ local ADDON, EC = ...
 local DB = {}
 EC.Database = DB
 
+-- Schema 8 is the 0.1.0 development baseline. Earlier development schemas are
+-- not upgraded: unknown keys are kept and missing ones take module defaults.
 local SCHEMA = 8
 DB.schema = SCHEMA
-local moduleNames = { EverHeal = "EverHeals", EverTip = "EverTips" }
 
--- Add migrations here as the schema changes: [n] = function(db) ... end
+-- Add migrations for changes after the baseline: [n] = function(db, context) ... end
 local migrations = {}
-migrations[2] = function(db)
-    local function AlignStockRaid(root, name, raidKey, partyKey, point, x, y)
-        local module = root[name]
-        local raid = module and module[raidKey]
-        if not raid or raid.point ~= point or (raid.relPoint or point) ~= point or raid.x ~= x or raid.y ~= y then return end
-        local party = module[partyKey] or { point = "LEFT", relPoint = "LEFT", x = 30, y = 0 }
-        raid.point, raid.relPoint = party.point or "LEFT", party.relPoint or party.point or "LEFT"
-        raid.x, raid.y = party.x or 30, party.y or 0
-    end
-    local function RenameModules(root)
-        for old, new in pairs(moduleNames) do
-            if type(root[old]) == "table" then
-                if root[new] == nil then
-                    root[new] = root[old]
-                else
-                    EC.MergeDefaults(root[new], root[old])
-                end
-                root[old] = nil
-            end
-        end
-        AlignStockRaid(root, "EverHeals", "grid", "partyGrid", "CENTER", 0, 0)
-        AlignStockRaid(root, "EverFrames", "raid", "party", "TOPLEFT", 30, -40)
-    end
-    RenameModules(db.global)
-    for _, profile in pairs(db.profiles) do RenameModules(profile) end
-end
-
--- Moves a saved anchor only while it still matches a former stock default.
-local function MoveStock(cfg, old, new)
-    if type(cfg) ~= "table" or cfg.point ~= old[1] or (cfg.relPoint or cfg.point) ~= old[1]
-        or cfg.x ~= old[2] or cfg.y ~= old[3] then return end
-    cfg.point, cfg.relPoint, cfg.x, cfg.y = new[1], new[1], new[2], new[3]
-    return true
-end
-DB.MoveStock = MoveStock
-
--- Suite layout v2: unit frames sit beside the bottom action bar block.
-migrations[3] = function(db)
-    local moves = {
-        player       = { { "CENTER", -260, -220 }, { "BOTTOM", -310, 250 } },
-        target       = { { "CENTER", 260, -220 },  { "BOTTOM", 310, 250 } },
-        targettarget = { { "CENTER", 260, -270 },  { "BOTTOM", 380, 218 } },
-        pet          = { { "CENTER", -260, -270 }, { "BOTTOM", -380, 218 } },
-        focus        = { { "CENTER", 0, -300 },    { "BOTTOM", -340, 400 } },
-        focustarget  = { { "CENTER", 0, -350 },    { "BOTTOM", -150, 403 } },
-    }
-    for _, profile in pairs(db.profiles) do
-        local frames = type(profile.EverFrames) == "table" and profile.EverFrames.frames
-        if type(frames) == "table" then
-            for unit, move in pairs(moves) do MoveStock(frames[unit], move[1], move[2]) end
-        end
-    end
-end
-
--- Suite layout v3: EverHeals grids move above the chat dock and grow up (ElvUI).
--- Grids the player already moved keep their former column-down shape.
-migrations[4] = function(db, context)
-    for _, profile in pairs(db.profiles) do
-        local heals = type(profile.EverHeals) == "table" and profile.EverHeals
-        if heals then
-            for _, key in ipairs({ "partyGrid", "grid" }) do
-                local cfg = heals[key]
-                if type(cfg) == "table" then
-                    if MoveStock(cfg, { "LEFT", 30, 0 }, { "BOTTOMLEFT", 12, 210 }) then
-                        context.movedHealGrids[cfg] = true
-                    elseif cfg.point ~= nil or cfg.relPoint ~= nil or cfg.x ~= nil or cfg.y ~= nil then
-                        cfg.orientation = cfg.orientation or "vertical"
-                        cfg.growth = cfg.growth or "down"
-                    end
-                end
-            end
-        end
-    end
-end
-
--- EverChat: the hideButtons toggle became a buttons mode. Hidden buttons now
--- default to mouseover reveal so the native chat menus stay reachable.
-migrations[5] = function(db)
-    for _, profile in pairs(db.profiles) do
-        local chat = type(profile.EverChat) == "table" and profile.EverChat
-        if chat and chat.hideButtons ~= nil then
-            if chat.buttons == nil then chat.buttons = chat.hideButtons and "mouseover" or "shown" end
-            chat.hideButtons = nil
-        end
-    end
-end
-
--- Move only previous stock anchors; positions a player changed remain theirs.
-migrations[6] = function(db, context)
-    local unitMoves = {
-        player       = { { "BOTTOM", -310, 250 }, { "BOTTOM", -260, 305 } },
-        target       = { { "BOTTOM", 310, 250 },  { "BOTTOM", 260, 305 } },
-        targettarget = { { "BOTTOM", 380, 218 },  { "BOTTOM", 400, 270 } },
-        pet          = { { "BOTTOM", -380, 218 }, { "BOTTOM", -400, 270 } },
-        focus        = { { "BOTTOM", -340, 400 }, { "BOTTOM", 0, 275 } },
-        focustarget  = { { "BOTTOM", -150, 403 }, { "BOTTOM", 0, 328 } },
-    }
-    for _, profile in pairs(db.profiles) do
-        local frames = type(profile.EverFrames) == "table" and profile.EverFrames
-        if frames then
-            if type(frames.frames) == "table" then
-                for unit, move in pairs(unitMoves) do MoveStock(frames.frames[unit], move[1], move[2]) end
-            end
-            MoveStock(frames.party, { "LEFT", 30, 0 }, { "RIGHT", -30, 45 })
-            MoveStock(frames.raid, { "LEFT", 30, 0 }, { "RIGHT", -30, 45 })
-            MoveStock(frames.boss, { "RIGHT", -30, 150 }, { "LEFT", 250, 150 })
-            if MoveStock(frames.castbar, { "BOTTOM", 0, 232 }, { "BOTTOM", 0, 360 })
-                and frames.castbar.width == 300 then
-                frames.castbar.width = 220
-            end
-        end
-        local heals = type(profile.EverHeals) == "table" and profile.EverHeals
-        if heals then
-            for _, key in ipairs({ "partyGrid", "grid" }) do
-                local cfg = heals[key]
-                if type(cfg) == "table" and (context.fromVersion >= 4 or context.movedHealGrids[cfg]) then
-                    local moved = MoveStock(cfg, { "BOTTOMLEFT", 12, 210 }, { "RIGHT", -30, 45 })
-                    if moved and context.fromVersion >= 4 then
-                        local oldOrientation = key == "grid" and "horizontal" or "vertical"
-                        if cfg.orientation == oldOrientation and cfg.growth == "up" then
-                            cfg.orientation, cfg.growth = "vertical", "down"
-                        end
-                    end
-                end
-            end
-        end
-        MoveStock(profile.EverBags, { "RIGHT", -30, 0 }, { "TOPLEFT", 240, -20 })
-        MoveStock(profile.EverMeter, { "BOTTOMRIGHT", -20, 240 }, { "BOTTOMLEFT", 12, 240 })
-    end
-end
-
-migrations[7] = function(db)
-    for _, profile in pairs(db.profiles) do
-        local frames = type(profile.EverFrames) == "table" and profile.EverFrames
-        if frames then
-            for unit, move in pairs({
-                player = { {"BOTTOM", -260, 305}, {"BOTTOM", -260, 385} },
-                target = { {"BOTTOM", 260, 305}, {"BOTTOM", 260, 385} },
-                pet = { {"BOTTOM", -400, 270}, {"BOTTOM", -260, 330} },
-                targettarget = { {"BOTTOM", 400, 270}, {"BOTTOM", 260, 330} },
-                focus = { {"BOTTOM", 0, 275}, {"BOTTOM", 0, 285} },
-                focustarget = { {"BOTTOM", 0, 328}, {"BOTTOM", 0, 232} },
-            }) do
-                if type(frames.frames) == "table" then MoveStock(frames.frames[unit], move[1], move[2]) end
-            end
-            MoveStock(frames.castbar, {"BOTTOM", 0, 360}, {"BOTTOM", 0, 440})
-            MoveStock(frames.party, {"RIGHT", -30, 45}, {"RIGHT", -30, 0})
-            MoveStock(frames.raid, {"RIGHT", -30, 45}, {"RIGHT", -30, 0})
-        end
-        local heals = type(profile.EverHeals) == "table" and profile.EverHeals
-        if heals then
-            MoveStock(heals.partyGrid, {"RIGHT", -30, 45}, {"RIGHT", -30, 0})
-            MoveStock(heals.grid, {"RIGHT", -30, 45}, {"RIGHT", -30, 0})
-        end
-    end
-end
-
-migrations[8] = function(db)
-    -- AceDB uses "Name - Realm"; retain legacy keys for existing tools and saves.
-    for key, profile in pairs(EC.DeepCopy(db.profileKeys)) do
-        if not key:find(" %- ") then
-            local name, realm = key:match("^([^-]+)%-(.+)$")
-            local canonical = name and (name .. " - " .. realm)
-            if canonical and db.profileKeys[canonical] == nil then db.profileKeys[canonical] = profile end
-        end
-    end
-end
 
 local function Fail(message)
     DB.error, EC.databaseError = message, message
@@ -221,7 +55,7 @@ function DB:Init()
         probe = { sessions = 0 },
     })
 
-    local context = { fromVersion = db.schema or 0, movedHealGrids = {} }
+    local context = { fromVersion = db.schema or 0 }
     for v = context.fromVersion + 1, SCHEMA do
         if migrations[v] then migrations[v](db, context) end
     end
@@ -248,7 +82,6 @@ end
 -- scope: "profile" (default, per-character profile) or "global" (account-wide).
 function EC:GetModuleDB(name, defaults, scope)
     if not DB:Init() then error(DB.error, 2) end
-    name = moduleNames[name] or name
     local root
     if scope == "global" then
         root = DB.ace.global
@@ -272,7 +105,6 @@ end
 -- Running frames still hold the old table, so editing stays locked until /reload.
 function DB:ResetModule(name)
     if not self:Init() then return false end
-    name = moduleNames[name] or name
     if type(self.ace.profile[name]) ~= "table" then return false end
     self.ace.profile[name] = nil
     self.pendingReload = true

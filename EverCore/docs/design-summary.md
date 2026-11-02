@@ -62,9 +62,6 @@ The flat house style used by Ever frames and the EverUI settings window.
 | `/ever <module> options` / `/ever <module> config` | That addon's EverUI page |
 | `/ever unlock`, `/ever lock` | Move mode for every installed module |
 
-The obsolete saved menu-style preference is removed without changing other
-window preferences.
-
 ## Addon icons
 
 Declared with `## IconTexture` in each TOC (validated by the test runner) and
@@ -89,7 +86,7 @@ replaceable later without code changes.
 ```
 EverCore (engine)
 ├─ libs: LibStub, CallbackHandler, LibSharedMedia-3.0, Ace3 (pinned)
-├─ Database   AceDB profiles, module DBs, migrations, schema guard, reload lock
+├─ Database   AceDB profiles, module DBs, baseline schema guard, reload lock
 ├─ Media      shared font / status-bar / sound catalog via LibSharedMedia
 ├─ Skin       palettes, accents, flat frames; Appearance owners per module
 ├─ Layout     anchors, move mode, Edit Mode handoff, combat-safe apply
@@ -112,6 +109,28 @@ Modules: EverFrames, EverHeals, EverPlates, EverTips, EverBags,
   confirmed and take effect after reload; the window and adapter lock until then.
 - **Ownership:** EverHeals owns party/raid before EverFrames; Masque owns
   button art when installed; competing addons pause the matching module.
+
+### Architecture rules
+
+EverUI is a suite whose modules work together or alone. These rules keep it
+that way:
+
+1. **Shared code lives in EverCore.** Anything two modules need (database,
+   media, skin, layout, unit-frame/cast/aura factories, secret-safe helpers,
+   options rendering) belongs in EverCore, not copied between modules.
+2. **Modules talk only through EverCore.** Use EverCore events
+   (`Ever<Module>_<Change>`), capability ownership (`provides`/`GetProvider`)
+   or named layout anchors. A module never reads another module's global,
+   saved settings or frames.
+3. **Shared resources are claimed through EverCore.** Blizzard frames,
+   screen edges, the chat dock and similar are owned via registration so a
+   missing or paused module leaves a safe fallback.
+4. **Every module works with only EverCore loaded.** Each has a
+   `<module> standalone` test scenario; a feature that depends on another
+   module degrades quietly when that module is absent.
+5. **Settings are data.** Modules declare option tables; EverCore renders them.
+   Schema 8 is the 0.1.0 baseline, and any later saved-data change ships with
+   a migration starting at schema 9.
 
 ## Layout
 

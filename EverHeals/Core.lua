@@ -439,7 +439,7 @@ EC:RegisterModule("EverHeals", {
     secure   = true,
     conflicts = { "ElvUI", "Grid2", "VuhDo", "Cell", "HealBot" },
     command  = "heals",
-    aliases  = { "heal", "EverHeal" },
+    aliases  = { "heal" },
     shortcut = "/eh",
     desc     = "Party and raid grids with click-casting.",
     order    = 20,

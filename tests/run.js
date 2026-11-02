@@ -67,24 +67,11 @@ const scenarios = [
   { name: 'EverPanel loaded after login', addons: ['EverCore', 'EverPanel'], ui: true,
     only: ['interop.lua', 'panel.lua'], loginBefore: 'EverPanel' },
   { name: 'Core only', addons: ['EverCore'] },
-  { name: 'AceDB migration adapter', addons: ['EverCore'], only: ['ace-database.lua'] },
+  { name: 'AceDB database adapter', addons: ['EverCore'], only: ['ace-database.lua'] },
   { name: 'First-run saved settings', addons, ui: true, aceUI: true,
     only: ['database-first-run.lua'], setup: 'EverUIDB = nil' },
   { name: 'EverUI core first-run', addons: ['EverCore'], ui: true, aceUI: true,
     only: ['database-first-run.lua'], setup: 'EverUIDB = nil' },
-  { name: 'Legacy Blizzard menu preference', addons, ui: true, aceUI: true,
-    only: ['menu-style-migration.lua'], setup: `
-      EverUIDB = {
-          schema = 8, profiles = {Default = {CustomModule = {keep = 73}}},
-          global = {
-              EverCoreMenu = {
-                  style = "blizzard", advanced = true, marker = "keep",
-                  window = {w = 1120, h = 740, left = 140, top = 850},
-              },
-              sentinel = {keep = 29},
-          },
-      }
-    ` },
   { name: 'Future schema safe startup', addons, only: ['database-startup.lua'], setup: `
       EverUIDB = {
           schema = 99, profileKeys = {["Player-TestRealm"] = "Future"},
@@ -98,16 +85,6 @@ const scenarios = [
   { name: 'Frames + Heals', addons: ['EverCore', 'EverFrames', 'EverHeals'] },
   { name: 'Reversed group load order', addons: ['EverCore', 'EverHeals', 'EverFrames'] },
   { name: 'Reversed full load order', addons: ['EverCore', ...addons.slice(1).reverse()] },
-  { name: 'Legacy settings migration', addons, setup: '__migration = "stock"; __seedLegacy()' },
-  { name: 'Custom settings migration', addons, setup: '__migration = "custom"; __seedLegacy(); EverUIDB.profiles.Default.EverHeal.grid.x = 245' },
-  { name: 'Unversioned settings migration', addons, setup: '__migration = "stock"; __seedLegacy(); EverUIDB.schema = nil' },
-  { name: 'Standalone legacy raid placement', addons: ['EverCore', 'EverFrames'], setup: `
-      __framesMigration = true
-      EverUIDB = { schema = 1, profiles = { Default = { EverFrames = {
-          party = {point = "LEFT", relPoint = "LEFT", x = 88, y = -20},
-          raid = {point = "TOPLEFT", relPoint = "TOPLEFT", x = 30, y = -40}
-      } } } }
-    ` },
   { name: 'Missing aura API', addons, setup: 'C_UnitAuras.GetAuraDataByIndex = nil' },
   { name: 'Combat login', addons, setup: '__inCombat = true' },
   { name: 'Higher-weight group provider', addons, beforeLogin: `
@@ -179,7 +156,7 @@ const scenarios = [
     ` },
   { name: 'Saved shared skin', addons, compatOnly: true, setup: `
       __expectedSkin = true
-      EverUIDB = {schema = 2, profileKeys = {["Player-TestRealm"] = "Styled"}, profiles = {
+      EverUIDB = {schema = 2, profileKeys = {["Player - TestRealm"] = "Styled"}, profiles = {
           Default = {EverCore = {skin = {palette = "midnight", accent = "violet"}}},
           Styled = {EverCore = {skin = {palette = "charcoal", accent = "cyan"}}},
       }}

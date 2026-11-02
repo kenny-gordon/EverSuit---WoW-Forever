@@ -23,38 +23,7 @@ if __inCombat then
     __fire("PLAYER_REGEN_ENABLED")
     __fire("PLAYER_ENTERING_WORLD")
 end
-check(EverUIDB.schema == 8, "database migrated to schema 8")
-if __migration then
-    local profile = EverUIDB.profiles.Default
-    check(profile.EverChat.buttons == "shown" and profile.EverChat.hideButtons == nil,
-        "visible chat buttons migrate to always shown")
-    check(EverUIDB.profiles.Other.EverChat.buttons == "mouseover" and EverUIDB.profiles.Other.EverChat.hideButtons == nil,
-        "hidden chat buttons migrate to mouseover reveal")
-    local frames = profile.EverFrames.frames
-    check(frames.player.point == "BOTTOM" and frames.player.x == -260 and frames.player.y == 385,
-        "stock player frame moves to the symmetric layout")
-    check(frames.target.point == "CENTER" and frames.target.x == 200, "custom target frame position is untouched")
-    check(profile.EverHeal == nil and profile.EverTip == nil, "old module keys removed")
-    check(profile.EverTips.fontSize == 16 and profile.EverTips.smallFontSize == 9, "new settings win and legacy gaps merge")
-    check(EverUIDB.global.EverTips.fontSize == 17 and EverUIDB.global.EverTip == nil, "global settings migrate")
-    check(EverUIDB.profiles.Other.EverHeals.grid.x == 99, "inactive profile custom position survives")
-    check(EverUIDB.profiles.Other.EverTips.enabled == false, "inactive profile disabled flag survives")
-    check(profile.EverHeals.grid.width == 86 and profile.EverHeals.hideBlizzard == false, "dimensions and toggles survive rename")
-    check(profile.EverHeals.bindings["shift-left"].spell == "Flash Heal", "saved click binding survives rename")
-    check(profile.EverHeals.partyGrid.orientation == "vertical" and profile.EverHeals.partyGrid.growth == "down"
-        and profile.EverHeals.partyGrid.x == 60, "moved heal grids keep their column-down shape")
-    if __migration == "stock" then
-        check(samePosition(profile.EverHeals.grid, profile.EverHeals.partyGrid), "stock raid position follows saved party location")
-    else
-        check(profile.EverHeals.grid.x == 245 and profile.EverHeals.grid.point == "CENTER", "custom raid position is untouched")
-    end
-    if __framesMigration then
-        check(samePosition(EverFrames.db.party, EverFrames.db.raid) and EverFrames.db.raid.x == 88,
-            "standalone stock raid migrates even without any renamed module")
-    end
-    check(samePosition(profile.EverFrames.raid, profile.EverFrames.party), "stock fallback raid position migrates")
-    check(EC:GetModuleDB("EverHeal") == profile.EverHeals, "legacy DB callers resolve canonical key")
-end
+check(EverUIDB.schema == EC.Database.schema, "database stamped with the current schema")
 local expected = __override and "TestProvider" or (EverHeals and "EverHeals" or (EverFrames and "EverFrames"))
 for _, capability in ipairs({"partyFrames", "raidFrames"}) do
     local owner = EC:GetProvider(capability)
@@ -77,9 +46,9 @@ end
 EC.Options:Refresh()
 check(saved == snapshot(EverUIDB), "options refresh does not rewrite saved settings")
 if EverHeals then
-    check(EC:GetModule("EverHeal") == EC:GetModule("EverHeals"), "legacy heals name resolves")
+    check(EC:GetModule("heal") == EC:GetModule("EverHeals"), "heal shorthand resolves")
     SlashCmdList.EVERCORE("heal options")
-    check(EC.Options.current == "EverHeals", "old heal command opens renamed page")
+    check(EC.Options.current == "EverHeals", "heal shorthand opens page")
     SlashCmdList.EVERCORE("heals options")
     check(EC.Options.current == "EverHeals", "plural heals command opens page")
     check((EverHeals.partyContainer ~= nil) == (expected == "EverHeals"), "heals builds only owned party")
@@ -111,9 +80,9 @@ if EverFrames then
     check(samePosition(EverFrames.db.raid, EverFrames.db.party), "frames reset restores matching anchors")
 end
 if EverTips then
-    check(EC:GetModule("EverTip") == EC:GetModule("EverTips"), "legacy tips name resolves")
+    check(EC:GetModule("tip") == EC:GetModule("EverTips"), "tip shorthand resolves")
     SlashCmdList.EVERCORE("tip options")
-    check(EC.Options.current == "EverTips", "old tip command opens renamed page")
+    check(EC.Options.current == "EverTips", "tip shorthand opens page")
     SlashCmdList.EVERCORE("tips options")
     check(EC.Options.current == "EverTips", "plural tips command opens page")
 end

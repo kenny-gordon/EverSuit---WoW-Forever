@@ -38,30 +38,31 @@ check(empty.schema == DB.schema and empty.probe.sessions == 1, "empty saved tabl
 
 local legacy = {
     schema = 1,
-    profileKeys = {["Player-TestRealm"] = "Custom", ["Other-TestRealm"] = "Other"},
+    profileKeys = {["Player - TestRealm"] = "Custom", ["Other - TestRealm"] = "Other"},
     profiles = {
         Custom = {
-            EverHeal = {grid = {point = "CENTER", relPoint = "CENTER", x = 245, y = 16}},
+            EverHeals = {grid = {point = "CENTER", relPoint = "CENTER", x = 245, y = 16}},
             EverFrames = {frames = {player = {point = "CENTER", relPoint = "CENTER", x = 10, y = 20}}},
+            Retired = {kept = true},
         },
-        Other = {EverTip = {enabled = false}, preserved = {value = 72}},
+        Other = {EverTips = {enabled = false}, preserved = {value = 72}},
     },
-    global = {EverTip = {fontSize = 17}, custom = {value = 42}},
+    global = {EverTips = {fontSize = 17}, custom = {value = 42}},
     probe = {sessions = 4, extra = "retained"},
 }
-check(init(legacy), "legacy database initializes")
-check(legacy.schema == DB.schema and DB.schema == 8, "versioned AceDB migration")
-check(DB.profile == "Custom" and DB.ace:GetCurrentProfile() == "Custom", "legacy assignment selected")
+check(init(legacy), "pre-baseline database initializes without migrations")
+check(legacy.schema == DB.schema, "pre-baseline database is stamped with the baseline schema")
+check(DB.profile == "Custom" and DB.ace:GetCurrentProfile() == "Custom", "saved assignment selected")
 check(legacy.profileKeys["Player-TestRealm"] == "Custom"
     and legacy.profileKeys["Player - TestRealm"] == "Custom", "legacy and canonical keys retained")
 check(DB:CountUsers("Custom") == 1 and DB:CountUsers("Other") == 1, "key aliases count once")
-check(EC:GetModuleDB("EverHeal") == DB.ace.profile.EverHeals, "legacy alias exposes actual AceDB module table")
-check(EC:GetModuleDB("EverTip", nil, "global") == DB.ace.global.EverTips, "global alias preserved")
 check(EC:GetModuleDB("EverHeals").grid.x == 245
-    and EC:GetModuleDB("EverFrames").frames.player.x == 10, "custom anchors survive all migrations")
+    and EC:GetModuleDB("EverFrames").frames.player.x == 10, "saved module settings load unchanged")
+check(DB.ace.profile.Retired.kept == true, "unknown module tables are left in place")
 check(legacy.profiles.Other.EverTips.enabled == false
     and legacy.profiles.Other.preserved.value == 72, "inactive profiles retained")
-check(legacy.global.custom.value == 42 and legacy.global.EverTips.fontSize == 17, "global values retained")
+check(legacy.global.custom.value == 42 and EC:GetModuleDB("EverTips", nil, "global").fontSize == 17,
+    "global values retained")
 check(legacy.probe.sessions == 5 and legacy.probe.extra == "retained", "probe preserved and advanced once")
 check(DB:Init() and legacy.probe.sessions == 5, "initialization idempotent")
 

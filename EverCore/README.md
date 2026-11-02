@@ -16,14 +16,9 @@ plus any Ever modules you want. The folder name must match `EverCore.toc` exactl
 ### Development baseline
 EverUI stores settings in `EverUIDB` and uses the `EverUI > Action Bars` Masque
 group. Settings saved under earlier development names are not imported.
-
-### Renamed modules
-EverHeal is now **EverHeals**, and EverTip is now **EverTips**. Remove the old
-addon folders (or old imports in a simulator) and enable the new names; do not
-load both versions. Restart WoW after changing addon folders to refresh its
-addon list. Settings and click bindings migrate within `EverUIDB`
-for every profile, including profiles not currently in use. Existing settings
-under the new names take precedence when both names are present.
+Schema 8 is the 0.1.0 baseline: saved data from earlier development builds is
+loaded as-is (unknown keys are kept, missing ones take defaults) and is never
+upgraded. Future schema changes add migrations starting at schema 9.
 
 ## Commands
 | Command | What it does |
@@ -70,15 +65,11 @@ controls explain why in their description. The footer reports the last change,
 changes queued until combat ends and operations that need a reload, with a
 **Reload UI** button when one is pending.
 
-An older saved menu-style preference is removed on login; window position, size,
-advanced-setting visibility and the rest of the saved settings are retained.
-
 ## Configuration and independent appearance
 
 EverCore embeds AceDB-3.0, AceConfig-3.0 and AceGUI-3.0 alongside the shared
 LibSharedMedia catalog. AceDB manages `EverUIDB` profiles and account-wide
-stores; schema 8 migrates older versions within that database without
-discarding custom positions, inactive profiles, chat history or gold data.
+stores; schema 8 is the baseline and there are no migrations yet.
 Profile switching/copy/reset still requires a reload because active modules hold
 their configuration tables. An unsupported future schema stops initialization
 with a diagnostic rather than overwriting the saved version.
@@ -123,9 +114,8 @@ the corresponding Blizzard frames. EverFrames retains its standalone fallback.
 Ownership is determined from module registration before login, not from which
 module finishes setup first; install/enable changes require a reload.
 
-New party and raid layouts share the same default anchor. The migration also
-moves old stock raid anchors to the saved party anchor, but leaves custom raid
-positions and frame sizes unchanged. Reset positions adopts the new defaults.
+New party and raid layouts share the same default anchor. Reset positions
+adopts the defaults.
 Move mode previews only one group grid at a time so matching anchors do not
 overlap: use `/eh unlock party` or `/eh unlock raid` (and `/ef` equivalents for
 EverFrames' fallback grids). Without an argument, the current group context is
@@ -247,7 +237,7 @@ and **Mouseover highlight** brightens the plate under the cursor. Restricted
 target comparisons are never faded, enlarged or highlighted.
 
 **Display** offers **Ever**, **Blizzard** or **Hidden**, never overlapping copies.
-Saved EverPlates **Both** selections migrate to **Ever**. Other unit-frame
+An invalid saved EverPlates display falls back to **Ever**. Other unit-frame
 modules retain their existing display choices.
 
 Native casts/channels, encounter widgets and class-resource controls remain
@@ -299,9 +289,7 @@ grids stay vertically centered on the right; boss frames remain on the left,
 clear of Blizzard's expanded raid-manager slide-out, and EverMeter stays above
 chat on the left, lined up with the chat panel's left edge (and its width while
 the meter width is stock). EverChat re-docks the main chat window whenever Edit
-Mode re-anchors it. Schema 7 moves only the previous
-stock unit/cast anchors and centers stock right-side grids; custom positions
-are preserved.
+Mode re-anchors it.
 When EverBars arranges the bottom bars, the stock V and player cast bar lift
 together as needed to leave at least 16 physical pixels between unit-frame
 information rows and the full action/progress/pet/stance stack. This clearance
@@ -358,11 +346,7 @@ EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frame
 - **Placement:** both grids share a right-side anchor and grow down. Party cells
   stack vertically; raid groups form columns of five 80×34 cells.
 - **Layout options:** *Arrange cells* (vertical or horizontal), *Grow* (up or
-  down) and *Cells per column / row*. Schema 6 moves previous stock grid
-  anchors to the right while preserving other positions and non-stock
-  arrangements. Older custom grids retain their column-down shape.
-  Schema 7 vertically centers stock right-side party/raid grids; custom anchors
-  are unchanged.
+  down) and *Cells per column / row*.
 - **Highlights:** the cell border shows the most urgent state: dispellable
   debuff (tinted by type) > aggro (red) > your target (white). Mouseover
   brightens the cell. By default only debuffs you can dispel are shown (the

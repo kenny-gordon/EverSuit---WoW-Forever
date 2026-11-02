@@ -56,7 +56,7 @@ text remains in git history at those commits.
 
 | Area | Result |
 |---|---|
-| Settings window | `/ever`, its aliases, the addon compartment and the Blizzard AddOns panel use the flat EverUI window. The obsolete menu-style preference is removed without changing other saved window settings. |
+| Settings window | `/ever`, its aliases, the addon compartment and the Blizzard AddOns panel use the flat EverUI window. |
 | Parity gaps closed | EverUI gained search, a Profiles page and icons; profile logic moved to shared `ProfileTools`, removing duplicated create/copy/reset code paths and profile buttons from General. |
 | Icons | Every TOC declares `IconTexture`; EverCore keeps the gear. Unknown or invalid paths fall back safely. Icons appear in EverUI navigation, search results and the AceConfig adapter. |
 | Legacy wording | "Ace3/themed/legacy window" wording removed from code, TOC notes, help, README and configuration design; stale bag-position and test-count text corrected. |

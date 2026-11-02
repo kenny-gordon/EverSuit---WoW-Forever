@@ -153,8 +153,7 @@ make confirmation/reload consequences visible before destructive actions.
 **Implemented:** EverUI search, Profiles page and addon icons; an AceConfig
 tree/search adapter with group icons; shared profile actions and state messaging;
 module Appearance controls and inheritance copy/reset behavior; per-region
-appearance ownership and suite fallback. The obsolete account-wide menu-style
-preference is removed while other window preferences are retained.
+appearance ownership and suite fallback.
 `Refresh`, reload-state changes and combat-deferred updates notify the window
 and AceConfig adapter.
 Unavailable media produces a once-only warning while preserving the saved
