@@ -967,8 +967,31 @@ if EverMeter then
             EM.db.pinPlayer = false
             EM:Refresh()
             check(rows[2].left:GetText():find("Source2", 1, true), "pinning can be turned off")
-            EM.ReadMeter = savedRead
             EM.db.pinPlayer = true
+            EM.ReadMeter = function(self, mode)
+                local list = {}
+                for i = 1, 5 do list[i] = { name = "Source" .. i, value = 60 - i, rank = i, isPlayer = i == 1 } end
+                return list, nil, { max = 59, total = 250 }
+            end
+            EM.offset = 3
+            EM:Refresh()
+            check(rows[1].left:GetText():find("Source4", 1, true)
+                and rows[2].left:GetText():find("Source1", 1, true)
+                and rows[2].left:GetText():find("1.", 1, true),
+                "pin player remains visible after scrolling past the player's rank")
+            EM.db.rows = 1
+            EM.offset = 0
+            EM.ReadMeter = function(self, mode)
+                local list = {}
+                for i = 1, 5 do list[i] = { name = "Source" .. i, value = 60 - i, rank = i, isPlayer = i == 5 } end
+                return list, nil, { max = 59, total = 250 }
+            end
+            EM:Refresh()
+            check(rows[1].left:GetText():find("Source5", 1, true),
+                "pin player still works when only one bar is shown")
+            EM.db.rows = 2
+            EM.ReadMeter = savedRead
+            EM.offset = 0
             EM:Refresh()
 
             local spellCall, savedSpell = nil, C_Spell

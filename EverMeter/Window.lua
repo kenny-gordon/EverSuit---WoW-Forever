@@ -167,12 +167,14 @@ local function VisibleEntries(self, list)
     self.offset = offset
     local shown = {}
     for i = 1, rows do shown[i] = list[offset + i] end
-    if self.db.pinPlayer and rows > 1 then
+    if self.db.pinPlayer then
         local playerIndex
         for i, entry in ipairs(list) do
             if entry.isPlayer then playerIndex = i; break end
         end
-        if playerIndex and playerIndex > offset + rows then shown[rows] = list[playerIndex] end
+        if playerIndex and (playerIndex <= offset or playerIndex > offset + rows) then
+            shown[rows] = list[playerIndex]
+        end
     end
     return shown
 end

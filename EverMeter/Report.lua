@@ -60,19 +60,26 @@ local function Parse(rest)
     while i <= #words do
         local word = words[i]
         local lower = word:lower()
-        if tonumber(word) then
-            count = tonumber(word)
+        local parsed = tonumber(word)
+        if parsed then
+            if parsed ~= parsed or parsed == math.huge or parsed == -math.huge then
+                return nil, nil, nil, "Report count must be a finite number."
+            end
+            if count then return nil, nil, nil, "Specify the report count once." end
+            count = parsed
         elseif lower == "whisper" or lower == "w" then
+            if channel then return nil, nil, nil, "Specify one report channel." end
             channel, target = "whisper", words[i + 1]
+            if not target then return nil, nil, nil, "Name a player to whisper." end
             i = i + 1
         elseif CHAT[lower] or lower == "self" or lower == "auto" then
+            if channel then return nil, nil, nil, "Specify one report channel." end
             channel = lower
         else
             return nil, nil, nil, "Unknown report channel: " .. word .. "."
         end
         i = i + 1
     end
-    if channel == "whisper" and not target then return nil, nil, nil, "Name a player to whisper." end
     return count, channel, target
 end
 
@@ -104,7 +111,7 @@ end
 function EM:Report(rest)
     local count, channel, target, problem = Parse(rest)
     if problem then return EC:PrintAs("EverMeter", problem) end
-    count = math.max(1, math.min(MAX_LINES, math.floor(count or self.db.reportLines or 5)))
+    count = math.max(1, math.min(MAX_LINES - 1, math.floor(count or self.db.reportLines or 5)))
     local chatType, why = self:ResolveChannel(channel)
     if not chatType then return EC:PrintAs("EverMeter", why) end
     local lines, reason = self:BuildReport(count)

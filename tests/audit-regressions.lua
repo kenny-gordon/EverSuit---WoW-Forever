@@ -246,7 +246,9 @@ if EverMeter and C_DamageMeter and C_ChatInfo then
         end,
         ResetAllCombatSessions = function() resets = resets + 1 end,
     }
-    C_ChatInfo = { SendChatMessage = function(line) sent[#sent + 1] = line end }
+    C_ChatInfo = { SendChatMessage = function(line, chatType, language, target)
+        sent[#sent + 1] = { line = line, chatType = chatType, language = language, target = target }
+    end }
     EC:RunModuleCommand("EverMeter", "reset")
     check(resets == 1 and messages[1]:find("Meter data reset.", 1, true), "successful reset is reported")
     messages = {}
@@ -262,12 +264,39 @@ if EverMeter and C_DamageMeter and C_ChatInfo then
     EC:RunModuleCommand("EverMeter", "report 1 say")
     check(#sent == 2, "successful report sends header and entry")
     sent = {}
+    EC:RunModuleCommand("EverMeter", "report whisper Example-Realm")
+    check(#sent == 2 and sent[1].chatType == "WHISPER" and sent[1].target == "Example-Realm",
+        "whisper reports send to the requested target")
+    sent, messages = {}, {}
+    EC:RunModuleCommand("EverMeter", "report whisper Example-Realm say")
+    check(#sent == 0 and messages[1]:find("one report channel", 1, true),
+        "reports reject conflicting channels")
+    messages = {}
+    EC:RunModuleCommand("EverMeter", "report 1 2 say")
+    check(#sent == 0 and messages[1]:find("count once", 1, true),
+        "reports reject duplicate counts")
+    messages = {}
+    EC:RunModuleCommand("EverMeter", "report 1e999 say")
+    check(#sent == 0 and messages[1]:find("finite number", 1, true),
+        "reports reject infinite counts")
+    messages = {}
     EC:RunModuleCommand("EverMeter", "report raid")
     check(#sent == 0 and messages[1]:find("not in a group", 1, true), "group channel refuses while solo")
     messages = {}
     EC:RunModuleCommand("EverMeter", "report whisper")
     check(#sent == 0 and messages[1]:find("Name a player", 1, true), "whisper reports need a target")
     messages = {}
+    C_DamageMeter.GetCombatSessionFromType = function()
+        local sources = {}
+        for i = 1, 25 do
+            sources[i] = { name = "Player" .. i, totalAmount = 100 - i }
+        end
+        return { combatSources = sources, maxAmount = 100 }
+    end
+    C_ChatInfo.SendChatMessage = function(line) sent[#sent + 1] = line end
+    EC:RunModuleCommand("EverMeter", "report 99 say")
+    check(#sent == 15, "reports count the heading toward the 15-line limit")
+    sent, messages = {}, {}
     local attempts = 0
     C_ChatInfo.SendChatMessage = function() attempts = attempts + 1; error("synthetic send failure") end
     EC:RunModuleCommand("EverMeter", "report 1 say")

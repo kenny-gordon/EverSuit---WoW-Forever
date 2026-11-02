@@ -56,7 +56,7 @@ New file layout (TOC order):
 |------|------|
 | `Data.lua` | Defaults, display modes (deaths and enemy damage appear only where the client names them), segments, number and time formatting, the pooled entry list, the meter, history, breakdown and threat readers. |
 | `Window.lua` | Placement (chat clearance kept), rows with icons, marker and tooltips, scroll, pin player, threat colors, segment/mode switching, resize grip and header controls. |
-| `Report.lua` | Channel resolution (`auto` = instance, raid or party; prints locally when solo), argument parsing (`[count] [channel \| whisper name]`), readable-only report lines. |
+| `Report.lua` | Channel resolution (`auto` = instance, raid or party; prints locally when solo), argument parsing (`[count] [channel \| whisper name]`), readable-only report lines, and a 15-line total cap including the heading. |
 | `Core.lua` | Visibility rules, setup, event routing, commands and options. |
 
 Window controls:
@@ -109,8 +109,9 @@ refresh during combat does not allocate a list per tick.
 - The segment label shows the fight duration.
 - Browsing goes Current → Overall → past fights (newest first) → back to
   Current, and also works backwards. Toggling leaves history.
-- Scrolling and its limits. Pin player keeps the player's real rank and can be
-  turned off.
+- Scrolling and its limits. Pin player keeps the player's real rank with one
+  or many rows, including when scrolling above their original position, and
+  can be turned off.
 - Tooltips: realm stripped from the name, share of total, spell breakdown for
   the hovered source (largest first), and a restricted notice without an API
   call.
@@ -125,6 +126,9 @@ refresh during combat does not allocate a list per tick.
 
 - A solo "auto" report prints locally.
 - An explicit `say` report sends.
+- Whisper reports use the requested target; malformed channel/count arguments
+  are rejected.
+- A report never exceeds 15 total lines, including its heading.
 - Group channels refuse while you are solo.
 - A whisper needs a target.
 
