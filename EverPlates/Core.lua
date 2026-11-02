@@ -18,6 +18,8 @@ local defaults = {
     focusHighlight = true,
     nonTargetAlpha = 1,
     mouseoverHighlight = true,
+    highlightPriorityAuras = false,
+    showQuestMarker = true,
     friendlyScale = 1,
     enemyScale = 1,
     eliteScale = 1,
@@ -66,6 +68,7 @@ local function RegisterGlobalEvents()
     EC:On("PLAYER_TARGET_CHANGED", function() EP:UpdateTargets() end)
     EC:On("PLAYER_FOCUS_CHANGED", function() EP:UpdateTargets() end)
     EC:On("UPDATE_MOUSEOVER_UNIT", function() EP:UpdateMouseover() end)
+    EC:On("QUEST_LOG_UPDATE", function() EP:UpdateQuests() end)
     for _, event in ipairs({"RAID_TARGET_UPDATE", "PARTY_LEADER_CHANGED", "PLAYER_FLAGS_CHANGED"}) do
         EC:On(event, function() EP:UpdateAll("status") end)
     end
@@ -195,6 +198,8 @@ EC:RegisterModule("EverPlates", {
           desc = "A bright border identifies your selected unit.", apply = ApplySettings },
         { type = "toggle", key = "focusHighlight", label = "Highlight focus",
           desc = "Uses the suite accent border for your focus when it is not your target.", apply = ApplySettings },
+        { type = "toggle", key = "showQuestMarker", label = "Quest objective marker",
+          desc = "Marks units identified as quest objectives by the client.", apply = ApplySettings },
         { type = "range", key = "targetScale", label = "Target size", min = 1, max = 1.5, step = 0.05,
           default = defaults.targetScale, apply = ApplyLayout,
           desc = "Enlarges the highlighted target's plate. Borders stay one pixel wide." },
@@ -239,6 +244,9 @@ EC:RegisterModule("EverPlates", {
           desc = "Preserves Blizzard's cast, channel and empowered-cast information." },
         { type = "toggle", key = "nativeAuras", label = "Use Blizzard aura display", apply = ApplySettings,
           desc = "Uses native aura filtering instead of Ever's read-only aura row." },
+        { type = "toggle", key = "highlightPriorityAuras", label = "Highlight priority debuffs",
+          apply = ApplySettings,
+          desc = "Highlights harmful boss or dispellable auras when the client supplies that metadata; no spell IDs are guessed." },
     },
 })
 local options = EC:GetModule("EverPlates").options

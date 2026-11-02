@@ -4,6 +4,8 @@
 local ADDON, EP = ...
 local EC = _G.EverCore
 local UF = EC.UnitFrame
+local harmfulAuraBorder = {0.8, 0.15, 0.15, 1}
+local neutralAuraBorder = {0, 0, 0, 1}
 
 local function Safe(value)
     if EC.IsSecret(value) then return nil end
@@ -14,6 +16,11 @@ local function Call(fn, ...)
     if type(fn) ~= "function" then return nil end
     local ok, value = pcall(fn, ...)
     if ok then return Safe(value) end
+end
+
+local function PaintAuraBorder(slot, color)
+    slot.priorityColor = color
+    for _, edge in ipairs(slot.EverEdges or {}) do EC.Skin.ColorTexture(edge, color) end
 end
 
 ---------------------------------------------------------------------------
@@ -291,6 +298,7 @@ function EP:UpdatePlate(f, scope)
         UF.UpdateHealth(f)
         UpdateTarget(f)
         RefreshStatus(f)
+        self:UpdateQuest(f)
     end
     if f.informationUnavailable then
         f.nativeActive = nil
@@ -333,6 +341,31 @@ local unitEvents = {
     "UNIT_PHASE", "UNIT_OTHER_PARTY_CHANGED", "INCOMING_SUMMON_CHANGED", "UNIT_TARGET",
 }
 
+function EP:UpdateQuest(f)
+    if not f or not f.quest then return end
+    if not f.layoutCfg or not f.layoutCfg.showQuestMarker then
+        f.quest:Hide()
+        return
+    end
+    local unit = f.unit
+    local isQuestUnit = false
+    if unit and type(UnitIsQuestBoss) == "function" then
+        local ok, result = UF.Try("quest boss", UnitIsQuestBoss, unit)
+        isQuestUnit = ok and not EC.IsSecret(result) and result == true
+    end
+    if not isQuestUnit and unit and C_QuestLog and type(C_QuestLog.IsUnitOnQuest) == "function" then
+        local ok, result = UF.Try("unit quest", C_QuestLog.IsUnitOnQuest, unit)
+        isQuestUnit = ok and not EC.IsSecret(result) and result == true
+    end
+    f.quest:SetShown(isQuestUnit == true)
+end
+
+function EP:UpdateQuests()
+    for _, f in pairs(self.platesByUnit or {}) do
+        if f.nativeActive then self:UpdateQuest(f) end
+    end
+end
+
 local function OnEvent(f, event, unit)
     if event == "UNIT_TARGET" then
         -- The unit's target only matters to off-tank coloring.
@@ -367,6 +400,11 @@ local function ApplyPlateLayout(f)
     if f.hover then f.hover:SetColorTexture(1, 1, 1, 0.12) end
     if f.execute then EC.Skin.ColorTexture(f.execute, EC.Skin.colors.text) end
     EC.Auras:Layout(f.auras, cfg)
+    if f.auras then
+        for _, slot in ipairs(f.auras.slots) do
+            if slot.priorityColor then PaintAuraBorder(slot, slot.priorityColor) end
+        end
+    end
 end
 
 -- Re-applies size and fonts to every overlay. Size-only settings skip the
@@ -400,6 +438,15 @@ local function Configure(f)
         EC.Auras:Configure(f, nil, cfg, true)
     end
     if f.auras then
+        f.auras.onAuraData = function(slot, data)
+            local highlighted = f.layoutCfg.highlightPriorityAuras and slot.filter == "HARMFUL"
+            local bossAura = not EC.IsSecret(data.isBossAura) and data.isBossAura == true
+            local dispel = data.dispelName
+            local dispellable = not EC.IsSecret(dispel) and type(dispel) == "string" and dispel ~= ""
+            local color = highlighted and (bossAura or dispellable) and EC.Skin.colors.accent
+                or slot.filter == "HARMFUL" and harmfulAuraBorder or neutralAuraBorder
+            PaintAuraBorder(slot, color)
+        end
         f.auras.onAvailability = function(available)
             f.auraAvailable = available
             EP:SyncNative(f)
@@ -462,6 +509,12 @@ local function CreateOverlay(plate, uf)
     local execute = f.textOverlay:CreateTexture(nil, "ARTWORK")
     execute:Hide()
     f.execute = execute
+    local quest = f.textOverlay:CreateTexture(nil, "OVERLAY")
+    quest:SetTexture("Interface\\GossipFrame\\AvailableQuestIcon")
+    quest:SetSize(EC.Px(12), EC.Px(12))
+    quest:SetPoint("RIGHT", f, "LEFT", -EC.Px(2), 0)
+    quest:Hide()
+    f.quest = quest
 
     f:SetScript("OnEvent", OnEvent)
     plate.EverFrame = f

@@ -127,6 +127,7 @@ function A:Update(row)
             end
             SetCooldown(slot, data)
             slot:SetShown(textureOK)
+            if type(row.onAuraData) == "function" then row.onAuraData(slot, data) end
             if slot.hovered and textureOK then Tooltip(slot) end
         end
     end

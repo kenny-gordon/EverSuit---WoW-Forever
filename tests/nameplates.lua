@@ -339,6 +339,59 @@ check(not g.isFocus and g.EverEdges[1].color[1] == EC.Skin.colors.border[1],
 EP.db.focusHighlight = false
 EP:ApplySettings()
 check(not g.isFocus, "focus highlight can be disabled")
+
+if EC.Auras:IsSupported() then
+    local oldBoss, oldDispel = __auras.HARMFUL[1].isBossAura, __auras.HARMFUL[1].dispelName
+    local oldDebuffs, oldPriority = EP.db.auras.debuffCount, EP.db.highlightPriorityAuras
+    __auras.HARMFUL[1].isBossAura, __auras.HARMFUL[1].dispelName = true, nil
+    EP.db.auras.buffCount, EP.db.auras.debuffCount = 0, 1
+    EP.db.highlightPriorityAuras = true
+    EP:ApplySettings()
+    local harmful
+    for _, slot in ipairs(g.auras.slots) do
+        if slot.filter == "HARMFUL" then harmful = slot; break end
+    end
+    check(harmful and harmful.EverEdges[1].color[2] == EC.Skin.colors.accent[2],
+        "boss auras receive the priority border")
+    EP:ApplyLayout()
+    check(harmful.EverEdges[1].color[2] == EC.Skin.colors.accent[2],
+        "layout changes preserve the priority border")
+    __auras.HARMFUL[1].isBossAura, __auras.HARMFUL[1].dispelName = __secret, __secret
+    __fire("UNIT_AURA", "target")
+    check(harmful.EverEdges[1].color[1] == 0.8, "restricted aura metadata is not interpreted as priority")
+    __auras.HARMFUL[1].isBossAura, __auras.HARMFUL[1].dispelName = false, "Magic"
+    __fire("UNIT_AURA", "target")
+    check(harmful.EverEdges[1].color[2] == EC.Skin.colors.accent[2],
+        "dispellable auras receive the priority border")
+    settings("highlightPriorityAuras", false)
+    check(harmful.EverEdges[1].color[1] == 0.8, "priority aura highlighting can be disabled")
+    __auras.HARMFUL[1].isBossAura, __auras.HARMFUL[1].dispelName = oldBoss, oldDispel
+    EP.db.auras.debuffCount, EP.db.highlightPriorityAuras = oldDebuffs, oldPriority
+    EP:ApplySettings()
+end
+
+local questAPI, questBossAPI = C_QuestLog, UnitIsQuestBoss
+C_QuestLog = {IsUnitOnQuest = function(unit) return unit == "target" end}
+__fire("QUEST_LOG_UPDATE")
+check(g.quest:IsShown(), "quest objective API adds the unit marker")
+settings("showQuestMarker", false)
+check(not g.quest:IsShown(), "quest markers can be disabled")
+settings("showQuestMarker", true)
+check(g.quest:IsShown(), "quest markers return when re-enabled")
+C_QuestLog = {IsUnitOnQuest = function() return __secret end}
+__fire("QUEST_LOG_UPDATE")
+check(not g.quest:IsShown(), "restricted quest results do not show a marker")
+C_QuestLog, UnitIsQuestBoss = nil, nil
+EP:UpdateQuest(g)
+check(not g.quest:IsShown(), "missing quest APIs leave the marker hidden")
+UnitIsQuestBoss = function() return true end
+EP:UpdateQuest(g)
+check(g.quest:IsShown(), "quest-boss API is used when available")
+UnitIsQuestBoss = function() return __secret end
+EP:UpdateQuest(g)
+check(not g.quest:IsShown(), "restricted quest-boss results do not show a marker")
+C_QuestLog, UnitIsQuestBoss = questAPI, questBossAPI
+
 UnitIsUnit = focusUnit
 UnitCanAttack, UnitIsFriend = canAttackAPI, isFriendAPI
 UnitPlayerControlled, UnitClassification = controlledAPI, classificationAPI
