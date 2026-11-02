@@ -133,6 +133,52 @@ local function SaveDock(frame)
     end
 end
 
+-- Edit Mode moves are kept: EverCore re-anchors owned frames when Edit Mode
+-- closes, so capture the dragged/resized chat into the saved layout first.
+local function ChatSize(cf)
+    return cf.GetWidth and cf:GetWidth() or 0, cf.GetHeight and cf:GetHeight() or 0
+end
+
+local function WatchEditModeDrag(cf)
+    if ECh.editDragWatched then return end
+    ECh.editDragWatched = true
+    for _, method in ipairs({ "OnDragStop", "StopMovingOrSizing" }) do
+        if type(cf[method]) == "function" then
+            hooksecurefunc(cf, method, function() if L.editMode then ECh.editModeMoved = true end end)
+        end
+    end
+    local manager = _G.EditModeManagerFrame
+    if manager and type(manager.RevertAllChanges) == "function" then
+        hooksecurefunc(manager, "RevertAllChanges", function() ECh.editModeMoved, ECh.editModeSize = nil, nil end)
+    end
+end
+
+function ECh:OnEditModeChanged(active)
+    local cf = _G.ChatFrame1
+    if not cf or not self.docked then return end
+    if active then
+        WatchEditModeDrag(cf)
+        self.editModeMoved = nil
+        self.editModeSize = { ChatSize(cf) }
+        return
+    end
+    local before = self.editModeSize
+    self.editModeSize = nil
+    local width, height = ChatSize(cf)
+    local resized = before and (math.abs(before[1] - width) > 0.5 or math.abs(before[2] - height) > 0.5)
+    if not (self.editModeMoved or resized) then return end
+    self.editModeMoved = nil
+    local left, bottom = cf:GetLeft(), cf:GetBottom()
+    if not left or not bottom or EC.IsSecret(left) or EC.IsSecret(bottom) then return end
+    local scale = cf:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local cfg = self.db.layout
+    cfg.point, cfg.relPoint = "BOTTOMLEFT", "BOTTOMLEFT"
+    cfg.x = math.floor(left * scale + 0.5)
+    cfg.y = math.floor(bottom * scale - L.bottom + 0.5)
+    cfg.width = math.floor(width / EC.Px(1) + 0.5)
+    cfg.height = math.floor(height / EC.Px(1) + 0.5)
+end
+
 function ECh:ResetLayout()
     local d = self.defaults.layout
     local cfg = self.db.layout

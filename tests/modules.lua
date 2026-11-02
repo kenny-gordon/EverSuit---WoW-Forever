@@ -791,6 +791,30 @@ if EverChat then
         p, _, rp, x = ChatFrame1:GetPoint()
         check(x == 32 and ChatFrame1:GetWidth() == EC.Px(420),
             "an Edit Mode re-anchor of the main chat is re-docked")
+        local savedLayout = EC.DeepCopy(EverChat.db.layout)
+        EC.Layout:ApplyEditMode(true)
+        ChatFrame1.GetLeft, ChatFrame1.GetBottom = function() return 140 end, function() return 260 end
+        ChatFrame1:SetSize(EC.Px(500), EC.Px(220))
+        ChatFrame1:StopMovingOrSizing()
+        EC.Layout:ApplyEditMode(false)
+        __advance()
+        p, _, rp, x, y = ChatFrame1:GetPoint()
+        check(EverChat.db.layout.x == 140 and EverChat.db.layout.y == 260 - EC.Layout.bottom
+            and EverChat.db.layout.width == 500 and EverChat.db.layout.height == 220,
+            "a chat move in Game Menu > Edit Mode is saved to the docked layout")
+        check(x == 140 and y == 260, "the Edit Mode chat position stays after Edit Mode closes")
+        if EditModeManagerFrame and EditModeManagerFrame.RevertAllChanges then
+            EC.Layout:ApplyEditMode(true)
+            ChatFrame1:StopMovingOrSizing()
+            EditModeManagerFrame:RevertAllChanges()
+            ChatFrame1.GetLeft, ChatFrame1.GetBottom = function() return 400 end, function() return 400 end
+            EC.Layout:ApplyEditMode(false)
+            check(EverChat.db.layout.x == 140, "reverting Edit Mode changes keeps the saved chat position")
+        end
+        ChatFrame1.GetLeft, ChatFrame1.GetBottom = nil, nil
+        for k, v in pairs(savedLayout) do EverChat.db.layout[k] = v end
+        EverChat:PlaceDock()
+        __advance()
         EC.Options:SetOption("EverChat", "dock", false)
         p, _, rp, x = ChatFrame1:GetPoint()
         check(x == 20, "undocking restores the native position")

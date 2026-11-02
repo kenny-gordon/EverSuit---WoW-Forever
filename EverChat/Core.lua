@@ -573,6 +573,7 @@ EC:RegisterModule("EverChat", {
     shortcut = "/ech",
     desc     = "Flat chat windows with short channels, clickable links and chat copy.",
     order    = 80,
+    onEditModeChanged = function(active) ECh:OnEditModeChanged(active) end,
     isReady  = function() return ECh.ready == true end,
     notReady = "Not ready.",
     db       = function() return ECh.db end,
