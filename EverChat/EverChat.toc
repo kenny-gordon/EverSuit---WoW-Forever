@@ -6,5 +6,6 @@
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Letter_15
 
-Core.lua
+Messages.lua
 Extras.lua
+Core.lua

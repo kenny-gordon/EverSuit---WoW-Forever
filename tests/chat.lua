@@ -1,0 +1,254 @@
+local EC, chat = EverCore, EverChat
+local function check(value, message) __checks = __checks + 1; assert(value, message) end
+local function contains(text, needle) return text:find(needle, 1, true) ~= nil end
+local function option(key, value) EC.Options:SetOption("EverChat", key, value) end
+if __chatConflict then
+    check(EC.modules.EverChat.paused == "GlassChat" and not chat.ready, "GlassChat pauses overlapping chat ownership")
+    check(not ChatFrame1.EverChatAddMessage, "paused chat does not wrap native messages")
+    check(EC:AllowConflict("EverChat"), "explicit run-anyway choice starts chat normally")
+end
+local T, cf, db = chat.Transform, ChatFrame1, chat.db
+check(#__errors == 0, table.concat(__errors, "\n"))
+check(chat.ready and chat.active, "chat starts successfully")
+
+db.timestamps, db.keywords = "", "boss, BOSS, world boss, 50%, a.b"
+local color = T("boss"):match("^(|c%x%x%x%x%x%x%x%x)")
+check(color ~= nil, "keyword accent is present")
+check(T("BoSs") == color .. "BoSs|r", "keywords ignore ASCII case and preserve original casing")
+check(T("world boss") == color .. "world boss|r", "longest overlapping phrase wins without nested markup")
+check(T("50% a.b") == color .. "50%|r " .. color .. "a.b|r", "keyword punctuation is literal and percent signs are safe")
+check(T("bossy sub_boss boss_1") == "bossy sub_boss boss_1", "partial words and underscore identifiers do not match")
+check(T("|cff123456BoSs after|r") == "|cff123456" .. color .. "BoSs|cff123456 after|r",
+    "highlighting restores the enclosing colour")
+check(T("|cnNORMAL_FONT_COLOR:BoSs after|r") == "|cnNORMAL_FONT_COLOR:" .. color .. "BoSs|cnNORMAL_FONT_COLOR: after|r",
+    "highlighting also restores native named colours")
+db.keywords = "changed"
+check(T("boss CHANGED") == "boss " .. color .. "CHANGED|r", "direct configuration changes invalidate the keyword cache")
+db.highlightName = false
+check(T("Player") == "Player", "name highlight toggle invalidates cached words")
+db.highlightName = true
+check(T("pLaYeR") == color .. "pLaYeR|r", "player name matches case-insensitively")
+db.keywords = ""
+
+local prefix = "|H" .. chat.URL_LINK
+local urls = {
+    {"(https://example.invalid/path).", "https://example.invalid/path", ")."},
+    {"https://example.invalid/wiki/Foo_(bar).", "https://example.invalid/wiki/Foo_(bar)", "."},
+    {"[www.example.invalid/test],", "www.example.invalid/test", "],"},
+    {"HTTPS://example.invalid/a?b=1&c=2!", "HTTPS://example.invalid/a?b=1&c=2", "!"},
+    {"https://example.invalid/a%20b#part", "https://example.invalid/a%20b#part", ""},
+}
+for _, example in ipairs(urls) do
+    local text, url, tail = unpack(example)
+    local result = T(text)
+    check(contains(result, prefix .. url .. "|h[" .. url .. "]|h|r" .. tail), "URL punctuation is outside its target: " .. text)
+    check(T(result) == result, "URL conversion is idempotent: " .. text)
+end
+check(T("a@www.example.invalid") == "a@www.example.invalid", "www in an email is not linked")
+check(T("notwww.example.invalid") == "notwww.example.invalid", "www in a word is not linked")
+check(contains(T("see <www.example.invalid>"), prefix .. "www.example.invalid|h"), "www after punctuation is linked")
+check(contains(T("|cff123456https://example.invalid after|r"), "]|h|cff123456 after|r"),
+    "URL conversion restores enclosing colours")
+local protected = {
+    "|Hitem:123|h[Player https://example.invalid]|h",
+    "|Thttps://example.invalid/Player:16|t",
+    "|A:Player-https://example.invalid:16:16|a",
+    "|Kq1Player|k https://example.invalid",
+    "|Hitem:123|hbroken Player https://example.invalid",
+    "|Tbroken Player https://example.invalid",
+    "|Abroken Player https://example.invalid",
+    "||Hitem:123||h[unchanged]||h",
+}
+for _, text in ipairs(protected) do check(T(text) == text, "opaque or incomplete markup remains intact: " .. text) end
+check(chat.Plain("||cffff0000literal||r") == "|cffff0000literal|r", "copy preserves escaped literal formatting codes")
+check(chat.Plain("|Hitem:1|h[|cff123456Item|r]|h") == "[Item]", "copy strips colours inside hyperlink labels")
+check(T("|Hchannel:GUILD|h[Localized Guild]|h hello") == "|Hchannel:GUILD|h[G]|h hello",
+    "channel identifiers work independently of localized labels")
+check(T("|Hchannel:channel:12|h[12. General]|h hi") == "|Hchannel:channel:12|h[12]|h hi",
+    "multi-digit channels retain their number")
+check(T("|Hchannel:CUSTOM|h[Custom]|h") == "|Hchannel:CUSTOM|h[Custom]|h", "unknown channels remain unchanged")
+check(T(__secret) == __secret, "secret text is never inspected")
+check(T(nil) == nil and T(123) == 123, "non-string text is passed through")
+
+db.timestamps, db.keywordSound, chat.lastSound = "%H:%M", true, nil
+local count = #__sounds
+local combat = "Player https://example.invalid"
+check(T(combat, ChatFrame2) == combat and #__sounds == count, "native combat log has no transforms or alerts")
+COMBATLOG = cf
+check(T(combat, cf) == combat, "client combat-log reference also prevents all transforms")
+COMBATLOG = nil
+CHAT_TIMESTAMP_FORMAT = ""
+check(contains(T("plain", cf), "15:04|r plain"), "empty Blizzard timestamp format does not disable custom stamps")
+CHAT_TIMESTAMP_FORMAT = "%H:%M "
+check(T("plain", cf) == "plain", "native timestamps prevent duplicates")
+CHAT_TIMESTAMP_FORMAT = nil
+T("Player", cf)
+T("Player", cf)
+check(#__sounds == count + 1, "alerts throttle duplicate deliveries")
+__now = __now + 4
+T("Player", cf)
+check(#__sounds == count + 2, "alert cooldown expires")
+db.keywordSound, db.timestamps = false, ""
+
+local originalTransform, originalRecord = chat.Transform, chat.Record
+local before = #__errors
+chat.Transform = function() error("synthetic transform failure") end
+cf:AddMessage("must remain visible")
+check(cf.lines[#cf.lines] == "must remain visible" and #__errors == before + 1
+    and contains(__errors[#__errors], "synthetic transform failure"), "transform failures are reported without losing messages")
+chat.Transform = originalTransform
+chat.Record = function() error("synthetic record failure") end
+cf:AddMessage("record failure remains visible")
+check(cf.lines[#cf.lines] == "record failure remains visible" and #__errors == before + 2,
+    "history failures are reported without losing messages")
+chat.Record = originalRecord
+for i = #__errors, before + 1, -1 do __errors[i] = nil end
+
+local click = cf:GetScript("OnHyperlinkClick")
+click(cf, "item:123", "native item", "LeftButton")
+check(cf.nativeLink[1] == "item:123" and cf.nativeLink[2] == "native item", "native link arguments are preserved")
+cf.nativeLink = nil
+click(cf, chat.URL_LINK .. "https://example.invalid", "URL", "LeftButton")
+check(chat.popup:IsShown() and chat.popup.box:GetText() == "https://example.invalid" and not cf.nativeLink,
+    "EverChat links are intercepted before native item-reference handling")
+chat.popup.scroll:SetVerticalScroll(80)
+chat:ShowCopy("Next", "short", false)
+check(chat.popup.scroll:GetVerticalScroll() == 0, "reopening a copy popup resets its scroll")
+
+local edit, tab = cf.editBox, ChatFrame1Tab.Text
+option("enabled", false)
+edit:ClearAllPoints()
+edit:SetPoint("TOPLEFT", cf, "BOTTOMLEFT", -7, -9)
+edit:SetPoint("TOPRIGHT", cf, "BOTTOMRIGHT", 7, -9)
+tab:SetFont("Fonts\\ARIALN.TTF", 13, "THICKOUTLINE")
+tab:SetShadowOffset(2, -3)
+option("enabled", true)
+option("editBoxTop", true)
+check(edit.points.BOTTOMLEFT and not edit.points.TOPLEFT, "edit box moves above chat")
+local old = edit.points.BOTTOMLEFT.x
+option("padding", 9)
+check(edit.points.BOTTOMLEFT.x ~= old and edit.points.BOTTOMLEFT.x == -EC.UI.Snap(9),
+    "padding updates moved edit boxes immediately")
+option("editBoxTop", false)
+check(edit:GetNumPoints() == 2 and edit.points.TOPLEFT.x == -7 and edit.points.TOPRIGHT.x == 7,
+    "turning off top placement restores every native anchor")
+option("flatTabs", false)
+local font, size, flags = tab:GetFont()
+local sx, sy = tab:GetShadowOffset()
+check(font == "Fonts\\ARIALN.TTF" and size == 13 and flags == "THICKOUTLINE" and sx == 2 and sy == -3,
+    "native tab font, size, outline and shadow restore without reload")
+option("flatTabs", true)
+option("editBoxTop", true)
+option("enabled", false)
+check(edit.points.TOPLEFT and not edit.points.BOTTOMLEFT and not chat.popup:IsShown(),
+    "disabling chat restores edit anchors and closes copy popup")
+check(cf.EverChatBG and not cf.EverChatBG:IsShown() and ChatFrame1Background:GetAlpha() == 1,
+    "disabling chat restores native artwork")
+check(not EC.Options.reloadPending, "reversible chat controls do not request reloads")
+option("enabled", true)
+
+CHAT_FRAMES = {"ChatFrame1", "MissingChatFrame", "ChatFrame2"}
+FCF_OpenNewWindow()
+local newest = _G["ChatFrame" .. NUM_CHAT_WINDOWS]
+check(newest.EverChatAddMessage and newest.EverChatBG:IsShown(), "new permanent windows are skinned and hooked")
+newest:AddMessage("https://example.invalid/new")
+check(contains(newest.lines[1], prefix), "new windows transform messages")
+FCF_OpenTemporaryWindow()
+check(_G["ChatFrame" .. NUM_CHAT_WINDOWS].EverChatAddMessage ~= nil, "temporary windows are hooked")
+local forbidden = _G["ChatFrame" .. NUM_CHAT_WINDOWS]
+forbidden.IsForbidden = function() return true end
+forbidden.GetFading = function() error("forbidden frame access") end
+chat:Apply()
+local accessible = true
+for _, frame in ipairs(chat.chatFrames) do if frame == forbidden then accessible = false end end
+check(accessible, "forbidden windows are excluded from skinning, fading and hover polling")
+local frameList, buttonList = chat.chatFrames, chat.buttonFrames
+for i = 1, 25 do chat:UpdateButtons() end
+check(chat.chatFrames == frameList and chat.buttonFrames == buttonList, "mouseover polling reuses discovered frame lists")
+CHAT_FRAMES = nil
+
+chat:ClearHistory()
+for i = 1, 35 do cf:AddMessage("saved " .. i, 0.1, 0.2, 0.3) end
+local key = EC.Database.charKey
+local history = EC:GetModuleDB("EverChatHistory", nil, "global")
+local store = history[key]
+option("historyLines", 10)
+check(#store == 10 and store[1][1] == "saved 26", "lowering history limit immediately trims oldest lines")
+cf:AddMessage(__secret)
+cf:AddMessage("|Kq1|k private")
+check(#store == 10, "restricted and Battle.net lines are never recorded")
+store[#store + 1] = false
+store[#store + 1] = {__secret}
+store[#store + 1] = {"|Kq1|k old Battle.net data"}
+store[#store + 1] = {"valid", __secret, 0.5, 0.6}
+chat:PrepareHistory()
+check(#store == 10 and store[#store][1] == "valid" and store[#store][2] == nil,
+    "saved history validates entries and colour values before replay")
+local lineCount, soundCount = #cf.lines, #__sounds
+chat:ReplayHistory()
+check(#cf.lines == lineCount + 11 and #store == 10 and #__sounds == soundCount,
+    "replay preserves stored formatting without recording or alerting")
+local add = cf.EverChatAddMessage
+cf.EverChatAddMessage = function() error("synthetic replay failure") end
+before = #__errors
+chat:ReplayHistory()
+check(#__errors == before + 11 and not chat.replaying, "replay errors are reported and replay state clears")
+cf.EverChatAddMessage = add
+for i = #__errors, before + 1, -1 do __errors[i] = nil end
+history[key] = "corrupt"
+chat:PrepareHistory()
+check(type(history[key]) == "table", "invalid character history is repaired with a diagnostic")
+local notify = EC.PrintAs
+EC.PrintAs = function(self, tag, message)
+    notify(self, tag, message)
+    cf:AddMessage(message)
+end
+history[key] = false
+chat:PrepareHistory()
+check(#history[key] == 1 and contains(history[key][1][1], "Discarded invalid"),
+    "history diagnostics can re-enter native chat without recursion")
+EC.PrintAs = notify
+option("history", false)
+check(history[key] == nil, "disabling persistence deletes this character's history")
+option("history", true)
+db.historyLines = -1
+for i = 1, 20 do cf:AddMessage("bounded " .. i) end
+check(#history[key] == 10, "invalid negative limits cannot loop or grow without bounds")
+db.historyLines = 50000
+for i = 1, 550 do cf:AddMessage("capped " .. i) end
+check(#history[key] == 500 and history[key][1][1] == "capped 51", "saved history never exceeds the 500-line hard limit")
+db.historyLines = 100
+chat:PrepareHistory()
+
+local lines = cf.lines
+cf.lines = {"|cff123456First|r |Hitem:1|h[Item]|h |A:icon:16:16|a |Ticon:16|t", __secret,
+    "|Kq1|k private", "SECOND 50% literal", "third"}
+chat:CopyChat(cf)
+check(chat.popup.box:GetText() == "First [Item]  \nSECOND 50% literal\nthird",
+    "copy removes native colours, links, textures and atlases and excludes private lines")
+check(contains(chat.popup.title:GetText(), "2 restricted"), "copy reports omitted restricted lines")
+chat:CopyChat(cf, "second 50%")
+check(chat.popup.box:GetText() == "SECOND 50% literal", "copy search is case-insensitive and literal")
+EC:RunModuleCommand("EverChat", "copy second 50%")
+check(chat.popup.box:GetText() == "SECOND 50% literal", "copy command passes its search text to the selected window")
+local outputs = #__out
+chat:CopyChat(cf, "no match")
+check(#__out == outputs + 1 and contains(__out[#__out], "No matching readable"), "empty searches have explicit feedback")
+local info = cf.GetMessageInfo
+cf.GetMessageInfo = nil
+chat:CopyChat(cf)
+check(contains(__out[#__out], "unavailable"), "clients without message readers report unsupported copying")
+cf.GetMessageInfo = info
+for i = 1, 250 do cf.lines[i] = "buffer " .. i end
+db.copyLines = 50
+chat:CopyChat(cf)
+check(chat.popup.box:GetText():match("^buffer 201\n") and chat.popup.box:GetText():match("buffer 250$"),
+    "copy reads exactly the configured newest-line window")
+for i = 251, 1050 do cf.lines[i] = "buffer " .. i end
+db.copyLines = 50000
+chat:CopyChat(cf)
+check(chat.popup.box:GetText():match("^buffer 51\n") and chat.popup.box:GetText():match("buffer 1050$"),
+    "copy is capped at exactly 1000 recent lines even with invalid saved limits")
+cf.lines = lines
+db.copyLines = 200
+check(#__errors == 0, table.concat(__errors, "\n"))

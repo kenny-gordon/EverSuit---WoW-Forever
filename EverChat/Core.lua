@@ -6,7 +6,6 @@ local ADDON, ECh = ...
 local EC = _G.EverCore
 _G.EverChat = ECh
 local UI = EC.UI
-local colors = EC.Skin:GetColors("EverChat")
 
 local defaults = {
     enabled = true,
@@ -35,6 +34,7 @@ local defaults = {
     fadeTime = 60,
     history = true,
     historyLines = 100,
+    copyLines = 200,
     dock = true,
     layout = { point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 12, y = 12, width = 420, height = 180 },
 }
@@ -55,7 +55,7 @@ local STICKY = { "PARTY", "RAID", "GUILD", "OFFICER", "INSTANCE_CHAT", "WHISPER"
 ECh.frames = {}
 
 local function IsString(v)
-    return type(v) == "string" and not EC.IsSecret(v)
+    return ECh.IsString(v)
 end
 
 ---------------------------------------------------------------------------
@@ -100,133 +100,28 @@ local function Each(owner, keys, fn)
     end
 end
 
----------------------------------------------------------------------------
--- Message transforms (Prat-style short channels and clickable URLs)
----------------------------------------------------------------------------
-local URL_LINK = "garrmission:everchat:"
-
-local function ShortNames()
-    local map = {}
-    local function add(label, short) if type(label) == "string" then map[label] = short end end
-    add(_G.CHAT_MSG_GUILD or "Guild", "G")
-    add(_G.CHAT_MSG_OFFICER or "Officer", "O")
-    add(_G.CHAT_MSG_PARTY or "Party", "P")
-    add(_G.CHAT_MSG_PARTY_LEADER or "Party Leader", "PL")
-    add(_G.CHAT_MSG_RAID or "Raid", "R")
-    add(_G.CHAT_MSG_RAID_LEADER or "Raid Leader", "RL")
-    add(_G.CHAT_MSG_INSTANCE_CHAT or "Instance", "I")
-    add(_G.CHAT_MSG_INSTANCE_CHAT_LEADER or "Instance Leader", "IL")
-    return map
-end
-
-local function ShortChannel(link, label, close)
-    local number = label:match("^(%d+)%.")
-    if number then return link .. "[" .. number .. "]" .. close end
-    ECh.shortNames = ECh.shortNames or ShortNames()
-    local short = ECh.shortNames[label]
-    if short then return link .. "[" .. short .. "]" .. close end
-end
-
-local function HexColor(c)
-    return string.format("|cff%02x%02x%02x",
-        math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
-end
-
-local function Url(url)
-    return HexColor(colors.accent) .. "|H" .. URL_LINK .. url .. "|h[" .. url .. "]|h|r"
-end
-
-local function TransformPlain(text, transform)
-    local out, pos = {}, 1
-    while true do
-        local start, finish = text:find("|H.-|h.-|h", pos)
-        local textureStart, textureEnd = text:find("|T.-|t", pos)
-        if textureStart and (not start or textureStart < start) then start, finish = textureStart, textureEnd end
-        local atlasStart, atlasEnd = text:find("|A.-|a", pos)
-        if atlasStart and (not start or atlasStart < start) then start, finish = atlasStart, atlasEnd end
-        out[#out + 1] = transform(text:sub(pos, start and start - 1 or -1))
-        if not start then break end
-        out[#out + 1] = text:sub(start, finish)
-        pos = finish + 1
-    end
-    return table.concat(out)
-end
-
-local function Escape(word) return (word:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1")) end
-
-local function Keywords()
-    local words = {}
-    local db = ECh.db
-    if db.highlightName and UnitName then
-        local name = UnitName("player")
-        if IsString(name) and name ~= "" then words[#words + 1] = name end
-    end
-    if IsString(db.keywords) then
-        for word in db.keywords:gmatch("[^,]+") do
-            word = word:match("^%s*(.-)%s*$")
-            if word ~= "" then words[#words + 1] = word end
-        end
-    end
-    return words
-end
-
-local function Highlight(text, words)
-    local color, hit = HexColor(colors.accent), false
-    local result = TransformPlain(text, function(segment)
-        for _, word in ipairs(words) do
-            local n
-            segment, n = segment:gsub("%f[%w]" .. Escape(word) .. "%f[^%w]", color .. word .. "|r")
-            if n > 0 then hit = true end
-        end
-        return segment
-    end)
-    return result, hit
-end
-
--- frame is passed by the AddMessage hook; timestamps are never added to the combat log.
-function ECh.Transform(text, frame)
-    if not ECh.active or not IsString(text) then return text end
-    local db = ECh.db
-    if db.shortChannels then
-        text = text:gsub("(|Hchannel:[^|]+|h)%[([^%]]+)%](|h)", ShortChannel)
-    end
-    if db.urls then
-        text = TransformPlain(text, function(segment)
-            segment = segment:gsub("(%a[%w+.-]+://[^%s|%]]+)", Url)
-            return (" " .. segment):gsub("(%s)(www%.[%w_-]+%.[^%s|%]]+)", function(space, url)
-                return space .. Url(url)
-            end):sub(2)
-        end)
-    end
-    local words = Keywords()
-    if #words > 0 then
-        local hit
-        text, hit = Highlight(text, words)
-        if hit and frame and db.keywordSound then
-            local now = GetTime()
-            if not ECh.lastSound or now - ECh.lastSound > 3 then
-                ECh.lastSound = now
-                EC.Media:PlaySound(db.keywordSoundName)
-            end
-        end
-    end
-    if frame and db.timestamps ~= "" and frame ~= _G.COMBATLOG and not _G.CHAT_TIMESTAMP_FORMAT
-        and type(date) == "function" then
-        text = HexColor(colors.muted) .. date(db.timestamps) .. "|r " .. text
-    end
-    return text
-end
-
 local function HookMessages(cf)
     if cf.EverChatAddMessage or type(cf.AddMessage) ~= "function" then return end
     local original = cf.AddMessage
     cf.EverChatAddMessage = original
     cf.AddMessage = function(self, text, ...)
+        if not ECh.active or not IsString(text) then return original(self, text, ...) end
         local ok, result = pcall(ECh.Transform, text, self)
-        result = ok and result or text
-        if ECh.Record then pcall(ECh.Record, self, result, ...) end
-        return original(self, result, ...)
+        if ok then text = result else geterrorhandler()(result) end
+        if ECh.Record then
+            local recorded, err = pcall(ECh.Record, self, text, ...)
+            if not recorded then geterrorhandler()(err) end
+        end
+        return original(self, text, ...)
     end
+    local click = cf:GetScript("OnHyperlinkClick")
+    cf:SetScript("OnHyperlinkClick", function(self, link, ...)
+        if IsString(link) and link:sub(1, #ECh.URL_LINK) == ECh.URL_LINK then
+            ECh:ShowCopy("Copy link (Ctrl+C)", link:sub(#ECh.URL_LINK + 1), false)
+            return
+        end
+        if click then return click(self, link, ...) end
+    end)
 end
 
 ---------------------------------------------------------------------------
@@ -267,10 +162,11 @@ local function CreatePopup()
     box:SetAutoFocus(false)
     box:SetWidth(UI.Snap(500))
     box:SetHeight(UI.Snap(260))
+    box:SetMaxLetters(0)
     EC.Media:SetFont(box, 12, "")
     box:SetScript("OnEscapePressed", function() f:Hide() end)
     scroll:SetScrollChild(box)
-    f.box = box
+    f.box, f.scroll = box, scroll
     f:SetScript("OnHide", function()
         f:StopMovingOrSizing()
         box:ClearFocus()
@@ -286,33 +182,40 @@ function ECh:ShowCopy(title, text, multiLine)
     f.title:SetText(title)
     f:SetHeight(UI.Snap(multiLine and 300 or 64))
     f.box:SetText(text or "")
+    if f.box.SetCursorPosition then f.box:SetCursorPosition(0) end
+    f.scroll:SetVerticalScroll(0)
     f:Show()
     if f.box.SetFocus then f.box:SetFocus() end
     f.box:HighlightText()
 end
 
-local function Plain(text)
-    return (text:gsub("|T.-|t", ""):gsub("|H.-|h(.-)|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
-end
-
-function ECh:CopyChat(frame)
+function ECh:CopyChat(frame, query)
     frame = frame or _G.SELECTED_CHAT_FRAME or _G.ChatFrame1
-    if not frame or type(frame.GetNumMessages) ~= "function" then
+    if not frame or (frame.IsForbidden and frame:IsForbidden())
+        or type(frame.GetNumMessages) ~= "function" or type(frame.GetMessageInfo) ~= "function" then
         EC:PrintAs("EverChat", "Chat history is unavailable on this client.")
         return
     end
-    local lines, total, skipped = {}, frame:GetNumMessages() or 0, 0
-    for i = math.max(1, total - 199), total do
+    query = IsString(query) and query:match("^%s*(.-)%s*$"):lower() or ""
+    local total = EC.SafeNumber(frame:GetNumMessages(), 0)
+    local limit = math.floor(math.max(50, math.min(1000, EC.SafeNumber(self.db.copyLines, defaults.copyLines))))
+    local lines, skipped = {}, 0
+    for i = math.max(1, total - limit + 1), total do
         local text = frame:GetMessageInfo(i)
-        if IsString(text) then lines[#lines + 1] = Plain(text) else skipped = skipped + 1 end
+        if IsString(text) and not text:find("|K", 1, true) then
+            text = ECh.Plain(text)
+            if query == "" or text:lower():find(query, 1, true) then lines[#lines + 1] = text end
+        else
+            skipped = skipped + 1
+        end
     end
-    local title = "Copy chat" .. (skipped > 0 and (" (" .. skipped .. " restricted line(s) omitted)") or "")
+    if #lines == 0 then
+        EC:PrintAs("EverChat", query == "" and "No readable chat lines to copy." or "No matching readable chat lines.")
+        return
+    end
+    local title = query ~= "" and ("Copy chat - " .. #lines .. " matching line(s)") or "Copy chat"
+    title = title .. (skipped > 0 and (" (" .. skipped .. " restricted line(s) omitted)") or "")
     self:ShowCopy(title, table.concat(lines, "\n"), true)
-end
-
-local function OnItemRef(link)
-    if type(link) ~= "string" or link:sub(1, #URL_LINK) ~= URL_LINK then return end
-    ECh:ShowCopy("Copy link (Ctrl+C)", link:sub(#URL_LINK + 1), false)
 end
 
 ---------------------------------------------------------------------------
@@ -334,12 +237,16 @@ local function ChatFont(cf)
     if ECh.active and ECh.db.sharedFont then
         if not cf.EverChatFont then
             local font, nativeSize, flags = cf:GetFont()
-            cf.EverChatFont = { font = font, size = nativeSize, flags = flags }
+            cf.EverChatFont = { font = font, size = nativeSize, flags = flags,
+                shadowColor = cf.GetShadowColor and {cf:GetShadowColor()},
+                shadowOffset = cf.GetShadowOffset and {cf:GetShadowOffset()} }
         end
         EC.Media:SetFont(cf, size, ECh.db.fontFlags)
     elseif cf.EverChatFont then
         EC.Media:Untrack(cf)
         cf:SetFont(cf.EverChatFont.font, size, cf.EverChatFont.flags)
+        if cf.EverChatFont.shadowColor then cf:SetShadowColor(unpack(cf.EverChatFont.shadowColor)) end
+        if cf.EverChatFont.shadowOffset then cf:SetShadowOffset(unpack(cf.EverChatFont.shadowOffset)) end
         cf.EverChatFont = nil
     end
 end
@@ -376,9 +283,10 @@ function ECh:SkinFrame(cf)
         if text and text.SetFont then
             EC.Appearance:SetOwner(text, "EverChat")
             if on and db.flatTabs then
+                EC.Media:SetNativeFont(text, "EverChat")
                 EC.Media:SetFont(text, db.tabFontSize, "OUTLINE")
             else
-                EC.Media:Untrack(text)
+                EC.Media:RestoreNativeFont(text)
             end
         end
     end
@@ -399,23 +307,32 @@ function ECh:SkinFrame(cf)
             for _, e in ipairs(edit.EverEdges) do e:SetShown(flat and true or false) end
         end
         if on and db.editBoxTop then
-            if not edit.EverChatMoved then
-                edit.EverChatMoved = true
-                self.movedEditBox = true
-                edit:ClearAllPoints()
-                edit:SetPoint("BOTTOMLEFT", cf, "TOPLEFT", -pad, pad + UI.Snap(24))
-                edit:SetPoint("BOTTOMRIGHT", cf, "TOPRIGHT", pad, pad + UI.Snap(24))
+            if not edit.EverChatPoints then
+                edit.EverChatPoints = {}
+                for i = 1, edit:GetNumPoints() do edit.EverChatPoints[i] = {edit:GetPoint(i)} end
             end
+            edit:ClearAllPoints()
+            edit:SetPoint("BOTTOMLEFT", cf, "TOPLEFT", -pad, pad + UI.Snap(24))
+            edit:SetPoint("BOTTOMRIGHT", cf, "TOPRIGHT", pad, pad + UI.Snap(24))
+        elseif edit.EverChatPoints then
+            edit:ClearAllPoints()
+            for _, point in ipairs(edit.EverChatPoints) do edit:SetPoint(unpack(point)) end
+            edit.EverChatPoints = nil
         end
     end
 end
 
 local function ChatFrames()
     local list = {}
+    local function add(frame)
+        if type(frame) == "table" and not (frame.IsForbidden and frame:IsForbidden()) then
+            list[#list + 1] = frame
+        end
+    end
     if type(CHAT_FRAMES) == "table" then
-        for _, name in ipairs(CHAT_FRAMES) do list[#list + 1] = _G[name] end
+        for _, name in ipairs(CHAT_FRAMES) do add(_G[name]) end
     else
-        for i = 1, (NUM_CHAT_WINDOWS or 10) do list[#list + 1] = _G["ChatFrame" .. i] end
+        for i = 1, (NUM_CHAT_WINDOWS or 10) do add(_G["ChatFrame" .. i]) end
     end
     return list
 end
@@ -427,12 +344,12 @@ end
 ---------------------------------------------------------------------------
 local buttonDriver, buttonElapsed = nil, 0
 
-local function ButtonFrames()
+local function ButtonFrames(frames)
     local list = {}
     for _, name in ipairs(BUTTONS) do
         if type(_G[name]) == "table" then list[#list + 1] = _G[name] end
     end
-    for _, cf in ipairs(ChatFrames()) do
+    for _, cf in ipairs(frames or ChatFrames()) do
         local name = cf.GetName and cf:GetName() or ""
         local column = cf.buttonFrame or _G[name .. "ButtonFrame"]
         if type(column) == "table" then list[#list + 1] = column end
@@ -446,10 +363,10 @@ local function Over(frame)
 end
 
 function ECh:ChatHovered(buttons)
-    for _, frame in ipairs(buttons or ButtonFrames()) do
+    for _, frame in ipairs(buttons or self.buttonFrames or ButtonFrames()) do
         if frame.IsShown and frame:IsShown() and frame.IsMouseOver and frame:IsMouseOver() then return true end
     end
-    for _, cf in ipairs(ChatFrames()) do
+    for _, cf in ipairs(self.chatFrames or ChatFrames()) do
         local name = cf.GetName and cf:GetName() or ""
         if Over(cf) or Over(cf.EverChatBG) or Over(_G[name .. "Tab"]) then return true end
         local edit = cf.editBox or _G[name .. "EditBox"]
@@ -465,7 +382,7 @@ end
 
 function ECh:UpdateButtons()
     local mode = self:ButtonMode()
-    local buttons = ButtonFrames()
+    local buttons = self.buttonFrames or ButtonFrames()
     local hovered = mode == "mouseover" and self:ChatHovered(buttons)
     for _, frame in ipairs(buttons) do
         SetHidden(frame, mode == "hidden")
@@ -509,22 +426,24 @@ end
 function ECh:Apply()
     if not self.db then return end
     self.active = self.db.enabled and true or false
-    for _, cf in ipairs(ChatFrames()) do
+    local frames = ChatFrames()
+    self.chatFrames, self.buttonFrames = frames, ButtonFrames(frames)
+    for _, cf in ipairs(frames) do
         local ok, err = pcall(self.SkinFrame, self, cf)
         if not ok then geterrorhandler()(err) end
     end
     self:ApplyButtons()
     ApplySticky()
-    if self.ApplyExtras then self:ApplyExtras(ChatFrames()) end
+    if self.ApplyExtras then self:ApplyExtras(frames) end
+    if not self.active and self.popup then self.popup:Hide() end
 end
 
 local function Setup()
     ECh.db = EC:GetModuleDB("EverChat", defaults)
     ECh:Apply()
     if ECh.ReplayHistory then ECh:ReplayHistory() end
-    if type(SetItemRef) == "function" then hooksecurefunc("SetItemRef", OnItemRef) end
-    if type(FCF_OpenTemporaryWindow) == "function" then
-        hooksecurefunc("FCF_OpenTemporaryWindow", function() ECh:Apply() end)
+    for _, name in ipairs({"FCF_OpenTemporaryWindow", "FCF_OpenNewWindow"}) do
+        if type(_G[name]) == "function" then hooksecurefunc(name, function() ECh:Apply() end) end
     end
     if type(FCF_SetChatWindowFontSize) == "function" then
         hooksecurefunc("FCF_SetChatWindowFontSize", function(_, frame)
@@ -539,13 +458,10 @@ end
 -- Commands and settings
 ---------------------------------------------------------------------------
 local function Apply() ECh:Apply() end
-local MOVE_NOTE = "The edit box returns to its native position after a UI reload."
-local function EditReload(value) return not value and ECh.movedEditBox end
-
 EC:RegisterModule("EverChat", {
     title    = "Chat",
     setup    = Setup,
-    conflicts = { "ElvUI", "Prat-3.0", "Chatter", "Glass" },
+    conflicts = { "ElvUI", "Prat-3.0", "Chatter", "Glass", "GlassChat" },
     command  = "chat",
     shortcut = "/ech",
     desc     = "Flat chat windows with short channels, clickable links and chat copy.",
@@ -554,7 +470,8 @@ EC:RegisterModule("EverChat", {
     notReady = "Not ready.",
     db       = function() return ECh.db end,
     commands = {
-        { name = "copy", desc = "copy the selected chat window's recent lines", run = function() ECh:CopyChat() end },
+        { name = "copy", usage = "[text]", desc = "copy recent lines, optionally matching literal text",
+          run = function(rest) ECh:CopyChat(nil, rest) end },
         { name = "keywords", usage = "[word, word]", desc = "set extra highlighted keywords", run = function(rest)
             ECh.db.keywords = rest or ""
             EC:PrintAs("EverChat", "Keywords: " .. (ECh.db.keywords ~= "" and ECh.db.keywords or "none") .. ".")
@@ -577,14 +494,11 @@ EC:RegisterModule("EverChat", {
                      { value = "hidden", label = "Hidden" } } },
         { type = "toggle", key = "shiftScroll", label = "Shift + mouse wheel jumps to top / bottom", apply = Apply },
         { type = "header", label = "Tabs and edit box" },
-        { type = "toggle", key = "flatTabs", label = "Flat tabs", apply = Apply,
-          reload = function(value) return not value end,
-          reloadNote = "Tab text returns to the native font after a UI reload." },
+        { type = "toggle", key = "flatTabs", label = "Flat tabs", apply = Apply },
         { type = "range", key = "tabFontSize", label = "Tab text size", min = 8, max = 16,
           default = defaults.tabFontSize, apply = Apply },
         { type = "toggle", key = "flatEditBox", label = "Flat edit box", apply = Apply },
-        { type = "toggle", key = "editBoxTop", label = "Edit box above the chat window", apply = Apply,
-          reload = EditReload, reloadNote = MOVE_NOTE },
+        { type = "toggle", key = "editBoxTop", label = "Edit box above the chat window", apply = Apply },
         { type = "header", label = "Text" },
         { type = "toggle", key = "sharedFont", label = "Use the shared font", apply = Apply,
           desc = "Keeps each window's own font size from the chat menu." },
@@ -602,7 +516,7 @@ EC:RegisterModule("EverChat", {
         { type = "toggle", key = "sticky", label = "Remember last channel",
           desc = "Party, raid, guild, officer, instance, whisper and numbered channels stay selected.", apply = Apply },
         { type = "select", key = "timestamps", label = "Timestamps", default = defaults.timestamps,
-          desc = "Not added when Blizzard's own chat timestamps are on, or to the combat log.",
+          desc = "Not added when Blizzard's own chat timestamps are on. Combat-log text is never transformed.",
           values = {
               { value = "", label = "Off" },
               { value = "%H:%M", label = "15:04" },
@@ -612,7 +526,8 @@ EC:RegisterModule("EverChat", {
         { type = "toggle", key = "classColors", label = "Class-coloured names", apply = Apply,
           desc = "Colours player names by class in every chat type, as ElvUI does." },
         { type = "header", label = "Keywords" },
-        { type = "toggle", key = "highlightName", label = "Highlight my name", apply = Apply },
+        { type = "toggle", key = "highlightName", label = "Highlight my name", apply = Apply,
+          desc = "Matches whole words, ignoring ASCII letter case, without changing links or message colours." },
         { type = "text", text = "Extra keywords: /ech keywords word, other words (blank clears)." },
         { type = "toggle", key = "keywordSound", label = "Play a sound on keywords", apply = Apply },
         { type = "select", key = "keywordSoundName", label = "Keyword sound", default = defaults.keywordSoundName,
@@ -636,6 +551,9 @@ EC:RegisterModule("EverChat", {
           desc = "Stores recent main-window lines for this character. Restricted and Battle.net lines are never stored." },
         { type = "range", key = "historyLines", label = "History lines", min = 10, max = 500, step = 10,
           default = defaults.historyLines, apply = Apply },
+        { type = "range", key = "copyLines", label = "Recent lines to search / copy", min = 50, max = 1000, step = 50,
+          default = defaults.copyLines, apply = Apply,
+          desc = "Reads the selected window's available buffer. /ech copy text copies only matching lines; it does not enlarge Blizzard's buffer." },
         { type = "buttons", buttons = {
             { label = "Copy chat", func = function() ECh:CopyChat() end },
             { label = "Reset chat position", width = 170, confirm = "Click again to reset position",

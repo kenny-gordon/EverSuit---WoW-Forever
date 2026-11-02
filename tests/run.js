@@ -100,6 +100,12 @@ const scenarios = [
   { name: 'Appearance surface integration', addons, ui: true, only: ['appearance-surfaces.lua'] },
   { name: 'Architecture repair regressions', addons, ui: true, only: ['architecture-repairs.lua'] },
   { name: 'EverTips refresh regressions', addons: ['EverCore', 'EverTips'], only: ['tooltips.lua'] },
+  { name: 'EverChat functionality regressions', addons: ['EverCore', 'EverChat'], ui: true, only: ['chat.lua'] },
+  { name: 'EverChat full-suite regressions', addons, ui: true, only: ['chat.lua'] },
+  { name: 'EverChat GlassChat conflict', addons: ['EverCore', 'EverChat'], ui: true, only: ['chat.lua'],
+    setup: '__loadedAddons.GlassChat, __chatConflict = true, true' },
+  { name: 'EverChat loaded after login', addons: ['EverCore', 'EverChat'], ui: true, only: ['chat.lua'],
+    loginBefore: 'EverChat' },
   { name: 'Audit regressions', addons, ui: true, audit: true },
   { name: 'Standalone frame layout regressions',
     addons: ['EverCore', 'EverFrames', 'EverPanel', 'EverBars', 'EverMeter', 'EverChat'],
@@ -157,6 +163,7 @@ for (const scenario of selected) {
     if (scenario.aceUI) execute(L, fs.readFileSync(path.join(__dirname, 'ace-ui-mock.lua'), 'utf8'), 'ace-ui-mock.lua');
     if (scenario.setup) execute(L, scenario.setup, 'scenario setup');
     for (const addon of scenario.addons) {
+      if (scenario.loginBefore === addon) execute(L, '__fire("PLAYER_LOGIN"); __advance()', 'early login');
       execute(L, `__namespaces[${JSON.stringify(addon)}] = {}`, 'namespace');
       for (const { file, text } of sources.get(addon)) {
         execute(L, `do local function loadAddon(...)\n${text}\nend\nloadAddon(${JSON.stringify(addon)}, __namespaces[${JSON.stringify(addon)}]) end`, addon + '\\' + file);
@@ -164,7 +171,7 @@ for (const scenario of selected) {
       execute(L, `__fire("ADDON_LOADED", ${JSON.stringify(addon)})`, 'addon loaded');
     }
     if (scenario.beforeLogin) execute(L, scenario.beforeLogin, 'provider setup');
-    execute(L, '__fire("PLAYER_LOGIN"); __advance(); __fire("PLAYER_ENTERING_WORLD")', 'login');
+    execute(L, (scenario.loginBefore ? '' : '__fire("PLAYER_LOGIN"); ') + '__advance(); __fire("PLAYER_ENTERING_WORLD")', 'login');
     const files = scenario.only || [
       ...(scenario.compatOnly ? [] : [
         ...(scenario.detailsOnly ? [] : ['suite.lua']), 'details.lua', 'panel-layout.lua']),

@@ -8,7 +8,7 @@ local CLASS_TYPES = { "SAY", "YELL", "EMOTE", "PARTY", "PARTY_LEADER", "RAID", "
     "GUILD", "OFFICER", "WHISPER", "WHISPER_INFORM", "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER" }
 for i = 1, 20 do CLASS_TYPES[#CLASS_TYPES + 1] = "CHANNEL" .. i end
 
-local function IsString(v) return type(v) == "string" and not EC.IsSecret(v) end
+local function IsString(v) return ECh.IsString(v) end
 
 ---------------------------------------------------------------------------
 -- Class-coloured names (session only; Blizzard's saved choice is restored)
@@ -72,7 +72,7 @@ function ECh:PlaceDock()
     if not cf or L.editMode or not self.docked then return end
     local cfg = self.db.layout
     self.placing = true
-    if cf.SetUserPlaced then pcall(cf.SetUserPlaced, cf, true) end
+    if cf.SetUserPlaced then cf:SetUserPlaced(true) end
     cf:SetSize(EC.Px(cfg.width), EC.Px(cfg.height))
     L:Place(cf, cfg)
     self.placing = nil
@@ -88,6 +88,7 @@ function ECh:ApplyDock()
         self.nativePoints = state and CopyPoints(state.points)
         if cf.GetWidth then self.nativeSize = { cf:GetWidth(), cf:GetHeight() } end
         if not L:ClaimNative(cf, "EverChat") then return end
+        if cf.IsUserPlaced then self.nativeUserPlaced = cf:IsUserPlaced() end
         self.docked = true
     elseif not want and self.docked then
         self.docked = false
@@ -95,6 +96,7 @@ function ECh:ApplyDock()
         local state = L.native[cf]
         if state and self.nativePoints then state.points = self.nativePoints end
         if self.nativeSize then cf:SetSize(self.nativeSize[1], self.nativeSize[2]) end
+        if cf.SetUserPlaced and self.nativeUserPlaced ~= nil then cf:SetUserPlaced(self.nativeUserPlaced) end
         L:ReleaseNative(cf, "EverChat")
         return
     end
@@ -125,33 +127,67 @@ end
 local function HistoryStore()
     local all = EC:GetModuleDB("EverChatHistory", nil, "global")
     local key = EC.Database.charKey or "default"
+    if all[key] ~= nil and type(all[key]) ~= "table" then
+        all[key] = {}
+        EC:PrintAs("EverChat", "Discarded invalid saved chat history for this character.")
+    end
     all[key] = all[key] or {}
     return all[key]
 end
 
+local function HistoryLimit()
+    return math.floor(math.max(10, math.min(500, EC.SafeNumber(ECh.db.historyLines, ECh.defaults.historyLines))))
+end
+
+local function TrimHistory(store)
+    local excess = #store - HistoryLimit()
+    if excess <= 0 then return end
+    local total = #store
+    for i = 1, total - excess do store[i] = store[i + excess] end
+    for i = total, total - excess + 1, -1 do store[i] = nil end
+end
+
+function ECh:PrepareHistory()
+    local store, kept, rejected = HistoryStore(), {}, 0
+    for _, line in ipairs(store) do
+        if type(line) == "table" and IsString(line[1]) and not line[1]:find("|K", 1, true) then
+            kept[#kept + 1] = {line[1], EC.SafeNumber(line[2]), EC.SafeNumber(line[3]), EC.SafeNumber(line[4])}
+        else
+            rejected = rejected + 1
+        end
+    end
+    for i = #store, 1, -1 do store[i] = nil end
+    for i, line in ipairs(kept) do store[i] = line end
+    TrimHistory(store)
+    if rejected > 0 then EC:PrintAs("EverChat", "Discarded " .. rejected .. " unreadable or invalid saved chat line(s).") end
+    return store
+end
+
 function ECh.Record(frame, text, r, g, b)
-    if ECh.replaying or not ECh.active or not ECh.db.history or frame ~= _G.ChatFrame1 then return end
+    if ECh.replaying or not ECh.active or not ECh.db.history or frame ~= _G.ChatFrame1
+        or ECh.IsCombatLog(frame) then return end
     -- Battle.net name tokens (|K) are session-specific and restricted text cannot be saved.
     if not IsString(text) or text:find("|K", 1, true) then return end
     local store = HistoryStore()
     store[#store + 1] = { text, EC.SafeNumber(r), EC.SafeNumber(g), EC.SafeNumber(b) }
-    local limit = ECh.db.historyLines
-    while #store > limit do table.remove(store, 1) end
+    TrimHistory(store)
 end
 
 function ECh:ReplayHistory()
     local cf = _G.ChatFrame1
     if not self.active or not self.db.history or not cf or not cf.EverChatAddMessage then return end
-    local store = HistoryStore()
+    local store = self:PrepareHistory()
     if #store == 0 then return end
     local lines = {}
     for i, line in ipairs(store) do lines[i] = line end
     self.replaying = true
     for _, line in ipairs(lines) do
-        pcall(cf.EverChatAddMessage, cf, line[1], line[2], line[3], line[4])
+        local ok, err = pcall(cf.EverChatAddMessage, cf, line[1], line[2], line[3], line[4])
+        if not ok then geterrorhandler()(err) end
     end
     local muted = EC.UI.colors.muted
-    pcall(cf.EverChatAddMessage, cf, "-- end of chat history --", muted[1], muted[2], muted[3])
+    local ok, err = pcall(cf.EverChatAddMessage, cf, "-- end of chat history --", muted[1], muted[2], muted[3])
+    if not ok then geterrorhandler()(err) end
     self.replaying = nil
 end
 
@@ -184,5 +220,7 @@ function ECh:ApplyExtras(frames)
     if not self.db.history then
         local all = EC:GetModuleDB("EverChatHistory", nil, "global")
         all[EC.Database.charKey or "default"] = nil
+    elseif self.active then
+        self:PrepareHistory()
     end
 end

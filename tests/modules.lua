@@ -455,7 +455,7 @@ if EverChat then
         check(ChatFrame1.lines[#ChatFrame1.lines] == "|cff" .. ChatFrame1.lines[#ChatFrame1.lines]:sub(5, 10)
             .. "15:04|r |Hchannel:channel:1|h[1]|h hello", "chat frames use the transform with a timestamp")
         ChatFrame2:AddMessage("plain")
-        check(ChatFrame2.lines[#ChatFrame2.lines]:find("15:04", 1, true), "every chat window is stamped")
+        check(ChatFrame2.lines[#ChatFrame2.lines] == "plain", "the native combat log is untouched even without COMBATLOG")
         COMBATLOG = ChatFrame2
         ChatFrame2:AddMessage("plain")
         check(ChatFrame2.lines[#ChatFrame2.lines] == "plain", "the combat log is never stamped")
@@ -555,7 +555,7 @@ if EverChat then
         ChatFrame1:AddMessage("remember me", 1, 0.5, 0)
         ChatFrame1:AddMessage(__secret)
         ChatFrame1:AddMessage("|Kq1|k whispers")
-        local store = EverSuiteDB.global.EverChatHistory[EC.Database.charKey]
+        local store = EC:GetModuleDB("EverChatHistory", nil, "global")[EC.Database.charKey]
         check(#store == 1 and store[1][1]:find("remember me", 1, true) and store[1][3] == 0.5, "history stores plain lines with colour")
         ECh.db.historyLines = 10
         for i = 1, 15 do ChatFrame1:AddMessage("line " .. i) end
@@ -565,7 +565,7 @@ if EverChat then
         check(#ChatFrame1.lines == count + 11 and #store == 10, "history replays without re-recording")
         ECh.db.historyLines = 100
         EC.Options:SetOption("EverChat", "history", false)
-        check(EverSuiteDB.global.EverChatHistory[EC.Database.charKey] == nil, "turning history off deletes it")
+        check(EC:GetModuleDB("EverChatHistory", nil, "global")[EC.Database.charKey] == nil, "turning history off deletes it")
         EC.Options:SetOption("EverChat", "history", true)
         ChatFrame1:AddMessage(__secret)
         check(ChatFrame1.lines[#ChatFrame1.lines] == __secret, "secret chat lines pass through")

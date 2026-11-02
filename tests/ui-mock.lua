@@ -51,7 +51,7 @@ ChatTypeInfo = { GUILD = { sticky = 0 }, OFFICER = { sticky = 0 }, WHISPER = { s
 function date(fmt) return ({["%H:%M"] = "15:04", ["%H:%M:%S"] = "15:04:05"})[fmt] or "03:04 PM" end
 function FCF_SavePositionAndDimensions() end
 function FCF_RestorePositionAndDimensions() end
-for i = 1, NUM_CHAT_WINDOWS do
+local function CreateChatWindow(i)
     local name = "ChatFrame" .. i
     local cf = _G[name] or CreateFrame("ScrollingMessageFrame", name, UIParent)
     if cf:GetNumPoints() == 0 then cf:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 30) end
@@ -71,11 +71,26 @@ for i = 1, NUM_CHAT_WINDOWS do
     local tab = CreateFrame("Button", name .. "Tab", UIParent)
     texture(tab, "Left")
     tab.Text = tab:CreateFontString(name .. "TabText")
+    tab.Text:SetFont("Fonts\\ARIALN.TTF", 12, "")
     local edit = CreateFrame("EditBox", name .. "EditBox", cf)
     edit:SetFont("Fonts\\ARIALN.TTF", 14, "")
     texture(edit, nil, name .. "EditBoxLeft")
+    edit:SetPoint("TOPLEFT", cf, "BOTTOMLEFT", -5, -8)
+    edit:SetPoint("TOPRIGHT", cf, "BOTTOMRIGHT", 5, -8)
     cf.editBox = edit
+    cf:SetScript("OnHyperlinkClick", function(self, link, ...)
+        self.nativeLink = {link, ...}
+    end)
+    return cf
 end
+for i = 1, NUM_CHAT_WINDOWS do CreateChatWindow(i) end
+function FCF_OpenNewWindow()
+    NUM_CHAT_WINDOWS = NUM_CHAT_WINDOWS + 1
+    local cf = CreateChatWindow(NUM_CHAT_WINDOWS)
+    if CHAT_FRAMES then CHAT_FRAMES[#CHAT_FRAMES + 1] = cf:GetName() end
+    return cf
+end
+function FCF_OpenTemporaryWindow() return FCF_OpenNewWindow() end
 ChatFrameMenuButton = CreateFrame("Button", "ChatFrameMenuButton", UIParent)
 SELECTED_CHAT_FRAME = ChatFrame1
 function SetItemRef() end
