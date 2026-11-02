@@ -1,0 +1,61 @@
+# EverPlates audit and refactor
+
+This document records a review of EverPlates (Core.lua, Color.lua, Plate.lua),
+a comparison with established nameplate addons, and the changes that followed.
+EverPlates draws a flat overlay on Blizzard's own nameplates. It never reparents,
+re-anchors or removes native frames; native artwork is hidden through alpha only,
+and native casts, widgets and class resources stay visible.
+
+## Reference addons
+
+| Addon | What it does | What EverPlates adopts |
+| --- | --- | --- |
+| KuiNameplates (kuinameplates2) | Separates updates by element (health, threat, name), fades non-targets, highlights the mouseover plate, and has an execute range indicator | Scoped event updates; non-target fading; mouseover highlight; a static execute marker |
+| Threat Plates | Role-aware threat coloring (tank vs. damage/healer), off-tank detection through the unit's target and the group's tank role, and a tapped color | Tank/damage threat palettes, off-tank purple, grey tapped enemies |
+| Platynator | Keeps widget-only plates and soft-interact objects native, enlarges the target plate, and uses class/reaction name colors | Widget-only and soft-interact skipping, target size, class/reaction names |
+| Plater | Scripted, heavily configurable plates | Nothing directly. Its scripting model is outside EverUI's scope |
+
+All features are written independently against EverCore's helpers. No code or
+assets from the reference addons are bundled.
+
+## Findings
+
+| # | Area | Finding | Resolution |
+| --- | --- | --- | --- |
+| 1 | Performance | Every unit event, including `UNIT_HEALTH`, recursively walked the native plate and allocated new tables, closures and region lists | Health, threat and status events run scoped updates without touching native regions. Discovery runs only on full updates (skin, structural unit events, recovery, `OnShow`), and the walk reuses scratch tables and iterates varargs instead of allocating lists |
+| 2 | Performance | Each plate registered nine global events (target, raid marker, roster, roles, ready check), so one target change caused a full update and native walk on every plate | Global events are registered once by the module. Target changes update borders, size and opacity only; roster and marker changes refresh status only |
+| 3 | Performance | Skinning a plate after a settings change deactivated and walked the native plate up to three times | One deactivation per skin; size-only settings use a cheap layout pass instead of a reskin |
+| 4 | Threat | Coloring read the live settings rather than the plate's settings snapshot, and status 2 was unreachable because "is tanking" short-circuited it | Threat uses the plate snapshot and the raw threat status, so every stage is reachable |
+| 5 | Threat | Colors were the same for tanks and damage dealers, so a tank holding aggro saw red | Role-aware palettes: tanks see green when secure, orange when aggro is changing hands and red when lost; damage/healers see red only when they hold aggro. The role follows the group role or specialization, or can be set manually |
+| 6 | Threat | `UNIT_THREAT_LIST_UPDATE` was not registered, and combat start/end and role changes did not recolor | Registered per plate; combat, role, roster and specialization changes recolor all plates |
+| 7 | Threat | No off-tank awareness | As a tank, enemies targeting another group tank or your pet are purple (option). `UNIT_TARGET` keeps it current |
+| 8 | Colors | Tapped enemies used their reaction color | Grey when `UnitIsTapDenied` is true (option) |
+| 9 | Target | Only a border identified the target | Optional target enlargement (resized, not scaled, so borders stay one pixel), non-target fading while a target exists, and a mouseover highlight. Restricted target comparisons are treated as unknown: no highlight, no enlargement and no fading |
+| 10 | Coverage | Widget-only plates (objectives, vehicles) and soft-interact objects were skinned as units | They stay Blizzard |
+| 11 | Options | Cast and aura choices were appended after the status indicators | Options are grouped as Coloring, Target, Size, Casts and auras, then Text and indicators |
+
+## Not adopted
+
+- **Replacing native cast bars.** Interruptibility can be restricted on this
+  client, and EverCore's cast bar treats that as unavailable. The native cast bar
+  keeps the full information, so it stays native with a visibility switch.
+- **Dynamic execute coloring.** Comparing health percentages is not safe when
+  health values are restricted. The marker is a static line, so it never reads
+  unit health.
+- **Per-plate color pickers.** The colors are fixed semantic choices that match
+  the rest of the suite.
+
+## Verification
+
+Regression checks in `tests/nameplates.lua` cover:
+
+- damage and tank threat stages, including restricted status
+- automatic and manual roles, and the role command
+- off-tank detection through `UNIT_TARGET`, and its option
+- tapped coloring, including restricted results
+- health and threat updates leaving native regions untouched, while full updates still discover new ones
+- class/reaction name colors
+- target enlargement, non-target fading and restricted target comparisons
+- mouseover highlighting, including clearing when the cursor leaves and its option
+- execute marker placement
+- widget-only plates staying native

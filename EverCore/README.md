@@ -244,7 +244,11 @@ EverPlates replaces Blizzard's nameplate presentation, including the native leve
 badge, classification artwork, borders and selection decorations. Level and
 classification information is available through **Level and classification**;
 raid markers use the Ever icon and are enabled for new profiles. The current
-target has a bright border, controlled by **Highlight current target**.
+target has a bright border, controlled by **Highlight current target**, and
+can be enlarged with **Target size** (resized rather than scaled, so borders stay
+one pixel). **Other plates' opacity** fades non-targets while you have a target,
+and **Mouseover highlight** brightens the plate under the cursor. Restricted
+target comparisons are never faded, enlarged or highlighted.
 
 **Display** offers **Ever**, **Blizzard** or **Hidden**, never overlapping copies.
 Saved EverPlates **Both** selections migrate to **Ever**. Other unit-frame
@@ -262,10 +266,27 @@ Visibility is reapplied when Blizzard shows or updates recycled frames; native
 alpha changes are remembered and restored on removal or switching to Blizzard.
 Native events, click targets and anchors are not removed or reparented.
 
+**Threat coloring** is role-aware. As a tank, enemies are green while you hold
+aggro, orange while it changes hands and red once lost; with **Off-tank color**,
+enemies held by another group tank or your pet are purple. Damage dealers and
+healers see red only when they hold aggro, orange when it is changing hands and
+yellow at high threat. **Threat role** follows your group role or specialization,
+or can be set manually (`/ep role tank|damage|auto`). Players use class colors,
+and **Grey tapped enemies** marks enemies that cannot reward you. **Name color**
+can follow class or reaction. **Execute marker** draws a static line at a chosen
+health percentage; it never reads restricted health values.
+
+Widget-only plates and soft-interact objects stay Blizzard. Health, threat and
+status events update only what they affect; native regions are rediscovered on
+skinning, structural unit events and native `OnShow`. Target, marker, roster and
+ready-check events are handled once for all plates.
+
 Design references: [KuiNameplates on CurseForge](https://www.curseforge.com/wow/addons/kuinameplates)
 and its [frame lifecycle](https://github.com/kesava-wow/kuinameplates2/blob/master/Kui_Nameplates/hook.lua),
 plus [Threat Plates on CurseForge](https://www.curseforge.com/wow/addons/tidy-plates-threat-plates)
-and its [Classic level/classification handling](https://github.com/Backupiseasy/ThreatPlates/blob/master/Nameplate.lua).
+and its [Classic level/classification handling](https://github.com/Backupiseasy/ThreatPlates/blob/master/Nameplate.lua)
+and role-aware threat coloring, plus [Platynator](https://www.curseforge.com/wow/addons/platynator)
+for widget-only plates and target emphasis. See [everplates-audit.md](docs/everplates-audit.md).
 Ever uses independently written code with EverCore's existing information,
 aura and skin helpers; no code or assets from those reference addons are bundled.
 

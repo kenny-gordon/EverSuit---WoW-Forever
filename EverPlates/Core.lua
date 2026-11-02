@@ -1,24 +1,41 @@
--- EverPlates: flat nameplate overlay with threat-based coloring.
+-- EverPlates: flat nameplate overlay with role-aware threat coloring.
 -- Attaches to nameplates via C_NamePlate and replaces native presentation.
 local ADDON, EP = ...
 local EC = _G.EverCore
 _G.EverPlates = EP
 
 local defaults = {
-    width       = 110,
-    height      = 10,
+    width        = 110,
+    height       = 10,
     nameFontSize = 11,
-    threatColor = true,
+    threatColor  = true,
+    threatRole   = "auto",
+    offTankColor = true,
+    tappedColor  = true,
+    nameColor    = "white",
+    showTarget   = true,
+    targetScale  = 1,
+    nonTargetAlpha = 1,
+    mouseoverHighlight = true,
+    executePercent = 0,
     auras = EC.DeepCopy(EC.Auras.defaults),
     details = EC.DeepCopy(EC.UnitFrame.defaults),
-    display = "ever", showCast = true, nativeAuras = false, showTarget = true,
+    display = "ever", showCast = true, nativeAuras = false,
 }
 defaults.details.healthFormat = "none"
 defaults.details.showStatus = false
 defaults.details.showRaidTarget = true
 
+local roles = {auto = true, tank = true, damage = true}
+
 function EP:NormalizeSettings()
-    if self.db.display == "both" then self.db.display = "ever" end
+    local db = self.db
+    if db.display == "both" then db.display = "ever" end
+    if not roles[db.threatRole] then db.threatRole = "auto" end
+    if db.nameColor ~= "unit" then db.nameColor = "white" end
+    db.targetScale = math.min(1.5, math.max(1, tonumber(db.targetScale) or 1))
+    db.nonTargetAlpha = math.min(1, math.max(0.2, tonumber(db.nonTargetAlpha) or 1))
+    db.executePercent = math.min(50, math.max(0, tonumber(db.executePercent) or 0))
 end
 
 local function RefreshAll()
@@ -34,6 +51,33 @@ local function RefreshAll()
     return count
 end
 
+-- Group and player state changes are handled once here instead of per plate.
+local function RegisterGlobalEvents()
+    EC:On("PLAYER_TARGET_CHANGED", function() EP:UpdateTargets() end)
+    EC:On("UPDATE_MOUSEOVER_UNIT", function() EP:UpdateMouseover() end)
+    for _, event in ipairs({"RAID_TARGET_UPDATE", "PARTY_LEADER_CHANGED", "PLAYER_FLAGS_CHANGED"}) do
+        EC:On(event, function() EP:UpdateAll("status") end)
+    end
+    for _, event in ipairs({"READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED"}) do
+        EC:On(event, function(name)
+            for _, f in pairs(EP.platesByUnit) do
+                if name == "READY_CHECK" then f.readyCheckActive = true
+                elseif name == "READY_CHECK_FINISHED" then f.readyCheckActive = false end
+            end
+            EP:UpdateAll("status")
+        end)
+    end
+    -- Role or combat changes alter which threat colors apply.
+    for _, event in ipairs({"PLAYER_ROLES_ASSIGNED", "GROUP_ROSTER_UPDATE", "PLAYER_SPECIALIZATION_CHANGED",
+        "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED"}) do
+        EC:On(event, function(name)
+            EP:RefreshRole()
+            EP:UpdateAll("threat")
+            if name == "PLAYER_ROLES_ASSIGNED" or name == "GROUP_ROSTER_UPDATE" then EP:UpdateAll("status") end
+        end)
+    end
+end
+
 local function Setup()
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then
         EC:PrintAs("EverPlates", "C_NamePlate is not available on this client.")
@@ -43,24 +87,29 @@ local function Setup()
     EP:NormalizeSettings()
     EP.layoutCfg = EC.DeepCopy(EP.db)
     EP.configVersion = 1
+    EP.platesByUnit = EP.platesByUnit or {}
+    EP:RefreshRole()
+
+    -- No event reports the cursor leaving a unit, so this polls only while a plate is highlighted.
+    local driver = CreateFrame("Frame")
+    driver:Hide()
+    local elapsed = 0
+    driver:SetScript("OnUpdate", function(_, delta)
+        elapsed = elapsed + delta
+        if elapsed < 0.1 then return end
+        elapsed = 0
+        EP:UpdateMouseover()
+    end)
+    EP.mouseoverDriver = driver
     EP.ready = true
 
     EC:On("NAME_PLATE_UNIT_ADDED", function(_, unit)
         local plate = C_NamePlate.GetNamePlateForUnit(unit)
         if plate then EP:SkinPlate(plate, unit) end
     end)
-
-    EC:On("NAME_PLATE_UNIT_REMOVED", function(_, unit)
-        local frame = EP.platesByUnit and EP.platesByUnit[unit]
-        if frame then
-            EP.platesByUnit[unit] = nil
-            EP:Deactivate(frame)
-            frame.unit = nil
-            frame:Hide()
-        end
-    end)
-
+    EC:On("NAME_PLATE_UNIT_REMOVED", function(_, unit) EP:ReleasePlate(unit) end)
     EC:On("PLAYER_ENTERING_WORLD", RefreshAll)
+    RegisterGlobalEvents()
     RefreshAll()
 end
 
@@ -68,60 +117,101 @@ end
 -- Commands (/ever plates, /ep) and settings
 ---------------------------------------------------------------------------
 local function ApplySettings() EP:ApplySettings() end
+local function ApplyLayout() EP:ApplyLayout() end
+
+local function Refresh()
+    if EC.Options then EC.Options:Refresh() end
+end
 
 local function ToggleThreat()
     EP.db.threatColor = not EP.db.threatColor
-    EC:PrintAs("EverPlates", "Threat coloring: " .. tostring(EP.db.threatColor))
-    RefreshAll()
-    if EC.Options then EC.Options:Refresh() end
+    EC:PrintAs("EverPlates", "Threat coloring: " .. (EP.db.threatColor and "on" or "off"))
+    EP:ApplySettings()
+    Refresh()
 end
+
+local roleOrder = {auto = "tank", tank = "damage", damage = "auto"}
+local function SetRole(arg)
+    arg = (arg or ""):lower():match("^%s*(%S*)")
+    if arg == "dps" or arg == "healer" then arg = "damage" end
+    EP.db.threatRole = roles[arg] and arg or roleOrder[EP.db.threatRole] or "auto"
+    EP:ApplySettings()
+    local current = EP.db.threatRole == "auto" and ("auto (" .. EP:PlayerRole(EP.db) .. ")") or EP.db.threatRole
+    EC:PrintAs("EverPlates", "Threat role: " .. current)
+    Refresh()
+end
+
+local roleValues = {
+    {value = "auto", label = "Automatic"}, {value = "tank", label = "Tank"},
+    {value = "damage", label = "Damage / healer"},
+}
 
 EC:RegisterModule("EverPlates", {
     title    = "Nameplates",
     setup    = Setup,
     secure   = true,
-    conflicts = { "ElvUI", "Plater", "Kui_Nameplates", "TidyPlates_ThreatPlates" },
+    conflicts = { "ElvUI", "Plater", "Kui_Nameplates", "TidyPlates_ThreatPlates", "Platynator" },
     command  = "plates",
     shortcut = "/ep",
-    desc     = "Flat nameplates with threat coloring.",
+    desc     = "Flat nameplates with role-aware threat coloring.",
     order    = 30,
     isReady  = function() return EP.ready end,
     notReady = "Not ready (in combat or C_NamePlate missing).",
     db       = function() return EP.db end,
     commands = {
         { name = "threat", desc = "toggle threat-based coloring", run = ToggleThreat },
+        { name = "role", desc = "set threat role: auto, tank or damage (no argument cycles)", run = SetRole },
         { name = "reload", desc = "reskin all visible nameplates", run = function()
             EC:PrintAs("EverPlates", "Refreshed " .. RefreshAll() .. " plates.")
         end },
     },
     options = {
         { type = "header", label = "Coloring" },
-        { type = "toggle", key = "threatColor", label = "Threat coloring",
-          desc = "Colors enemy bars by your threat: red when tanking or pulling aggro, "
-              .. "orange when high, yellow when low. Players always use class colors.",
-          apply = ApplySettings },
+        { type = "toggle", key = "threatColor", label = "Threat coloring", apply = ApplySettings,
+          desc = "Colors enemy bars by your threat. Players always use class colors." },
+        { type = "select", key = "threatRole", label = "Threat role", values = roleValues, apply = ApplySettings,
+          desc = "Tanks see green while holding aggro and red when they lose it. Damage and healers "
+              .. "see red when they pull aggro. Automatic follows your group role or specialization." },
+        { type = "toggle", key = "offTankColor", label = "Off-tank color", apply = ApplySettings,
+          desc = "As a tank, enemies held by another tank or your pet turn purple instead of red." },
+        { type = "toggle", key = "tappedColor", label = "Grey tapped enemies", apply = ApplySettings,
+          desc = "Enemies tagged by someone outside your group cannot reward you." },
+        { type = "select", key = "nameColor", label = "Name color", apply = ApplySettings, values = {
+            {value = "white", label = "White"}, {value = "unit", label = "Class / reaction"},
+          } },
+        { type = "header", label = "Target" },
         { type = "toggle", key = "showTarget", label = "Highlight current target",
           desc = "A bright border identifies your selected unit.", apply = ApplySettings },
+        { type = "range", key = "targetScale", label = "Target size", min = 1, max = 1.5, step = 0.05,
+          default = defaults.targetScale, apply = ApplyLayout,
+          desc = "Enlarges the highlighted target's plate. Borders stay one pixel wide." },
+        { type = "range", key = "nonTargetAlpha", label = "Other plates' opacity", min = 0.2, max = 1, step = 0.05,
+          default = defaults.nonTargetAlpha, apply = ApplySettings,
+          desc = "Fades plates that are not your target, only while you have a target." },
+        { type = "toggle", key = "mouseoverHighlight", label = "Mouseover highlight", apply = ApplySettings,
+          desc = "Brightens the plate under your cursor." },
         { type = "header", label = "Size" },
         { type = "range", key = "width", label = "Width", min = 40, max = 300, default = defaults.width,
-          apply = ApplySettings },
+          apply = ApplyLayout },
         { type = "range", key = "height", label = "Height", min = 4, max = 40, default = defaults.height,
-          apply = ApplySettings },
+          apply = ApplyLayout },
         { type = "range", key = "nameFontSize", label = "Name font size", min = 6, max = 24,
-          default = defaults.nameFontSize, apply = ApplySettings },
+          default = defaults.nameFontSize, apply = ApplyLayout },
+        { type = "range", key = "executePercent", label = "Execute marker (%)", min = 0, max = 50, step = 1,
+          default = defaults.executePercent, apply = ApplyLayout,
+          desc = "Draws a line on enemy health bars at this percentage. 0 turns it off." },
         { type = "buttons", buttons = {
             { label = "Refresh plates", func = function() RefreshAll() end,
               desc = "Reskins every visible nameplate." },
         } },
+        { type = "header", label = "Casts and auras" },
+        { type = "toggle", key = "showCast", label = "Show native cast bars", apply = ApplySettings,
+          desc = "Preserves Blizzard's cast, channel and empowered-cast information." },
+        { type = "toggle", key = "nativeAuras", label = "Use Blizzard aura display", apply = ApplySettings,
+          desc = "Uses native aura filtering instead of Ever's read-only aura row." },
     },
 })
-EC.Auras:AppendOptions(EC:GetModule("EverPlates").options, "auras", nil, ApplySettings)
-EC.UnitFrame.AppendOptions(EC:GetModule("EverPlates").options, "", nil, true, ApplySettings)
-table.insert(EC:GetModule("EverPlates").options, {
-    type = "toggle", key = "showCast", label = "Show native cast bars", apply = ApplySettings,
-    desc = "Preserves Blizzard's cast, channel and empowered-cast information.",
-})
-table.insert(EC:GetModule("EverPlates").options, {
-    type = "toggle", key = "nativeAuras", label = "Use Blizzard aura display", apply = ApplySettings,
-    desc = "Uses native aura filtering instead of Ever's read-only aura row.",
-})
+local options = EC:GetModule("EverPlates").options
+EC.Auras:AppendOptions(options, "auras", nil, ApplySettings)
+options[#options + 1] = { type = "header", label = "Text and indicators" }
+EC.UnitFrame.AppendOptions(options, "", nil, true, ApplySettings)

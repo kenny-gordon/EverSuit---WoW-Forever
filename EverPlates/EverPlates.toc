@@ -1,10 +1,11 @@
 ## Interface: 16001
 ## Title: EverPlates
-## Notes: Flat, threat-colored nameplates for the Ever Suite.
+## Notes: Flat nameplates with role-aware threat coloring and target emphasis for EverUI.
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\Ability_Hunter_SniperShot
 
 Core.lua
+Color.lua
 Plate.lua

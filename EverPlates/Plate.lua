@@ -1,15 +1,26 @@
 -- EverPlates: event-driven nameplate skinning.
--- Native frames keep their events, anchors and click handling.
+-- Native frames keep their events, anchors and click handling. Ever draws a flat
+-- overlay and suppresses only the native artwork it replaces.
 local ADDON, EP = ...
 local EC = _G.EverCore
 local UF = EC.UnitFrame
 
+local function Safe(value)
+    if EC.IsSecret(value) then return nil end
+    return value
+end
+
+local function Call(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, value = pcall(fn, ...)
+    if ok then return Safe(value) end
+end
+
+---------------------------------------------------------------------------
+-- Native suppression
+---------------------------------------------------------------------------
 local function TrackNative(f, region)
     if not region or not region.SetAlpha or not region.GetAlpha then return end
-    if region.IsForbidden and region:IsForbidden() then
-        UF.Warn("nameplate-region", "A forbidden nameplate region cannot be styled.")
-        return
-    end
     local entry = f.nativeLookup[region]
     if entry then return entry end
     entry = {region = region, alpha = region:GetAlpha()}
@@ -27,148 +38,264 @@ local function TrackNative(f, region)
     return entry
 end
 
+-- Scratch sets reused by every walk; SyncNative is never re-entered.
+local hiddenSet, keptSet, visitedSet = {}, {}, {}
+local walkFrame, walkHiding
+local fallbackKeys = {"healthBar", "name", "healthBarTexture", "LevelFrame",
+    "ClassificationFrame", "RaidTargetFrame", "castBar", "CastBar", "BuffFrame"}
+
+local function Keep(f, region)
+    if not region then return end
+    keptSet[region] = true
+    local stop = f:GetParent()
+    local parent = region.GetParent and region:GetParent()
+    while parent and parent ~= f.nativeUnit and parent ~= stop do
+        keptSet[parent] = true
+        parent = parent.GetParent and parent:GetParent()
+    end
+end
+
+local Visit
+local function VisitAll(...)
+    for i = 1, select("#", ...) do Visit((select(i, ...))) end
+end
+
+function Visit(region, root)
+    if not region or visitedSet[region] then return end
+    visitedSet[region] = true
+    if region.IsForbidden and region:IsForbidden() then
+        UF.Warn("nameplate-region", "A forbidden nameplate region cannot be styled.")
+        return
+    end
+    local f = walkFrame
+    local entry = TrackNative(f, region)
+    if entry and not keptSet[region] and (not root or walkHiding) then hiddenSet[entry] = true end
+    -- Retained native surfaces own their children, including cast text and icons.
+    if keptSet[region] and f.retained[region] then return end
+    if region.GetRegions then VisitAll(region:GetRegions()) end
+    if region.GetChildren then VisitAll(region:GetChildren()) end
+end
+
+local function NativeAurasNeeded(f, cfg)
+    if cfg.nativeAuras or not EC.Auras:IsSupported() then return true end
+    if not f.auras then return cfg.auras.buffCount + cfg.auras.debuffCount > 0 end
+    return not f.auraAvailable
+end
+
+-- Walks the native plate, records every region and applies suppression. Only
+-- full updates call this; health and threat events never walk the tree.
 function EP:SyncNative(f)
-    f.nativeCast = f.nativeUnit.castBar or f.nativeUnit.CastBar
-    f.nativeBuff = f.nativeUnit.BuffFrame
-    local hidden, kept, visited = {}, {}, {}
+    local uf = f.nativeUnit
+    if type(uf) ~= "table" then return end
+    f.nativeCast = uf.castBar or uf.CastBar
+    f.nativeBuff = uf.BuffFrame
+    local retained = f.retained
+    wipe(retained)
+    for _, region in ipairs({f.nativeCast, f.nativeBuff, uf.WidgetContainer, uf.ClassPowerBar}) do
+        retained[region] = true
+    end
     local cfg = f.layoutCfg
     local replacing = f.nativeActive and cfg.display == "ever"
     local hiding = f.nativeActive and cfg.display == "hidden"
-    local function keep(region)
-        if not region then return end
-        kept[region] = true
-        local parent = region.GetParent and region:GetParent()
-        while parent and parent ~= f.nativeUnit and parent ~= f:GetParent() do
-            kept[parent] = true
-            parent = parent:GetParent()
-        end
-    end
     if replacing then
-        if cfg.showCast then keep(f.nativeCast) end
-        if cfg.nativeAuras or not EC.Auras:IsSupported()
-            or (not f.auras and cfg.auras.buffCount + cfg.auras.debuffCount > 0)
-            or (f.auras and not f.auraAvailable) then keep(f.nativeBuff) end
-        keep(f.nativeUnit.WidgetContainer)
-        keep(f.nativeUnit.ClassPowerBar)
-    end
-    local function visit(region, root)
-        if not region or visited[region] then return end
-        visited[region] = true
-        if region.IsForbidden and region:IsForbidden() then
-            UF.Warn("nameplate-region", "A forbidden nameplate region cannot be styled.")
-            return
-        end
-        local entry = TrackNative(f, region)
-        if entry and not kept[region] and (not root or hiding) then hidden[entry] = true end
-        -- Retained native surfaces own their children, including cast text and icons.
-        if kept[region] and (region == f.nativeCast or region == f.nativeBuff
-            or region == f.nativeUnit.WidgetContainer or region == f.nativeUnit.ClassPowerBar) then return end
-        if region.GetRegions then
-            for _, child in ipairs({region:GetRegions()}) do visit(child) end
-        end
-        if region.GetChildren then
-            for _, child in ipairs({region:GetChildren()}) do visit(child) end
-        end
+        if cfg.showCast then Keep(f, f.nativeCast) end
+        if NativeAurasNeeded(f, cfg) then Keep(f, f.nativeBuff) end
+        Keep(f, uf.WidgetContainer)
+        Keep(f, uf.ClassPowerBar)
     end
     if replacing or hiding then
-        visit(f.nativeUnit, true)
+        walkFrame, walkHiding = f, hiding
+        Visit(uf, true)
         -- Older clients can expose native elements outside the UnitFrame subtree.
-        for _, key in ipairs({"healthBar", "name", "healthBarTexture", "LevelFrame",
-            "ClassificationFrame", "RaidTargetFrame", "castBar", "CastBar", "BuffFrame"}) do
-            visit(f.nativeUnit[key])
-        end
+        for _, key in ipairs(fallbackKeys) do Visit(uf[key]) end
+        walkFrame, walkHiding = nil, nil
     end
     for _, entry in ipairs(f.nativeRegions) do
-        local suppress = not not hidden[entry]
+        local suppress = hiddenSet[entry] == true
         if entry.hidden ~= suppress then
             entry.hidden, entry.changing = suppress, true
             entry.region:SetAlpha(suppress and 0 or entry.alpha)
             entry.changing = nil
         end
     end
+    wipe(hiddenSet); wipe(keptSet); wipe(visitedSet)
 end
 
 function EP:Deactivate(f)
     f.nativeActive = nil
     f:UnregisterAllEvents()
     EC.Auras:Deactivate(f.auras)
+    if f.hover then f.hover:Hide() end
+    if self.mouseoverPlate == f then self.mouseoverPlate = nil end
     self:SyncNative(f)
     f:Hide()
 end
 
+---------------------------------------------------------------------------
+-- Target emphasis, mouseover and execute marker
+---------------------------------------------------------------------------
+-- Resizes rather than scales so 1px borders stay pixel-perfect.
+local function ApplySize(f)
+    local cfg = f.layoutCfg
+    local scale = f.isTarget and cfg.showTarget and (cfg.targetScale or 1) or 1
+    local width, height = (cfg.width or 110) * scale, (cfg.height or 10) * scale
+    f:SetSize(EC.Px(width), EC.Px(height))
+    local marker, pct = f.execute, cfg.executePercent or 0
+    if marker then
+        local inner = math.max(0, width - 2)
+        marker:ClearAllPoints()
+        marker:SetPoint("TOPLEFT", f.health, "TOPLEFT", EC.Px(inner * pct / 100), 0)
+        marker:SetPoint("BOTTOMLEFT", f.health, "BOTTOMLEFT", EC.Px(inner * pct / 100), 0)
+        marker:SetWidth(EC.Px(1, f))
+    end
+end
+
+-- isTarget is true, false or nil when the comparison is restricted.
 local function UpdateTarget(f)
-    local target = f.unit and UnitIsUnit(f.unit, "target")
-    local color = f.layoutCfg.showTarget and not EC.IsSecret(target) and target
-        and EC.Skin.colors.text or EC.Skin.colors.border
-    for _, edge in ipairs(f.EverEdges) do EC.Skin.ColorTexture(edge, color) end
+    local cfg = f.layoutCfg
+    local isTarget = f.unit and Safe(UnitIsUnit(f.unit, "target"))
+    f.isTarget = isTarget == true
+    local color = cfg.showTarget and f.isTarget and EC.Skin.colors.text or EC.Skin.colors.border
+    for _, edge in ipairs(f.EverEdges or {}) do EC.Skin.ColorTexture(edge, color) end
+    local faded = isTarget == false and (cfg.nonTargetAlpha or 1) < 1 and Call(UnitExists, "target") == true
+    f.baseAlpha = faded and cfg.nonTargetAlpha or 1
+    ApplySize(f)
+end
+
+local function UpdateExecute(f)
+    local marker = f.execute
+    if not marker then return end
+    local pct = f.layoutCfg.executePercent or 0
+    marker:SetShown(pct > 0 and Call(UnitCanAttack, "player", f.unit) ~= false)
+end
+
+local function UpdateNameColor(f)
+    if f.layoutCfg.nameColor ~= "unit" or not f.unit then return end
+    if Call(UnitIsDeadOrGhost, f.unit) then return end
+    if Call(UnitIsConnected, f.unit) == false then return end
+    f.name:SetTextColor(EP:NameColor(f.unit))
+end
+
+local function UpdateColor(f)
+    local r, g, b, state = EP:ThreatColor(f.unit, f.layoutCfg)
+    f.colorState = state
+    f.health:SetStatusBarColor(r, g, b)
+    if f.health.bg then f.health.bg:SetColorTexture(EC.Darken(r, g, b, 0.22)) end
+end
+
+local function RefreshStatus(f)
+    UF.UpdateStatus(f)
+    UpdateNameColor(f)
+end
+
+-- Highlights the plate under the cursor. The driver frame polls only while a
+-- highlight is shown, because the game has no event for leaving a unit.
+function EP:UpdateMouseover()
+    local found
+    if Call(UnitExists, "mouseover") == true then
+        for unit, f in pairs(self.platesByUnit or {}) do
+            if f.nativeActive and f.hover and f.layoutCfg.mouseoverHighlight
+                and Safe(UnitIsUnit(unit, "mouseover")) == true then
+                found = f
+                break
+            end
+        end
+    end
+    local previous = self.mouseoverPlate
+    if previous ~= found then
+        if previous and previous.hover then previous.hover:Hide() end
+        if found then found.hover:Show() end
+        self.mouseoverPlate = found
+    end
+    if self.mouseoverDriver then self.mouseoverDriver:SetShown(found ~= nil) end
+    return found
+end
+
+-- Called on PLAYER_TARGET_CHANGED: borders, size and fading only.
+function EP:UpdateTargets()
+    for _, f in pairs(self.platesByUnit or {}) do
+        if f.nativeActive and f.layoutCfg then
+            UpdateTarget(f)
+            f:SetAlpha(f.baseAlpha)
+        end
+    end
 end
 
 ---------------------------------------------------------------------------
--- Threat / reaction color
+-- Updates
 ---------------------------------------------------------------------------
-function EP:ThreatColor(unit)
-    -- Player units: class color.
-    local isPlayer = UnitIsPlayer(unit)
-    if EC.IsSecret(isPlayer) then isPlayer = nil end
-    if isPlayer then
-        local _, class = UnitClass(unit)
-        class = EC.SafeString(class, nil)
-        if class then
-            local r, g, b = EC.ClassColor(class)
-            if r then return r, g, b end
-        end
-    end
-
-    -- Enemy units: threat color when enabled.
-    if self.db.threatColor then
-        local isTanking, status = UnitDetailedThreatSituation("player", unit)
-        if not EC.IsSecret(isTanking) and not EC.IsSecret(status) then
-            if isTanking             then return 1, 0.10, 0.10 end -- actively tanking
-            if status and status >= 3 then return 1, 0.10, 0.10 end -- pulling aggro
-            if status == 2           then return 1, 0.55, 0.10 end -- high
-            if status == 1           then return 1, 1.00, 0.30 end -- low
-        end
-    end
-
-    -- Reaction fallback.
-    local react = EC.SafeNumber(UnitReaction(unit, "player"), nil)
-    if react and FACTION_BAR_COLORS and FACTION_BAR_COLORS[react] then
-        local c = FACTION_BAR_COLORS[react]
-        return c.r, c.g, c.b
-    end
-    return 0.6, 0.6, 0.6
-end
-
-function EP:UpdatePlate(f)
+-- scope: "health" (bar, text, status), "threat" (color) or nil for a full refresh
+-- that also rediscovers native regions.
+function EP:UpdatePlate(f, scope)
     local unit = f.unit
     if not unit then return end
     local exists = UnitExists(unit)
     if EC.IsSecret(exists) or not exists then return end
 
     local recovering = f.informationUnavailable
+    if recovering then scope = nil end
     f.informationUnavailable = nil
-    UF.UpdateName(f)
-    UF.UpdateHealth(f)
-    UF.UpdateStatus(f)
+    if scope == "threat" then
+        UpdateColor(f)
+        if f.details and f.details.showThreat then RefreshStatus(f) end
+    elseif scope == "health" then
+        UF.UpdateHealth(f)
+        RefreshStatus(f)
+    elseif scope == "status" then
+        RefreshStatus(f)
+    else
+        UF.UpdateName(f)
+        UF.UpdateHealth(f)
+        UpdateTarget(f)
+        RefreshStatus(f)
+    end
     if f.informationUnavailable then
         f.nativeActive = nil
         self:SyncNative(f)
         f:Hide()
         return
     end
+    if scope then return end
+
     f.nativeActive = true
     if recovering then
         EC.Auras:SetUnit(f.auras, unit)
         f:Show()
     end
-
-    local r, g, b = self:ThreatColor(unit)
-    f.health:SetStatusBarColor(r, g, b)
-    if f.health.bg then
-        f.health.bg:SetColorTexture(EC.Darken(r, g, b, 0.22))
-    end
-    UpdateTarget(f)
+    UpdateColor(f)
+    UpdateExecute(f)
     self:SyncNative(f)
+end
+
+-- Runs one scope on every active plate, for group-wide events.
+function EP:UpdateAll(scope)
+    for _, f in pairs(self.platesByUnit or {}) do
+        if (f.nativeActive or f.informationUnavailable) and UF.UsesEver(f.layoutCfg) then
+            self:UpdatePlate(f, scope)
+        end
+    end
+end
+
+local healthEvents = {
+    UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_ABSORB_AMOUNT_CHANGED = true,
+    UNIT_HEAL_PREDICTION = true, UNIT_HEAL_ABSORB_AMOUNT_CHANGED = true,
+    INCOMING_RESURRECT_CHANGED = true, UNIT_CONNECTION = true,
+}
+local threatEvents = {UNIT_THREAT_LIST_UPDATE = true, UNIT_THREAT_SITUATION_UPDATE = true}
+local unitEvents = {
+    "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE",
+    "UNIT_THREAT_LIST_UPDATE", "UNIT_THREAT_SITUATION_UPDATE", "UNIT_FACTION", "UNIT_FLAGS",
+    "UNIT_CONNECTION", "UNIT_LEVEL", "UNIT_CLASSIFICATION_CHANGED", "UNIT_ABSORB_AMOUNT_CHANGED",
+    "UNIT_HEAL_PREDICTION", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "INCOMING_RESURRECT_CHANGED",
+    "UNIT_PHASE", "UNIT_OTHER_PARTY_CHANGED", "INCOMING_SUMMON_CHANGED", "UNIT_TARGET",
+}
+
+local function OnEvent(f, event, unit)
+    if event == "UNIT_TARGET" then
+        -- The unit's target only matters to off-tank coloring.
+        return EP:UpdatePlate(f, "threat")
+    end
+    EP:UpdatePlate(f, healthEvents[event] and "health" or threatEvents[event] and "threat" or nil)
 end
 
 ---------------------------------------------------------------------------
@@ -176,34 +303,46 @@ end
 ---------------------------------------------------------------------------
 EP.frames = {} -- every overlay created, so layout changes apply live
 
-local function ApplyPlateLayout(f, db)
-    f:SetSize(EC.Px(db.width), EC.Px(db.height))
+local function ApplyPlateLayout(f)
+    local cfg = f.layoutCfg
     EC.Skin.Flat(f, EC.Skin.colors.surface)
     UpdateTarget(f)
     local inset = EC.Px(1, f)
+    local fontSize = cfg.nameFontSize or 11
     f.health:ClearAllPoints()
     f.health:SetPoint("TOPLEFT", f, "TOPLEFT", inset, -inset)
     f.health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
-    EC.Media:SetFont(f.name, db.nameFontSize or 11, "OUTLINE")
-    EC.Media:SetFont(f.missing, db.nameFontSize or 11, "OUTLINE")
-    f.missing:SetWidth(EC.Px(db.width - 4))
+    EC.Media:SetFont(f.name, fontSize, "OUTLINE")
+    EC.Media:SetFont(f.missing, fontSize, "OUTLINE")
+    f.missing:SetWidth(EC.Px(cfg.width - 4))
     f.name:ClearAllPoints()
     f.name:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, inset)
     f.name:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -inset, inset)
     if f.detailRow and f.info then
         f.detailRow:ClearAllPoints()
-        f.detailRow:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, (db.nameFontSize or 11) + EC.Px(1))
-        f.detailRow:SetWidth(EC.Px(db.width - 2))
-        EC.Media:SetFont(f.info, db.nameFontSize or 11, "")
+        f.detailRow:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, fontSize + EC.Px(1))
+        f.detailRow:SetWidth(EC.Px(cfg.width - 2))
+        EC.Media:SetFont(f.info, fontSize, "")
     end
-    EC.Auras:Layout(f.auras, db)
+    if f.hover then f.hover:SetColorTexture(1, 1, 1, 0.12) end
+    if f.execute then EC.Skin.ColorTexture(f.execute, EC.Skin.colors.text) end
+    EC.Auras:Layout(f.auras, cfg)
 end
 
--- Re-applies size and name font to every overlay after a settings change.
+-- Re-applies size and fonts to every overlay. Size-only settings skip the
+-- settings snapshot so dragging a slider stays cheap.
 function EP:ApplyLayout()
     if not self.db then return end
+    local keys = {"width", "height", "nameFontSize", "targetScale", "executePercent"}
+    for _, key in ipairs(keys) do
+        if self.layoutCfg then self.layoutCfg[key] = self.db[key] end
+    end
     for _, f in ipairs(self.frames) do
-        ApplyPlateLayout(f, self.db)
+        if f.layoutCfg then
+            for _, key in ipairs(keys) do f.layoutCfg[key] = self.db[key] end
+            ApplyPlateLayout(f)
+            if f.unit and f.nativeActive then UpdateExecute(f) end
+        end
     end
 end
 
@@ -233,11 +372,60 @@ function EP:ApplySettings()
     self:NormalizeSettings()
     self.layoutCfg = EC.DeepCopy(self.db)
     self.configVersion = (self.configVersion or 0) + 1
+    self:RefreshRole()
     for _, f in ipairs(self.frames) do
         if f.unit and f:GetParent() then
             self:SkinPlate(f:GetParent(), f.unit)
         end
     end
+    self:UpdateMouseover()
+end
+
+-- Widget-only plates (objectives, vehicles) and soft-interact objects stay Blizzard.
+local function KeepNative(unit)
+    if Call(UnitNameplateShowsWidgetsOnly, unit) == true then return true end
+    return Call(UnitIsUnit, unit, "softinteract") == true and Call(UnitIsUnit, unit, "target") ~= true
+end
+
+local function CreateOverlay(plate, uf)
+    local f = CreateFrame("Frame", nil, plate)
+    EC.Appearance:SetOwner(f, "EverPlates")
+    f.nativeRegions, f.nativeLookup, f.retained, f.nativeUnit = {}, {}, {}, uf
+    f.nativeCast = uf.castBar or uf.CastBar
+    f.nativeBuff = uf.BuffFrame
+    if uf.HookScript then
+        uf:HookScript("OnShow", function() EP:SyncNative(f) end)
+    end
+    if uf.healthBar then
+        f:SetPoint("CENTER", uf.healthBar, "CENTER", 0, 0)
+    else
+        f:SetPoint("CENTER", plate, "CENTER", 0, 0)
+    end
+
+    local health = EC.Media:CreateStatusBar(f)
+    health:SetStatusBarColor(0.6, 0.6, 0.6)
+    health:SetMinMaxValues(0, 100)
+    health:SetValue(100)
+    health.bg = health:CreateTexture(nil, "BACKGROUND")
+    health.bg:SetAllPoints(health)
+    health.bg:SetColorTexture(0.1, 0.1, 0.1, 1)
+    f.health = health
+    f.name, f.missing = UF.BuildTextOverlay(f, health, EP.layoutCfg)
+
+    -- Created once with the overlay so live setting changes never allocate frames.
+    local hover = f.textOverlay:CreateTexture(nil, "ARTWORK")
+    hover:SetAllPoints(health)
+    if hover.SetBlendMode then hover:SetBlendMode("ADD") end
+    hover:Hide()
+    f.hover = hover
+    local execute = f.textOverlay:CreateTexture(nil, "ARTWORK")
+    execute:Hide()
+    f.execute = execute
+
+    f:SetScript("OnEvent", OnEvent)
+    plate.EverFrame = f
+    EP.frames[#EP.frames + 1] = f
+    return f
 end
 
 function EP:SkinPlate(plate, unit)
@@ -249,76 +437,37 @@ function EP:SkinPlate(plate, unit)
         return
     end
 
-    local f = plate.EverFrame
-    if not f then
-        f = CreateFrame("Frame", nil, plate)
-        EC.Appearance:SetOwner(f, "EverPlates")
-        f.nativeRegions, f.nativeLookup, f.nativeUnit = {}, {}, uf
-        f.nativeCast = uf.castBar or uf.CastBar
-        f.nativeBuff = uf.BuffFrame
-        if uf.HookScript then
-            uf:HookScript("OnShow", function() EP:SyncNative(f) end)
-        end
-        if uf.healthBar then
-            f:SetPoint("CENTER", uf.healthBar, "CENTER", 0, 0)
-        else
-            f:SetPoint("CENTER", plate, "CENTER", 0, 0)
-        end
-
-        local health = EC.Media:CreateStatusBar(f)
-        health:SetStatusBarColor(0.6, 0.6, 0.6)
-        health:SetMinMaxValues(0, 100)
-        health:SetValue(100)
-
-        health.bg = health:CreateTexture(nil, "BACKGROUND")
-        health.bg:SetAllPoints(health)
-        health.bg:SetColorTexture(0.1, 0.1, 0.1, 1)
-
-        f.health = health
-        f.unit = unit
-        f.name, f.missing = UF.BuildTextOverlay(f, health, self.layoutCfg)
-        f:SetScript("OnEvent", function(frame, event)
-            if event == "READY_CHECK" then frame.readyCheckActive = true
-            elseif event == "READY_CHECK_FINISHED" then frame.readyCheckActive = false end
-            EP:UpdatePlate(frame)
-        end)
-        plate.EverFrame = f
-        self.frames[#self.frames + 1] = f
-    end
-    if not f.layoutCfg or f.configVersion ~= self.configVersion then
-        self:Deactivate(f)
-        Configure(f)
-    end
-    ApplyPlateLayout(f, self.db)
+    local f = plate.EverFrame or CreateOverlay(plate, uf)
+    if not f.layoutCfg or f.configVersion ~= self.configVersion then Configure(f) end
     self.platesByUnit = self.platesByUnit or {}
     if f.unit and self.platesByUnit[f.unit] == f then self.platesByUnit[f.unit] = nil end
     if f.unit ~= unit then f.readyCheckActive = nil end
     f.unit = unit
     self.platesByUnit[unit] = f
+    ApplyPlateLayout(f)
     self:Deactivate(f)
     f.informationUnavailable = nil
+    if KeepNative(unit) then return end
     f.nativeActive = true
     if not UF.UsesEver(f.layoutCfg) then
         self:SyncNative(f)
         return
     end
 
-    f:UnregisterAllEvents()
     EC.Auras:SetUnit(f.auras, unit)
-    for _, event in ipairs({
-        "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE",
-        "UNIT_THREAT_SITUATION_UPDATE", "UNIT_FACTION", "UNIT_FLAGS",
-        "UNIT_CONNECTION", "UNIT_LEVEL", "UNIT_ABSORB_AMOUNT_CHANGED",
-        "UNIT_HEAL_PREDICTION", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "INCOMING_RESURRECT_CHANGED",
-        "UNIT_PHASE", "UNIT_OTHER_PARTY_CHANGED", "INCOMING_SUMMON_CHANGED",
-    }) do
+    for _, event in ipairs(unitEvents) do
         UF.Try(event, f.RegisterUnitEvent, f, event, unit)
-    end
-    for _, event in ipairs({"RAID_TARGET_UPDATE", "PLAYER_ROLES_ASSIGNED", "PARTY_LEADER_CHANGED", "GROUP_ROSTER_UPDATE",
-        "PLAYER_FLAGS_CHANGED", "PLAYER_TARGET_CHANGED",
-        "READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED"}) do
-        UF.Try(event, f.RegisterEvent, f, event)
     end
     f:Show()
     self:UpdatePlate(f)
+end
+
+-- Releases a plate whose unit left; restores native artwork for recycling.
+function EP:ReleasePlate(unit)
+    local f = self.platesByUnit and self.platesByUnit[unit]
+    if not f then return end
+    self.platesByUnit[unit] = nil
+    self:Deactivate(f)
+    f.unit, f.isTarget, f.readyCheckActive = nil, nil, nil
+    f:Hide()
 end

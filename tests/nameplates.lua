@@ -157,6 +157,124 @@ forbidden.UnitFrame = CreateFrame("Frame", nil, forbidden)
 forbidden.UnitFrame.forbidden = true
 EP:SkinPlate(forbidden, "target")
 check(not forbidden.EverFrame and forbidden.UnitFrame:GetAlpha() == 1, "forbidden nameplates remain untouched")
+
+-- Coloring, target emphasis, mouseover, execute marker and scoped updates.
+local threatAPI, rolesAPI, isUnit = UnitDetailedThreatSituation, UnitGroupRolesAssigned, UnitIsUnit
+local threatStatus, playerRole, targetRole = 3, "DAMAGER", "HEALER"
+UnitDetailedThreatSituation = function() return threatStatus == 3, threatStatus end
+UnitGroupRolesAssigned = function(unit) if unit == "player" then return playerRole end return targetRole end
+local plate2 = CreateFrame("Frame", nil, UIParent)
+local native2 = CreateFrame("Frame", nil, plate2)
+plate2.UnitFrame = native2
+native2.healthBar = CreateFrame("StatusBar", nil, native2)
+EP.db.threatColor, EP.db.threatRole, EP.db.offTankColor, EP.db.tappedColor = true, "auto", true, true
+EP.db.targetScale, EP.db.nonTargetAlpha, EP.db.executePercent, EP.db.nameColor = 1, 1, 0, "white"
+EP:ApplySettings()
+EP:SkinPlate(plate2, "target")
+local g = plate2.EverFrame
+local function threat(status)
+    threatStatus = status
+    __fire("UNIT_THREAT_LIST_UPDATE", "target")
+    return g.colorState
+end
+check(g:IsShown() and threat(3) == "aggro" and g.health.barColor[1] == 1 and g.health.barColor[2] < 0.2,
+    "damage role is red when it holds aggro")
+check(threat(2) == "losing" and threat(1) == "warning" and threat(0) == "reaction" and threat(nil) == "reaction",
+    "damage role threat stages fall back to reaction")
+check(threat(__secret) == "reaction", "restricted threat status is not branched on")
+playerRole = "TANK"
+__fire("PLAYER_ROLES_ASSIGNED")
+check(threat(3) == "secure" and g.health.barColor[2] > g.health.barColor[1], "automatic tank role is green with aggro")
+check(threat(2) == "losing" and threat(0) == "aggro", "tank role is red after losing aggro")
+__units.targettarget, targetRole = {name = "Other tank"}, "TANK"
+__fire("UNIT_TARGET", "target")
+check(g.colorState == "offTank", "another tank holding the enemy recolors on its target change")
+check(threat(0) == "offTank", "off-tank color persists through threat updates")
+settings("offTankColor", false)
+check(threat(0) == "aggro", "off-tank coloring can be disabled live")
+settings("offTankColor", true)
+__units.targettarget, targetRole = nil, "HEALER"
+settings("threatRole", "damage")
+check(threat(3) == "aggro", "manual role overrides the group role")
+settings("threatColor", false)
+check(threat(3) == "reaction", "threat coloring can be disabled")
+settings("threatColor", true)
+UnitIsTapDenied = function() return true end
+check(threat(3) == "tapped", "tapped enemies are grey before threat")
+UnitIsTapDenied = function() return __secret end
+check(threat(3) == "aggro", "restricted tapped state is ignored")
+UnitIsTapDenied = nil
+EP.db.threatRole = "bogus"
+EP:ApplySettings()
+check(EP.db.threatRole == "auto", "unknown threat roles normalize to automatic")
+EC:RunModuleCommand("EverPlates", "role tank")
+check(EP.db.threatRole == "tank" and threat(3) == "secure", "role command sets the threat role")
+EC:RunModuleCommand("EverPlates", "role")
+check(EP.db.threatRole == "damage", "role command without an argument cycles")
+
+local late2 = native2:CreateTexture()
+__fire("UNIT_HEALTH", "target")
+check(late2:GetAlpha() == 1, "health updates do not walk native regions")
+threat(1)
+check(late2:GetAlpha() == 1, "threat updates do not walk native regions")
+__fire("UNIT_NAME_UPDATE", "target")
+check(late2:GetAlpha() == 0, "full updates still discover native regions")
+
+settings("nameColor", "unit")
+local tc = g.name.textColor
+check(tc[1] == 1 and tc[2] > 0.1 and tc[2] < 1, "unit name color lightens the reaction color")
+settings("nameColor", "white")
+check(g.name.textColor[2] == 1, "white names restore")
+
+EP.db.targetScale = 1.2
+EP:ApplyLayout()
+check(g:GetWidth() == EC.Px(EP.db.width * 1.2), "target plate enlarges without SetScale")
+UnitIsUnit = function(a, b) if b == "target" then return false end return isUnit(a, b) end
+__fire("PLAYER_TARGET_CHANGED")
+check(g:GetWidth() == EC.Px(EP.db.width) and g:GetAlpha() == 1, "non-targets keep normal size and opacity")
+settings("nonTargetAlpha", 0.5)
+check(g:GetAlpha() == 0.5, "non-targets fade while a target exists")
+UnitIsUnit = function(a, b) if b == "target" then return __secret end return isUnit(a, b) end
+__fire("PLAYER_TARGET_CHANGED")
+check(g:GetAlpha() == 1 and g:GetWidth() == EC.Px(EP.db.width), "restricted target comparison is neither faded nor enlarged")
+UnitIsUnit = isUnit
+__fire("PLAYER_TARGET_CHANGED")
+check(g:GetAlpha() == 1 and g:GetWidth() == EC.Px(EP.db.width * 1.2), "the target is full size and opacity")
+EP.db.targetScale = 1
+settings("nonTargetAlpha", 1)
+
+__units.mouseover = {name = "Target"}
+UnitIsUnit = function(a, b) if b == "mouseover" then return a == "target" end return isUnit(a, b) end
+__fire("UPDATE_MOUSEOVER_UNIT")
+check(g.hover:IsShown() and EP.mouseoverDriver:IsShown(), "mouseover highlights the plate")
+__units.mouseover = nil
+EP.mouseoverDriver:GetScript("OnUpdate")(EP.mouseoverDriver, 0.2)
+check(not g.hover:IsShown() and not EP.mouseoverDriver:IsShown(), "leaving the unit clears the highlight and stops polling")
+__units.mouseover = {name = "Target"}
+settings("mouseoverHighlight", false)
+__fire("UPDATE_MOUSEOVER_UNIT")
+check(not g.hover:IsShown(), "mouseover highlight can be disabled")
+__units.mouseover, UnitIsUnit = nil, isUnit
+settings("mouseoverHighlight", true)
+
+EP.db.executePercent = 20
+EP:ApplyLayout()
+check(g.execute:IsShown() and g.execute.points.TOPLEFT.x == EC.Px((EP.db.width - 2) * 20 / 100),
+    "execute marker sits at the configured percentage")
+EP.db.executePercent = 0
+EP:ApplyLayout()
+check(not g.execute:IsShown(), "execute marker turns off at zero")
+
+UnitNameplateShowsWidgetsOnly = function() return true end
+EP:SkinPlate(plate2, "target")
+check(not g:IsShown() and native2.healthBar:GetAlpha() == 1, "widget-only plates stay Blizzard")
+UnitNameplateShowsWidgetsOnly = nil
+EP:SkinPlate(plate2, "target")
+check(g:IsShown() and native2.healthBar:GetAlpha() == 0, "regular plates return to Ever")
+__fire("NAME_PLATE_UNIT_REMOVED", "target")
+check(not g:IsShown() and not g.unit, "released plate clears its unit")
+UnitDetailedThreatSituation, UnitGroupRolesAssigned = threatAPI, rolesAPI
+EP:RefreshRole()
 EP.db = saved
 EP:ApplySettings()
 check(#__errors == 0, table.concat(__errors, "\n"))
