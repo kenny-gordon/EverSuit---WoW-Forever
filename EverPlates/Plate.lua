@@ -252,6 +252,7 @@ function EP:SkinPlate(plate, unit)
     local f = plate.EverFrame
     if not f then
         f = CreateFrame("Frame", nil, plate)
+        EC.Appearance:SetOwner(f, "EverPlates")
         f.nativeRegions, f.nativeLookup, f.nativeUnit = {}, {}, uf
         f.nativeCast = uf.castBar or uf.CastBar
         f.nativeBuff = uf.BuffFrame

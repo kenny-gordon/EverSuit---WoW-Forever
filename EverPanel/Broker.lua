@@ -91,7 +91,10 @@ local function BuildFeedList(parent, width)
         for name in pairs(feeds) do names[#names + 1] = name end
         table.sort(names, function(a, b) return feeds[a].label:lower() < feeds[b].label:lower() end)
         local rowH = UI.Snap(28)
+        local y, lineH = 0, 0
         for i, name in ipairs(names) do
+            local col = (i - 1) % 2
+            if col == 0 and i > 1 then y, lineH = y + lineH, 0 end
             local row = self.rows[name]
             if not row then
                 row = UI.Toggle(self, feeds[name].label, colW,
@@ -104,9 +107,9 @@ local function BuildFeedList(parent, width)
             end
             row.text:SetText(feeds[name].label)
             row:Refresh()
-            local col, line = (i - 1) % 2, math.floor((i - 1) / 2)
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", self, "TOPLEFT", col * (colW + gap), -line * rowH)
+            row:SetPoint("TOPLEFT", self, "TOPLEFT", col * (colW + gap), -y)
+            lineH = math.max(lineH, rowH, row:GetHeight() + UI.Snap(4))
         end
         if #names == 0 then
             if not self.empty then
@@ -119,7 +122,7 @@ local function BuildFeedList(parent, width)
             self:SetHeight(UI.Snap(math.max(self.empty:GetStringHeight(), 1)))
         else
             if self.empty then self.empty:Hide() end
-            self:SetHeight(math.ceil(#names / 2) * rowH)
+            self:SetHeight(y + lineH)
         end
     end
     return f

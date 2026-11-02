@@ -3,6 +3,7 @@ local ADDON, EP = ...
 local EC = _G.EverCore
 _G.EverPanel = EP
 local UI = EC.UI
+local function Colors() return EC.Skin:GetColors("EverPanel") end
 
 local defaults = {
     enabled = true, position = "TOP", height = 24, fontSize = 11,
@@ -52,7 +53,7 @@ local function ValueColor(color)
         local _, class = UnitClass("player")
         return { EC.ClassColor(not EC.IsSecret(class) and class or nil) }
     elseif mode == "accent" then
-        return UI.colors.accent
+        return Colors().accent
     end
 end
 
@@ -88,7 +89,7 @@ function EP:Refresh(id, periodicOnly)
             color = ValueColor(color)
             local value = color and ("|cff" .. Hex(color) .. text .. "|r") or text
             local label = (self.active.showLabels and not spec.bare)
-                and ("|cff" .. Hex(UI.colors.muted) .. spec.label .. ":|r ") or ""
+                and ("|cff" .. Hex(Colors().muted) .. spec.label .. ":|r ") or ""
             self.widgets[spec.id].text:SetText(label .. value)
         end
     end
@@ -100,8 +101,9 @@ end
 
 function EP:ShowTooltip(widget, spec)
     if spec.onEnter then pcall(spec.onEnter) end
+    local colors = Colors()
     GameTooltip:SetOwner(widget, self:TooltipAnchor())
-    GameTooltip:SetText(spec.label, UI.colors.accent[1], UI.colors.accent[2], UI.colors.accent[3])
+    GameTooltip:SetText(spec.label, colors.accent[1], colors.accent[2], colors.accent[3])
     GameTooltip:AddLine(spec.desc, 0.8, 0.8, 0.8, true)
     if spec.tooltip then
         local function add(left, right, color)
@@ -213,10 +215,12 @@ end
 local function Setup()
     EP.db = EC:GetModuleDB("EverPanel", defaults)
     local f = CreateFrame("Frame", "EverPanelBar", UIParent)
+    EC.Appearance:SetOwner(f, "EverPanel")
     EP.frame = f
     f:Hide()
     f:SetFrameStrata("LOW")
-    EC.Skin.Flat(f, UI.colors.window, UI.colors.border)
+    local colors = Colors()
+    EC.Skin.Flat(f, colors.window, colors.border)
     for _, spec in ipairs(items) do CreateWidget(spec) end
     f:SetScript("OnSizeChanged", function() if not EP.applying and EP.active then EP:Layout() end end)
     WatchNative()
@@ -226,6 +230,11 @@ end
 EC:On("ADDON_LOADED", WatchNative)
 EC:On("PLAYER_REGEN_ENABLED", function() if EP.pendingApply then EP:Apply() end end)
 EC:On("PLAYER_ENTERING_WORLD", function() EP:Refresh() end)
+EC.RegisterCallback(EP, "EverCore_SkinChanged", function() EP:Refresh() end)
+EC.RegisterCallback(EP, "EverCore_GeometryChanged", function(_, moduleName)
+    if moduleName and moduleName ~= "EverPanel" then return end
+    if EP.frame then EP:Apply() end
+end)
 
 local function Apply() EP:Apply() end
 local options = {

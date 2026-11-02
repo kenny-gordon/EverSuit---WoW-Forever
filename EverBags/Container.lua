@@ -54,6 +54,7 @@ end
 function EB:CreateWindow()
     local db = EB.layoutCfg
     local f = CreateFrame("Frame", "EverBagsFrame", UIParent)
+    EC.Appearance:SetOwner(f, "EverBags")
     f:SetFrameStrata("MEDIUM")
     f:SetToplevel(true)
     f:SetClampedToScreen(true)

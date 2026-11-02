@@ -140,6 +140,17 @@ function L:Queue()
     C_Timer.After(0, function() L.queued = nil; L:Refresh() end)
 end
 
+function L:RefreshGeometry(mediaAlreadyRefreshed, moduleName)
+    if InCombatLockdown() then
+        return EC:ApplyWhenSafe("EverCore:geometry", function() L:RefreshGeometry() end)
+    end
+    if not moduleName then self:Refresh(true) end
+    if not mediaAlreadyRefreshed and EC.Media and EC.Media.Refresh then EC.Media:Refresh() end
+    if EC.Skin and EC.Skin.RefreshGeometry then EC.Skin:RefreshGeometry() end
+    EC:Fire("EverCore_GeometryChanged", moduleName)
+    return true
+end
+
 function L:WatchNative(name)
     local frame = type(name) == "string" and _G[name] or name
     if not frame or self.native[frame] or not frame.GetNumPoints then return end
@@ -302,5 +313,8 @@ end)
 EC:On("ADDON_LOADED", function() L:HookEditMode() end)
 EC:On("PLAYER_LOGIN", function() L:HookEditMode() end)
 EC:On("EDIT_MODE_LAYOUTS_UPDATED", function() L:Queue() end)
-EC:On("UI_SCALE_CHANGED", function() L:Queue() end)
-EC:On("DISPLAY_SIZE_CHANGED", function() L:Queue() end)
+EC:On("UI_SCALE_CHANGED", function() L:RefreshGeometry() end)
+EC:On("DISPLAY_SIZE_CHANGED", function() L:RefreshGeometry() end)
+EC.RegisterCallback(L, "EverCore_AppearanceChanged", function(_, moduleName)
+    L:RefreshGeometry(true, moduleName)
+end)

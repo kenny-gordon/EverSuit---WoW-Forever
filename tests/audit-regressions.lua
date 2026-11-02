@@ -45,6 +45,7 @@ if EverHeals and EverHeals.ready and EverHeals.cells[1] then
 
     local DB = EC.Database
     local savedDB, ready, profile, charKey, prior = EverSuiteDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions
+    local ace, aceCharKey, pendingReload = DB.ace, DB.aceCharKey, DB.pendingReload
     local function migrate(schema, modules)
         DB.ready = nil
         EverSuiteDB = { schema = schema, profiles = { Default = modules } }
@@ -115,7 +116,7 @@ if EverHeals and EverHeals.ready and EverHeals.cells[1] then
     check(migrated.EverBags.point == "TOPLEFT" and migrated.EverBags.x == 240,
         "stock bags move away from right-side grids")
     check(migrated.EverMeter.point == "BOTTOMLEFT", "stock meter moves away from right-side grids")
-    check(EverSuiteDB.schema == 7, "layout migration advances the schema")
+    check(EverSuiteDB.schema == 8, "layout migration advances the schema")
     local vShape = migrate(6, {EverFrames = {
         frames = {
             pet = grid("BOTTOM", "BOTTOM", -400, 270),
@@ -161,6 +162,7 @@ if EverHeals and EverHeals.ready and EverHeals.cells[1] then
     check(migrated.EverHeals.grid.point == "RIGHT" and migrated.EverFrames.frames.target.x == 123,
         "layout migration is idempotent")
     EverSuiteDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions = savedDB, ready, profile, charKey, prior
+    DB.ace, DB.aceCharKey, DB.pendingReload = ace, aceCharKey, pendingReload
 end
 
 if EverChat and EverChat.active and ChatFrame1.GetFading then
@@ -396,6 +398,7 @@ end
 do
     local DB = EC.Database
     local savedDB, ready, profile, charKey, prior = EverSuiteDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions
+    local ace, aceCharKey, pendingReload = DB.ace, DB.aceCharKey, DB.pendingReload
     DB.ready = nil
     EverSuiteDB = { schema = 6, profileKeys = { ["Alt-Realm"] = "Default" },
         profiles = { Default = { EverBars = { scale = 0.9 } }, Raid = { EverBars = { scale = 1.2 } } } }
@@ -417,4 +420,5 @@ do
     local names = DB:ListProfiles()
     check(#names == 3 and names[1] == "Default", "profiles list in sorted order")
     EverSuiteDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions = savedDB, ready, profile, charKey, prior
+    DB.ace, DB.aceCharKey, DB.pendingReload = ace, aceCharKey, pendingReload
 end

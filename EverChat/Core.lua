@@ -6,6 +6,7 @@ local ADDON, ECh = ...
 local EC = _G.EverCore
 _G.EverChat = ECh
 local UI = EC.UI
+local colors = EC.Skin:GetColors("EverChat")
 
 local defaults = {
     enabled = true,
@@ -132,7 +133,7 @@ local function HexColor(c)
 end
 
 local function Url(url)
-    return HexColor(UI.colors.accent) .. "|H" .. URL_LINK .. url .. "|h[" .. url .. "]|h|r"
+    return HexColor(colors.accent) .. "|H" .. URL_LINK .. url .. "|h[" .. url .. "]|h|r"
 end
 
 local function TransformPlain(text, transform)
@@ -170,7 +171,7 @@ local function Keywords()
 end
 
 local function Highlight(text, words)
-    local color, hit = HexColor(UI.colors.accent), false
+    local color, hit = HexColor(colors.accent), false
     local result = TransformPlain(text, function(segment)
         for _, word in ipairs(words) do
             local n
@@ -211,7 +212,7 @@ function ECh.Transform(text, frame)
     end
     if frame and db.timestamps ~= "" and frame ~= _G.COMBATLOG and not _G.CHAT_TIMESTAMP_FORMAT
         and type(date) == "function" then
-        text = HexColor(UI.colors.muted) .. date(db.timestamps) .. "|r " .. text
+        text = HexColor(colors.muted) .. date(db.timestamps) .. "|r " .. text
     end
     return text
 end
@@ -233,6 +234,7 @@ end
 ---------------------------------------------------------------------------
 local function CreatePopup()
     local f = CreateFrame("Frame", "EverChatCopyFrame", UIParent)
+    EC.Appearance:SetOwner(f, "EverChat")
     f:SetSize(UI.Snap(520), UI.Snap(300))
     f:SetPoint("CENTER", UIParent, "CENTER", 0, UI.Snap(120))
     f:SetFrameStrata("DIALOG")
@@ -344,6 +346,7 @@ end
 
 function ECh:SkinFrame(cf)
     if type(cf) ~= "table" or (cf.IsForbidden and cf:IsForbidden()) then return end
+    EC.Appearance:SetOwner(cf, "EverChat")
     local db, on = self.db, self.active
     local name = cf:GetName() or ""
 
@@ -371,6 +374,7 @@ function ECh:SkinFrame(cf)
         Each(tab, TAB_TEXTURES, function(t) SetFaded(t, on and db.flatTabs) end)
         local text = tab.Text or _G[name .. "TabText"]
         if text and text.SetFont then
+            EC.Appearance:SetOwner(text, "EverChat")
             if on and db.flatTabs then
                 EC.Media:SetFont(text, db.tabFontSize, "OUTLINE")
             else
@@ -381,6 +385,12 @@ function ECh:SkinFrame(cf)
 
     local edit = cf.editBox or _G[name .. "EditBox"]
     if edit then
+        EC.Appearance:SetOwner(edit, "EverChat")
+        if on and db.sharedFont then
+            EC.Media:SetNativeFont(edit, "EverChat")
+        else
+            EC.Media:RestoreNativeFont(edit)
+        end
         local flat = on and db.flatEditBox
         Each(edit, EDIT_TEXTURES, function(t) SetFaded(t, flat) end)
         if flat or edit.EverBG then

@@ -61,6 +61,35 @@ toggle:Enable()
 click(toggle)
 check(state and toggle.text.textColor[1] == UI.colors.text[1], "re-enabled toggles restore normal styling and input")
 
+local EP = EverPanel
+for i = 1, 3 do EP.feeds["__PolishFeed" .. i] = {label = "000" .. i .. " Polish feed"} end
+O:Open("EverPanel")
+local feedList
+for _, widget in ipairs(O.currentPage.widgets) do
+    if widget.rows and widget.rows.__PolishFeed1 then feedList = widget end
+end
+check(feedList ~= nil, "Broker feed controls use the shared options page")
+local firstFeed, secondFeed, nextFeed = feedList.rows.__PolishFeed1,
+    feedList.rows.__PolishFeed2, feedList.rows.__PolishFeed3
+local firstHeight, secondHeight = firstFeed.text.GetStringHeight, secondFeed.text.GetStringHeight
+firstFeed.text.GetStringHeight = function() return UI.Snap(60) end
+secondFeed.text.GetStringHeight = function() return UI.Snap(84) end
+feedList:Refresh()
+local _, _, _, _, firstY = firstFeed:GetPoint()
+local _, _, _, _, nextY = nextFeed:GetPoint()
+check(firstY - nextY >= math.max(firstFeed:GetHeight(), secondFeed:GetHeight()) + UI.Snap(4),
+    "Broker feed lines clear the tallest wrapped label in either column")
+check(feedList:GetHeight() >= -nextY + nextFeed:GetHeight(),
+    "Broker feed controls reserve enough height for the final line")
+firstFeed.text.GetStringHeight, secondFeed.text.GetStringHeight = firstHeight, secondHeight
+for i = 1, 3 do
+    local name = "__PolishFeed" .. i
+    EP.feeds[name] = nil
+    feedList.rows[name]:Hide()
+    feedList.rows[name] = nil
+end
+feedList:Refresh()
+
 local number = 1
 local slider = UI.Slider(UIParent, "Offset steps", 220, 1, 10, 2,
     function() return number end, function(v) number = v end)

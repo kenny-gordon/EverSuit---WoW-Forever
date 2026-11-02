@@ -82,6 +82,11 @@ local function Accessors(info, opt)
         return v
     end
     local set = function(value)
+        if EC.Database.pendingReload then
+            EC:Print("Reload the UI before editing the replaced profile.")
+            return
+        end
+        if opt.disabled == true or (type(opt.disabled) == "function" and opt.disabled()) then return end
         if opt.set then
             opt.set(value)
         else
@@ -96,6 +101,7 @@ local function Accessors(info, opt)
     end
     return get, set
 end
+O.Accessors = Accessors
 
 ---------------------------------------------------------------------------
 -- Widgets from option entries
@@ -130,6 +136,10 @@ local function CreateButtonRow(parent, opt, width)
     w.buttons = {}
     for _, spec in ipairs(opt.buttons) do
         local run = function()
+            if EC.Database.pendingReload and not spec.allowPendingReload then
+                EC:Print("Reload the UI before using settings tools.")
+                return
+            end
             Safe(spec.func)
             O:Refresh()
         end
@@ -287,8 +297,21 @@ end
 local function RefreshPage(page)
     for _, w in ipairs(page.widgets) do
         if w.Refresh then Safe(w.Refresh, w) end
+        local disabled = EC.Database.pendingReload or w.opt.disabled == true
+            or (type(w.opt.disabled) == "function" and w.opt.disabled())
+        if w.SetEnabled then w:SetEnabled(not disabled) end
     end
+
     Layout(page)
+end
+
+function O:GetModuleOptions(info)
+    local options = {}
+    for _, opt in ipairs(info.options or {}) do options[#options + 1] = opt end
+    if info.db then
+        for _, opt in ipairs(EC.Appearance:GetOptions(info.name)) do options[#options + 1] = opt end
+    end
+    return options
 end
 
 ---------------------------------------------------------------------------
@@ -362,6 +385,10 @@ end
 local function GeneralOptions()
     local DB = EC.Database
     local options = {
+        { type = "buttons", buttons = {
+            {label = "Ace3 configuration", width = 190, func = function() O:OpenAceConfig() end,
+                desc = "Open searchable, categorized settings for the suite and each addon."},
+        }},
         { type = "text", text = function()
             local users = DB:CountUsers(DB.profile)
             local text = "Version " .. tostring(EC.version) .. "\nProfile: " .. tostring(DB.profile)
@@ -372,7 +399,7 @@ local function GeneralOptions()
             return text
         end },
         { type = "header", label = "Shared media" },
-        { type = "text", text = "The shared font applies to every Ever module. You can also opt in to "
+        { type = "text", text = "The shared font applies to addons inheriting the suite appearance. You can also opt in to "
             .. "restyling Blizzard's shared UI fonts. Blizzard's built-in fonts and bar textures are included; "
             .. "LibSharedMedia (bundled) carries in third-party choices from other addons." },
     }
@@ -380,7 +407,7 @@ local function GeneralOptions()
         options[#options + 1] = option
     end
     options[#options + 1] = { type = "header", label = "Shared skin" }
-    options[#options + 1] = { type = "text", text = "One flat skin across installed Ever modules. "
+    options[#options + 1] = { type = "text", text = "Default flat skin for inheriting Ever addons. Each addon can override its appearance. "
         .. "Changes apply live; class, threat, item-quality and debuff colors stay unchanged." }
     for _, option in ipairs(EC.Skin:GetOptions()) do
         options[#options + 1] = option
@@ -448,6 +475,7 @@ local function GeneralOptions()
     for _, option in ipairs(general) do options[#options + 1] = option end
     return options
 end
+O.GeneralOptions = GeneralOptions
 
 ---------------------------------------------------------------------------
 -- Window
@@ -618,17 +646,19 @@ end
 function O:MarkReload()
     self.reloadPending = true
     self:UpdateFooter()
+    if self.RefreshAceOptions then self:RefreshAceOptions() end
 end
 
 function O:MarkDeferred(state)
     self.deferredPending = state and true or nil
     self:UpdateFooter()
+    if self.RefreshAceOptions then self:RefreshAceOptions() end
 end
 
 -- Applies one registered option exactly as its widget would.
 function O:SetOption(moduleName, key, value)
     local info = EC:GetModule(moduleName)
-    for _, opt in ipairs(info and info.options or {}) do
+    for _, opt in ipairs(info and self:GetModuleOptions(info) or {}) do
         if opt.key == key then
             local _, set = Accessors(info, opt)
             set(value)
@@ -695,6 +725,19 @@ function O:UpdateNav()
 end
 
 function O:GetPage(key)
+    if EC.Database.pendingReload then
+        local pending = "profile:reload"
+        return self.pages[pending] or BuildPage(pending, "Reload required",
+            "Profile data has been replaced. Reload before editing settings or using module tools.", {
+                {type = "buttons", buttons = {{
+                    label = "Reload UI", allowPendingReload = true,
+                    func = function()
+                        if InCombatLockdown() then EC:Print("Leave combat before reloading from settings.")
+                        else ReloadUI() end
+                    end,
+                }}},
+            })
+    end
     if key == GENERAL then
         return self.pages[GENERAL] or BuildPage(GENERAL, "General",
             "Suite-wide tools shared by every installed Ever module.", GeneralOptions())
@@ -702,7 +745,7 @@ function O:GetPage(key)
 
     local info = EC.modules[key]
     if EC:IsModuleReady(info) then
-        return self.pages[key] or BuildPage(key, info.name, info.desc, info.options, info)
+        return self.pages[key] or BuildPage(key, info.name, info.desc, self:GetModuleOptions(info), info)
     end
 
     if info.paused then
@@ -764,6 +807,21 @@ function O:Open(key)
     self:Select(key or self.current or GENERAL)
 end
 
+function O:OpenEditor(key, option)
+    self:Open(key)
+    for _, widget in ipairs(self.currentPage.widgets) do
+        if widget.opt == option or (widget.opt.type == "custom" and widget.opt.build == option.build) then
+            local _, _, _, _, y = widget:GetPoint()
+            local range = self.scroll:GetVerticalScrollRange()
+            self.scroll:SetVerticalScroll(math.max(0, math.min(range, -y - S(PAD))))
+            self:UpdateScrollBar()
+            return true
+        end
+    end
+    EC:Print("The requested settings editor is unavailable in this module's current state.")
+    return false
+end
+
 function O:Toggle()
     if self.frame and self.frame:IsShown() then
         self.frame:Hide()
@@ -774,12 +832,17 @@ end
 
 -- Named in EverCore.toc for clients with an addon compartment (minimap addon list).
 function EverCore_OnAddonCompartmentClick()
-    O:Toggle()
+    O:OpenAceConfig()
 end
 
 -- Re-reads every value on the visible page (after commands or resets).
 function O:Refresh()
+    if self.RefreshAceOptions then self:RefreshAceOptions() end
     if not (self.frame and self.frame:IsShown() and self.currentPage) then return end
+    if EC.Database.pendingReload and self.currentPage ~= self.pages["profile:reload"] then
+        self:Select(self.current)
+        return
+    end
     RefreshPage(self.currentPage)
     self:UpdateScrollBar()
     self:UpdateNav()
@@ -805,7 +868,7 @@ function O:RegisterBlizzardPanel()
 
     local title = UI.Text(panel, "Ever Suite", 18, C.accent)
     title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16)
-    local desc = UI.Text(panel, "Every installed Ever module keeps its settings in one window.",
+    local desc = UI.Text(panel, "Search suite defaults, module appearance and individual frame settings.",
         12, C.muted)
     desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     local open = UI.Button(panel, "Open Ever Suite options", 200, 26, function()
@@ -813,7 +876,7 @@ function O:RegisterBlizzardPanel()
         if InterfaceOptionsFrame and InterfaceOptionsFrame:IsShown() then
             pcall(HideUIPanel, InterfaceOptionsFrame)
         end
-        O:Open()
+        O:OpenAceConfig()
     end)
     open:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -16)
     local hint = UI.Text(panel, "You can also type /ever.", 12, C.muted)

@@ -226,7 +226,9 @@ local function SkinProgress(bar, status, container)
     end
     entry.used, entry.active, entry.applying = true, true, true
     local r, g, b, a = status:GetStatusBarColor()
-    status:SetStatusBarTexture(EC.Media:GetTexture())
+    EC.Appearance:SetOwner(bar, "EverBars")
+    EC.Appearance:SetOwner(status, "EverBars")
+    status:SetStatusBarTexture(EC.Media:GetTexture(nil, "EverBars"))
     status:SetStatusBarColor(r, g, b, a)
     entry.applying = nil
     EC.Skin.Flat(bar, EC.Skin.colors.surface)
@@ -245,7 +247,7 @@ local function SkinProgress(bar, status, container)
         end
     end
     for text in pairs(entry.texts) do
-        EC.Media:SetNativeFont(text)
+        EC.Media:SetNativeFont(text, "EverBars")
     end
 end
 
@@ -456,7 +458,9 @@ function EB:ApplyLayout()
 end
 
 hooksecurefunc(L, "SetInsets", function() if EB.ready then EB:QueueLayout() end end)
-EC.RegisterCallback(EB, "EverCore_MediaChanged", function() if EB.ready then EB:QueueLayout() end end)
+EC.RegisterCallback(EB, "EverCore_MediaChanged", function(_, _, _, _, _, owner)
+    if EB.ready and (not owner or owner == "EverBars") then EB:QueueLayout() end
+end)
 
 for _, event in ipairs({"PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "UPDATE_EXHAUSTION",
     "PLAYER_UPDATE_RESTING", "UPDATE_FACTION", "ENABLE_XP_GAIN", "DISABLE_XP_GAIN",

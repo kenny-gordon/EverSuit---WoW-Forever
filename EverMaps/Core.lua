@@ -150,6 +150,7 @@ function EM:ApplyShape(db)
     if not self.border then
         local parent = Minimap:GetParent() or UIParent
         local f = CreateFrame("Frame", nil, parent)
+        EC.Appearance:SetOwner(f, "EverMaps")
         f:SetFrameLevel(math.max(0, Minimap:GetFrameLevel() - 1))
         self.border = f
     end
@@ -265,6 +266,7 @@ end
 
 local function Label(point, relPoint, y, kind)
     local f = CreateFrame(kind or "Frame", nil, Minimap)
+    EC.Appearance:SetOwner(f, "EverMaps")
     f:SetHeight(UI.Snap(18))
     f:SetPoint(point .. "LEFT", Minimap, relPoint .. "LEFT", 0, y)
     f:SetPoint(point .. "RIGHT", Minimap, relPoint .. "RIGHT", 0, y)
@@ -332,6 +334,7 @@ end
 local function SetupDrawer()
     if EM.drawer then return end
     local toggle = CreateFrame("Button", "EverMapsDrawerButton", Minimap)
+    EC.Appearance:SetOwner(toggle, "EverMaps")
     toggle:SetSize(UI.Snap(16), UI.Snap(16))
     toggle:SetPoint("TOPRIGHT", Minimap, "TOPRIGHT", -UI.Snap(3), -UI.Snap(3))
     toggle:SetFrameLevel(Minimap:GetFrameLevel() + 5)

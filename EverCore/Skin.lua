@@ -40,11 +40,51 @@ local colors = EC.DeepCopy(palettes[defaults.palette])
 colors.border, colors.text, colors.muted = { 0, 0, 0, 1 }, { 1, 1, 1, 1 }, { 0.6, 0.6, 0.6, 1 }
 colors.accent = EC.DeepCopy(accents[defaults.accent])
 Skin.colors = colors
+local moduleColors = {}
+local roles = {}
+for role, color in pairs(colors) do roles[color] = role end
+
+function Skin:GetColors(moduleName)
+    if not moduleName or moduleName == "EverCore" then return colors end
+    if not moduleColors[moduleName] then
+        local scoped = EC.DeepCopy(colors)
+        moduleColors[moduleName] = scoped
+        for role, color in pairs(scoped) do roles[color] = role end
+        local p, a, o = EC:GetModuleVisual(moduleName, "palette"),
+            EC:GetModuleVisual(moduleName, "accent"), EC:GetModuleVisual(moduleName, "surfaceOpacity")
+        if palettes[p] and accents[a] and type(o) == "number" and o >= 0.35 and o <= 1 then
+            for role, color in pairs(palettes[p]) do
+                for i = 1, 3 do scoped[role][i] = color[i] end
+                scoped[role][4] = color[4] * o
+            end
+            for i = 1, 4 do scoped.accent[i] = accents[a][i] end
+        else
+            EC:PrintAs(moduleName, "Invalid saved appearance; correct its appearance settings.")
+        end
+    end
+    return moduleColors[moduleName]
+end
+
+function Skin:IsChoice(key, value)
+    return (key == "palette" and palettes[value] ~= nil) or (key == "accent" and accents[value] ~= nil)
+end
+
+function Skin:GetChoices(key)
+    local choices = {}
+    for name in pairs(key == "palette" and palettes or accents) do
+        choices[#choices + 1] = {value = name, label = name:gsub("^%l", string.upper)}
+    end
+    table.sort(choices, function(a, b) return a.label < b.label end)
+    return choices
+end
 
 local regions = setmetatable({}, { __mode = "k" })
+local flatFrames = setmetatable({}, { __mode = "k" })
 
 local function Paint(region, entry)
     local c, factor = entry.color, entry.factor or 1
+    local owner = EC.Appearance:GetOwner(region)
+    if owner and roles[c] then c = Skin:GetColors(owner)[roles[c]] end
     local r, g, b, a = c[1] * factor, c[2] * factor, c[3] * factor, entry.alpha or c[4] or 1
     if entry.text then region:SetTextColor(r, g, b, a)
     else region:SetColorTexture(r, g, b, a) end
@@ -66,29 +106,52 @@ function Skin.TextColor(text, color)
 end
 
 function Skin:GetSettings()
+    if not EC.Database:Init() then return EC.DeepCopy(defaults) end
     return EC:GetModuleDB("EverCore", { skin = defaults }).skin
 end
 
-function Skin:Apply()
+local function ApplyColors(target, palette, accent, opacity)
+    for role, color in pairs(palette) do
+        for i = 1, 3 do target[role][i] = color[i] end
+        target[role][4] = color[4] * opacity
+    end
+    for i = 1, 4 do target.accent[i] = accent[i] end
+end
+
+function Skin:Apply(owner)
+    if not EC.Database:Init() then return false end
     local settings = self:GetSettings()
     local palette, accent = palettes[settings.palette], accents[settings.accent]
     local opacity = settings.surfaceOpacity
     if not palette or not accent or type(opacity) ~= "number" or opacity < 0.35 or opacity > 1 then
-        EC:Print("Invalid skin settings. Select an available palette, accent and surface opacity in /ever > General.")
+        EC:Print("Invalid skin settings. Select an available palette, accent and surface opacity in /ever > Suite defaults and tools.")
         return false
     end
-    -- Keep the role tables stable: existing widgets hold references to them.
-    for role, color in pairs(palette) do
-        for i = 1, 3 do colors[role][i] = color[i] end
-        colors[role][4] = color[4] * opacity
+    local resolved = {}
+    for moduleName, scoped in pairs(moduleColors) do
+        if not owner or owner == moduleName then
+            local p, a, o = EC:GetModuleVisual(moduleName, "palette"),
+                EC:GetModuleVisual(moduleName, "accent"), EC:GetModuleVisual(moduleName, "surfaceOpacity")
+            if not palettes[p] or not accents[a] or type(o) ~= "number" or o < 0.35 or o > 1 then
+                EC:PrintAs(moduleName, "Invalid saved appearance; correct its appearance settings.")
+                return false
+            end
+            resolved[#resolved + 1] = {scoped, palettes[p], accents[a], o}
+        end
     end
-    for i = 1, 4 do colors.accent[i] = accent[i] end
+    -- Keep the role tables stable: existing widgets hold references to them.
+    if not owner or owner == "EverCore" then ApplyColors(colors, palette, accent, opacity) end
+    for _, style in ipairs(resolved) do
+        ApplyColors(style[1], style[2], style[3], style[4])
+    end
     local applied = true
     for region, entry in pairs(regions) do
-        local ok, err = pcall(Paint, region, entry)
-        if not ok then applied = false; geterrorhandler()(err) end
+        if not owner or EC.Appearance:GetOwner(region) == owner then
+            local ok, err = pcall(Paint, region, entry)
+            if not ok then applied = false; geterrorhandler()(err) end
+        end
     end
-    EC:Fire("EverCore_SkinChanged", settings.palette, settings.accent, opacity)
+    EC:Fire("EverCore_SkinChanged", settings.palette, settings.accent, opacity, owner)
     return applied
 end
 
@@ -136,6 +199,7 @@ end
 
 -- Solid fill and an exact 1px texture border; explicit gameplay colors remain valid.
 function Skin.Flat(frame, bg, border, borderSize)
+    flatFrames[frame] = {size = borderSize}
     bg, border = bg or colors.panel, border or colors.border
     local size = borderSize or EC.Px(1, frame)
     if not frame.EverBG then
@@ -160,6 +224,16 @@ function Skin.Flat(frame, bg, border, borderSize)
     e[3]:SetWidth(size);  e[4]:SetWidth(size)
     for i = 1, 4 do Skin.ColorTexture(e[i], border) end
     return frame
+end
+
+function Skin:RefreshGeometry()
+    return EC:ApplyWhenSafe("EverCore:skinGeometry", function()
+        for frame, entry in pairs(flatFrames) do
+            local size, edges = entry.size or EC.Px(1, frame), frame.EverEdges
+            edges[1]:SetHeight(size); edges[2]:SetHeight(size)
+            edges[3]:SetWidth(size); edges[4]:SetWidth(size)
+        end
+    end)
 end
 
 EC:On("ADDON_LOADED", function(_, name)

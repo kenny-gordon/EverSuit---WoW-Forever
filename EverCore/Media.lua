@@ -32,6 +32,10 @@ local function SharedMedia()
 end
 
 function M:GetSettings()
+    if not EC.Database:Init() then
+        return {font = self.defaultFont, texture = self.defaultTexture,
+            styleBlizzardFonts = self.defaultStyleBlizzardFonts}
+    end
     return EC:GetModuleDB("EverCore", {
         media = {
             font = self.defaultFont,
@@ -47,16 +51,32 @@ local function SharedPath(mediaType, name)
     return lsm:Fetch(mediaType, name, true)
 end
 
-function M:GetTexture(name)
-    local settings = self:GetSettings()
-    name = name or settings.texture or self.defaultTexture
-    return self.texture[name] or SharedPath("statusbar", name) or self.texture[self.defaultTexture]
+local missingMedia = {}
+local function Resolve(mediaType, name, catalog, defaultName)
+    local path = type(name) == "string" and (catalog[name] or SharedPath(mediaType, name))
+    local key = mediaType .. ":" .. tostring(name)
+    if path then
+        missingMedia[key] = nil
+        return path
+    end
+    if not missingMedia[key] then
+        missingMedia[key] = true
+        EC:Print("Media: unavailable " .. mediaType .. " '" .. tostring(name) .. "'. Using "
+            .. defaultName .. " until its provider registers; the saved choice is preserved.")
+    end
+    return catalog[defaultName]
 end
 
-function M:GetFont(name)
+function M:GetTexture(name, owner)
     local settings = self:GetSettings()
-    name = name or settings.font or self.defaultFont
-    return self.font[name] or SharedPath("font", name) or self.font[self.defaultFont]
+    name = name or (owner and EC:GetModuleVisual(owner, "texture")) or settings.texture or self.defaultTexture
+    return Resolve("statusbar", name, self.texture, self.defaultTexture)
+end
+
+function M:GetFont(name, owner)
+    local settings = self:GetSettings()
+    name = name or (owner and EC:GetModuleVisual(owner, "font")) or settings.font or self.defaultFont
+    return Resolve("font", name, self.font, self.defaultFont)
 end
 
 function M:GetSound(name)
@@ -115,11 +135,11 @@ function M:GetOptions()
             type = "select",
             key = "media.font",
             label = "Font",
-            desc = "Choose a shared font for every Ever module.",
+            desc = "Choose the default font for addons inheriting suite appearance.",
             values = function() return M:GetChoices("font") end,
             get = function() return settings.font end,
             set = function(value) settings.font = value end,
-            apply = function() M:Refresh() end,
+            apply = function() M:Refresh(nil, true) end,
         },
         {
             type = "toggle",
@@ -154,6 +174,12 @@ local nativeBars = setmetatable({}, { __mode = "k" })
 
 local function SameFont(font, size, flags, otherFont, otherSize, otherFlags)
     return font == otherFont and size == otherSize and flags == otherFlags
+end
+
+local function SameValues(a, b)
+    if not a or not b or #a ~= #b then return false end
+    for i = 1, #a do if a[i] ~= b[i] then return false end end
+    return true
 end
 
 local function IsBlizzardFontObject(name, object)
@@ -222,21 +248,29 @@ local function ApplyFont(fontString, entry)
     local native = nativeOverrides[fontString]
     if native and native.appliedFont then
         local font, size, flags = fontString:GetFont()
+        local shadowColor = fontString.GetShadowColor and {fontString:GetShadowColor()}
+        local shadowOffset = fontString.GetShadowOffset and {fontString:GetShadowOffset()}
         if not SameFont(font, size, flags, native.appliedFont, native.appliedSize, native.appliedFlags) then
             native.font, native.size, native.flags = font, size, flags
             entry.size, entry.flags = size, flags or ""
-            native.shadowColor = fontString.GetShadowColor and {fontString:GetShadowColor()}
-            native.shadowOffset = fontString.GetShadowOffset and {fontString:GetShadowOffset()}
+            native.shadowColor, native.shadowOffset = shadowColor, shadowOffset
+        else
+            if shadowColor and not SameValues(shadowColor, native.appliedShadowColor) then native.shadowColor = shadowColor end
+            if shadowOffset and not SameValues(shadowOffset, native.appliedShadowOffset) then native.shadowOffset = shadowOffset end
         end
     end
-    local ok = fontString:SetFont(M:GetFont(entry.name), entry.size, entry.flags)
+    local ok = fontString:SetFont(M:GetFont(entry.name, EC.Appearance:GetOwner(fontString)), entry.size, entry.flags)
     if not ok then
         fontString:SetFont(STANDARD_TEXT_FONT, entry.size, entry.flags)
     end
     local shadow = entry.flags:find("OUTLINE", 1, true) and 0 or EC.Px(1)
     fontString:SetShadowColor(0, 0, 0, 1)
     fontString:SetShadowOffset(shadow, -shadow)
-    if native then native.appliedFont, native.appliedSize, native.appliedFlags = fontString:GetFont() end
+    if native then
+        native.appliedFont, native.appliedSize, native.appliedFlags = fontString:GetFont()
+        native.appliedShadowColor = fontString.GetShadowColor and {fontString:GetShadowColor()}
+        native.appliedShadowOffset = fontString.GetShadowOffset and {fontString:GetShadowOffset()}
+    end
 end
 
 local function ApplyTexture(bar)
@@ -244,7 +278,7 @@ local function ApplyTexture(bar)
     if native then native.applying = true end
     local r, g, b, a
     if bar.GetStatusBarColor then r, g, b, a = bar:GetStatusBarColor() end
-    bar:SetStatusBarTexture(M:GetTexture())
+    bar:SetStatusBarTexture(M:GetTexture(nil, EC.Appearance:GetOwner(bar)))
     if r then bar:SetStatusBarColor(r, g, b, a) end
     local tex = bar:GetStatusBarTexture()
     if native and tex then tex:SetTexCoord(0, 1, 0, 1) end
@@ -254,7 +288,8 @@ local function ApplyTexture(bar)
 end
 
 -- For native text/bar surfaces explicitly styled by a module; release on opt-out.
-function M:SetNativeFont(object)
+function M:SetNativeFont(object, owner)
+    if owner then EC.Appearance:SetOwner(object, owner) end
     if not nativeOverrides[object] then
         local font, nativeSize, nativeFlags = object:GetFont()
         if not font then
@@ -277,9 +312,11 @@ function M:RestoreNativeFont(object)
     self:Untrack(object)
     local font, size, flags = object:GetFont()
     if saved.font and SameFont(font, size, flags, saved.appliedFont, saved.appliedSize, saved.appliedFlags) then
+        local colorOwned = object.GetShadowColor and SameValues({object:GetShadowColor()}, saved.appliedShadowColor)
+        local offsetOwned = object.GetShadowOffset and SameValues({object:GetShadowOffset()}, saved.appliedShadowOffset)
         object:SetFont(saved.font, saved.size, saved.flags)
-        if saved.shadowColor then object:SetShadowColor(unpack(saved.shadowColor)) end
-        if saved.shadowOffset then object:SetShadowOffset(unpack(saved.shadowOffset)) end
+        if saved.shadowColor and colorOwned then object:SetShadowColor(unpack(saved.shadowColor)) end
+        if saved.shadowOffset and offsetOwned then object:SetShadowOffset(unpack(saved.shadowOffset)) end
     end
     nativeOverrides[object] = nil
 end
@@ -293,7 +330,8 @@ local function RememberBar(bar, entry)
     entry.bias = texture and texture.GetTexelSnappingBias and texture:GetTexelSnappingBias()
 end
 
-function M:StyleNativeStatusBar(bar)
+function M:StyleNativeStatusBar(bar, owner)
+    if owner then EC.Appearance:SetOwner(bar, owner) end
     local entry = nativeBars[bar]
     if not entry then
         entry = {}
@@ -345,19 +383,27 @@ function M:CreateStatusBar(parent)
     return bar
 end
 
-function M:Refresh()
+function M:Refresh(owner, reflow)
+    if not EC.Database:Init() then return false end
     for fontString, entry in pairs(fonts) do
-        local ok, err = pcall(ApplyFont, fontString, entry)
-        if not ok then geterrorhandler()(err) end
+        if not owner or EC.Appearance:GetOwner(fontString) == owner then
+            local ok, err = pcall(ApplyFont, fontString, entry)
+            if not ok then geterrorhandler()(err) end
+        end
     end
     for bar in pairs(bars) do
-        local ok, err = pcall(ApplyTexture, bar)
+        if not owner or EC.Appearance:GetOwner(bar) == owner then
+            local ok, err = pcall(ApplyTexture, bar)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+    if not owner or owner == "EverCore" then
+        local ok, err = pcall(ApplyNativeFonts)
         if not ok then geterrorhandler()(err) end
     end
-    local ok, err = pcall(ApplyNativeFonts)
-    if not ok then geterrorhandler()(err) end
     local settings = self:GetSettings()
-    EC:Fire("EverCore_MediaChanged", settings.font, self:GetFont(), settings.texture, self:GetTexture())
+    EC:Fire("EverCore_MediaChanged", settings.font, self:GetFont(), settings.texture, self:GetTexture(), owner)
+    if reflow and EC.Layout then EC.Layout:RefreshGeometry(true, owner) end
 end
 
 function M:RegisterAll()
@@ -376,7 +422,15 @@ function M:RegisterAll()
         lsm.RegisterCallback(M, "LibSharedMedia_Registered", function(_, mediaType, key)
             local settings = M:GetSettings()
             if (mediaType == "font" and key == settings.font) or (mediaType == "statusbar" and key == settings.texture) then
-                M:Refresh()
+                M:Refresh(nil, mediaType == "font")
+            elseif mediaType == "font" or mediaType == "statusbar" then
+                local visualKey = mediaType == "font" and "font" or "texture"
+                for _, info in ipairs(EC:GetModules()) do
+                    if EC:GetModuleVisual(info.name, visualKey) == key then
+                        M:Refresh(nil, mediaType == "font")
+                        break
+                    end
+                end
             end
         end)
     end

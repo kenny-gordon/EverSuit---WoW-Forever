@@ -7,12 +7,15 @@ EC.name = ADDON
 local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 EC.version = (GetMeta and GetMeta(ADDON, "Version")) or "dev"
 EC.modules = {}
+local databaseInitializationAttempted = false
 
 ---------------------------------------------------------------------------
 -- Notifications for other addons, through the bundled CallbackHandler-1.0:
 --   EverCore.RegisterCallback(myAddon, "EverCore_MediaChanged", function(event, ...) end)
 --   EverCore_MediaChanged  (fontName, fontPath, textureName, texturePath)
 --   EverCore_SkinChanged   (palette, accent, surfaceOpacity)
+--   EverCore_AppearanceChanged (moduleName)
+--   EverCore_GeometryChanged
 --   EverCore_ModuleReady   (moduleName)
 --   EverCore_ModulePaused  (moduleName, competingAddon)
 ---------------------------------------------------------------------------
@@ -61,6 +64,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     local list = handlers[event]
     if not list then return end
     for i = 1, #list do
+        if databaseInitializationAttempted and EC.databaseReady == false then return end
         local ok, err = pcall(list[i], event, ...)
         if not ok then geterrorhandler()(err) end
     end
@@ -157,6 +161,17 @@ end)
 -- })
 ---------------------------------------------------------------------------
 local commandIndex = {}
+
+function EC:DatabaseAvailable()
+    return databaseInitializationAttempted and self.databaseReady == true
+end
+
+function EC:ReportDatabaseUnavailable()
+    local detail = self.databaseError or (self.Database and self.Database.error)
+    local message = "Startup is disabled because saved settings could not be initialized safely."
+    if detail then message = message .. " " .. tostring(detail) end
+    self:PrintAs("Ever Suite", message .. " Use /ever db for details.")
+end
 
 function EC:RegisterModule(name, info)
     info = info or {}
@@ -255,6 +270,7 @@ local function ArmRetry()
 end
 
 RunSetups = function()
+    if not EC:DatabaseAvailable() then return end
     local waiting, paused = {}, {}
     for _, info in ipairs(pendingSetups) do
         local conflict = not info.allowRun and EC:GetConflict(info)
@@ -306,6 +322,7 @@ EC:On("ADDON_LOADED", function(_, name)
     if name ~= ADDON or EC.lifecycleArmed then return end
     EC.lifecycleArmed = true
     EC:On("PLAYER_LOGIN", function()
+        if not EC:DatabaseAvailable() then return end
         loggedIn = true
         RunSetups()
     end)
@@ -329,7 +346,10 @@ function EC:PrintModuleHelp(info)
     local via = ModuleCommandName(info)
     if info.shortcut then via = via .. " or " .. info.shortcut end
     self:PrintAs(info.name, "commands (" .. via .. "):")
-    local rows = { { "options", "open these settings in the Ever options window" } }
+    local rows = {
+        { "config", "open searchable Ace3 configuration for this addon" },
+        { "options", "open the themed settings and specialized editors" },
+    }
     for _, c in ipairs(info.commands) do
         rows[#rows + 1] = { c.name .. (c.usage and (" " .. c.usage) or ""), c.desc }
     end
@@ -341,6 +361,10 @@ function EC:PrintModuleHelp(info)
 end
 
 function EC:RunModuleCommand(name, msg)
+    if not self:DatabaseAvailable() then
+        self:ReportDatabaseUnavailable()
+        return
+    end
     local info = self:GetModule(name)
     if not info then return end
     name = info.name
@@ -350,8 +374,16 @@ function EC:RunModuleCommand(name, msg)
         self:PrintModuleHelp(info)
         return
     end
-    if cmd == "options" or cmd == "config" then
+    if cmd == "config" then
+        self.Options:OpenAceConfig(name)
+        return
+    end
+    if cmd == "options" then
         self.Options:Open(name)
+        return
+    end
+    if self.Database.pendingReload then
+        self:PrintAs(name, "Reload the UI before using module commands with the replaced profile.")
         return
     end
 
@@ -424,11 +456,23 @@ end
 ---------------------------------------------------------------------------
 EC:On("ADDON_LOADED", function(_, addon)
     if addon == ADDON then
-        EC.Database:Init()
+        local ok, initialized = pcall(EC.Database.Init, EC.Database)
+        databaseInitializationAttempted = true
+        EC.databaseReady = ok and initialized == true
+        if not EC.databaseReady then
+            if not ok then
+                EC.databaseError = EC.databaseError or initialized
+                if EC.Database then EC.Database.error = EC.Database.error or initialized end
+            else
+                EC.databaseError = EC.databaseError or (EC.Database and EC.Database.error)
+            end
+            EC:ReportDatabaseUnavailable()
+        end
     end
 end)
 
 EC:On("PLAYER_LOGIN", function()
+    if not EC:DatabaseAvailable() then return end
     EC.Media:RegisterAll()
     EC.loggedIn = true
 
@@ -446,7 +490,8 @@ end)
 local function ShowHelp()
     EC:PrintAs("Ever Suite", "v" .. EC.version .. " commands:")
     EC:PrintRows({
-        { "/ever",               "open the options window" },
+        { "/ever",               "open searchable Ace3 configuration" },
+        { "/ever options",       "open the themed settings and specialized editors" },
         { "/ever unlock",        "move mode for every installed module" },
         { "/ever lock",          "leave move mode" },
         { "/ever <module> help", "list a module's commands" },
@@ -472,18 +517,22 @@ end
 SLASH_EVERCORE1 = "/ever"
 SlashCmdList["EVERCORE"] = function(msg)
     local cmd, rest = SplitCommand(msg)
-    if cmd == "" or cmd == "options" or cmd == "config" then
-        EC.Options:Toggle()
+    if cmd == "db" then
+        EC.Database:PrintStatus()
     elseif cmd == "help" then
         ShowHelp()
+    elseif not EC:DatabaseAvailable() then
+        EC:ReportDatabaseUnavailable()
+    elseif cmd == "" or cmd == "config" then
+        EC.Options:OpenAceConfig()
+    elseif cmd == "options" then
+        EC.Options:Toggle()
     elseif cmd == "unlock" then
         EC:SetMoveMode(true)
     elseif cmd == "lock" then
         EC:SetMoveMode(false)
     elseif cmd == "probe" then
         EC.Probe:Run()
-    elseif cmd == "db" then
-        EC.Database:PrintStatus()
     elseif cmd == "profile" then
         EC.Database:ProfileCommand(rest)
     elseif cmd == "reset" then

@@ -24,7 +24,9 @@ under the new names take precedence when both names are present.
 ## Commands
 | Command | What it does |
 | --- | --- |
-| `/ever` | Open the Ever options window (one page per installed module) |
+| `/ever`, `/ever config` | Open searchable, categorized Ace3 configuration |
+| `/ever options` | Open the themed settings window and specialized editors |
+| `/ever <module> config` | Open that addon's Ace3 configuration |
 | `/ever unlock`, `/ever lock` | Move mode for every installed module at once |
 | `/ever <module> <cmd>` | Run a module command, e.g. `/ever heals bind shift-left spell Flash Heal` |
 | `/ever <module> help` | List a module's commands |
@@ -38,6 +40,41 @@ Module shortcuts still work: `/ef` (frames), `/eh` (heals), `/ep` (plates),
 `/emeter` (meter), `/emap` (minimap), `/ech` (chat). The older `/ever heal` and
 `/ever tip` commands remain aliases. The options window is also listed under
 **Options > AddOns > Ever Suite**.
+
+## Configuration and independent appearance
+
+EverCore embeds AceDB-3.0, AceConfig-3.0 and AceGUI-3.0 alongside the shared
+LibSharedMedia catalog. AceDB manages the existing `EverSuiteDB` profiles and
+account-wide stores; schema 8 migrates existing character assignments without
+discarding custom positions, inactive profiles, chat history or gold data.
+Profile switching/copy/reset still requires a reload because active modules hold
+their configuration tables. An unsupported future schema stops initialization
+with a diagnostic rather than overwriting the saved version.
+
+The Ace3 menu separates **Suite defaults and tools** from each installed addon.
+Search finds settings by label, addon and setting path. Existing frame sections,
+display modes, aura settings and layout controls remain available. Click-binding
+and data-feed editors open the themed window rather than losing their specialized
+controls during migration.
+
+Every addon has an **Appearance** section:
+
+- By default, palette, accent, surface opacity, font family and bar texture
+  inherit the suite defaults.
+- **Override suite appearance** enables local editors for just that addon.
+  Layout, behavior and existing per-frame font sizes remain independent either way.
+- First enabling an override copies the current effective look. Turning it off
+  returns to the suite without erasing local choices; turning it on restores them.
+- Shared factories propagate explicit module ownership to their child text,
+  bars and cosmetic regions. Native surfaces are assigned explicitly, not by
+  guessing which addon last reparented them.
+- Class, threat, dispel, item-quality and other gameplay colors retain their
+  meaning. Masque retains action-button artwork ownership when enabled.
+  **Restyle Blizzard shared fonts** remains an explicitly suite-wide option.
+
+See the [configuration design review](docs/configuration-design.md) for the
+per-addon menu review, inspiration and remaining visual-editor opportunities.
+This is not a claim of feature parity with Z-Perl, SUF or Platynator.
 
 ## Shared ownership and group placement
 Modules declare weighted capabilities in EverCore. For `partyFrames` and
@@ -82,8 +119,10 @@ Other addons can follow Ever's look through CallbackHandler-1.0 notifications.
 They also share Ever's fonts and textures through LibSharedMedia (see Notes).
 ```lua
 EverCore.RegisterCallback(MyAddon, "EverCore_MediaChanged",
-    function(event, fontName, fontPath, textureName, texturePath) end)
--- Also: EverCore_SkinChanged (palette, accent, surfaceOpacity),
+    function(event, fontName, fontPath, textureName, texturePath, moduleName) end)
+-- moduleName is nil for a suite refresh.
+-- Also: EverCore_SkinChanged (palette, accent, surfaceOpacity, moduleName),
+-- EverCore_AppearanceChanged (moduleName), EverCore_GeometryChanged (moduleName),
 -- EverCore_ModuleReady (moduleName), EverCore_ModulePaused (moduleName, addon).
 EverCore.UnregisterCallback(MyAddon, "EverCore_MediaChanged")
 ```
@@ -94,7 +133,8 @@ and apply immediately". Frames, grids, nameplates, tooltips, bags, the panel
 and suite-wide font/texture choices are reconfigured in place. Optional surfaces
 are created on first use and reused on subsequent changes.
 
-EverCore's **General** page includes Inter and Blizzard's built-in fonts, several
+EverCore's **Suite defaults and tools** page (or **General** in `/ever options`)
+includes Inter and Blizzard's built-in fonts, several
 Blizzard status-bar textures, and LibSharedMedia choices from any installed
 provider. The selected
 font and texture repaint tracked Ever UI live. **Restyle Blizzard shared fonts**
@@ -517,8 +557,8 @@ From the AddOns folder, run `npm test` in `tests`. The simulator exercises
 standalone modules, module combinations, settings migrations, combat deferrals,
 Edit Mode, information display modes, selected missing-API cases, competing
 addons, and LibDataBroker and Masque integration. On 2 November 2026, the suite
-passed 51 scenarios and 167,145 checks, with Lua 5.1 syntax validation passing
-for 42 files. These are mocked regression results;
+passed 59 scenarios and 383,666 checks, with Lua 5.1 syntax validation passing
+for 73 addon and embedded-library files. These are mocked regression results;
 they do not replace real-client testing for taint, rendering, persistence, or
 WoW: Forever API compatibility.
 
@@ -533,14 +573,16 @@ or layout. Existing settings, secure click actions and independent module
 installation remain unchanged.
 
 ### Shared skins
-Under `/ever` > **General > Shared skin**, choose a **Charcoal**, **Slate** or
+Under `/ever` > **Suite defaults and tools > Shared skin**, choose a
+**Charcoal**, **Slate** or
 **Midnight** palette and a **Gold**, **Cyan**, **Teal** or **Violet** accent.
 **Charcoal/Gold** is the default: flat near-black surfaces with warm gold
 accents. Existing saved skin choices are preserved; select Charcoal and Gold
-in General to switch an existing profile.
+in Shared skin to switch an existing profile.
 
-The selected font applies to text created by every Ever module, including
-modules installed individually with EverCore. **Restyle Blizzard shared fonts**
+The suite font applies to inheriting Ever modules, including modules installed
+individually with EverCore; local appearance overrides select an independent
+font family. **Restyle Blizzard shared fonts**
 is an opt-in setting for Blizzard's standard shared font objects; it also
 affects third-party text that inherits those objects, but not addon text that
 sets its own font directly. These profile settings apply live across EverFrames,
@@ -582,6 +624,9 @@ and `/ever plates options`, independently for each owned frame/grid section:
   Blizzard's aura display instead of Ever's row.
 - **Tooltips:** `/ever tips options` adds native health-bar visibility, health
   formats and text-bar height without stripping native tooltip content.
+  The flat skin survives native backdrop/layout refreshes and automatically
+  covers known tooltips created by load-on-demand UI. `/et scan` remains available
+  for a manual rescan; disabling the skin restores native artwork and padding.
   Tooltip font settings affect tooltip-specific fonts only; global numeric
   fonts remain controlled by EverCore's **Restyle Blizzard shared fonts** option.
 
@@ -720,21 +765,25 @@ WoW testing is still required for protected actions and secret values.
 
 ## Notes
 - EverCore is the shared runtime/library for Ever modules. They use its `EC.Media`
-  API for fonts and status bar textures rather than depending on Ace3 or calling
-  LibSharedMedia directly.
-- The General options page lets you choose a suite-wide font and status bar texture.
+  and `EC:GetModuleVisual` APIs rather than duplicating Ace3 embeds or calling
+  LibSharedMedia directly. Explicit `EC.Appearance:SetOwner` roots identify
+  module-owned cosmetic surfaces, including shared-factory children.
+- Suite defaults choose the shared font and status bar texture; each addon's
+  Appearance section can override them.
 - EverCore registers the bundled Inter font and its built-in status bar textures with
   LibSharedMedia-3.0, which is embedded in `EverCore\libs` (with LibStub and
   CallbackHandler-1.0) so the bridge always works. LibStub versioning ensures the
   newest copy wins when other addons also ship the library. LibSharedMedia carries
   other providers' fonts and status bar textures into the suite dropdowns, and
-  shares EverCore's media with the rest of the UI. Ace3 is not required.
+  shares EverCore's media with the rest of the UI. Ace3 is also embedded in
+  EverCore; no separate Ace3 addon installation is needed.
 - Inter is listed under its real family name. The bundled TGA status bar textures
   are original EverCore assets.
 - Bundled dependencies retain their own licenses: Inter's
   [SIL Open Font License](media/fonts/OFL.txt), LibSharedMedia's
   [LGPL 2.1](libs/LibSharedMedia-3.0/LICENSE.txt), and CallbackHandler's
-  [Ace3 redistribution license](libs/CallbackHandler-1.0/LICENSE.txt).
+  [redistribution license](libs/CallbackHandler-1.0/LICENSE.txt), plus the new
+  [Ace3 license](libs/Ace3/LICENSE.txt) and [pinned source provenance](libs/Ace3/UPSTREAM.md).
   LibStub's public-domain dedication is retained in its source header.
   Library sources are included under `libs`; the LGPL text is reproduced from
   the [SPDX license catalogue](https://github.com/spdx/license-list-data/blob/main/text/LGPL-2.1-only.txt).

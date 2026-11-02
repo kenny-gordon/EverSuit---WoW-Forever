@@ -179,6 +179,7 @@ end
 
 function EB:SkinButton(button)
     if not button or (button.IsForbidden and button:IsForbidden()) then return end
+    EC.Appearance:SetOwner(button, "EverBars")
     local db, flat = self.db, self.active and self.db.flatButtons
     local icon = Part(button, "icon") or Part(button, "Icon")
     local hotkey, count, name = Part(button, "HotKey"), Part(button, "Count"), Part(button, "Name")

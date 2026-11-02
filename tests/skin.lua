@@ -167,6 +167,11 @@ if __expectedSkin then
     check(other.palette == "midnight" and other.accent == "violet", "skin changes do not alter another profile")
 end
 local profile = EC.Database.profile
+local pendingReload = EC.Database.pendingReload
+local function selectProfile(name)
+    EC.Database.ace:SetProfile(name)
+    EC.Database.profile = name
+end
 local fixtures = {
     {name = "__SkinFormerDefault", skin = {palette = "slate", accent = "amber"}, palette = "slate", accent = "amber"},
     {name = "__SkinSavedPalette", skin = {palette = "midnight"}, palette = "midnight", accent = "amber"},
@@ -174,21 +179,22 @@ local fixtures = {
 }
 for _, fixture in ipairs(fixtures) do
     EverSuiteDB.profiles[fixture.name] = {EverCore = {skin = fixture.skin}}
-    EC.Database.profile = fixture.name
+    selectProfile(fixture.name)
     local merged = Skin:GetSettings()
     check(merged.palette == fixture.palette and merged.accent == fixture.accent
         and merged.surfaceOpacity == 1,
         "skin defaults fill missing fields without replacing saved choices")
     EverSuiteDB.profiles[fixture.name] = nil
 end
-EC.Database.profile = "__SkinReset"
 EverSuiteDB.profiles.__SkinReset = {EverCore = {skin = {palette = "midnight", accent = "cyan"}}}
+selectProfile("__SkinReset")
 EC.Database:ResetProfile()
 local reset = Skin:GetSettings()
 check(reset.palette == "charcoal" and reset.accent == "amber" and reset.surfaceOpacity == 1,
     "reset profiles use default skin and opacity")
 EverSuiteDB.profiles.__SkinReset = nil
-EC.Database.profile = profile
+selectProfile(profile)
+EC.Database.pendingReload = pendingReload
 check(#__errors == 0, table.concat(__errors, "\n"))
 
 -- Other addons follow Ever's look through CallbackHandler notifications.

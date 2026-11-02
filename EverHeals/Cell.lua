@@ -38,6 +38,7 @@ end
 -- Reapplies size, power and information settings to an existing cell.
 -- Secure cells: call out of combat only (EverHeals queues this through EC:ApplyWhenSafe).
 function EH:ConfigureCell(f, cfg)
+    f.cfg = cfg
     f:SetSize(Px(cfg.width), Px(cfg.height))
     local b = Px(1)
     local powerHeight = math.min(cfg.powerHeight or 0, math.max(0, cfg.height - 4))
@@ -86,6 +87,7 @@ function EH:CreateCell(unit, index, parent, cfg, cellName)
         cellName or ("EverHealsCell" .. index),
         parent or UIParent,
         "SecureUnitButtonTemplate,SecureActionButtonTemplate")
+    EC.Appearance:SetOwner(f, "EverHeals")
     f.unit = unit
     f.nativeGroup = unit:match("^raid") and "raid" or "party"
     f.index = index

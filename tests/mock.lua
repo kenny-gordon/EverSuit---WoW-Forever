@@ -11,8 +11,17 @@ __secret = setmetatable({secret = true}, {
 function issecretvalue(v) return type(v) == "table" and v.secret == true end
 function print(...) __out[#__out + 1] = table.concat({...}, " ") end
 function geterrorhandler() return function(err) __errors[#__errors + 1] = err end end
--- Shims for embedded libraries (LibStub, CallbackHandler-1.0, LibSharedMedia-3.0).
+-- Shims for embedded libraries (LibStub, CallbackHandler, LSM, Ace3).
 strmatch = string.match
+strlenutf8 = function(value) return utf8.len(value) end
+function UnitNameUnmodified(unit) return UnitName(unit) end
+function UnitFactionGroup() return "Alliance" end
+function UnitRace() return "Human", "Human" end
+function GetCurrentRegion() return 1 end
+function GetCurrentRegionName() return "US" end
+ACCEPT, CANCEL = "Accept", "Cancel"
+function table.wipe(tbl) for key in pairs(tbl) do tbl[key] = nil end return tbl end
+wipe = table.wipe
 function getfenv() return _G end
 bit = { band = function(a, b) return a & b end }
 function GetLocale() return "enUS" end
@@ -384,6 +393,14 @@ function M:ClearFocus() self.focused = false end
 function M:SetColorTexture(...) self.color = {...} end
 function M:SetTexture(value) self.texture = value; return true end
 function M:GetTexture() return self.texture end
+for _, kind in ipairs({"Normal", "Pushed", "Highlight", "Disabled"}) do
+    M["Set" .. kind .. "Texture"] = function(self, value)
+        local key = kind .. "Texture"
+        self[key] = self[key] or self:CreateTexture()
+        self[key]:SetTexture(value)
+    end
+    M["Get" .. kind .. "Texture"] = function(self) return self[kind .. "Texture"] end
+end
 function M:SetStatusBarColor(...) self.barColor = {...} end
 function M:SetStatusBarTexture(value) self.barTexture = self.barTexture or self:CreateTexture(); self.barTexture.texture = value end
 function M:GetStatusBarTexture() return self.barTexture end
@@ -412,6 +429,7 @@ function M:SetUnitBuffByAuraInstanceID(unit, id) self.auraTooltip = {unit, id, "
 function M:SetUnitDebuffByAuraInstanceID(unit, id) self.auraTooltip = {unit, id, "HARMFUL"} end
 function M:SetBackdrop() end
 for name in ([[SetFrameStrata SetToplevel SetClampedToScreen SetMovable EnableMouse EnableMouseWheel
+    SetFixedFrameStrata SetFixedFrameLevel SetNormalFontObject SetHighlightFontObject SetPropagateKeyboardInput
     RegisterForDrag RegisterForClicks StartMoving StopMovingOrSizing SetTextInsets SetAutoFocus
     SetMaxLetters HighlightText SetMultiLine AddLine SetUnit SetHyperlink
     SetOrientation SetThumbTexture SetValueStep SetObeyStepOnDrag SetDrawEdge

@@ -21,6 +21,7 @@ end
 ---------------------------------------------------------------------------
 local function BuildCastOwner()
     local owner = CreateFrame("Frame", "EverFramesCastBar", UIParent)
+    EC.Appearance:SetOwner(owner, "EverFrames")
     owner.unit, owner.nativeGroup = "player", "castbar"
     owner:SetMovable(true)
     owner:SetClampedToScreen(true)

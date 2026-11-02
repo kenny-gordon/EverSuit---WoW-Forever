@@ -95,6 +95,7 @@ end
 function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
     opts = opts or {}
     local f = CreateFrame("Button", name, parent or UIParent, "SecureUnitButtonTemplate")
+    EC.Appearance:SetOwner(f, "EverFrames")
     f.unit = unit
     f.opts = opts
     f.nativeGroup = unit:match("^(party)") or unit:match("^(raid)") or unit:match("^(boss)") or unit

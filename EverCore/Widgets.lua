@@ -167,11 +167,12 @@ function UI.Cycle(parent, width, height, values, get, set)
 
     b.Refresh = function(self)
         local list = List()
-        self:SetEnabled(#list > 0)
+        self:SetEnabled(#list > 0 and not self.optionDisabled)
         local i = IndexOf(list, get())
         self.label:SetText(#list == 0 and "No choices available" or (i and list[i].label or tostring(get() or "")))
     end
     b.onClick = function(self, button)
+        if not self:IsEnabled() then return end
         local list = List()
         if #list == 0 then self:Refresh(); return end
         local i = IndexOf(list, get()) or 0
@@ -287,7 +288,7 @@ function UI.Slider(parent, label, width, minV, maxV, step, get, set)
     slider:SetScript("OnValueChanged", function(_, v)
         v = math.max(minV, math.min(maxV, Round(v - minV, step) + minV))
         row.value:SetText(FormatValue(v, step))
-        if row.updating then return end
+        if row.updating or row.optionDisabled then return end
         if v ~= get() then set(v) end
     end)
     slider:SetScript("OnEnter", function() EC.Skin.Flat(track, C.control, C.accent) end)
@@ -302,6 +303,14 @@ function UI.Slider(parent, label, width, minV, maxV, step, get, set)
     end
     row.slider = slider
     row.hoverTarget = slider
+    row.SetEnabled = function(self, enabled)
+        self.optionDisabled = not enabled
+        slider:SetEnabled(enabled)
+        SetColor(self.text, enabled and C.text or C.muted)
+        SetColor(self.value, enabled and C.accent or C.muted)
+        UI.SetTextureColor(thumb, enabled and C.accent or C.muted)
+        UI.SetTextureColor(fill, enabled and C.accent or C.muted, 1, 0.5)
+    end
     row:Refresh()
     return row
 end
@@ -317,6 +326,11 @@ function UI.Select(parent, label, width, values, get, set)
     row.button = UI.Cycle(row, width or 200, 20, values, get, set)
     row.button:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
     row.Refresh = function(self) self.button:Refresh() end
+    row.SetEnabled = function(self, enabled)
+        self.button.optionDisabled = not enabled
+        self.button:Refresh()
+        SetColor(self.text, enabled and C.text or C.muted)
+    end
     row.hoverTarget = row.button
     return row
 end

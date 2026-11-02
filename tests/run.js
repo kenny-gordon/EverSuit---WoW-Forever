@@ -27,6 +27,15 @@ function execute(L, text, name) {
 const scenarios = [
   { name: 'Full suite', addons },
   { name: 'Core only', addons: ['EverCore'] },
+  { name: 'AceDB migration adapter', addons: ['EverCore'], only: ['ace-database.lua'] },
+  { name: 'Future schema safe startup', addons, only: ['database-startup.lua'], setup: `
+      EverSuiteDB = {
+          schema = 99, profileKeys = {["Player-TestRealm"] = "Future"},
+          profiles = {Future = {custom = {anchor = 123}}}, global = {sentinel = 42},
+          probe = {sessions = 91},
+      }
+      __rejectedDatabase = EverSuiteDB
+    ` },
   ...addons.slice(1).map(addon => ({ name: addon + ' standalone', addons: ['EverCore', addon] })),
   { name: 'Frames + Heals', addons: ['EverCore', 'EverFrames', 'EverHeals'] },
   { name: 'Reversed group load order', addons: ['EverCore', 'EverHeals', 'EverFrames'] },
@@ -75,6 +84,11 @@ const scenarios = [
     ` },
   { name: 'Styled client UI', addons, ui: true },
   { name: 'UI polish', addons, ui: true, only: ['ui-polish.lua'] },
+  { name: 'Independent appearance and AceConfig', addons, ui: true, aceUI: true, only: ['appearance.lua'] },
+  { name: 'AceConfig menu contracts', addons, ui: true, only: ['ace-config.lua'] },
+  { name: 'Appearance surface integration', addons, ui: true, only: ['appearance-surfaces.lua'] },
+  { name: 'Architecture repair regressions', addons, ui: true, only: ['architecture-repairs.lua'] },
+  { name: 'EverTips refresh regressions', addons: ['EverCore', 'EverTips'], only: ['tooltips.lua'] },
   { name: 'Audit regressions', addons, ui: true, audit: true },
   { name: 'Standalone frame layout regressions',
     addons: ['EverCore', 'EverFrames', 'EverPanel', 'EverBars', 'EverMeter', 'EverChat'],
@@ -126,6 +140,7 @@ for (const scenario of selected) {
   try {
     execute(L, fs.readFileSync(path.join(__dirname, 'mock.lua'), 'utf8'), 'mock.lua');
     if (scenario.ui) execute(L, fs.readFileSync(path.join(__dirname, 'ui-mock.lua'), 'utf8'), 'ui-mock.lua');
+    if (scenario.aceUI) execute(L, fs.readFileSync(path.join(__dirname, 'ace-ui-mock.lua'), 'utf8'), 'ace-ui-mock.lua');
     if (scenario.setup) execute(L, scenario.setup, 'scenario setup');
     for (const addon of scenario.addons) {
       execute(L, `__namespaces[${JSON.stringify(addon)}] = {}`, 'namespace');

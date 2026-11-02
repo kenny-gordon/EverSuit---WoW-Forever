@@ -258,6 +258,14 @@ function EM:Layout()
     EC.Media:SetFont(self.empty, db.fontSize, "")
 end
 
+EC.RegisterCallback(EM, "EverCore_GeometryChanged", function(_, moduleName)
+    if moduleName and moduleName ~= "EverMeter" then return end
+    if EM.ready and not InCombatLockdown() then
+        EM:Layout()
+        EM:Place()
+    end
+end)
+
 function EM:Refresh()
     self.refreshPending = nil
     local f = self.frame
@@ -333,9 +341,13 @@ end
 
 local function CreateWindow()
     local f = CreateFrame("Frame", "EverMeterWindow", UIParent)
+    EC.Appearance:SetOwner(f, "EverMeter")
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
+    f:HookScript("OnShow", function()
+        if InCombatLockdown() then EM:Tick() end
+    end)
     EC.Skin.Flat(f, UI.colors.window, UI.colors.border)
 
     local header = CreateFrame("Button", nil, f)

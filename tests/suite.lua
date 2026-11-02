@@ -23,7 +23,7 @@ if __inCombat then
     __fire("PLAYER_REGEN_ENABLED")
     __fire("PLAYER_ENTERING_WORLD")
 end
-check(EverSuiteDB.schema == 7, "database migrated to schema 7")
+check(EverSuiteDB.schema == 8, "database migrated to schema 8")
 if __migration then
     local profile = EverSuiteDB.profiles.Default
     check(profile.EverChat.buttons == "shown" and profile.EverChat.hideButtons == nil,

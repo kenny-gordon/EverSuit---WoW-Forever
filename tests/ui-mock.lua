@@ -72,6 +72,7 @@ for i = 1, NUM_CHAT_WINDOWS do
     texture(tab, "Left")
     tab.Text = tab:CreateFontString(name .. "TabText")
     local edit = CreateFrame("EditBox", name .. "EditBox", cf)
+    edit:SetFont("Fonts\\ARIALN.TTF", 14, "")
     texture(edit, nil, name .. "EditBoxLeft")
     cf.editBox = edit
 end

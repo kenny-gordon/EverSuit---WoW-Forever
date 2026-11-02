@@ -119,6 +119,7 @@ end
 
 local function BuildContainer(key, units, cfg)
     local container = CreateFrame("Frame", "EverHeals" .. key .. "Container", UIParent)
+    EC.Appearance:SetOwner(container, "EverHeals")
     container.key, container.cells = key, {}
     container:SetMovable(true)
     container:SetClampedToScreen(true)
@@ -238,6 +239,11 @@ EC:On("PLAYER_REGEN_ENABLED", function()
             EH.ClickCast:Apply(cell)
         end
     end
+end)
+
+EC.RegisterCallback(EH, "EverCore_GeometryChanged", function(_, moduleName)
+    if moduleName and moduleName ~= "EverHeals" then return end
+    if EH.ready then EH:ApplySettings() end
 end)
 ---------------------------------------------------------------------------
 -- Unlock / lock (preview mode)

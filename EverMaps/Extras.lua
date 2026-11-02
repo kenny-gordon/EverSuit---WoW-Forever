@@ -56,6 +56,7 @@ end
 local function PingLabel()
     if EM.ping then return EM.ping end
     local f = CreateFrame("Frame", nil, Minimap)
+    EC.Appearance:SetOwner(f, "EverMaps")
     f:SetSize(UI.Snap(140), UI.Snap(18))
     f:SetPoint("TOP", Minimap, "TOP", 0, -UI.Snap(18))
     f:SetFrameLevel(Minimap:GetFrameLevel() + 6)

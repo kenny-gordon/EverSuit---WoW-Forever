@@ -24,27 +24,10 @@ local FONT_OBJECTS = {
     { name = "GameTooltipTextSmall",  sizeKey = "smallFontSize" },
 }
 
-local nativeFonts = {}
-
-local function Capture(f, name)
-    if nativeFonts[name] or not f.GetFont then return end
-    local font, size, flags = f:GetFont()
-    if not font then return end
-    local saved = { font = font, size = size, flags = flags }
-    if f.GetShadowColor then saved.shadowColor = { f:GetShadowColor() } end
-    if f.GetShadowOffset then saved.shadowOffset = { f:GetShadowOffset() } end
-    nativeFonts[name] = saved
-end
-
 local function RestoreFonts()
     for _, entry in ipairs(FONT_OBJECTS) do
-        local f, saved = _G[entry.name], nativeFonts[entry.name]
-        if f then EC.Media:Untrack(f) end
-        if f and saved then
-            f:SetFont(saved.font, saved.size, saved.flags)
-            if saved.shadowColor and f.SetShadowColor then f:SetShadowColor(unpack(saved.shadowColor)) end
-            if saved.shadowOffset and f.SetShadowOffset then f:SetShadowOffset(unpack(saved.shadowOffset)) end
-        end
+        local f = _G[entry.name]
+        if f then EC.Media:RestoreNativeFont(f) end
     end
 end
 
@@ -53,7 +36,7 @@ local function ApplyFonts(db)
     for _, entry in ipairs(FONT_OBJECTS) do
         local f = _G[entry.name]
         if f and f.SetFont then
-            Capture(f, entry.name)
+            EC.Media:SetNativeFont(f, "EverTips")
             local size = db[entry.sizeKey] or db.fontSize or 12
             EC.Media:SetFont(f, size, db.fontFlags or "OUTLINE")
         end
@@ -142,6 +125,10 @@ local function Setup()
     -- Rescan next frame, in case any tooltips were created late in login.
     C_Timer.After(0, function() if ET.active then ET:ApplySettings() end end)
 end
+
+EC:On("ADDON_LOADED", function()
+    if ET.ready and ET.active then SkinAll() end
+end)
 
 ---------------------------------------------------------------------------
 -- Commands (/ever tips, /et) and settings

@@ -5,7 +5,8 @@ local ADDON, EC = ...
 local DB = {}
 EC.Database = DB
 
-local SCHEMA = 7
+local SCHEMA = 8
+DB.schema = SCHEMA
 local moduleNames = { EverHeal = "EverHeals", EverTip = "EverTips" }
 
 -- Add migrations here as the schema changes: [n] = function(db) ... end
@@ -167,8 +168,38 @@ migrations[7] = function(db)
     end
 end
 
+migrations[8] = function(db)
+    -- AceDB uses "Name - Realm"; retain legacy keys for existing tools and saves.
+    for key, profile in pairs(EC.DeepCopy(db.profileKeys)) do
+        if not key:find(" %- ") then
+            local name, realm = key:match("^([^-]+)%-(.+)$")
+            local canonical = name and (name .. " - " .. realm)
+            if canonical and db.profileKeys[canonical] == nil then db.profileKeys[canonical] = profile end
+        end
+    end
+end
+
+local function Fail(message)
+    DB.error, EC.databaseError = message, message
+    EC:Print("Database disabled: " .. message .. " Saved settings were not changed.")
+    return false
+end
+
 function DB:Init()
-    if self.ready then return end
+    if self.ready then return true end
+    if self.error then return false end
+
+    -- Never construct AceDB (which writes profileKeys) before this guard.
+    local version = type(EverSuiteDB) == "table" and EverSuiteDB.schema
+    if version ~= nil and (type(version) ~= "number" or version < 0 or version % 1 ~= 0) then
+        return Fail("Invalid EverSuiteDB schema " .. tostring(version) .. ".")
+    end
+    if version and version > SCHEMA then
+        return Fail("EverSuiteDB schema " .. version .. " is newer than supported schema " .. SCHEMA
+            .. "; install a compatible EverCore version before logging in again.")
+    end
+    local AceDB = LibStub and LibStub("AceDB-3.0", true)
+    if not AceDB then return Fail("Required library AceDB-3.0 is missing.") end
 
     if type(EverSuiteDB) ~= "table" then EverSuiteDB = {} end
     local db = EverSuiteDB
@@ -197,23 +228,27 @@ function DB:Init()
     local name = UnitName and UnitName("player") or "Unknown"
     local realm = GetRealmName and GetRealmName() or "Unknown"
     self.charKey = name .. "-" .. realm
-    self.profile = db.profileKeys[self.charKey] or "Default"
+    self.ace = AceDB:New(db, nil, true)
+    self.aceCharKey = self.ace.keys.char
+    self.profile = self.ace:GetCurrentProfile()
     db.profileKeys[self.charKey] = self.profile
-    db.profiles[self.profile] = db.profiles[self.profile] or {}
+    db.profiles[self.profile] = self.ace.profile
 
+    self.pendingReload = nil
     self.ready = true
+    return true
 end
 
 -- Returns the saved table for a module, with defaults merged in.
 -- scope: "profile" (default, per-character profile) or "global" (account-wide).
 function EC:GetModuleDB(name, defaults, scope)
-    DB:Init()
+    if not DB:Init() then error(DB.error, 2) end
     name = moduleNames[name] or name
     local root
     if scope == "global" then
-        root = EverSuiteDB.global
+        root = DB.ace.global
     else
-        root = EverSuiteDB.profiles[DB.profile]
+        root = DB.ace.profile
     end
     root[name] = root[name] or {}
     if defaults then EC.MergeDefaults(root[name], defaults) end
@@ -221,39 +256,48 @@ function EC:GetModuleDB(name, defaults, scope)
 end
 
 function DB:ResetProfile()
-    DB:Init()
-    EverSuiteDB.profiles[self.profile] = {}
+    if not self:Init() then return false end
+    self.ace:ResetProfile()
+    self.pendingReload = true
     EC:Print("Profile '" .. self.profile .. "' cleared. Type /reload to apply.")
+    return true
 end
 
 -- Number of characters assigned to a profile.
 function DB:CountUsers(name)
-    DB:Init()
-    local count = 0
-    for _, profile in pairs(EverSuiteDB.profileKeys) do
-        if profile == name then count = count + 1 end
+    if not self:Init() then return 0 end
+    local count, seen = 0, {}
+    for key, profile in pairs(EverSuiteDB.profileKeys) do
+        local character = key:gsub(" %- ", "-")
+        local canonical = key:match(" %- ") and key or key:gsub("^([^-]+)%-(.+)$", "%1 - %2")
+        profile = EverSuiteDB.profileKeys[canonical] or profile
+        if profile == name and not seen[character] then
+            seen[character], count = true, count + 1
+        end
     end
     return count
 end
 
 function DB:ListProfiles()
-    DB:Init()
-    local names = {}
-    for name in pairs(EverSuiteDB.profiles) do names[#names + 1] = name end
+    if not self:Init() then return {} end
+    local names = self.ace:GetProfiles()
     table.sort(names)
     return names
 end
 
 -- Profile assigned to this character from the next load; differs from DB.profile until /reload.
 function DB:AssignedProfile()
-    DB:Init()
-    return EverSuiteDB.profileKeys[self.charKey] or self.profile
+    if not self:Init() then return nil end
+    return EverSuiteDB.profileKeys[self.aceCharKey] or self.profile
 end
 
 local function ProfileName(name)
     name = type(name) == "string" and name:match("^%s*(.-)%s*$") or ""
     if name == "" then
         EC:Print("Enter a profile name.")
+        return nil
+    elseif (strlenutf8 and strlenutf8(name) or #name) > 50 then
+        EC:Print("Profile names must be at most 50 characters.")
         return nil
     end
     return name
@@ -262,7 +306,7 @@ end
 -- Assigns a profile to this character. A new profile starts empty (module defaults)
 -- or, with copyCurrent, as a copy of the active profile. Takes effect after /reload.
 function DB:UseProfile(name, copyCurrent)
-    DB:Init()
+    if not self:Init() then return false end
     name = ProfileName(name)
     if not name then return false end
     if name == self:AssignedProfile() then
@@ -271,16 +315,17 @@ function DB:UseProfile(name, copyCurrent)
     end
     local profiles = EverSuiteDB.profiles
     if not profiles[name] then
-        profiles[name] = copyCurrent and EC.DeepCopy(profiles[self.profile]) or {}
+        profiles[name] = copyCurrent and EC.DeepCopy(self.ace.profile) or {}
     end
     EverSuiteDB.profileKeys[self.charKey] = name
+    EverSuiteDB.profileKeys[self.aceCharKey] = name
     EC:Print("This character will use profile '" .. name .. "'. Type /reload to apply.")
     return true
 end
 
 -- Replaces the active profile's settings with a copy of another profile. Takes effect after /reload.
 function DB:CopyProfile(from)
-    DB:Init()
+    if not self:Init() then return false end
     from = ProfileName(from)
     if not from then return false end
     local source = EverSuiteDB.profiles[from]
@@ -291,13 +336,14 @@ function DB:CopyProfile(from)
         EC:Print("Choose a profile other than the active one.")
         return false
     end
-    EverSuiteDB.profiles[self.profile] = EC.DeepCopy(source)
+    self.ace:CopyProfile(from)
+    self.pendingReload = true
     EC:Print("Copied '" .. from .. "' into '" .. self.profile .. "'. Type /reload to apply.")
     return true
 end
 
 function DB:ProfileCommand(msg)
-    DB:Init()
+    if not self:Init() then return false end
     local action, name = tostring(msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
     action = action:lower()
     if action == "use" then return self:UseProfile(name, false)
@@ -319,7 +365,10 @@ function DB:ProfileCommand(msg)
 end
 
 function DB:PrintStatus()
-    DB:Init()
+    if not self:Init() then
+        EC:Print("Database unavailable: " .. tostring(self.error))
+        return false
+    end
     EC:Print("Saved-variable check")
     print("  Profile: " .. tostring(self.profile) .. "  (" .. tostring(self.charKey) .. ")")
     print("  Sessions recorded: " .. tostring(EverSuiteDB.probe.sessions))
