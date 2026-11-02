@@ -121,15 +121,15 @@ for _, info in ipairs(EC:GetModules()) do
 end
 EC.modules.PolishTest = {name = "PolishTest", order = 100, options = {
     {type = "buttons", buttons = {
-        {label = "First", confirm = "Confirm first action?", width = 300, func = function() end},
-        {label = "Second", width = 300, func = function() end},
-        {label = "Third", width = 300, func = function() end},
+        {label = "First", confirm = "Confirm first action?", width = 400, func = function() end},
+        {label = "Second", width = 400, func = function() end},
+        {label = "Third", width = 400, func = function() end},
     }},
 }}
 O:Select("PolishTest")
 local row = O.currentPage.widgets[1]
 local _, _, _, _, y = row.buttons[2]:GetPoint()
-check(y < 0 and row:GetHeight() > UI.Snap(24), "oversized button rows wrap and reserve vertical space")
+check(y < 0 and row:GetHeight() > UI.Snap(26), "oversized button rows wrap and reserve vertical space")
 click(row.buttons[1])
 row.buttons[1].label.GetStringWidth = function() return UI.Snap(420) end
 EC:Fire("EverCore_MediaChanged")

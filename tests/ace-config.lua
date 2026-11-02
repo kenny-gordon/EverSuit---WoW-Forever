@@ -43,7 +43,7 @@ local function run()
         "actual AceConfig registry validates suite, search and profile categories")
     for _, info in ipairs(EC:GetModules()) do
         check(tree.args[info.name], info.name .. " settings are registered")
-        check(find(tree.args[info.name], "Override suite appearance"),
+        check(find(tree.args[info.name], "Appearance source"),
             info.name .. " exposes appearance inheritance")
     end
 
@@ -146,7 +146,7 @@ local function run()
     check(search("contract editor").result1, "search includes specialized editor links")
     check(search("profiles create").result1, "search includes normal profile controls")
     check(not search("no-such-contract-setting-591").result1, "unmatched queries do not leave stale results")
-    check(tree.args.search.args.summary.name:find("No matching settings", 1, true), "empty search gives feedback")
+    check(tree.args.search.args.summary.name:find("No settings match", 1, true), "empty search gives feedback")
     hidden = true
     check(search("contract.toggle").result1.hidden(), "search results preserve hidden state")
     hidden = false
@@ -186,7 +186,7 @@ local function run()
     check(not profiles.copy.disabled(), "another saved profile can be selected as copy source")
 
     O:MarkDeferred(true)
-    check(tree.args.suiteState.name():find("waiting for combat", 1, true),
+    check(tree.args.suiteState.name():find("queued and apply when combat ends", 1, true),
         "deferred protected changes are explained in category state")
     local reloads = 0
     ReloadUI = function() reloads = reloads + 1 end
@@ -211,7 +211,7 @@ local function run()
         for key, entry in pairs(group.args or {}) do
             if entry.type == "group" then
                 locked(entry)
-            elseif key ~= "reload" and key ~= "query" and entry.type ~= "description" then
+            elseif key ~= "reload" and key ~= "query" and entry.type ~= "description" and entry.type ~= "header" then
                 check(entry.disabled and entry.disabled(),
                     "profile replacement locks all settings and tools: " .. tostring(entry.name))
                 if entry.func then entry.func() end

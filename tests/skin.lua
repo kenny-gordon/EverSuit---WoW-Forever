@@ -76,7 +76,6 @@ local function surface(frame, role)
     end
 end
 surface(secure, "surface")
-surface(O.frame, "window")
 if EverFrames then for _, f in pairs(EverFrames.pool) do surface(f, "surface") end end
 if EverHeals then for _, f in ipairs(EverHeals.cells) do surface(f, "surface") end end
 if EverPlates then for _, f in ipairs(EverPlates.frames) do surface(f, "surface") end end
@@ -92,6 +91,8 @@ end
 for _, entry in ipairs(surfaces) do
     sameColor(entry.frame.EverBG.color, Skin.colors[entry.role], "initial module skin")
 end
+-- The settings window follows the palette but stays opaque over gameplay.
+check(O.frame.EverBG.color[4] >= 0.95 and O.frame.EverBG.color[1] == Skin.colors.window[1], "settings window is opaque")
 
 local frameCount, secureCount = #__frames, __secureTemplates
 __inCombat = true
@@ -102,8 +103,8 @@ choose("skin.accent", "amber")
 local opacity = controls["skin.surfaceOpacity"].opt
 opacity.set(0.65); opacity.apply()
 check(math.abs(Skin.colors.surface[4] - 0.65) < 0.000001
-    and math.abs(O.frame.EverBG.color[4] - 0.96 * 0.65) < 0.000001,
-    "surface opacity updates existing shared surfaces live")
+    and math.abs(O.frame.EverBG.color[4] - 0.97) < 0.000001,
+    "surface opacity updates shared surfaces live while settings stay opaque")
 check(label.textColor[4] == 1, "surface opacity does not affect text or accent")
 opacity.set(1); opacity.apply()
 sameColor(Skin.colors.surface, {0.065, 0.08, 0.10, 1}, "selected slate palette")
@@ -153,12 +154,12 @@ end
 choose("skin.palette", "charcoal")
 choose("skin.accent", "cyan")
 sameColor(late.EverBG.color, {0.05, 0.05, 0.05, 1}, "original module fill is restored")
-sameColor(O.frame.EverBG.color, {0.05, 0.05, 0.05, 0.96}, "original window fill is restored")
+sameColor(O.frame.EverBG.color, {0.05, 0.05, 0.05, 0.97}, "original window fill is restored")
 sameColor(label.textColor, {0.2, 0.8, 1, 1}, "original accent is restored")
 local lines = #__out
 settings.palette = "unavailable-palette"
 check(not Skin:Apply() and #__out == lines + 1, "invalid palettes produce an explicit diagnostic")
-sameColor(O.frame.EverBG.color, {0.05, 0.05, 0.05, 0.96}, "invalid settings do not partially repaint")
+sameColor(O.frame.EverBG.color, {0.05, 0.05, 0.05, 0.97}, "invalid settings do not partially repaint")
 settings.palette, settings.accent, settings.surfaceOpacity =
     original.palette, original.accent, original.surfaceOpacity
 check(Skin:Apply(), "original profile skin is restored")

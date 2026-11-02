@@ -72,7 +72,7 @@ check(inheritedOpacity and not inheritedOpacity.slider:IsEnabled(), "inherited o
 local opacity = EC:GetModuleVisual("EverHeals", "surfaceOpacity")
 inheritedOpacity.slider:GetScript("OnValueChanged")(inheritedOpacity.slider, 0.4)
 check(EC:GetModuleVisual("EverHeals", "surfaceOpacity") == opacity, "disabled slider cannot write settings")
-O:SetOption("EverHeals", "appearance.overrideSuite", true)
+O:SetOption("EverHeals", "appearance.overrideSuite", "custom")
 check(inheritedFont.button:IsEnabled() and inheritedOpacity.slider:IsEnabled(),
     "override enables local visual controls")
 local customEditor
@@ -101,7 +101,7 @@ local tree = O:BuildAceOptions()
 check(tree.args.suite and tree.args.search, "AceConfig has suite defaults and search")
 for _, info in ipairs(EC:GetModules()) do
     check(tree.args[info.name] ~= nil, "AceConfig includes " .. info.name)
-    check(find(tree.args[info.name], "Override suite appearance") ~= nil,
+    check(find(tree.args[info.name], "Appearance source") ~= nil,
         "AceConfig exposes independent appearance for " .. info.name)
 end
 tree.args.search.args.query.set(nil, "health")

@@ -1,0 +1,251 @@
+-- End-to-end settings journeys through the EverUI window, with Blizzard-style parity checks.
+local EC, O, DB, A = EverCore, EverCore.Options, EverCore.Database, EverCore.Appearance
+local dialog = LibStub("AceConfigDialog-3.0")
+
+local function check(value, message)
+    __checks = __checks + 1
+    assert(value, message)
+end
+
+local function click(button) button.scripts.OnClick(button, "LeftButton") end
+local function footer() return O.footer.text:GetText() or "" end
+
+local function widgetFor(page, label)
+    for _, widget in ipairs(page.widgets) do
+        if widget.opt.label == label then return widget end
+        for index, spec in ipairs(widget.opt.buttons or {}) do
+            if spec.label == label then return widget.buttons[index], widget end
+        end
+    end
+end
+
+local function widgetByKey(page, key)
+    for _, widget in ipairs(page.widgets) do
+        if widget.opt.key == key then return widget end
+    end
+end
+
+__inCombat = false
+O.reloadPending, O.deferredPending = nil, nil
+
+-- Navigation: friendly titles with icons, grouped into Suite / Modules / Tools.
+O:Open()
+check(O.current == "General" and O.currentPage.title:GetText() == "Suite defaults",
+    "settings open on Suite defaults")
+check(O.nav.EverBags.text:GetText() == "Bags" and O.nav.EverFrames.text:GetText() == "Unit frames",
+    "modules use friendly names in navigation")
+check(O.nav.EverBags.icon.texture == EC:GetModuleIcon("EverBags"), "module names keep their icons")
+local groups = {}
+for _, label in ipairs(O.navGroups) do groups[#groups + 1] = label:GetText() end
+check(table.concat(groups, ",") == "SUITE,MODULES,TOOLS", "navigation separates suite, modules and tools")
+local _, _, _, _, layoutY = O.nav.Layout:GetPoint()
+local _, _, _, _, advancedY = O.nav.Advanced:GetPoint()
+local _, _, _, _, bagsY = O.nav.EverBags:GetPoint()
+check(layoutY > bagsY and bagsY > advancedY, "advanced tools sit below the module list")
+check(O.frame.EverBG.color[4] >= 0.95, "the window background is opaque")
+check(not widgetFor(O.currentPage, "API probe"), "diagnostics stay out of Suite defaults")
+
+-- Journey 1: find and change a common module setting without documentation.
+click(O.nav.EverFrames)
+local page = O.currentPage
+check(page.categories and #page.categories >= 2 and O.categoryBar:IsShown(),
+    "module pages with several sections show a category column")
+check(O.crumb:GetText():find("Unit frames > ", 1, true), "the title bar shows where you are")
+local playerCategory
+for i, entry in ipairs(page.categories) do
+    if entry.header.opt.label == "Player" then playerCategory = i end
+end
+check(playerCategory, "unit frames have a Player category")
+click(page.categoryButtons[playerCategory])
+check(page.category == playerCategory and O.crumb:GetText() == "Unit frames > Player", "categories are selectable")
+for _, w in ipairs(page.widgets) do
+    if w:IsShown() and w.categoryIndex then
+        check(w.categoryIndex == playerCategory, "only the chosen category is shown")
+    end
+end
+local width = widgetByKey(page, "frames.player.width")
+check(width and width:IsShown(), "player width is visible in its category")
+local before = EverFrames.db.frames.player.width
+width.opt.set = width.opt.set
+O:SetOption("EverFrames", "frames.player.width", before + 10)
+check(EverFrames.db.frames.player.width == before + 10, "the setting changes")
+check(footer():find("Applied 'Width'", 1, true), "the footer confirms what changed")
+O:SetOption("EverFrames", "frames.player.width", before)
+
+-- Advanced settings are progressively disclosed.
+check(not O:ShowAdvanced(), "advanced settings start hidden")
+local advanced
+for _, w in ipairs(page.widgets) do
+    if w.opt.advanced and w.categoryIndex == playerCategory then advanced = w; break end
+end
+check(advanced and not advanced:IsShown(), "advanced controls are hidden by default")
+check(page.advancedNote:IsShown() and page.advancedNote:GetText():find("Show advanced settings", 1, true),
+    "the page says advanced settings are hidden and how to show them")
+local showAdvanced = widgetFor(page, "Show advanced settings")
+check(showAdvanced and showAdvanced:IsShown(), "the advanced switch is at the top of the page")
+O:SetShowAdvanced(true)
+check(advanced:IsShown() and not page.advancedNote:IsShown(), "turning on advanced settings reveals them")
+O:SetShowAdvanced(false)
+check(not advanced:IsShown(), "advanced settings hide again")
+
+-- Journey 2: suite inheritance versus a module override, isolated per module.
+local appearanceCategory
+for i, entry in ipairs(page.categories) do
+    if entry.header.opt.label == "Appearance" then appearanceCategory = i end
+end
+O:SelectCategory(appearanceCategory)
+local source = widgetByKey(page, "appearance.overrideSuite")
+local font = widgetByKey(page, "appearance.font")
+check(source and source:IsShown() and source.opt.label == "Appearance source", "appearance source is explicit")
+local wasCustom = A:GetSettings("EverFrames").overrideSuite
+O:SetOption("EverFrames", "appearance.overrideSuite", "suite")
+check(not font.button:IsEnabled(), "inherited appearance controls are locked")
+check(O.DisabledReason(font.opt):find("suite", 1, true), "locked controls explain why")
+local status
+for _, w in ipairs(page.widgets) do
+    if w.categoryIndex == appearanceCategory and w.opt.type == "text" and w:IsShown() then status = w; break end
+end
+check(status and status.text:GetText():find("Using suite appearance", 1, true), "inheritance is stated in words")
+local healsBefore = A:GetSettings("EverHeals").overrideSuite
+O:SetOption("EverFrames", "appearance.overrideSuite", "custom")
+check(font.button:IsEnabled(), "custom appearance unlocks this module's controls")
+check(A:GetSettings("EverHeals").overrideSuite == healsBefore, "customizing one module leaves others alone")
+check(status.text:GetText():find("only Unit frames", 1, true), "custom appearance says it affects only this module")
+local resetAppearance = widgetFor(page, "Reset custom appearance")
+check(resetAppearance and resetAppearance:IsEnabled(), "custom appearance can be reset")
+O:SetOption("EverFrames", "appearance.overrideSuite", wasCustom and "custom" or "suite")
+
+-- Journey 3: search result to the exact setting and back without losing context.
+O:Open("EverBags")
+O.searchBox:SetText("player width")
+check(O.current == "Search", "typing searches")
+local results = O.currentPage.widgets[1]
+local row
+for _, r in ipairs(results.rows) do
+    if r:IsShown() and r.result.key == "EverFrames" and r.result.label == "Width" then row = r; break end
+end
+check(row and row.path:GetText():find("Unit frames > Player", 1, true), "results show module and category")
+click(row)
+check(O.current == "EverFrames" and O.currentPage.category == playerCategory, "results open the right category")
+local target = widgetByKey(O.currentPage, "frames.player.width")
+check(target.everHighlight and target.everHighlight:IsShown(), "the exact control is highlighted")
+check(O.backButton:IsShown(), "Back to results is offered")
+click(O.backButton)
+check(O.current == "Search" and O.searchBox:GetText() == "player width", "back restores the same search")
+O.searchBox:SetText("")
+check(O.current == "EverBags", "clearing search returns to the page you started on")
+
+-- Search finds hidden advanced settings and reveals them temporarily.
+O.searchBox:SetText(advanced.opt.label)
+local advancedRow
+for _, r in ipairs(results.rows) do
+    if r:IsShown() and r.result.option.advanced then advancedRow = r; break end
+end
+check(advancedRow and advancedRow.path:GetText():find("(advanced)", 1, true), "search marks advanced results")
+click(advancedRow)
+local revealed
+for _, w in ipairs(O.currentPage.widgets) do
+    if w.opt.advanced and w:IsShown() then revealed = true end
+end
+check(revealed and not O:ShowAdvanced(), "opening an advanced result reveals it without changing the preference")
+click(O.nav.EverBags)
+click(O.nav.EverFrames)
+check(not advanced:IsShown(), "the temporary reveal ends when you leave the page")
+
+-- Keyboard: Enter opens the first result; empty searches suggest alternatives.
+O.searchBox:SetText("zzzz-no-such-setting")
+check(results.summary:GetText():find("No settings match", 1, true)
+    and results.summary:GetText():find("font", 1, true), "empty search suggests other words")
+O.searchBox:SetText("bar texture")
+O.searchBox.scripts.OnEnterPressed(O.searchBox)
+check(O.current ~= "Search" and O.backButton:IsShown(), "Enter opens the first match")
+O:ClearSearch()
+
+-- Journey 4: specialized editor from the Blizzard style, with a way back.
+local clickEditor
+for _, opt in ipairs(EC:GetModule("EverHeals").options) do
+    if opt.type == "custom" then clickEditor = opt; break end
+end
+O:SetMenuStyle("blizzard")
+__advance()
+O:OpenAceConfig("EverHeals")
+__advanceAceUI()
+local tree = O:BuildAceOptions()
+check(tree.args.suite.name == "Suite defaults" and tree.args.layout and tree.args.advanced,
+    "the Blizzard style has the same suite, layout and advanced pages")
+check(tree.args.EverHeals.name == "Healer frames", "the Blizzard style uses the same module names")
+check(O:OpenEditor("EverHeals", clickEditor, nil, "blizzard"), "the editor opens in EverUI")
+check(O.frame:IsShown() and O.blizzardButton:IsShown(), "the editor offers a way back to Blizzard settings")
+click(O.blizzardButton)
+__advanceAceUI()
+check(not O.frame:IsShown() and dialog.OpenFrames.EverSuite, "returning reopens the Blizzard dialog")
+check(O.aceOpenModule == "EverHeals", "the Blizzard dialog returns to the same module")
+dialog:Close("EverSuite")
+__advanceAceUI()
+O:SetMenuStyle("ever")
+__advance()
+O:Open("EverHeals")
+check(not O.blizzardButton:IsShown(), "the Blizzard return only appears when you came from there")
+
+-- Journey 5: combat-queued changes are reported as queued, not applied.
+O:Open("EverFrames")
+__inCombat = true
+O:SetOption("EverFrames", "frames.player.width", before + 4)
+check(footer():find("waiting for combat", 1, true) and footer():find("queued", 1, true),
+    "combat changes say they are queued")
+check(not footer():find("Applied", 1, true), "queued changes are not reported as applied")
+__inCombat = false
+__fire("PLAYER_REGEN_ENABLED")
+check(not O.deferredPending, "the queue clears after combat")
+O:SetOption("EverFrames", "frames.player.width", before)
+
+-- Window size and position are remembered and bounded.
+check(O.frame.resizeBounds and O.frame.resizeBounds[1] > 0, "the window has a minimum size")
+O.frame:SetSize(1200, 760)
+O:FinishResize()
+local saved = EverSuiteDB.global.EverCoreMenu.window
+check(saved and saved.w == 1200 and saved.h == 760, "the window size is remembered")
+check(O.current == "EverFrames" and O.currentPage:GetWidth() > 800, "resizing rebuilds the page at the new width")
+O.frame:SetSize(5000, 5000)
+O:SnapPosition()
+check(O.frame:GetWidth() <= UIParent:GetWidth() and O.frame:GetHeight() <= UIParent:GetHeight(),
+    "the window stays within the screen")
+O.frame:SetSize(980, 660)
+O:FinishResize()
+
+-- Long labels and narrow windows stay inside the page.
+EC.modules.JourneyLong = {name = "JourneyLong", title = "A module with an unusually long friendly name for testing",
+    order = 200, options = {
+        {type = "toggle", label = string.rep("Very long setting label ", 6), get = function() return true end,
+         set = function() end},
+    }}
+O:Select("JourneyLong")
+local long = O.currentPage.widgets[1]
+check(long:GetWidth() <= O.currentPage:GetWidth(), "long labels stay within the page")
+EC.modules.JourneyLong = nil
+O.pages.JourneyLong = nil
+
+-- Journey 6: resets state their scope and confirm; a module reset leaves other modules alone.
+O:Open("EverBags")
+page = O.currentPage
+local resetCategory
+for i, entry in ipairs(page.categories or {}) do
+    if entry.header.opt.label == "Reset" then resetCategory = i end
+end
+check(resetCategory, "every module has a Reset section")
+O:SelectCategory(resetCategory)
+local resetAll = widgetFor(page, "Reset all Bags settings")
+check(resetAll and resetAll:IsShown(), "the module reset names its scope")
+check(widgetFor(page, "Reset position"), "positions have their own reset")
+local framesWidth = EverFrames.db.frames.player.width
+EverBags.db.scale = 1.17
+click(resetAll)
+check(not DB.pendingReload, "the first click only arms the reset")
+click(resetAll)
+check(DB.pendingReload and O.reloadPending, "confirmed module reset requires a reload")
+check(EverSuiteDB.profiles[DB.profile].EverBags == nil, "the module's settings were cleared")
+check(EverFrames.db.frames.player.width == framesWidth, "other modules keep their settings")
+check(O.currentPage.title:GetText() == "Reload required" and O.footer.reload:IsShown(),
+    "settings lock with a clear reload prompt")
+O.frame:Hide()
+check(#__errors == 0, table.concat(__errors, "\n"))

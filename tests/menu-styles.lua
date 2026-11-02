@@ -79,7 +79,7 @@ for _, widget in ipairs(O.currentPage.widgets) do
 end
 check(highlighted and highlighted.opt.label == target.result.label, "the matching control is highlighted")
 O.searchBox:SetText("zzzz-no-such-setting")
-check(results.summary:GetText():find("No matching", 1, true), "empty searches explain the result")
+check(results.summary:GetText():find("No settings match", 1, true), "empty searches explain the result")
 check(not results.rows[1]:IsShown(), "stale result rows are hidden")
 O.searchBox:SetText("")
 check(O.current == "EverFrames", "clearing search returns to the previous page")
@@ -116,7 +116,8 @@ O.reloadPending = reloadBefore
 local general = O:GetPage("General")
 check(not widgetFor(general, "Reset profile") and not widgetFor(general, "Character profile"),
     "profile actions moved from General to Profiles")
-check(widgetFor(general, "API probe"), "diagnostics remain on General")
+check(not widgetFor(general, "API probe") and widgetFor(O:GetPage("Advanced"), "API probe"),
+    "diagnostics live under Advanced tools, outside the everyday pages")
 local tree = O:BuildAceOptions()
 for _, key in ipairs({"use", "newName", "copyCurrent", "create", "source", "copy", "reset", "character", "shared"}) do
     check(tree.args.profiles.args[key], "Ace3 profiles keeps " .. key)

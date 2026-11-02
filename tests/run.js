@@ -96,6 +96,7 @@ const scenarios = [
   { name: 'Independent appearance and AceConfig', addons, ui: true, aceUI: true, only: ['appearance.lua'] },
   { name: 'AceConfig menu contracts', addons, ui: true, only: ['ace-config.lua'] },
   { name: 'Menu styles and EverUI navigation', addons, ui: true, aceUI: true, only: ['menu-styles.lua'] },
+  { name: 'Settings journeys', addons, ui: true, aceUI: true, only: ['settings-journeys.lua'] },
   { name: 'Appearance surface integration', addons, ui: true, only: ['appearance-surfaces.lua'] },
   { name: 'Architecture repair regressions', addons, ui: true, only: ['architecture-repairs.lua'] },
   { name: 'EverTips refresh regressions', addons: ['EverCore', 'EverTips'], only: ['tooltips.lua'] },

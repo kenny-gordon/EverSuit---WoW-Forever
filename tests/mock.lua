@@ -438,7 +438,18 @@ for name in ([[SetFrameStrata SetToplevel SetClampedToScreen SetMovable EnableMo
     SetMaxLetters HighlightText SetMultiLine AddLine SetUnit SetHyperlink
     SetOrientation SetThumbTexture SetValueStep SetObeyStepOnDrag SetDrawEdge
     SetBlendMode SetDesaturated
-    SetThickness SetStartPoint SetEndPoint SetVertexColor SetJustifyV]]):gmatch("%S+") do M[name] = function() end end
+    SetThickness SetStartPoint SetEndPoint SetVertexColor SetJustifyV
+    SetResizable StartSizing]]):gmatch("%S+") do M[name] = function() end end
+function M:ClearText() self:SetText("") end
+function M:SetResizeBounds(minW, minH, maxW, maxH) self.resizeBounds = {minW, minH, maxW, maxH} end
+for _, kind in ipairs({"Normal", "Pushed", "Highlight"}) do
+    M["Set" .. kind .. "Texture"] = function(self, file)
+        local t = self["mock" .. kind] or self:CreateTexture()
+        t:SetTexture(file)
+        self["mock" .. kind] = t
+    end
+    M["Get" .. kind .. "Texture"] = function(self) return self["mock" .. kind] end
+end
 function M:SetTexCoord(...) self.texCoords = {...} end
 function M:GetTexCoord() return unpack(self.texCoords or {0, 1, 0, 1}) end
 function M:SetSnapToPixelGrid(value) self.snapToPixelGrid = value end
