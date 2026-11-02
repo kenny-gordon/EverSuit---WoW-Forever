@@ -28,6 +28,8 @@ const scenarios = [
   { name: 'Full suite', addons },
   { name: 'Core only', addons: ['EverCore'] },
   { name: 'AceDB migration adapter', addons: ['EverCore'], only: ['ace-database.lua'] },
+  { name: 'First-run saved settings', addons, ui: true, aceUI: true,
+    only: ['database-first-run.lua'], setup: 'EverSuiteDB = nil' },
   { name: 'Future schema safe startup', addons, only: ['database-startup.lua'], setup: `
       EverSuiteDB = {
           schema = 99, profileKeys = {["Player-TestRealm"] = "Future"},

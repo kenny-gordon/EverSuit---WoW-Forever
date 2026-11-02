@@ -27,6 +27,15 @@ for _, library in ipairs({"AceGUI-3.0", "AceConfig-3.0", "AceConfigRegistry-3.0"
     check(LibStub(library, true) ~= nil, library .. " embedded")
 end
 
+check(init(nil) and DB.ready and DB.error == nil, "absent saved variables initialize on first run")
+check(type(EverSuiteDB) == "table" and EverSuiteDB.schema == DB.schema
+    and EverSuiteDB.probe.sessions == 1, "first run creates the current database and persistence probe")
+check(DB.ace.sv == EverSuiteDB and DB.ace.profile == EverSuiteDB.profiles[DB.profile],
+    "first-run profile is owned by AceDB")
+local empty = {}
+check(init(empty) and EverSuiteDB == empty, "an existing empty saved table initializes in place")
+check(empty.schema == DB.schema and empty.probe.sessions == 1, "empty saved tables receive current defaults")
+
 local legacy = {
     schema = 1,
     profileKeys = {["Player-TestRealm"] = "Custom", ["Other-TestRealm"] = "Other"},
@@ -96,7 +105,15 @@ canonical.profileKeys["Other-TestRealm"], canonical.profileKeys["Other - TestRea
 check(DB:CountUsers("Old") == 0 and DB:CountUsers("Canonical") == 2,
     "canonical assignments win in counts even with conflicting legacy aliases")
 
-for _, schema in ipairs({DB.schema + 1, "invalid", -1, 1.5}) do
+for _, saved in ipairs({false, "invalid", 42}) do
+    check(not init(saved) and type(DB.error) == "string" and DB.error:find(type(saved), 1, true),
+        "non-table saved values fail with a type diagnostic")
+    check(EverSuiteDB == saved, "non-table saved values are not overwritten")
+    check(not pcall(EC.GetModuleDB, EC, "NoWrite", {enabled = true}) and EverSuiteDB == saved,
+        "module access leaves invalid saved values unchanged")
+end
+
+for _, schema in ipairs({DB.schema + 1, "invalid", -1, 1.5, false}) do
     local future = {
         schema = schema, profileKeys = {["Player-TestRealm"] = "Future"},
         profiles = {Future = {custom = {anchor = 999}}}, global = {custom = false},

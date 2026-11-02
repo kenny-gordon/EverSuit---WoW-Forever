@@ -67,6 +67,13 @@ The final integrated `npm --prefix tests test` run passed **59 scenarios /
 Lua 5.1. This includes real AceConfigDialog navigation in the native-UI mock,
 exact specialized-editor navigation, all-module appearance isolation,
 profile migration, future-schema startup refusal, and the repair regressions.
+Subsequent first-run testing exposed a regression in the schema guard: absent
+saved variables evaluated to boolean `false` and were rejected. Explicitly
+distinguishing an absent database from an invalid saved value repairs this
+without weakening schema protection. Seven focused scenarios now pass
+**43,526 checks**, including a complete first-run startup and actual AceConfig
+dialog construction in the UI mock; the new startup scenario also failed with
+the screenshot's `Invalid EverSuiteDB schema false` error before the repair.
 Harness results do not establish actual-client behavior: no live-client
 validation, combat/taint sign-off or performance benchmark is claimed here.
 

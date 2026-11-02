@@ -562,6 +562,11 @@ for 73 addon and embedded-library files. These are mocked regression results;
 they do not replace real-client testing for taint, rendering, persistence, or
 WoW: Forever API compatibility.
 
+First-run coverage also starts the entire suite with `EverSuiteDB` absent and
+opens the actual AceConfig dialog in the UI mock. Missing saved variables create
+a new database; malformed saved values and invalid/future schema versions are
+rejected without overwriting existing data.
+
 ## Visual style
 Keep square edges, flat dark fills and clear Inter text. Unit labels use a thin
 outline by default; explicit saved outline choices are respected. Menu labels

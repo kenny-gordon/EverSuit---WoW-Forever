@@ -190,7 +190,12 @@ function DB:Init()
     if self.error then return false end
 
     -- Never construct AceDB (which writes profileKeys) before this guard.
-    local version = type(EverSuiteDB) == "table" and EverSuiteDB.schema
+    local version
+    if type(EverSuiteDB) == "table" then
+        version = EverSuiteDB.schema
+    elseif EverSuiteDB ~= nil then
+        return Fail("Invalid EverSuiteDB saved value of type " .. type(EverSuiteDB) .. ".")
+    end
     if version ~= nil and (type(version) ~= "number" or version < 0 or version % 1 ~= 0) then
         return Fail("Invalid EverSuiteDB schema " .. tostring(version) .. ".")
     end
