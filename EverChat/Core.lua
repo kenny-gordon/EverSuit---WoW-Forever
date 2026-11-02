@@ -5,7 +5,6 @@
 local ADDON, ECh = ...
 local EC = _G.EverCore
 _G.EverChat = ECh
-local UI = EC.UI
 local internal = ECh.internal
 local defaults = ECh.defaults
 local ChatFont, ChatFrames, ButtonFrames = internal.ChatFont, internal.ChatFrames, internal.ButtonFrames

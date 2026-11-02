@@ -6,7 +6,6 @@
 local ADDON, EB = ...
 local EC = _G.EverCore
 _G.EverBars = EB
-local UI = EC.UI
 
 local defaults = {
     enabled = true,
