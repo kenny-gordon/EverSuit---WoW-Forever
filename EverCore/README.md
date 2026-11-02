@@ -498,14 +498,22 @@ replacing it, and each one depends only on EverCore. Settings live under
   the hotkeys, fonts, tints, layout and fading.
 - **EverMeter** (Details! style) is a flat window over Blizzard's
   `C_DamageMeter`: damage, healing, absorbs, damage taken, avoidable damage,
-  interrupts, dispels and target threat, for the current or overall segment.
+  interrupts, dispels and threat, for the current fight, overall, or any
+  earlier fight the client still keeps (click or wheel the segment label).
   The stock window sits above chat on the left. Its bottom edge automatically
   clears the visible chat window plus at least 60 physical pixels for tabs/input
   (or the actual tab/input top plus eight pixels if taller), including
   after chat resize, UI-scale and panel-inset changes. This transient lift does not
   alter saved positions; custom meter anchors are left alone.
-  Click the header to change mode;
-  `/emeter report` posts the top lines out of combat.
+  Click or wheel the header to change display; wheel over the bars to scroll.
+  Your own bar stays visible when you are below the shown rows. Bar tooltips
+  show share, per-second and the top spells (after combat). Threat follows
+  your target or your target's target, includes pets, marks the tank and warns
+  you before you pull aggro. The window can show always, only in a group, in
+  instances, or in combat, and resizes from its corner while unlocked.
+  `/emeter report [count] [channel|whisper name]` posts readable values; the
+  default channel picks instance, raid or party chat and prints locally when
+  solo. See [the audit](docs/evermeter-audit.md).
 - **EverBags** opens to the left of the right-side group frames by default.
   Large inventories, custom sizes, or smaller displays may still need a
   different position.

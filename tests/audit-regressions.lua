@@ -256,10 +256,21 @@ if EverMeter and C_DamageMeter and C_ChatInfo then
         and not messages[1]:find("Meter data reset.", 1, true), "failed reset reports the error")
     messages = {}
     EC:RunModuleCommand("EverMeter", "report 1")
+    check(#sent == 0 and #messages == 2 and messages[2]:find("1. Example 100", 1, true),
+        "solo auto report prints locally instead of posting to say")
+    messages = {}
+    EC:RunModuleCommand("EverMeter", "report 1 say")
     check(#sent == 2, "successful report sends header and entry")
+    sent = {}
+    EC:RunModuleCommand("EverMeter", "report raid")
+    check(#sent == 0 and messages[1]:find("not in a group", 1, true), "group channel refuses while solo")
+    messages = {}
+    EC:RunModuleCommand("EverMeter", "report whisper")
+    check(#sent == 0 and messages[1]:find("Name a player", 1, true), "whisper reports need a target")
+    messages = {}
     local attempts = 0
     C_ChatInfo.SendChatMessage = function() attempts = attempts + 1; error("synthetic send failure") end
-    EC:RunModuleCommand("EverMeter", "report 1")
+    EC:RunModuleCommand("EverMeter", "report 1 say")
     check(attempts == 1 and #messages == 1 and messages[1]:find("synthetic send failure", 1, true),
         "failed report stops and reports the error")
     C_DamageMeter, C_ChatInfo, EC.PrintAs = oldMeter, oldChat, oldPrint

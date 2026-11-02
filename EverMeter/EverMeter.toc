@@ -1,9 +1,12 @@
 ## Interface: 16001
 ## Title: EverMeter
-## Notes: Flat damage, healing and threat meter built on the client damage meter.
+## Notes: Flat damage, healing and threat meter for EverUI, built on the client damage meter.
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\Ability_Rogue_Eviscerate
 
+Data.lua
+Window.lua
+Report.lua
 Core.lua
