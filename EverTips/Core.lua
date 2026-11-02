@@ -108,6 +108,11 @@ local function Apply()
     if ET.ready then ET:ApplySettings() end
 end
 
+local function ApplyScreenPosition()
+    ET.db.screenPosition = nil
+    Apply()
+end
+
 local function Reskin()
     if not ET.active then
         EC:PrintAs("EverTips", "Tooltip skinning is off; enable it first.")
@@ -184,7 +189,7 @@ EC:RegisterModule("EverTips", {
           default = defaults.cursorDistance, apply = Apply, disabled = ManualCursorHidden,
           disabledReason = "Choose a cursor direction other than Automatic.",
           desc = "Distance to the nearest tooltip edge or corner in UI units. Near screen edges the tooltip is kept on screen." },
-        { type = "select", key = "screenPoint", label = "Screen anchor point", apply = Apply,
+        { type = "select", key = "screenPoint", label = "Screen anchor point", apply = ApplyScreenPosition,
           disabled = ScreenHidden, disabledReason = "Choose Fixed screen position first.",
           values = {
               { value = "TOPLEFT", label = "Top left" }, { value = "TOP", label = "Top" },
@@ -194,10 +199,10 @@ EC:RegisterModule("EverTips", {
               { value = "BOTTOMRIGHT", label = "Bottom right" },
           } },
         { type = "range", key = "screenX", label = "Screen horizontal offset", min = -400, max = 400, step = 5,
-          default = defaults.screenX, apply = Apply, disabled = ScreenHidden,
+          default = defaults.screenX, apply = ApplyScreenPosition, disabled = ScreenHidden,
           disabledReason = "Choose Fixed screen position first.", desc = "Positive moves right; negative moves left." },
         { type = "range", key = "screenY", label = "Screen vertical offset", min = -400, max = 400, step = 5,
-          default = defaults.screenY, apply = Apply, disabled = ScreenHidden,
+          default = defaults.screenY, apply = ApplyScreenPosition, disabled = ScreenHidden,
           disabledReason = "Choose Fixed screen position first.", desc = "Positive moves up; negative moves down." },
         { type = "select", key = "combatHide", label = "Hide in combat", apply = Apply,
           disabled = Inactive, disabledReason = INACTIVE,

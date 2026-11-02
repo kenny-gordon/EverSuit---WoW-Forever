@@ -56,9 +56,10 @@ end
 
 local function _SavePosition(f, cfg, key)
     local wasRight = tostring(cfg.point or ""):find("RIGHT") ~= nil
-    EC.Layout:Save(f, cfg)
+    if not EC.Layout:Save(f, cfg) then return false end
     -- Cells fill from the anchored side, so re-lay them out when a drop changes sides.
     if (tostring(cfg.point or ""):find("RIGHT") ~= nil) ~= wasRight then EH:ApplySettings(key) end
+    return true
 end
 
 function EH:SavePosition()
@@ -123,6 +124,8 @@ local function BuildContainer(key, units, cfg)
     container.key, container.cells = key, {}
     container:SetMovable(true)
     container:SetClampedToScreen(true)
+    container.OnMoved = function(self) return _SavePosition(self, cfg, key) end
+    EC.Layout:SetMoverLabel(container, "EverHeals - " .. key, container.OnMoved)
     container:Hide()
 
     for i, unit in ipairs(units) do

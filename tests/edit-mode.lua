@@ -1,4 +1,6 @@
 local EC, L = EverCore, EverCore.Layout
+local ownMapPosition = EverMaps and EverMaps.db.managePosition
+if EverMaps then EC.Options:SetOption("EverMaps", "managePosition", false) end
 local function check(value, message) __checks = __checks + 1; assert(value, message) end
 local function near(a, b, message) check(math.abs(a - b) < 0.000001, message) end
 local function y(frame) local _, _, _, _, offset = frame:GetPoint(); return offset end
@@ -113,4 +115,5 @@ if EventRegistry then
     check(#EventRegistry.callbacks["EditMode.Enter"] == 1 and #EventRegistry.callbacks["EditMode.Exit"] == 1,
         "native event callbacks are registered only once")
 end
+if ownMapPosition then EC.Options:SetOption("EverMaps", "managePosition", true) end
 check(#__errors == 0, table.concat(__errors, "\n"))

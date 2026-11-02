@@ -46,6 +46,15 @@ const masqueSetup = `
   end
 `;
 const scenarios = [
+  { name: 'EverUI layout editor', addons, ui: true, only: ['layout-editor.lua'], setup: `
+      function GameTooltip:IsClampedToScreen() return self.clamped or false end
+      function GameTooltip:SetClampedToScreen(value) self.clamped = value end
+      function GameTooltip_SetDefaultAnchor(tt, parent)
+          tt:SetOwner(parent, "ANCHOR_NONE")
+          tt:ClearAllPoints()
+          tt:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -20, 20)
+      end
+    ` },
   { name: 'Mover lifecycle', addons, ui: true, only: ['movers.lua'] },
   { name: 'Full suite', addons },
   { name: 'EverPanel functionality regressions', addons: ['EverCore', 'EverPanel'], ui: true,

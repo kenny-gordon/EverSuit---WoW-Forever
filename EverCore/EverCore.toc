@@ -54,5 +54,6 @@ Cleaner.lua
 Layout.lua
 Probe.lua
 Widgets.lua
+Movers.lua
 Options.lua
 AceOptions.lua

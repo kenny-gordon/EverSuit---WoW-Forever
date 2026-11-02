@@ -1,6 +1,6 @@
 -- Reserve edge space without resizing UIParent or the rendered world.
 local ADDON, EC = ...
-local L = {top = 0, bottom = 0, owned = {}, independent = {}, native = {},
+local L = {top = 0, bottom = 0, owned = {}, independent = {}, native = {}, moverConfigs = {},
     moving = {}, moveHooks = {}, pendingStops = {}}
 EC.Layout = L
 local layoutDefaults = { snapToGrid = false, gridSize = 16 }
@@ -40,18 +40,36 @@ local function Offset(point, independent)
     return (L.bottom - L.top) / 2
 end
 
-local function Anchor(frame, cfg)
-    if L.moving[frame] or L.pendingStops[frame] then return end
-    frame:ClearAllPoints()
-    frame:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x,
-        cfg.y + Offset(cfg.relPoint or cfg.point, L.independent[frame]))
+local function FrameOffset(frame, point)
+    local offset = Offset(point, L.independent[frame])
+    local state = L.native[frame]
+    if state and state.positionManaged then
+        offset = offset * UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    end
+    return offset
 end
 
-function L:Place(frame, cfg, independent)
+local function Anchor(frame, cfg)
+    if L.moving[frame] or L.pendingStops[frame] then return end
+    local state = L.native[frame]
+    local applying = state and state.applying
+    if state then state.applying = true end
+    local ok, err = pcall(function()
+        frame:ClearAllPoints()
+        frame:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x,
+            cfg.y + FrameOffset(frame, cfg.relPoint or cfg.point))
+    end)
+    if state then state.applying = applying end
+    if not ok then error(err) end
+end
+
+function L:Place(frame, cfg, independent, savedCfg)
     self.owned[frame] = cfg
+    self.moverConfigs[frame] = savedCfg or cfg
     self.independent[frame] = independent and true or nil
     if InCombatLockdown() then self.pending, self.pendingOwned = true, true; return end
     Anchor(frame, cfg)
+    if self.RefreshMover then self:RefreshMover(frame) end
 end
 
 function L:BeginMove(frame)
@@ -115,11 +133,13 @@ end
 function L:Forget(frame)
     self:CancelMove(frame)
     self.owned[frame], self.independent[frame] = nil, nil
+    self.moverConfigs[frame] = nil
+    if self.RefreshMover then self:RefreshMover(frame) end
 end
 
 function L:Save(frame, cfg)
     local point, _, relativePoint, x, y = frame:GetPoint()
-    local savedY = y - Offset(relativePoint or point, self.independent[frame])
+    local savedY = y - FrameOffset(frame, relativePoint or point)
     local settings = self:GetSettings()
     if settings.snapToGrid then
         local spacing = tonumber(settings.gridSize)
@@ -223,12 +243,12 @@ function L:WatchNative(name)
     local state = {points = ReadPoints(frame)}
     self.native[frame] = state
     hooksecurefunc(frame, "ClearAllPoints", function()
-        if state.applying then return end
+        if state.applying or L.moving[frame] then return end
         if next(state.points) then state.beforeClear = state.points end
         state.points = {}
     end)
     hooksecurefunc(frame, "SetPoint", function(_, point)
-        if state.applying then return end
+        if state.applying or L.moving[frame] then return end
         local current = ReadPoints(frame)
         if L.editMode then
             state.points[point] = current[point]
@@ -245,9 +265,15 @@ function L:WatchNative(name)
             return
         end
         state.points[point] = current[point]
+        if L.owned[frame] then L.pendingOwned = true end
         L:Queue()
     end)
-    if frame.SetScale then hooksecurefunc(frame, "SetScale", function() if not state.applying then L:Queue() end end) end
+    if frame.SetScale then hooksecurefunc(frame, "SetScale", function()
+        if not state.applying then
+            if L.owned[frame] then L.pendingOwned = true end
+            L:Queue()
+        end
+    end) end
     frame:HookScript("OnShow", function() L:Queue() end)
 end
 
@@ -266,9 +292,70 @@ end
 function L:ReleaseNative(frame, owner)
     local state = self.native[frame]
     if not state or state.owner ~= owner then return end
+    if state.positionManaged then
+        if InCombatLockdown() then
+            return EC:ApplyWhenSafe(owner .. ":releasePosition:" .. tostring(frame),
+                function() L:ReleaseNative(frame, owner) end)
+        end
+        self:Forget(frame)
+        frame.ignoreFramePositionManager = state.ignoreFramePositionManager
+        if frame.systemInfo == state.layoutInfo then frame.systemInfo = state.nativeInfo end
+        state.positionManaged, state.layoutInfo, state.nativeInfo = nil, nil, nil
+    end
     state.owner = nil
     if InCombatLockdown() then self.pending = true; return end
     ApplyNative(frame, state)
+end
+
+-- Adopt a native root without replacing its secure children or native scripts.
+function L:PlaceNative(frame, cfg, owner, independent)
+    if InCombatLockdown() then
+        EC:PrintAs(owner, "Native positioning must wait until combat ends.")
+        return false
+    end
+    local state = self:ClaimNative(frame, owner)
+    if not state then return false end
+    if not state.positionManaged then
+        state.positionManaged = true
+        state.ignoreFramePositionManager = frame.ignoreFramePositionManager
+        frame.ignoreFramePositionManager = true
+    end
+    if type(frame.systemInfo) == "table" and frame.systemInfo ~= state.layoutInfo then
+        state.nativeInfo, state.layoutInfo = frame.systemInfo, EC.DeepCopy(frame.systemInfo)
+        state.layoutInfo.isInDefaultPosition = false
+        frame.systemInfo = state.layoutInfo
+    end
+    self:Place(frame, cfg, independent ~= false)
+    return true
+end
+
+function L:CaptureNativePosition(frame, owner, independent)
+    if frame.IsForbidden and frame:IsForbidden() then
+        EC:PrintAs(owner, "This client forbids access to the native frame.")
+        return
+    end
+    local scale = EC.SafeNumber(frame:GetEffectiveScale())
+    local uiScale = EC.SafeNumber(UIParent:GetEffectiveScale())
+    local left, top = EC.SafeNumber(frame:GetLeft()), EC.SafeNumber(frame:GetTop())
+    if not scale or scale <= 0 or not uiScale or uiScale <= 0 or not left or not top then
+        EC:PrintAs(owner, "The native frame's screen position is unavailable.")
+        return
+    end
+    if frame:GetNumPoints() == 1 then
+        local point, relative, relativePoint, x, y = frame:GetPoint()
+        if relative == UIParent or relative == "UIParent" then
+            local state = self.native[frame]
+            local original = independent == false and state and state.points[point]
+            if original then
+                return {point = point, relPoint = original[3], x = original[4], y = original[5]}
+            end
+            return {point = point, relPoint = relativePoint, x = x, y = y}
+        end
+    end
+    local ratio = scale / uiScale
+    return {point = "TOPLEFT", relPoint = "TOPRIGHT",
+        x = left - UIParent:GetWidth() / ratio,
+        y = top - UIParent:GetHeight() / ratio - Offset("TOPRIGHT", independent ~= false) / ratio}
 end
 
 function L:SetInsets(top, bottom)

@@ -49,14 +49,15 @@ for _, key in ipairs(groupOrder) do
     defaults[key:lower()].healthColor = "class"
 end
 
-local function ApplyPosition(f, cfg)
-    EC.Layout:Place(f, cfg, true)
+local function ApplyPosition(f, cfg, savedCfg)
+    EC.Layout:Place(f, cfg, true, savedCfg)
 end
 
 local function SavePosition(f, cfg)
-    EC.Layout:Save(f, cfg)
+    if not EC.Layout:Save(f, cfg) then return false end
     ApplyPosition(f, cfg)
     EF:ApplyBarClearance()
+    return true
 end
 
 local function StockPosition(cfg, stock)
@@ -67,7 +68,8 @@ end
 function EF:ApplyBarClearance()
     if not self.db then return end
     local bars = _G.EverBars
-    local top = bars and bars.layoutTop or 0
+    -- Automatic clearance belongs to the stock stack, not a user-arranged layout.
+    local top = bars and not (bars.db and bars.db.position) and bars.layoutTop or 0
     local lift = 0
     for unit, stock in pairs(defaults.frames) do
         local cfg = self.db.frames[unit]
@@ -82,13 +84,13 @@ function EF:ApplyBarClearance()
         if frame and StockPosition(cfg, stock) then
             local position = EC.DeepCopy(cfg)
             position.y = cfg.y + lift
-            ApplyPosition(frame, position)
+            ApplyPosition(frame, position, cfg)
         end
     end
     if self.castOwner and EC.Layout.owned[self.castOwner] and StockPosition(self.db.castbar, defaults.castbar) then
         local position = EC.DeepCopy(self.db.castbar)
         position.y = position.y + lift
-        ApplyPosition(self.castOwner, position)
+        ApplyPosition(self.castOwner, position, self.db.castbar)
     end
 end
 
@@ -157,7 +159,8 @@ local function ApplySingle(unit)
                 f = EF:CreateUnitFrame(unit, "EverFrames" .. (unit:gsub("^%l", string.upper)), cfg)
                 EF.pool[unit] = f
             end
-            f.OnMoved = function(self) SavePosition(self, cfg) end
+            f.OnMoved = function(self) return SavePosition(self, cfg) end
+            EC.Layout:SetMoverLabel(f, "EverFrames - " .. unit, f.OnMoved)
             EF.frames[unit] = f
             ShowFrame(f, unit == "player")
             if f:IsShown() then EF.UpdateAll(f) end
@@ -178,9 +181,11 @@ local function BuildGroup(key, spec, cfg)
     c:SetClampedToScreen(true)
     c.OnMoved = function(self)
         local wasRight = tostring(cfg.point or ""):find("RIGHT") ~= nil
-        SavePosition(self, cfg)
+        if not SavePosition(self, cfg) then return false end
         if (tostring(cfg.point or ""):find("RIGHT") ~= nil) ~= wasRight then EF:ApplySettings(spec.db) end
+        return true
     end
+    EC.Layout:SetMoverLabel(c, "EverFrames - " .. key, c.OnMoved)
     local g = { key = key, container = c, frames = {}, driver = spec.driver, cfg = cfg }
     for i, unit in ipairs(spec.units) do
         local f = EF:CreateUnitFrame(unit, "EverFrames" .. key .. i, cfg, c, spec.opts)

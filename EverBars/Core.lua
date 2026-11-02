@@ -32,6 +32,7 @@ local defaults = {
     hideUnboundDot = true,
     equippedBorder = true,
     cleanLayout = true,
+    manageSidePositions = false,
     rows = 3,
     buttonSize = 32,
     buttonSpacing = 4,
@@ -729,7 +730,19 @@ EC:RegisterModule("EverBars", {
         { type = "header", label = "Layout" },
         { type = "toggle", key = "cleanLayout", label = "Use compact centered layout", apply = Apply,
           desc = "Centers up to three bottom rows and gives all eight standard action bars the same button size, scale and spacing. Other bars keep their native positions, orientation and row count. Turn off to retain Blizzard's Edit Mode layout." },
-        { type = "text", text = "Move native bars in Game Menu > Edit Mode outside combat. Compact bottom rows are centered again when the editor closes; turn compact layout off to keep individual bottom-bar positions. Lock Action Bars only locks the spells/items on buttons." },
+        { type = "toggle", key = "manageSidePositions", label = "Position remaining action bars with EverUI", apply = Apply,
+          disabled = function() return not EB.db.cleanLayout end,
+          disabledReason = "Turn on compact layout first.",
+          desc = "Adds separate EverUI selections for side bars and bottom rows outside the compact stack. Existing screen positions are captured once, then saved in your EverUI profile. Off restores native positioning." },
+        { type = "text", text = "Use /ever unlock to move the compact action/progress stack in EverUI's own editor. Its position belongs to your EverUI profile, not a Blizzard layout. Non-compact and side bars retain native positioning. Lock Action Bars only locks spells/items on buttons." },
+        { type = "buttons", buttons = {
+            { label = "Move EverUI frames", func = function() EC:SetMoveMode(true) end },
+            { label = "Reset stack position", func = function()
+                if EB.layoutAnchor then EC.Layout:CancelMove(EB.layoutAnchor) end
+                EB.db.position = nil
+                EB:Apply()
+            end },
+        } },
         { type = "range", key = "rows", label = "Centered rows", min = 1, max = 3,
           default = defaults.rows, apply = Apply },
         { type = "range", key = "buttonSize", label = "Button size", min = 20, max = 48,
@@ -740,7 +753,12 @@ EC:RegisterModule("EverBars", {
         { type = "range", key = "rowSpacing", label = "Row spacing", min = 0, max = 16,
           default = defaults.rowSpacing, apply = Apply },
         { type = "range", key = "bottomOffset", label = "Distance from bottom edge", min = 0, max = 250,
-          default = defaults.bottomOffset, apply = Apply },
+          default = defaults.bottomOffset, apply = function()
+              if EB.layoutAnchor then EC.Layout:CancelMove(EB.layoutAnchor) end
+              EB.db.position = nil
+              Apply()
+          end,
+          desc = "Returns the stack to its centered bottom anchor at this distance." },
         { type = "header", label = "XP and reputation" },
         { type = "toggle", key = "styleProgress", label = "Style XP and reputation bars", apply = Apply,
           desc = "Flat borders and the suite's selected status bar texture. Native progress colors, rested XP, text and tooltips are preserved. Works without arranging the bars." },

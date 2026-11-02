@@ -3,7 +3,7 @@
 -- zoom, ping names, auto zoom-out), ElvUI (flat difficulty and mail) and
 -- HidingBar / MinimapButtonButton (addon buttons gathered into one drawer).
 -- Everything is written from scratch against EverCore's helpers.
--- Blizzard's Edit Mode still owns where the minimap sits on screen.
+-- EverUI can own the cluster position while Blizzard keeps map interactions.
 --
 -- Files: Core (shared helpers, apply, setup), Map (shape, size, zoom),
 -- Info (zone, coordinates, difficulty, pings), Buttons (drawer),
@@ -14,6 +14,7 @@ _G.EverMaps = EM
 
 EM.defaults = {
     enabled = true,
+    managePosition = true,
     square = true,
     customSize = nil,      -- nil until NormalizeSize derives it from a legacy size
     size = 0,              -- legacy: 0 kept the client size
@@ -143,15 +144,31 @@ local function ApplyNow()
     local db = EM.db
     EM.NormalizeSize(db)
     EM.active = db.enabled and true or false
+    EM:ApplyPosition()
     EM:ApplyMap(db)
     EM:ApplyInfo(db)
     EM:ApplyButtons(db)
     EM:ApplyExtras(db)
 end
 
+function EM:ApplyPosition()
+    local L = EC.Layout
+    local root = _G.MinimapCluster or _G.Minimap
+    if not root then return end
+    if not self.active or not self.db.managePosition or L.editMode then
+        L:ReleaseNative(root, "EverMaps")
+        return
+    end
+    local cfg = self.db.position or L:CaptureNativePosition(root, "EverMaps", false)
+    if not cfg or not L:PlaceNative(root, cfg, "EverMaps", false) then return end
+    self.db.position = cfg
+    EC.Appearance:SetOwner(root, "EverMaps")
+    L:SetMoverLabel(root, "EverMaps - minimap")
+end
+
 function EM:Apply()
     if not self.db or not self.zone then return end
-    -- Edit Mode manages the minimap cluster, so geometry waits for combat to end.
+    -- The cluster can contain protected controls.
     return EC:ApplyWhenSafe("EverMaps", ApplyNow)
 end
 

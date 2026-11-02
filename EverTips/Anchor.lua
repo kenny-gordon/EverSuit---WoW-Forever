@@ -153,6 +153,16 @@ local function Position(tt, mode)
             (x + spec[2] * distance * uiScale) / scale,
             (y + spec[3] * distance * uiScale) / scale
     end
+    if db.screenPosition then
+        local cfg = db.screenPosition
+        local point, relativePoint = EC.SafeString(cfg.point), EC.SafeString(cfg.relPoint or cfg.point)
+        local x, y = Finite(cfg.x), Finite(cfg.y)
+        if not point or not relativePoint or not SCREEN_POINTS[point] or not SCREEN_POINTS[relativePoint] or not x or not y then
+            Warn("screen-position", "Invalid saved tooltip mover position; reset its screen offsets.")
+            return
+        end
+        return point, relativePoint, x * uiScale / scale, y * uiScale / scale
+    end
     local point = EC.SafeString(db.screenPoint)
     local x, y = Finite(db.screenX), Finite(db.screenY)
     if not point or not SCREEN_POINTS[point] or not x or not y
@@ -224,12 +234,14 @@ local function OnDefaultAnchor(tt, parent)
 end
 
 function ET:ApplyAnchorSettings()
+    self:ApplyScreenMover()
     if not managed then return end
     local tt = managed.tooltip
     if managed.pendingRelease then
         ReleaseAnchor(tt, managed.restorePoints)
         return
     end
+
     local mode = AnchorMode(managed.owner)
     if not CanMove(tt) or not mode or mode == "automatic" then
         ReleaseAnchor(tt, true)
@@ -240,6 +252,38 @@ function ET:ApplyAnchorSettings()
     managed.mode = mode
     Place(tt, point, relativePoint, x, y)
 end
+
+function ET:ApplyScreenMover()
+    local L = EC.Layout
+    if not self.active or self.db.anchor ~= "screen" then
+        if self.screenMover then L:Forget(self.screenMover); self.screenMover:Hide() end
+        return
+    end
+    if not self.screenMover then
+        self.screenMover = CreateFrame("Frame", "EverTipsScreenAnchor", UIParent)
+        self.screenMover:SetSize(160, 40)
+        EC.Appearance:SetOwner(self.screenMover, "EverTips")
+        L:SetMoverLabel(self.screenMover, "EverTips - fixed tooltip anchor")
+    end
+    local cfg = self.db.screenPosition or {
+        point = self.db.screenPoint, x = self.db.screenX, y = self.db.screenY,
+    }
+    if not SCREEN_POINTS[cfg.point] or not Finite(cfg.x) or not Finite(cfg.y) then
+        Warn("screen-mover", "Invalid tooltip anchor; reset its screen offsets before editing.")
+        L:Forget(self.screenMover)
+        self.screenMover:Hide()
+        return
+    end
+    L:Place(self.screenMover, cfg, true)
+    self.screenMover:Show()
+end
+
+EC.RegisterCallback(ET, "EverCore_MoverSaved", function(_, frame)
+    if frame == ET.screenMover then
+        ET.db.screenPosition = EC.Layout.owned[frame]
+        ET:ApplyAnchorSettings()
+    end
+end)
 
 function ET:InstallAnchorHooks()
     if not self.anchorHooked and type(_G.GameTooltip_SetDefaultAnchor) == "function" then

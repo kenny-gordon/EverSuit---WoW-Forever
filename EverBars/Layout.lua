@@ -176,6 +176,10 @@ local function ReleaseUnused(skipGridLayout)
         if entry.group and not entry.used then
             local progress = entry.group == "progress"
             entry.group = nil
+            if entry.moverPosition then
+                entry.moverPosition = nil
+                L:ReleaseNative(frame, "EverBars")
+            end
             ReleasePosition(frame, entry)
             entry.native.applying = true
             frame:SetScale(entry.scale)
@@ -564,8 +568,20 @@ local function NormalizeActionBar(bar, prefix, size, gap)
     end
     LayoutActionGrid(bar, gap)
     for _, state in ipairs(updating) do state.applying = nil end
-    -- Only size is managed: native anchors and panel-inset updates stay live.
-    L:ReleaseNative(bar, "EverBars")
+    if EB.db.manageSidePositions then
+        local name = bar:GetName()
+        EB.db.barPositions = EB.db.barPositions or {}
+        local cfg = EB.db.barPositions[name] or L:CaptureNativePosition(bar, "EverBars")
+        if cfg and L:PlaceNative(bar, cfg, "EverBars") then
+            EB.db.barPositions[name] = cfg
+            entry.moverPosition = true
+            EC.Appearance:SetOwner(bar, "EverBars")
+            L:SetMoverLabel(bar, "EverBars - " .. name)
+        end
+    else
+        entry.moverPosition = nil
+        L:ReleaseNative(bar, "EverBars")
+    end
 end
 
 local function WatchActionBar(bar)
@@ -587,12 +603,16 @@ function EB:ApplyLayout()
         SetRowVisibility(compact)
         local layoutTop = 0
         if active and (compact or db.manageProgress or db.styleProgress) then
-            if not self.layoutAnchor then self.layoutAnchor = CreateFrame("Frame", nil, UIParent) end
+            if not self.layoutAnchor then
+                self.layoutAnchor = CreateFrame("Frame", "EverBarsStack", UIParent, "SecureHandlerStateTemplate")
+                EC.Appearance:SetOwner(self.layoutAnchor, "EverBars")
+                L:SetMoverLabel(self.layoutAnchor, "EverBars - action and progress stack")
+            end
             local holder = self.layoutAnchor
             local size, gap, rowGap = EC.Px(db.buttonSize), EC.Px(db.buttonSpacing), EC.Px(db.rowSpacing)
             local width, height = 12 * size + 11 * gap, 0
             holder:SetSize(width, 1)
-            L:Place(holder, {point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = EC.Px(db.bottomOffset)})
+            L:Place(holder, db.position or {point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = EC.Px(db.bottomOffset)})
             holder:Show()
             if compact then
                 for i, spec in ipairs(rows) do
@@ -632,12 +652,17 @@ function EB:ApplyLayout()
                     end
                 end
             end
+            holder:SetHeight(math.max(1, height))
             if compact or db.manageProgress then
                 local _, _, _, _, bottom = holder:GetPoint()
+                local cfg = L.owned[holder]
+                local point = cfg.relPoint or cfg.point
+                if point:find("TOP") then bottom = bottom + UIParent:GetHeight() - height
+                elseif not point:find("BOTTOM") then bottom = bottom + (UIParent:GetHeight() - height) / 2 end
                 layoutTop = bottom + height
             end
         elseif self.layoutAnchor then
-            L.owned[self.layoutAnchor] = nil
+            L:Forget(self.layoutAnchor)
             self.layoutAnchor:Hide()
         end
         ReleaseUnused()
@@ -660,7 +685,7 @@ function EB:ApplyLayout()
         for region in pairs(layers) do Suppress(region, false) end
         SetRowVisibility(false)
         if self.layoutAnchor then
-            L.owned[self.layoutAnchor] = nil
+            L:Forget(self.layoutAnchor)
             self.layoutAnchor:Hide()
         end
         self.layoutApplying = nil
@@ -669,6 +694,13 @@ function EB:ApplyLayout()
         error(err)
     end
 end
+
+EC.RegisterCallback(EB, "EverCore_MoverSaved", function(_, frame)
+    if frame == EB.layoutAnchor then
+        EB.db.position = L.owned[frame]
+        EB:QueueLayout()
+    end
+end)
 
 hooksecurefunc(L, "SetInsets", function() if EB.ready then EB:QueueLayout() end end)
 EC.RegisterCallback(EB, "EverCore_MediaChanged", function(_, _, _, _, _, owner)

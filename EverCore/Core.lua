@@ -429,6 +429,7 @@ function EC:SetMoveMode(state, quiet)
     end
     if state and not self:CanEnterMoveMode() then return false end
     if not state and self.Layout then self.Layout:CancelMoves() end
+    if not state and self.Layout.SetMoverMode then self.Layout:SetMoverMode(false) end
     local count = 0
     for _, info in ipairs(self:GetModules()) do
         if info.setMoveMode and self:IsModuleReady(info) then
@@ -439,6 +440,9 @@ function EC:SetMoveMode(state, quiet)
                 geterrorhandler()(err)
             end
         end
+    end
+    if state and self.Layout.SetMoverMode then
+        count = count + self.Layout:SetMoverMode(true)
     end
     self.moveMode = state and count > 0
     if not quiet then
@@ -497,6 +501,7 @@ local function ShowHelp()
         { "/ever options",       "toggle the EverUI settings window (search, profiles, editors)" },
         { "/ever config",        "open the EverUI settings window" },
         { "/ever unlock",        "move mode for every installed module" },
+        { "/ever layout",        "open EverUI's own layout editor" },
         { "/ever lock",          "leave move mode" },
         { "/ever <module> help", "list a module's commands" },
         { "/ever probe",         "report which APIs exist on this client" },
@@ -533,7 +538,7 @@ SlashCmdList["EVERCORE"] = function(msg)
         EC.Options:Open()
     elseif cmd == "options" then
         EC.Options:Toggle()
-    elseif cmd == "unlock" then
+    elseif cmd == "unlock" or cmd == "layout" then
         EC:SetMoveMode(true)
     elseif cmd == "lock" then
         EC:SetMoveMode(false)

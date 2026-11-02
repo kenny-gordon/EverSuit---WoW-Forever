@@ -1,5 +1,7 @@
 if not EverPanel then return end
 local panel, layout = EverPanel, EverCore.Layout
+local ownMapPosition = EverMaps and EverMaps.db.managePosition
+if EverMaps then EverCore.Options:SetOption("EverMaps", "managePosition", false) end
 local function check(value, message) __checks = __checks + 1; assert(value, message) end
 local function near(a, b, message) check(math.abs(a - b) < 0.000001, message) end
 local function y(frame) local _, _, _, _, offset = frame:GetPoint(); return offset end
@@ -108,3 +110,4 @@ layout:SetInsets(20, 0)
 check(failing:GetNumPoints() == 1 and y(failing) == -10, "rejected layout changes restore native anchors")
 failing.SetPoint = setPoint
 layout:SetInsets(0, 0)
+if ownMapPosition then EverCore.Options:SetOption("EverMaps", "managePosition", true) end

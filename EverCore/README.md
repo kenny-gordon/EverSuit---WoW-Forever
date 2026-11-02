@@ -33,6 +33,7 @@ under the new names take precedence when both names are present.
 | `/ever config` | Open the EverUI settings window |
 | `/ever <module> options`, `/ever <module> config` | Open that addon's page in EverUI |
 | `/ever unlock`, `/ever lock` | Move mode for every installed module at once |
+| `/ever layout` | Open EverUI's own labeled layout selections (same as `/ever unlock`) |
 | `/ever <module> <cmd>` | Run a module command, e.g. `/ever heals bind shift-left spell Flash Heal` |
 | `/ever <module> help` | List a module's commands |
 | `/ever probe` | Report which APIs and frames exist on this client |
@@ -603,7 +604,10 @@ their previous visibility settings are saved and restored when layout is disable
 Existing saved EverBars layout choices are not overwritten.
 All eight standard action bars use the same button dimensions, effective scale
 and spacing while compact layout is enabled. Side bars and Action Bars 6–8 keep
-their native anchors, horizontal/vertical orientation, row count and visibility.
+their native anchors by default. **Position remaining action bars with EverUI**
+opts these bars into the owned editor, capturing their existing screen positions
+once and storing subsequent moves in the EverUI profile. Orientation, row count
+and visibility remain native.
 Native grid helpers lay them out; no action slots are replaced. Turning compact
 layout off restores each bar's native sizes, scales and spacing.
 Border thickness, icon/cooldown insets and label geometry are refreshed at the
@@ -666,10 +670,16 @@ Blizzard's combat/visibility layout passes do not put it back in the default spl
 stack. Edit Mode, disabling compact layout or disabling EverBars restores the
 original native record and frame-manager flag. Button labels are anchored to
 their own buttons rather than retaining native offsets.
-To move bars, use **Game Menu > Edit Mode** outside combat. Additional bars keep
-their edited positions with compact layout enabled. The selected centered bottom
-rows return to the compact stack when Edit Mode closes; disable **Use compact
-centered layout** to retain individual native positions for those rows.
+To move the compact action/progress/pet/stance stack, use `/ever layout` outside
+combat. Its labeled selection covers the full stack and saves a profile-backed
+anchor; refreshes and native layout changes do not recenter it. **Reset stack
+position**, or changing **Distance from bottom edge**, restores the centered
+bottom anchor. A custom stack anchor disables automatic stock unit-frame
+clearance; arrange those frames explicitly if they overlap. Side bars can join
+the same editor with the opt-in above.
+With that option off, use **Game Menu > Edit Mode** for additional native bars;
+disable **Use compact centered layout** to retain individual native positions
+for the bottom rows instead.
 Blizzard's **Lock Action Bars** option prevents dragging spells/items off
 buttons; it is not a bar-position lock.
 EverPanel's bottom inset moves the whole bar block once,
@@ -847,13 +857,34 @@ offsets. This does not resize `UIParent` or the game world, or forcibly move
 unregistered third-party addon frames. A native UI element anchored to another
 moved element follows that anchor rather than receiving a second offset.
 
-### EverUI mover lifecycle
-EverUI's `/ever unlock` previews and module-specific unlock commands use the same
+### EverUI layout editor and mover lifecycle
+Use `/ever layout` or `/ever unlock` to open EverUI's own editor: labeled
+selections cover active owned roots, with a **Lock** toolbar button and Escape
+to finish. Positions belong to the current EverUI profile, not Blizzard Edit
+Mode layouts. Open utility windows such as bags before moving them; hidden or
+disabled roots do not leave selections behind. Newly shown/registered roots
+join an already open editor. Existing module-specific unlock commands remain
+available.
+
+The editor covers unit/boss frames, healing grids, the standalone cast bar,
+chat dock, meter, bags, the compact bar/progress stack and minimap. EverMaps
+captures the current cluster position on first adoption; **Position minimap
+with EverUI** can be turned off to return to native positioning. Additional
+action bars are opt-in under EverBars. A fixed EverTips anchor joins when
+**Fixed screen position** is selected; cursor/default tooltip modes have no
+fixed mover. Editing its numeric screen anchor/offset controls replaces a
+dragged tooltip anchor. EverPanel stays edge-docked: select top/bottom and
+height in its settings so its space reservation remains meaningful.
+Nameplates remain attached to world units; micro/bag/vehicle/extra-action bars
+retain native placement. This is not a replacement secure action-button engine.
+
+EverUI's shared selections and module-specific unlock commands use the same
 drag lifecycle. Only a completed drop saves a position. Locking a mover, disabling
 its surface or entering native Edit Mode cancels an unfinished drag and restores
 the last configured anchor. Layout refreshes do not interrupt a drag in progress.
 Combat cancels active drags without saving them: unprotected windows stop
 immediately, while protected frames stop and restore their anchors after combat.
+Combat closes the shared editor; it does not reopen automatically afterwards.
 Closing bags still completes a normal out-of-combat drag before hiding the window.
 
 Deactivated unit/group frames, cast bars, bags and meter windows release layout
@@ -861,16 +892,35 @@ ownership, so later refreshes cannot reposition inactive pooled frames.
 Re-enabling a surface reuses its frame and registers its current settings again.
 This does not add LibEditMode or store EverUI positions in Blizzard layouts.
 
-Modules with movable roots use `EC.Layout:Place(frame, cfg, independent)` to claim
+Modules with movable roots use `EC.Layout:Place(frame, cfg, independent, savedCfg)` to claim
 ownership, `BeginMove(frame)` on drag start, and `FinishMove(frame)` on drag stop.
+`savedCfg` is optional: supply the profile table when `cfg` is a temporary
+rendered anchor (for example automatic unit-frame clearance). Shared selections
+save to that profile table rather than the temporary copy.
+`SetMoverLabel(frame, label, onMoved)` supplies a readable caption and optional
+existing drop handler for anchor-side/grid reflow; return false if saving fails.
+Without that handler, the editor uses `Save` directly. `EverCore_MoverSaved`
+fires with the root after a successful drop for module-specific refreshes.
 Save with `Layout:Save(frame, cfg)` only if `FinishMove` returns true. Use
 `CancelMoves(moduleName)` when locking a module and `Forget(frame)` when retiring
 a surface. The shared lifecycle handles hide/combat cancellation; protected
 configuration changes must still use `EC:ApplyWhenSafe`.
+Native roots can use `CaptureNativePosition(frame, owner, independent)` followed by
+`PlaceNative(frame, cfg, owner, independent)` outside combat. Both default to
+independent placement; pass false for panel-aware placement, as EverMaps does.
+This claims positioning, copies
+native system metadata without changing presets, and restores the original
+metadata/frame-manager flag on `ReleaseNative`. Secure children, scripts and
+bindings are not replaced.
 
 `node tests\run.js 'Mover lifecycle'` covers completed/cancelled drops, late
 drag-stop callbacks, combat deferral, native Edit Mode handoff and pooled
 ownership release/reacquisition.
+`node tests\run.js 'EverUI layout editor'` covers profile-backed drops, stack
+refresh/inset handling, group reflow, native ownership opt-outs, tooltip anchors,
+grid snapping, dynamic selections, toolbar closure and combat/native-editor
+handoff. Mocks do not prove physical dragging, inherited protection, taint,
+native manager behavior or rendering on Forever; verify these in game.
 
 ### WoW Forever native Edit Mode
 Ever detects native `EditMode.Enter`/`EditMode.Exit` callbacks when available and
@@ -886,6 +936,8 @@ finish, Ever reapplies the current panel reservation and replacement visibility;
 protected changes wait for combat to end.
 
 Blizzard presets control **Blizzard frames**, not Ever's independent positions.
+Docked chat now also restores its EverUI profile anchor and size on native
+editor exit; native moves/resizes are no longer imported into the dock profile.
 Ever never calls the native layout-save API or registers fake native system IDs.
 Close native Edit Mode before using `/ever unlock`, `/ef unlock` or `/eh unlock`.
 Use **Blizzard/Both** display when native frames should also remain visible

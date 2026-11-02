@@ -329,6 +329,8 @@ function M:GetName() return self.objectName end
 function M:GetObjectType() return self.kind end
 function M:IsForbidden() return self.forbidden or false end
 function M:IsProtected() return self.template ~= nil and self.template:find("Secure") ~= nil end
+function M:IsMovable() return self.movable or false end
+function M:SetMovable(state) protected(self); self.movable = state end
 function M:SetScript(event, fn) self.scripts[event] = fn end
 function M:SetID(id) self.id = id end
 function M:GetID() return self.id or 0 end
@@ -436,7 +438,7 @@ function M:SetUnitAura(unit, index, filter) self.auraTooltip = {unit, index, fil
 function M:SetUnitBuffByAuraInstanceID(unit, id) self.auraTooltip = {unit, id, "HELPFUL"} end
 function M:SetUnitDebuffByAuraInstanceID(unit, id) self.auraTooltip = {unit, id, "HARMFUL"} end
 function M:SetBackdrop() end
-for name in ([[SetFrameStrata SetToplevel SetClampedToScreen SetMovable EnableMouse EnableMouseWheel
+for name in ([[SetFrameStrata SetToplevel SetClampedToScreen EnableMouse EnableMouseWheel
     SetFixedFrameStrata SetFixedFrameLevel SetNormalFontObject SetHighlightFontObject SetPropagateKeyboardInput
     RegisterForDrag RegisterForClicks StartMoving StopMovingOrSizing SetTextInsets SetAutoFocus
     SetMaxLetters HighlightText SetMultiLine AddLine SetUnit SetHyperlink
