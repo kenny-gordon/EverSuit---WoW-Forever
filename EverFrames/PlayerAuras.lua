@@ -346,6 +346,24 @@ local function FollowMinimap()
 end
 PA.FollowMinimap = FollowMinimap
 
+-- Re-dock as soon as the layout or a module moves the minimap (top-bar insets,
+-- EverMaps setup, geometry changes); the OnUpdate check is only a fallback.
+local followQueued
+local function QueueFollow()
+    if followQueued then return end
+    followQueued = true
+    C_Timer.After(0, function()
+        followQueued = nil
+        FollowMinimap()
+    end)
+end
+PA.QueueFollow = QueueFollow
+hooksecurefunc(EC.Layout, "Refresh", QueueFollow)
+EC.RegisterCallback(PA, "EverCore_ModuleReady", QueueFollow)
+EC.RegisterCallback(PA, "EverCore_GeometryChanged", QueueFollow)
+EC:On("PLAYER_REGEN_ENABLED", QueueFollow)
+if _G.Minimap and _G.Minimap.HookScript then _G.Minimap:HookScript("OnSizeChanged", QueueFollow) end
+
 function EF:ApplyPlayerAuras()
     local cfg = self.db and self.db.playerAuras
     if not cfg then return end

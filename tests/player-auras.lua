@@ -104,6 +104,16 @@ PA.FollowMinimap()
 check(math.abs(buffs.points.TOPRIGHT.x - (300 - db.spacing)) < 0.001, "docked boxes follow the minimap")
 Minimap.GetLeft = mapLeft
 PA.FollowMinimap()
+-- A layout refresh (e.g. the top bar pushing the minimap down) re-docks at once
+local mapTop = Minimap.GetTop
+Minimap.GetTop = function() return 572 end
+L:Refresh(true)
+__advance()
+check(math.abs(buffs.points.TOPRIGHT.y - 572) < 0.001, "layout refresh re-docks the boxes without waiting for the timer")
+Minimap.GetTop = mapTop
+L:Refresh(true)
+__advance()
+check(math.abs(buffs.points.TOPRIGHT.y - 600) < 0.001, "boxes return with the minimap")
 -- Matching the minimap: same width, and the stacked pair spans its height
 local mapW, mapH = Minimap.width, Minimap.height
 Minimap:SetSize(160, 150)
