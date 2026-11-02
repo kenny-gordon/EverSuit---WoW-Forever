@@ -34,28 +34,38 @@ The flat house style used by Ever frames and the EverUI settings window.
 
 ### EverUI settings window
 
-- Title bar with the EverCore gear icon; draggable, `Esc` closes.
-- Sidebar: search box, **General**, **Profiles**, then each installed addon with
-  its icon. Unavailable addons are dimmed and explain why.
-- Pages: two-column, scrollable sections; controls disable with an explanation
-  when combat, conflicts, inheritance or a pending reload prevents them.
-- Search: every word must match across addon, category, label, description or
-  key; results show icon and path (`EverFrames > Party`) and jump to and
-  highlight the control.
+- Opaque window with a title bar (gear icon, breadcrumb, close); draggable,
+  resizable from the corner grip, `Esc` closes. Size and position are saved and
+  clamped to the screen.
+- Sidebar: persistent search box, then **Suite** (Suite defaults, Layout,
+  Profiles), **Modules** (each installed addon by name and icon; paused or
+  loading addons say so) and **Tools** (Advanced tools).
+- Pages: a category column for module pages with several categories, labelled
+  subgroups, common settings first and advanced settings behind **Show advanced
+  settings**. Disabled controls explain why. Narrow windows use one column
+  rather than smaller text.
+- Search: every word must match across module, category, label, description or
+  keywords; results show the path (`Unit frames > Player`) and jump to,
+  reveal and highlight the control. **Back to results** and clearing the search
+  restore context.
+- Footer: last change, combat-queued work and reload-required operations, with
+  **Reload UI** when needed.
 - Specialized inline editors: click-cast bindings, frame sections, data feeds.
 
 ## Blizzard style
 
 The stock Ace3 AceConfigDialog tree for players who prefer a Blizzard-like
-menu: Overview, Suite defaults and tools, Profiles, Find settings, and one group
-per addon with the same icons. Specialized editors open EverUI at the right
-place. The style choice affects only the settings menu, not the in-game frames.
+menu: Overview, Find settings, Suite defaults, Layout and movement, Profiles,
+one group per addon (same names and icons) and Advanced tools. Labels,
+descriptions, disabled reasons and status text match EverUI. Specialized editors
+open EverUI at the right place with **Back to Blizzard settings**. The style
+choice affects only the settings menu, not the in-game frames.
 
 ## Menus and commands
 
 | Entry | Opens |
 |---|---|
-| `/ever`, addon compartment, Options > AddOns > Ever Suite | The chosen style (General > Settings menu style, account-wide) |
+| `/ever`, addon compartment, Options > AddOns > Ever Suite | The chosen style (Suite defaults > Settings window, account-wide) |
 | `/ever options` | EverUI |
 | `/ever config` | Blizzard style |
 | `/ever <module> options` / `/ever <module> config` | That addon in EverUI / Blizzard style |

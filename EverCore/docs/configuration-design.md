@@ -21,25 +21,69 @@ legible controls, search-first navigation and visible inherited/override
 states. This is not a claim of feature parity, a code port, or a copy of their
 interfaces.
 
+## Design principle: intuitive by design
+
+A first-time player should be able to find a setting, understand its scope,
+change it, see the result and undo it without documentation. EllesmereUI, ElvUI
+and TukUI inform cohesion and polish; Z-Perl/SUF inform frame-setting
+organization; Platynator informs focused workflows. None of their interfaces are
+copied. EverUI keeps its own identity: flat opaque surfaces, readable text,
+restrained accents and consistent spacing. Ace3 is infrastructure only.
+
 ## Entry points and hierarchy
 
 - `/ever`, the addon compartment and **Options > AddOns > Ever Suite** open the
-  chosen style (account-wide, **General > Settings menu style**). `/ever options`
-  always opens EverUI; `/ever config` always opens the Blizzard style. Module
-  `options`/`config` subcommands open that addon in the respective menu.
-- Switching styles closes the visible menu and opens the other at the same addon.
-- EverUI navigation: search box, **General**, **Profiles**, then installed addons,
-  each with its TOC `IconTexture` (EverCore keeps the gear). The Blizzard tree
-  shows the same icons on its groups.
-- Search is case-insensitive and matches every entered word across addon,
-  category, label, description and setting key. EverUI lists up to 60 results;
-  choosing one opens the page, scrolls to and briefly highlights the control.
-- Each module reports readiness/conflict state and reload/combat/deferred state.
-  Settings that cannot safely run are disabled or hidden; protected frame work
-  continues to use the suite's safe-apply path.
-- Module **Appearance** controls are added alongside the existing module
-  settings. The status text distinguishes inherited suite values from local
-  overrides; local editors are disabled while inheriting.
+  chosen style (account-wide, **Suite defaults > Settings window**). `/ever
+  options` always opens EverUI; `/ever config` always opens the Blizzard style.
+  Module `options`/`config` subcommands open that addon in the respective menu.
+- Both styles share one hierarchy and one set of labels:
+  - **Suite defaults**: settings window, fonts and bar textures, colors and
+    surfaces, Blizzard UI scale.
+  - **Layout and movement**: move mode, grid snapping, positioning.
+  - **Profiles**: use, create, copy or reset profiles.
+  - **Modules**: one page per installed addon, shown by its friendly name and
+    TOC icon, with a paused/loading state when unavailable.
+  - **Advanced tools**: installed-module status and diagnostics, kept out of the
+    primary workflow.
+- EverUI groups the sidebar as Suite / Modules / Tools, shows a breadcrumb, and
+  remembers window size and position (clamped to the screen, with a resize grip).
+  Text uses ordinary-size fonts; narrow windows drop to one column rather than
+  shrinking text.
+- Module pages are split into task categories (each `header`), shown as a
+  category column when a page has two or more. `subheader` groups controls inside
+  a category. Options flagged `advanced` stay hidden until **Show advanced
+  settings** is enabled for that module; a note says how many are hidden.
+  `disabledReason` explains why a control is unavailable.
+- Search is persistent, case-insensitive and matches every word across labels,
+  descriptions, module titles, categories and keywords. Results show
+  "Module > Category > Group" paths. Choosing one (or Enter) opens the category,
+  reveals advanced settings if needed, scrolls to and highlights the control;
+  **Back to results** returns, and clearing search returns to the original page.
+  The Blizzard style has the same **Find settings** results.
+- Specialized editors (click bindings, frame sections, data feeds) are inline in
+  EverUI. From the Blizzard style they open EverUI with **Back to Blizzard
+  settings**.
+- The footer reports the last change, combat-queued work ("queued and apply when
+  combat ends") and reload-required operations with a **Reload UI** button. Combat
+  deferral still prints a single chat line; changes are not reported as applied
+  until they are.
+
+## Inheritance and resets
+
+Each module's **Appearance** category has an **Appearance source** choice:
+**Using suite appearance** or **Custom appearance**. While inheriting, the page
+shows the effective suite values and explains that the local editors are
+disabled because the module follows the suite. Changing one module never affects
+another module or the suite defaults.
+
+Reset scopes are distinct and labelled:
+
+| Action | Scope | Confirmation |
+|---|---|---|
+| **Reset local appearance** | One module's look; resumes suite inheritance | Click again |
+| Module layout resets (e.g. **Reset position**) | One module's positions only | Click again |
+| **Reset all <Module> settings** | Every setting of one module in the active profile | Click again; reload required |
+| **Reset active profile** (Profiles) | Every module in the active profile | Click again; reload required |
 
 ## Current module-menu review
 
@@ -48,8 +92,8 @@ structure, with concise UX observations and next refinements.
 
 | Menu | Current categories and controls | UX finding / recommendation |
 |---|---|---|
-| **EverCore — General / Suite defaults and tools** | Menu style, shared media, shared skin, Blizzard UI appearance, move mode/positioning, installed modules, diagnostics; separate **Profiles** page/tree. | Central place for suite defaults, module readiness and global tools. Account-wide/native controls are labelled as such; profile actions live only on Profiles. |
-| **EverFrames** | General; player cast bar; indicators and fading; class resources; separate Player, Target, Target of target, Pet, Focus, Focus target, Party, Raid and Boss sizing/health/cast/aura settings; unlock/preview/reset actions. | Comprehensive, but the long flat list is the heaviest module page. Keep owner-dependent Party/Raid options hidden with an explanation when another provider owns those frames; consider collapsible frame groups and stable search paths. |
+| **EverCore — Suite defaults, Layout, Profiles, Advanced tools** | Menu style, shared media, colors and surfaces, Blizzard UI scale; move mode/positioning on Layout; installed modules and diagnostics on Advanced tools; separate **Profiles** page. | Central place for suite defaults, module readiness and global tools. Account-wide/native controls are labelled as such; profile actions live only on Profiles. |
+| **EverFrames** | General; player cast bar; indicators and fading; class resources; separate Player, Target, Target of target, Pet, Focus, Focus target, Party, Raid and Boss sizing/health/cast/aura settings; unlock/preview/reset actions. | Largest page, now split into one category per frame so only one frame's settings show at a time; search paths name the frame. Owner-dependent Party/Raid options stay hidden with an explanation when another provider owns those frames. |
 | **EverHeals** | General and Blizzard-frame visibility; Party/Raid grid sizing, orientation, growth, health color and highlights; click-casting editor; unlock/reset actions. | The custom binding editor is appropriately specialized. Preserve the party-versus-raid scope in labels/search results and explain provider ownership when a grid is unavailable. |
 | **EverPlates** | Coloring (threat, target), size (width, height, name size), refresh action. | Short, focused page; clarify which changes are live and keep threat/target semantics independent of visual overrides. |
 | **EverTips** | General; Fonts; Unit health; reskin action. | Compact, task-oriented grouping. Explicitly label native tooltip health content as preserved and distinguish shared font selection from module-local font sizing. |
@@ -61,7 +105,7 @@ structure, with concise UX observations and next refinements.
 | **EverChat** | Chat windows; tabs/edit box; text, font, channels and timestamps; keywords; layout/history and copy/reset/clear actions. | Richest text-focused page. Keep destructive history actions separate and confirmed; search should find both keyword highlighting and sound settings. |
 
 Every installed module with a saved configuration also gets the shared
-**Appearance** section: suite-inherit toggle, palette, accent, font family, bar
+**Appearance** category: Appearance source, palette, accent, font family, bar
 texture, surface opacity, and **Reset local appearance**. Reset erases only that
 module's visual overrides and resumes suite inheritance; gameplay and layout
 settings remain untouched.
@@ -130,6 +174,5 @@ client UI scales; profile-lock and safe-reload behavior; appearance refresh
 across factory-created surfaces in combat; module pages under missing, paused and
 conflicting-addon states; icon availability for every TOC `IconTexture`.
 
-**Roadmap ideas (not implemented):** visual previews, collapsible frame groups
-for EverFrames, per-window/per-surface overrides, advanced font weight/outline
+**Roadmap ideas (not implemented):** visual previews, per-window/per-surface overrides, advanced font weight/outline
 controls, profile import/export strings and richer migration diagnostics.

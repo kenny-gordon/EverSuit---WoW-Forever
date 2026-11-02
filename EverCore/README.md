@@ -46,16 +46,32 @@ the chosen menu style.
 ## Settings menus
 
 One settings model drives two interchangeable menu styles. Choose between them
-under **General > Settings menu style**; the choice is account-wide.
+under **Suite defaults > Settings window > Settings menu style**; the choice is
+account-wide. Both styles show the same pages, labels, descriptions and actions.
 
-- **EverUI** (default) is the suite's flat window: a sidebar with search,
-  **General**, **Profiles** and one entry per installed addon, each with the
-  icon from its TOC `IconTexture`. Search matches every word against setting
-  names, descriptions, categories and addon names; choosing a result opens the
-  page and highlights the control. Dense editors (click bindings, frame sections,
-  data feeds) render inline.
-- **Blizzard** uses the stock Ace3 dialog (AceConfigDialog) with the same tree,
-  icons, **Find settings** and profile actions. Specialized editors open in EverUI.
+- **EverUI** (default) is the suite's flat, opaque window. Its sidebar is
+  grouped into **Suite** (Suite defaults, Layout, Profiles), **Modules** (one
+  entry per installed addon, with its name and TOC `IconTexture`) and **Tools**
+  (Advanced tools). Module pages with several categories show a category column;
+  a breadcrumb shows where you are. The window remembers its size and position
+  and stays on screen.
+- **BlizzardUI** uses the stock Ace3 dialog (AceConfigDialog) with the same
+  tree, **Find settings** and profile actions. Specialized editors (click
+  bindings, frame sections, data feeds) open in EverUI with a **Back to Blizzard
+  settings** button.
+
+Search stays at the top of EverUI. It matches every word against labels,
+descriptions, categories, module names and familiar terms. Each result shows its
+module and category path; choosing one (or pressing Enter for the first result)
+opens that category, reveals advanced settings if needed and highlights the
+control. **Back to results** returns to the search, and clearing the search
+returns to the page you started on.
+
+Common settings come first. Rarely needed controls are marked advanced and stay
+hidden until **Show advanced settings** is turned on for that module. Disabled
+controls explain why in their description. The footer reports the last change,
+changes queued until combat ends and operations that need a reload, with a
+**Reload UI** button when one is pending.
 
 Switching styles closes one menu and opens the other at the same addon.
 `/ever options` and `/ever config` always open EverUI and the Blizzard style
@@ -71,8 +87,8 @@ Profile switching/copy/reset still requires a reload because active modules hold
 their configuration tables. An unsupported future schema stops initialization
 with a diagnostic rather than overwriting the saved version.
 
-Both menus separate suite defaults (**General** in EverUI, **Suite defaults and
-tools** in the Blizzard style) and **Profiles** from each installed addon.
+Both menus separate **Suite defaults**, **Layout and movement**, **Profiles**,
+each installed addon and **Advanced tools** (installed modules, diagnostics).
 Existing frame sections, display modes, aura settings and layout controls remain
 available in both.
 
@@ -80,10 +96,16 @@ Every addon has an **Appearance** section:
 
 - By default, palette, accent, surface opacity, font family and bar texture
   inherit the suite defaults.
-- **Override suite appearance** enables local editors for just that addon.
+- **Appearance source** switches one addon between **Using suite appearance**
+  and **Custom appearance**. While inheriting, the page shows the effective suite
+  values and explains why the local editors are disabled.
   Layout, behavior and existing per-frame font sizes remain independent either way.
-- First enabling an override copies the current effective look. Turning it off
-  returns to the suite without erasing local choices; turning it on restores them.
+- First choosing **Custom appearance** copies the current effective look.
+  Returning to the suite keeps local choices; choosing Custom again restores them.
+- Each module page ends with a **Reset** section. **Reset local appearance**
+  affects only that addon's look; **Reset all <addon> settings** (confirmed,
+  reload required) affects only that addon in the active profile. Layout reset
+  buttons restore positions only. Profile resets live on **Profiles**.
 - Shared factories propagate explicit module ownership to their child text,
   bars and cosmetic regions. Native surfaces are assigned explicitly, not by
   guessing which addon last reparented them.
@@ -154,7 +176,7 @@ and apply immediately". Frames, grids, nameplates, tooltips, bags, the panel
 and suite-wide font/texture choices are reconfigured in place. Optional surfaces
 are created on first use and reused on subsequent changes.
 
-EverCore's **General** page (**Suite defaults and tools** in the Blizzard style)
+EverCore's **Suite defaults** page
 includes Inter and Blizzard's built-in fonts, several
 Blizzard status-bar textures, and LibSharedMedia choices from any installed
 provider. The selected
@@ -179,9 +201,9 @@ from the shared sound catalogue. **Default** retains the whisper alert and
 **None** is silent. Missing providers or playback failures are reported rather
 than silently substituting another alert. Other modules do not add sounds.
 
-Under **General > Shared skin**, palettes and accents apply across the suite, and
+Under **Suite defaults > Colors and surfaces**, palettes and accents apply across the suite, and
 **Surface opacity** adjusts shared Ever backgrounds from 35% to fully opaque
-without changing text or gameplay colors. Under **General > Move mode**, enable
+without changing text or gameplay colors. Under **Layout > Move mode**, enable
 **Snap dragged frames to grid** and choose 8–64 UI points of spacing. This
 rounds saved anchor offsets and moves each dropped frame onto that position;
 snapping is off by default. It applies to movable addon surfaces that save
@@ -579,7 +601,7 @@ From the AddOns folder, run `npm test` in `tests`. The simulator exercises
 standalone modules, module combinations, settings migrations, combat deferrals,
 Edit Mode, information display modes, selected missing-API cases, competing
 addons, and LibDataBroker and Masque integration. For the 0.1.0 baseline, the
-suite passed 61 scenarios and 384,203 checks, with Lua 5.1 syntax validation passing
+suite passed 62 scenarios and 398,077 checks, with Lua 5.1 syntax validation passing
 for 73 addon and embedded-library files. These are mocked regression results;
 they do not replace real-client testing for taint, rendering, persistence, or
 WoW: Forever API compatibility.
@@ -601,15 +623,15 @@ or layout. Existing settings, secure click actions and independent module
 installation remain unchanged.
 
 ### Shared skins
-Under `/ever` > **Suite defaults and tools > Shared skin**, choose a
+Under `/ever` > **Suite defaults > Colors and surfaces**, choose a
 **Charcoal**, **Slate** or
 **Midnight** palette and a **Gold**, **Cyan**, **Teal** or **Violet** accent.
 **Charcoal/Gold** is the default: flat near-black surfaces with warm gold
 accents. Existing saved skin choices are preserved; select Charcoal and Gold
-in Shared skin to switch an existing profile.
+under Colors and surfaces to switch an existing profile.
 
 The suite font applies to inheriting Ever modules, including modules installed
-individually with EverCore; local appearance overrides select an independent
+individually with EverCore; a module set to **Custom appearance** selects an independent
 font family. **Restyle Blizzard shared fonts**
 is an opt-in setting for Blizzard's standard shared font objects; it also
 affects third-party text that inherits those objects, but not addon text that

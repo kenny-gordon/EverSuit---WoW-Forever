@@ -20,13 +20,18 @@ text remains in git history at those commits.
 
 ## 2. Validation evidence
 
-- `npm --prefix tests test`: **61 scenarios / 384,203 checks** passing, with
+- `npm --prefix tests test`: **62 scenarios / 398,077 checks** passing, with
   **73** addon and embedded-library Lua files parsing as Lua 5.1, and every TOC
   validated for `Version: 0.1.0` and an `Interface\Icons\...` `IconTexture`.
 - Coverage includes module combinations and standalone loads, migrations,
   first-run and future-schema startup, combat deferral, Edit Mode, competing
   addons, Masque/LibDataBroker, all-module appearance inheritance, real
   AceConfigDialog navigation and both menu styles in the UI mock.
+- `tests/settings-journeys.lua` walks the settings user journeys in the mock:
+  find and change a setting, switch appearance source without affecting other
+  modules, search to a (possibly advanced) control and back, the Blizzard editor
+  round trip, combat-queued and reload-required feedback, resize/clamp and
+  scoped module resets.
 - **Limits:** the harness is a mocked client. There is no live WoW: Forever or
   UIForever run of this baseline, no combat/taint sign-off and no measured
   CPU/FPS/memory benchmark. Embedded libraries were reviewed as integration
