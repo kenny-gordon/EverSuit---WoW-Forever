@@ -42,6 +42,8 @@ for (const addon of modules) {
     for (const match of code.matchAll(foreign)) {
       if (match[1] !== addon) throw new Error(`${addon}\\${file} references ${match[0]}; use EverCore events or EC.Layout shared values`);
     }
+    // Secret-value checks go through EverCore's helpers so one place tracks client changes.
+    if (/\bissecretvalue\b/.test(code)) throw new Error(`${addon}\\${file} calls issecretvalue; use EC.IsSecret/SafeNumber/SafeString`);
   }
 }
 console.log(`Module boundaries: ${modules.length} modules isolated`);

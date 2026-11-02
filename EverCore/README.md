@@ -949,6 +949,10 @@ EC.Cleaner:Hide("player")                                    -- hide the Blizzar
 local hp = EC.SafeNumber(UnitHealth("player"), 0)            -- secret-value safe
 EC:PrintAs("EverFrames", "Positions reset.")                 -- tagged chat line
 ```
+Check restricted values only with `EC.IsSecret`, `EC.SafeNumber` and
+`EC.SafeString`; the test runner rejects direct `issecretvalue` calls in
+modules so client changes are handled in one place. Pass secret values
+straight to native widgets (`SetValue`, `SetText`) instead of comparing them.
 
 Use the shared role tables in `EC.Skin.colors` for theme-aware surfaces.
 `EC.Skin.ColorTexture(texture, color)` and `EC.Skin.TextColor(text, color)`
