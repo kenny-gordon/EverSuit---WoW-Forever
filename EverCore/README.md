@@ -510,14 +510,22 @@ replacing it, and each one depends only on EverCore. Settings live under
   Large inventories, custom sizes, or smaller displays may still need a
   different position.
 - **EverMaps** (BasicMinimap/HidingBar style) squares the minimap with a flat
-  border, adds wheel zoom, colored zone text, optional coordinates, and collects
-  LibDBIcon buttons into a drawer. Addon buttons already moved into the drawer
-  return to their original minimap only after a UI reload if collection is
-  stopped or EverMaps is disabled.
+  border, adds wheel zoom, colored zone text, optional coordinates (0–2
+  decimals, replacing the client's own readout), a flat instance difficulty
+  badge such as `40` or `10H`, and collects LibDBIcon buttons into a drawer.
+  The drawer keeps buttons sorted, leaves no gaps for hidden ones, opens away
+  from the nearest screen edge, closes with Escape and can flatten button art.
+  Other addons' buttons can be collected too (opt-in; map pins are skipped).
+  EverMaps leaves buttons alone when HidingBar or MinimapButtonButton is
+  loaded. A custom map size is a separate switch, so the client size stays the
+  default. Addon buttons already moved into the drawer return to their
+  original minimap only after a UI reload if collection is stopped or
+  EverMaps is disabled. See `docs/evermaps-audit.md`.
   - **Minimap extras** follow [SexyMap](https://github.com/funkydude/SexyMap),
     [BasicMinimap](https://github.com/funkydude/BasicMinimap) and
     [ElvUI](https://github.com/tukui-org/ElvUI)'s minimap. Right-click opens the
-    tracking menu and middle-click opens the calendar. The tracking and calendar
+    tracking menu and middle-click opens the calendar (both ignored in combat).
+    The tracking and calendar
     buttons are hidden only when those clicks can replace them. In the same way,
     the zoom buttons are hidden only while the mouse wheel can zoom. The world
     map button is hidden only while the flat zone text is on. Like Blizzard's
@@ -526,7 +534,9 @@ replacing it, and each one depends only on EverCore. Settings live under
     sits in the bottom-right corner. Other players' pings show their class-colored
     name for three seconds. The map zooms back out 10 seconds after you zoom (set
     0 to turn this off). The minimap clock can be hidden because EverPanel shows
-    one. Every change is undone when its option is turned off.
+    one, and so can WoW: Forever's day/night badge. Every change is undone when
+    its option is turned off, and hidden Blizzard parts come back in the state
+    the client last asked for.
 - **EverChat** (Glass/Prat style) flattens chat windows, tabs and the edit box,
   shortens channel names, turns URLs into copyable links, adds `/ech copy`,
   colors links with the shared accent, adds sticky party/raid/guild/whisper/channel

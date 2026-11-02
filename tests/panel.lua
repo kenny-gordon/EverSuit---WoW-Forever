@@ -144,10 +144,13 @@ item("location").tooltip(function(left, right) lines[#lines + 1] = left .. (righ
 check(not table.concat(lines):find("Coordinates", 1, true), "both map coordinates must be readable")
 C_Map = oldMap
 
-local oldGuild, oldCount, oldRoster, oldNow = __guild, GetNumGuildMembers, GetGuildRosterInfo, __now
+local oldGuild, oldCount, oldRoster, oldNow, oldMOTD =
+    __guild, GetNumGuildMembers, GetGuildRosterInfo, __now, GetGuildRosterMOTD
 local oldRequestGuild, requests = GuildRoster, 0
+local motd = "Initial message"
 __guild = "Panel test guild"
 GetNumGuildMembers = function() return 30, 30, 28 end
+GetGuildRosterMOTD = function() return motd end
 GetGuildRosterInfo = function(i)
     return "Member" .. i, "", 1, 60, "Mage", "Zone", "", "", true, 0, "MAGE"
 end
@@ -163,9 +166,14 @@ check(requests == 1, "guild roster requests are throttled on repeated hover")
 __now = __now + 16
 enter("guild")
 check(requests == 2, "guild roster requests resume after throttle interval")
+motd = "Updated message"
+__fire("GUILD_MOTD")
+check(table.concat(GameTooltip.lines, "\n"):find("Updated message", 1, true),
+    "hovered guild details refresh when the message of the day changes")
 leave("guild")
-__guild, GetNumGuildMembers, GetGuildRosterInfo, __now = oldGuild, oldCount, oldRoster, oldNow
-GuildRoster = oldRequestGuild
+__guild, GetNumGuildMembers, GetGuildRosterInfo, __now, GetGuildRosterMOTD =
+    oldGuild, oldCount, oldRoster, oldNow, oldMOTD
+GuildRoster, motd = oldRequestGuild, nil
 local oldNum, oldOnline, oldInfo = C_FriendList.GetNumFriends, C_FriendList.GetNumOnlineFriends,
     C_FriendList.GetFriendInfoByIndex
 C_FriendList.GetNumFriends = function() return 30 end
@@ -183,6 +191,17 @@ end
 check(enter("friends"):find("|cff40c7ebLocalized friend", 1, true), "localized friend classes resolve to class colors")
 leave("friends")
 LOCALIZED_CLASS_NAMES_MALE = oldLocalized
+C_FriendList.GetFriendInfoByIndex = function()
+    return {name = "Updated friend", connected = true, className = "Mage", area = "New area"}
+end
+enter("friends")
+C_FriendList.GetFriendInfoByIndex = function()
+    return {name = "Moved friend", connected = true, className = "Mage", area = "New area"}
+end
+__fire("BN_FRIEND_INFO_CHANGED")
+check(table.concat(GameTooltip.lines, "\n"):find("Moved friend", 1, true),
+    "hovered friend details refresh when account info changes")
+leave("friends")
 C_FriendList.GetNumFriends, C_FriendList.GetNumOnlineFriends, C_FriendList.GetFriendInfoByIndex =
     oldNum, oldOnline, oldInfo
 

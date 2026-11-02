@@ -147,7 +147,8 @@ run did not establish an EverPanel regression.
    anchor drift, settings defer together and window clicks cannot taint.
 5. Hover gold while earning/spending, guild while roster data arrives, and
    friends while presence changes. Verify updated details, bounded lists,
-   localized class colors and no tooltip ownership theft.
+   localized class colors, guild-message/friend-info refreshes and no tooltip
+   ownership theft.
 6. Exercise real LDB publishers using each tooltip method, both click buttons,
    delayed loading and failing callbacks. Hide the feed/bar during hover.
 7. Portal/hearth/taxi between zones, inspect instances with unavailable map
