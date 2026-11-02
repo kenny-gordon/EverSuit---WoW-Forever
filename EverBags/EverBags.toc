@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: EverBags
-## Notes: Flat one-window inventory for the Ever Suite: search, sort, junk selling, item levels and bag bar.
+## Notes: EverUI flat one-window inventory: search, sort, protected junk selling, item levels and bag bar.
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore

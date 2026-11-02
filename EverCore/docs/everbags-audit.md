@@ -75,6 +75,17 @@ bar*, *Sell junk automatically* (off by default), *Sort right to left* (only
 when the API exists), and a *Sell junk* button. New command: `/eb selljunk`.
 Combuctor and OneBag3 were added to the conflict list.
 
+## Safe follow-up improvements
+
+- The footer now counts individual items and occupied stacks from the currently
+  displayed slots. It uses the already-bound slot data, so it adds no container
+  API reads during redraws.
+- Quiver/ammo-pouch and soul-bag tooltips show their contained ammo or shard
+  totals.
+- `/eb protect <itemID>` toggles saved junk-sale protection by item ID. Quest
+  items are automatically excluded. Both protections are checked again at the
+  moment each delayed sale is attempted, not only when the sale list is built.
+
 ## Deferred
 
 - **Bank window.** On classic, bank slot `-1` needs its own item template and
@@ -102,6 +113,8 @@ Combuctor and OneBag3 were added to the conflict list.
 - Cooldown, lock and search events that do not rebuild.
 - Bag bar focus dimming and hiding.
 - The keyring toggle.
+- Footer item and stack totals, plus ammo and soul-bag tooltip counts.
+- Junk protection and quest-item sale protection.
 
 The free-slot contract changed from `6/12` to `5/10` because bag 5 is no longer
 counted.

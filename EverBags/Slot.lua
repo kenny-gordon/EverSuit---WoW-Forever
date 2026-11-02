@@ -298,11 +298,17 @@ function EB:UpdateCooldown(s)
     end
 end
 
+function EB:QuestInfo(bag, slot)
+    if not C_Container.GetContainerItemQuestInfo then return nil end
+    local ok, qi = pcall(C_Container.GetContainerItemQuestInfo, bag, slot)
+    if not ok or type(qi) ~= "table" or not (qi.isQuestItem or qi.questID) then return nil end
+    return qi
+end
+
 local function UpdateQuest(s, bag, slot)
     s.EverQuest:Hide()
-    if not C_Container.GetContainerItemQuestInfo then return false end
-    local ok, qi = pcall(C_Container.GetContainerItemQuestInfo, bag, slot)
-    if not ok or type(qi) ~= "table" or not (qi.isQuestItem or qi.questID) then return false end
+    local qi = EB:QuestInfo(bag, slot)
+    if not qi then return false end
     if qi.questID and not qi.isActive then
         s.EverQuest:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew")
     else

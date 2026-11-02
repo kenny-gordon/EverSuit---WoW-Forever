@@ -23,6 +23,29 @@ function EB:CanReverseSort()
     return C_Container ~= nil and C_Container.SetSortBagsRightToLeft ~= nil
 end
 
+function EB:IsJunkProtected(itemID)
+    local protected = EB.db and EB.db.protectedJunk
+    return type(protected) == "table" and protected[itemID] == true
+end
+
+function EB:ToggleJunkProtection(itemID)
+    itemID = tonumber(itemID)
+    if not itemID or itemID < 1 or itemID % 1 ~= 0 then
+        EC:PrintAs("EverBags", "Use /eb protect <itemID> with a valid item ID.")
+        return false
+    end
+    EB.db.protectedJunk = type(EB.db.protectedJunk) == "table" and EB.db.protectedJunk or {}
+    local protected = EB.db.protectedJunk
+    protected[itemID] = not protected[itemID] and true or nil
+    local state = protected[itemID] == true
+    EC:PrintAs("EverBags", string.format("Item %d junk protection %s.", itemID, state and "enabled" or "disabled"))
+    if EB.window and EB.window:IsShown() then
+        EB:UpdateHeader()
+        EB:UpdateSlots()
+    end
+    return state
+end
+
 function EB:Sort()
     local sort = SortAPI()
     if not sort then
@@ -55,7 +78,8 @@ function EB:JunkList()
     for _, bag in ipairs(EB.BAGS) do
         for slot = 1, EB.SlotCount(bag) do
             local info = EB:GetItemInfo(bag, slot)
-            if info and info.quality == 0 and not info.hasNoValue and not info.isLocked then
+            if info and info.quality == 0 and not info.hasNoValue and not info.isLocked
+                and not EB:IsJunkProtected(info.itemID) and not EB:QuestInfo(bag, slot) then
                 list[#list + 1] = { bag = bag, slot = slot, itemID = info.itemID, value = SellPrice(info) }
             end
         end
@@ -108,7 +132,8 @@ function EB:SellJunk(auto)
         end
         -- The bag may have changed since the list was made; sell only the same item.
         local info = EB:GetItemInfo(entry.bag, entry.slot)
-        if info and info.itemID == entry.itemID and info.quality == 0 and not info.isLocked then
+        if info and info.itemID == entry.itemID and info.quality == 0 and not info.isLocked
+            and not EB:IsJunkProtected(info.itemID) and not EB:QuestInfo(entry.bag, entry.slot) then
             local ok = pcall(C_Container.UseContainerItem, entry.bag, entry.slot)
             if ok then
                 EB.selling.sold = EB.selling.sold + 1

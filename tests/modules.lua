@@ -263,6 +263,7 @@ if EverBags and EverBags.ready and EverBags.window then
     Bags:Rebuild()
     local ore = window.pool[0][1]
     check(ore.EverCount:GetText() == "5" and ore.EverJunk:IsShown(), "stack counts and junk markers show")
+    check(window.items:GetText() == "5 items / 1 stack", "the footer counts items and occupied stacks")
     check(window.free:GetText() == "5/10 free", "free slots show in the footer: " .. window.free:GetText())
     check(window.money:GetText() == "12g 34s 56c", "money shows in the footer: " .. tostring(window.money:GetText()))
     window.search:SetText("ore")
@@ -297,7 +298,24 @@ if EverBags and EverBags.ready and EverBags.window then
     check(Bags:BagKind(4).kind == "herb" and herb.EverTint:IsShown(), "profession bags are recognized and tinted")
     check(not window.pool[3][1].EverTint:IsShown(), "general bags are not tinted")
     check(window.free:GetText() == "4/8 free", "special bags are excluded from free slots: " .. window.free:GetText())
+
+    -- Ammo and soul bag tooltips include their item totals.
+    local bagInfo = C_Container.GetContainerItemInfo
+    C_Container.GetContainerItemInfo = function(bag, s)
+        if bag == 4 and s == 1 then return {iconFileID = 1, itemID = 123, quality = 1, stackCount = 6} end
+        return bagInfo(bag, s)
+    end
+    C_Container.GetContainerNumFreeSlots = function(bag) return 1, bag == 4 and 0x0001 or 0 end
+    Bags:Rebuild()
+    window.bagBar.buttons[5].scripts.OnEnter(window.bagBar.buttons[5])
+    check(table.concat(GameTooltip.lines, " "):find("Ammo: 6", 1, true), "quiver tooltip shows ammo count")
+    C_Container.GetContainerNumFreeSlots = function(bag) return 1, bag == 4 and 0x0004 or 0 end
+    Bags:Rebuild()
+    window.bagBar.buttons[5].scripts.OnEnter(window.bagBar.buttons[5])
+    check(table.concat(GameTooltip.lines, " "):find("Soul shards: 6", 1, true), "soul bag tooltip shows shard count")
+    C_Container.GetContainerItemInfo = bagInfo
     C_Container.GetContainerNumFreeSlots = freeSlots
+    Bags:Rebuild()
 
     -- Collapsing empty slots keeps one droppable slot that shows the free count.
     Bags.db.compact, Bags.db.collapseEmpty = true, true
@@ -316,13 +334,31 @@ if EverBags and EverBags.ready and EverBags.window then
     check(not window.junk:IsShown(), "the junk button stays hidden away from merchants")
     __fire("MERCHANT_SHOW")
     check(window.junk:IsShown(), "the junk button appears at merchants when there is junk")
+    Bags.db.protectedJunk = {}
+    if EC.Database.pendingReload then
+        Bags:ToggleJunkProtection(2771)
+    else
+        EC:RunModuleCommand("EverBags", "protect 2771")
+    end
+    check(Bags:IsJunkProtected(2771) and Bags:CountJunk() == 1,
+        "protected item IDs are excluded from junk selling")
+    check(not Bags:ToggleJunkProtection(2771) and Bags:CountJunk() == 2,
+        "junk protection toggles off")
+    local questInfo = C_Container.GetContainerItemQuestInfo
+    C_Container.GetContainerItemQuestInfo = function(bag, s)
+        if bag == 0 and s == 1 then return {isQuestItem = true} end
+    end
+    check(Bags:CountJunk() == 1, "quest items are excluded from junk selling")
+    C_Container.GetContainerItemQuestInfo = questInfo
     local sold = {}
     C_Container.UseContainerItem = function(bag, s) sold[#sold + 1] = bag * 10 + s end
     check(Bags:SellJunk() == 2 and #sold == 1, "junk sells one item at a time")
     check(Bags:SellJunk() == 0, "a second sale cannot start while one runs")
+    Bags:ToggleJunkProtection(2772)
     __advance()
     __advance()
-    check(#sold == 2 and Bags.selling == nil, "every junk item is sold, then selling ends")
+    check(#sold == 1 and Bags.selling == nil, "protection is rechecked before a delayed sale")
+    Bags:ToggleJunkProtection(2772)
     sold = {}
     Bags:SellJunk()
     __fire("MERCHANT_CLOSED")

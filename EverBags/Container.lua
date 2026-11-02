@@ -49,13 +49,42 @@ end
 ---------------------------------------------------------------------------
 -- Footer and header state
 ---------------------------------------------------------------------------
+local function BagItemTotals(bag)
+    local items, stacks = 0, 0
+    local slots = {}
+    if EB.window then
+        if bag == nil then
+            slots = EB.window.slots
+        else
+            for _, slot in pairs(EB.window.pool[bag] or {}) do slots[#slots + 1] = slot end
+        end
+    end
+    for _, slot in ipairs(slots) do
+        local info = slot.everInfo
+        if info then
+            items = items + (tonumber(info.stackCount) or 1)
+            stacks = stacks + 1
+        end
+    end
+    return items, stacks
+end
+
 -- Widest content the header and footer need, so text never overlaps.
 local function MinWidth(f)
     local header = f.title:GetStringWidth() + UI.Snap(70) + f.sort:GetWidth() + f.close:GetWidth() + Px(36)
     if f.junk:IsShown() then header = header + f.junk:GetWidth() + Px(4) end
-    local footer = f.free:GetStringWidth() + f.money:GetStringWidth() + Px(32)
+    local footer = f.free:GetStringWidth() + f.items:GetStringWidth() + f.money:GetStringWidth() + Px(42)
     if f.bagBar:IsShown() then footer = footer + f.bagBar:GetWidth() + Px(6) end
     return math.max(Px(MIN_WIDTH), header, footer)
+end
+
+function EB:UpdateItemCount()
+    local f = EB.window
+    if not f then return end
+    local items, stacks = BagItemTotals(nil)
+    f.items:SetText(string.format("%d %s / %d %s", items, items == 1 and "item" or "items",
+        stacks, stacks == 1 and "stack" or "stacks"))
+    if f:GetWidth() < MinWidth(f) then EB:Layout() end
 end
 
 function EB:UpdateFooter()
@@ -64,6 +93,7 @@ function EB:UpdateFooter()
     local free, total = EB:FreeSlots()
     f.free:SetText(string.format("%d/%d free", free, total))
     f.money:SetText(Money())
+    EB:UpdateItemCount()
     if f:GetWidth() < MinWidth(f) then EB:Layout() end
 end
 
@@ -150,6 +180,11 @@ local function BagButtonEnter(self)
         local ok, nf = pcall(C_Container.GetContainerNumFreeSlots, self.bag)
         GameTooltip:AddLine(string.format("%d/%d free%s", ok and tonumber(nf) or 0, n,
             kind and (" - " .. kind.label) or ""), 0.8, 0.8, 0.8)
+        if kind and (kind.kind == "ammo" or kind.kind == "soul") then
+            local items = BagItemTotals(self.bag)
+            local label = kind.kind == "soul" and "Soul shards" or "Ammo"
+            GameTooltip:AddLine(string.format("%s: %d", label, items), 0.8, 0.8, 0.8)
+        end
         if self.bag ~= 0 then
             GameTooltip:AddLine("Drag to swap bags outside combat.", 0.6, 0.6, 0.6, true)
         end
@@ -297,9 +332,11 @@ function EB:CreateWindow()
     f.bagBar = CreateBagBar(f)
 
     local free = UI.Text(f, "", 11, UI.colors.muted)
+    local items = UI.Text(f, "", 11, UI.colors.muted)
     local money = UI.Text(f, "", 11)
     money:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -Px(8), Px(6))
     money:SetJustifyH("RIGHT")
+    UI.Tooltip(items, "Inventory count", "Counts individual items and occupied slots in the bags shown.")
 
     -- Fontstrings take no mouse input; this covers the free count for its tooltip.
     local freeHit = CreateFrame("Frame", nil, f)
@@ -312,7 +349,7 @@ function EB:CreateWindow()
     f.slots = {}
     f.pool = {}
     f.title, f.close, f.sort, f.junk, f.search = title, close, sort, junk, search
-    f.free, f.freeHit, f.money = free, freeHit, money
+    f.free, f.freeHit, f.items, f.money = free, freeHit, items, money
     return f
 end
 
@@ -339,6 +376,7 @@ function EB:Layout()
         f.close:GetHeight() + Px(4), f.search:GetHeight() + Px(8))
     local barShown = f.bagBar:IsShown()
     local footer = math.max(Px(FOOTER), f.money:GetStringHeight() + Px(12),
+        f.items:GetStringHeight() + Px(12),
         barShown and f.bagBar:GetHeight() + Px(8) or 0)
     local minWidth = MinWidth(f)
 
@@ -350,6 +388,8 @@ function EB:Layout()
     else
         f.free:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", Px(8), Px(6))
     end
+    f.items:ClearAllPoints()
+    f.items:SetPoint("LEFT", f.free, "RIGHT", Px(6), 0)
 
     f.grid:ClearAllPoints()
     f.grid:SetPoint("TOPLEFT", f, "TOPLEFT", Px(PAD), -header)

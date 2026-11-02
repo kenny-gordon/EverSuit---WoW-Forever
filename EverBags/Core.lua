@@ -19,6 +19,7 @@ local defaults = {
     qualityBorders = true,
     bagBar        = true,
     autoSellJunk  = false,
+    protectedJunk = {},
     reverseSort   = false,
     slotSize      = 36,
     spacing       = 2,
@@ -245,6 +246,28 @@ end
 
 local function SortBags() EB:Sort() end
 local function SellJunk() EB:SellJunk() end
+local function ProtectJunk(rest)
+    local itemID = type(rest) == "string" and rest:match("^%s*(%d+)%s*$")
+    if not itemID then
+        local protected = EB.db and EB.db.protectedJunk
+        local ids = {}
+        if type(protected) == "table" then
+            for id, state in pairs(protected) do
+                local numericID = tonumber(id)
+                if state and numericID then ids[#ids + 1] = numericID end
+            end
+        end
+        table.sort(ids)
+        if #ids > 0 then
+            EC:PrintAs("EverBags", "Protected junk item IDs: " .. table.concat(ids, ", ")
+                .. ". Use /eb protect <itemID> to toggle one.")
+        else
+            EC:PrintAs("EverBags", "No protected junk items. Use /eb protect <itemID> to protect one.")
+        end
+        return
+    end
+    EB:ToggleJunkProtection(itemID)
+end
 
 -- Goes through Blizzard's toggle so its open state stays in step.
 local function ToggleWindow()
@@ -324,6 +347,7 @@ EC:RegisterModule("EverBags", {
         { name = "reset",        desc = "reset position to default", run = ResetPosition },
         { name = "sort",         desc = "sort all bags", run = SortBags },
         { name = "selljunk",     desc = "sell poor-quality items at the open merchant", run = SellJunk },
+        { name = "protect",      usage = "<itemID>", desc = "toggle junk-selling protection for an item ID", run = ProtectJunk },
         { name = "compact",      desc = "toggle one-bag compression", run = ToggleCompact },
         { name = "hideblizzard", desc = "toggle hiding Blizzard bags", run = ToggleHideBlizzard },
         { name = "diag",         desc = "print bag slot counts and API availability", run = Diagnostics },
