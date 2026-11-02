@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: EverFrames
-## Notes: Flat, pixel-perfect solo, party, raid and boss unit frames for the Ever Suite.
+## Notes: Flat, pixel-perfect solo, party, raid and boss unit frames for EverUI.
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore

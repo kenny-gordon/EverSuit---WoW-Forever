@@ -317,13 +317,43 @@ check(same(GameTooltipStatusBar.barColor, 0, 1, 0), "disabling restores the nati
 enabled(true)
 
 -- Default anchor post-hook.
+local realCursorPosition = _G.GetCursorPosition
+local realClamped, realSetClamped = GameTooltip.IsClampedToScreen, GameTooltip.SetClampedToScreen
+local realProtected = GameTooltip.IsProtected
+local cursorX, cursorY = 400, 320
+_G.GetCursorPosition = function() return cursorX, cursorY end
+function GameTooltip:IsClampedToScreen() return self.clamped or false end
+function GameTooltip:SetClampedToScreen(value) self.clamped = value and true or false end
 function GameTooltip:SetOwner(owner, anchor) self.owner, self.anchor, self.lines = owner, anchor, {} end
-function GameTooltip_SetDefaultAnchor(tip, parent) tip:SetOwner(parent, "ANCHOR_NONE") end
-ET:InstallAnchorHooks()
+function GameTooltip_SetDefaultAnchor(tip, parent)
+    tip:SetOwner(parent, "ANCHOR_NONE")
+    tip:ClearAllPoints()
+    tip:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -40, 40)
+end
+__fire("ADDON_LOADED", "Blizzard_Tooltip")
+check(ET.anchorHooked, "a late-loaded Blizzard anchor is hooked automatically")
 local button = CreateFrame("Button", nil, UIParent)
+local function tipOption(key)
+    for _, opt in ipairs(EC.Options:GetModuleOptions(EC:GetModule("EverTips"))) do
+        if opt.key == key then return opt end
+    end
+    error("missing EverTips option: " .. key)
+end
+local cursorDirectionOption = tipOption("cursorDirection")
+local cursorDistanceOption = tipOption("cursorDistance")
+local screenPointOption = tipOption("screenPoint")
+check(cursorDirectionOption.disabled() and cursorDistanceOption.disabled() and screenPointOption.disabled(),
+    "position controls are disabled when Blizzard's default anchor is selected")
+local function anchorIs(point, relative, relativePoint, x, y)
+    local actual, frame, relativeTo, ax, ay = GameTooltip:GetPoint(1)
+    return actual == point and frame == relative and relativeTo == relativePoint
+        and math.abs(ax - x) < 0.001 and math.abs(ay - y) < 0.001
+end
 GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
 check(GameTooltip.anchor == "ANCHOR_NONE", "Blizzard default anchor is kept by default")
 set("anchor", "cursorWorld")
+check(not cursorDirectionOption.disabled() and cursorDistanceOption.disabled() and screenPointOption.disabled(),
+    "cursor direction is available while automatic distance and screen controls are disabled")
 GameTooltip_SetDefaultAnchor(GameTooltip, button)
 check(GameTooltip.anchor == "ANCHOR_NONE", "frame tooltips keep the default anchor in world-cursor mode")
 GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
@@ -331,11 +361,187 @@ check(GameTooltip.anchor == "ANCHOR_CURSOR", "world units follow the cursor")
 set("anchor", "cursor")
 GameTooltip_SetDefaultAnchor(GameTooltip, button)
 check(GameTooltip.anchor == "ANCHOR_CURSOR", "cursor mode anchors every default tooltip")
-enabled(false)
+
+set("cursorDirection", "aboveRight")
+check(not cursorDistanceOption.disabled(), "choosing a cursor direction enables the distance control")
+set("cursorDistance", 32)
+set("scale", 1.25)
+local diagonal = 1 / math.sqrt(2)
+local directions = {
+    { "aboveLeft", "BOTTOMRIGHT", -diagonal, diagonal }, { "above", "BOTTOM", 0, 1 },
+    { "aboveRight", "BOTTOMLEFT", diagonal, diagonal }, { "left", "RIGHT", -1, 0 },
+    { "right", "LEFT", 1, 0 }, { "belowLeft", "TOPRIGHT", -diagonal, -diagonal },
+    { "below", "TOP", 0, -1 }, { "belowRight", "TOPLEFT", diagonal, -diagonal },
+}
+for _, direction in ipairs(directions) do
+    set("cursorDirection", direction[1])
+    GameTooltip_SetDefaultAnchor(GameTooltip, button)
+    local scale, uiScale = GameTooltip:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    check(GameTooltip.anchor == "ANCHOR_NONE" and GameTooltip.owner == button
+        and anchorIs(direction[2], UIParent, "BOTTOMLEFT",
+            (cursorX + direction[3] * 32 * uiScale) / scale,
+            (cursorY + direction[4] * 32 * uiScale) / scale),
+        direction[1] .. " positions the tooltip at the requested cursor distance")
+    local _, _, _, x, y = GameTooltip:GetPoint(1)
+    local dx, dy = (x * scale - cursorX) / uiScale, (y * scale - cursorY) / uiScale
+    check(math.abs(math.sqrt(dx * dx + dy * dy) - 32) < 0.001,
+        direction[1] .. " uses the same measured distance")
+end
+check(GameTooltip.clamped, "custom cursor positions are clamped to the screen")
+set("cursorDistance", 0)
+local scale, uiScale = GameTooltip:GetEffectiveScale(), UIParent:GetEffectiveScale()
+check(anchorIs("TOPLEFT", UIParent, "BOTTOMLEFT", cursorX / scale, cursorY / scale),
+    "zero cursor distance anchors exactly at the cursor")
+set("cursorDistance", 128)
+check(anchorIs("TOPLEFT", UIParent, "BOTTOMLEFT",
+    (cursorX + 128 * diagonal * uiScale) / scale, (cursorY - 128 * diagonal * uiScale) / scale),
+    "maximum cursor distance is applied")
+set("cursorDistance", 32)
+cursorX, cursorY = 640, 480
+GameTooltip.scripts.OnUpdate(GameTooltip, 0.016)
+scale, uiScale = GameTooltip:GetEffectiveScale(), UIParent:GetEffectiveScale()
+check(anchorIs("TOPLEFT", UIParent, "BOTTOMLEFT",
+    (cursorX + 32 * diagonal * uiScale) / scale, (cursorY - 32 * diagonal * uiScale) / scale),
+    "custom cursor positions follow cursor movement")
+GameTooltip.lines = { "Native content" }
+set("cursorDistance", 64)
+check(anchorIs("TOPLEFT", UIParent, "BOTTOMLEFT",
+    (cursorX + 64 * diagonal * uiScale) / scale, (cursorY - 64 * diagonal * uiScale) / scale)
+    and GameTooltip.lines[1] == "Native content", "distance updates live without clearing tooltip content")
+set("scale", 0.8)
+scale = GameTooltip:GetEffectiveScale()
+check(anchorIs("TOPLEFT", UIParent, "BOTTOMLEFT",
+    (cursorX + 64 * diagonal * uiScale) / scale, (cursorY - 64 * diagonal * uiScale) / scale),
+    "cursor coordinates and distance account for tooltip scale")
+local realEffectiveScale = GameTooltip.GetEffectiveScale
+GameTooltip.GetEffectiveScale = function() return __secret end
+local warningCount = #__out
+GameTooltip.scripts.OnUpdate(GameTooltip, 0.016)
+check(not GameTooltip.clamped and anchorIs("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -40, 40)
+    and #__out > warningCount and __out[#__out]:find("Tooltip scale is unavailable"),
+    "restricted tooltip scale warns and restores the native anchor")
+GameTooltip.GetEffectiveScale = realEffectiveScale
 GameTooltip_SetDefaultAnchor(GameTooltip, button)
-check(GameTooltip.anchor == "ANCHOR_NONE", "disabled EverTips does not move tooltips")
+ET.db.cursorDistance = __secret
+warningCount = #__out
+GameTooltip.scripts.OnUpdate(GameTooltip, 0.016)
+check(not GameTooltip.clamped and anchorIs("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -40, 40)
+    and #__out > warningCount and __out[#__out]:find("Invalid cursor direction or distance"),
+    "restricted saved distances warn and restore the native anchor")
+ET.db.cursorDistance = 64
+GameTooltip_SetDefaultAnchor(GameTooltip, button)
+
+GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+GameTooltip:ClearAllPoints()
+GameTooltip:SetPoint("TOPLEFT", button, "BOTTOMRIGHT", 5, -5)
+GameTooltip.scripts.OnUpdate(GameTooltip, 0.016)
+check(not GameTooltip.clamped and anchorIs("TOPLEFT", button, "BOTTOMRIGHT", 5, -5),
+    "a new owner releases cursor tracking and keeps its own anchor")
+
+set("anchor", "screen")
+check(cursorDirectionOption.disabled() and cursorDistanceOption.disabled() and not screenPointOption.disabled(),
+    "screen anchor controls are available only in fixed screen mode")
+set("screenX", 35)
+set("screenY", -20)
+for _, point in ipairs({ "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT",
+    "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }) do
+    set("screenPoint", point)
+    GameTooltip_SetDefaultAnchor(GameTooltip, button)
+    scale = GameTooltip:GetEffectiveScale()
+    check(GameTooltip.clamped and anchorIs(point, UIParent, point, 35 * uiScale / scale, -20 * uiScale / scale),
+        point .. " screen anchor and offsets apply")
+end
+set("screenX", 70)
+check(anchorIs("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 70 * uiScale / scale, -20 * uiScale / scale),
+    "screen offsets update the current tooltip")
+set("screenX", -400)
+set("screenY", 400)
+check(anchorIs("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -400 * uiScale / scale, 400 * uiScale / scale),
+    "screen offset limits are applied with the tooltip scale")
+GameTooltip.lines = { "Native content" }
+enabled(false)
+check(not GameTooltip.clamped and anchorIs("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -40, 40)
+    and GameTooltip.lines[1] == "Native content", "disabling restores the native anchor and clamp state")
 enabled(true)
+GameTooltip.clamped = true
+GameTooltip_SetDefaultAnchor(GameTooltip, button)
 set("anchor", "default")
+check(GameTooltip.clamped and anchorIs("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -40, 40),
+    "releasing a screen anchor preserves an existing native clamp")
+GameTooltip.clamped = false
+
+set("anchor", "cursorWorld")
+GameTooltip_SetDefaultAnchor(GameTooltip, button)
+check(GameTooltip.anchor == "ANCHOR_NONE" and not GameTooltip.clamped,
+    "world-only custom anchoring leaves frame tooltips at their native position")
+GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+check(GameTooltip.clamped and GameTooltip.anchor == "ANCHOR_NONE",
+    "world-only custom anchoring applies to world tooltips")
+warningCount = #__out
+_G.GetCursorPosition = nil
+GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+check(GameTooltip.anchor == "ANCHOR_CURSOR" and not GameTooltip.clamped
+    and #__out > warningCount and __out[#__out]:find("Cursor coordinates are unavailable"),
+    "missing cursor coordinates warn and fall back to Blizzard's cursor anchor")
+_G.GetCursorPosition = function() return __secret, 320 end
+GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+check(GameTooltip.anchor == "ANCHOR_CURSOR", "restricted cursor coordinates are never used in positioning")
+_G.GetCursorPosition = function() return cursorX, cursorY end
+GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+function GameTooltip:IsProtected() return __inCombat end
+__inCombat = true
+ET.db.anchor = "default"
+ET:ApplyAnchorSettings()
+check(GameTooltip.clamped, "protected anchor restoration waits until combat ends")
+__inCombat = false
+__fire("PLAYER_REGEN_ENABLED")
+check(not GameTooltip.clamped and anchorIs("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -40, 40),
+    "native anchor and clamping are restored after combat")
+
+set("anchor", "cursorWorld")
+GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+__inCombat = true
+ET.db.anchor = "default"
+ET:ApplyAnchorSettings()
+GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+GameTooltip:ClearAllPoints()
+GameTooltip:SetPoint("TOPLEFT", button, "BOTTOMRIGHT", 7, -9)
+__inCombat = false
+__fire("PLAYER_REGEN_ENABLED")
+check(not GameTooltip.clamped and anchorIs("TOPLEFT", button, "BOTTOMRIGHT", 7, -9),
+    "deferred restoration does not overwrite a new owner's anchor")
+
+set("anchor", "cursorWorld")
+__inCombat = true
+GameTooltip.IsProtected = function() return false end
+GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+check(GameTooltip.clamped and GameTooltip.anchor == "ANCHOR_NONE",
+    "unprotected tooltips use custom cursor positioning in combat")
+cursorX, cursorY = 700, 500
+GameTooltip.scripts.OnUpdate(GameTooltip, 0.016)
+scale = GameTooltip:GetEffectiveScale()
+check(anchorIs("TOPLEFT", UIParent, "BOTTOMLEFT",
+    (cursorX + 64 * diagonal * uiScale) / scale, (cursorY - 64 * diagonal * uiScale) / scale),
+    "unprotected cursor tooltips continue following the cursor in combat")
+__inCombat = false
+GameTooltip:SetOwner(UIParent, "ANCHOR_NONE")
+function GameTooltip:IsProtected() return __inCombat end
+__inCombat = true
+GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+check(GameTooltip.anchor == "ANCHOR_NONE" and anchorIs("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -40, 40),
+    "protected tooltips keep their native anchor in combat")
+__inCombat = false
+GameTooltip.IsProtected = realProtected
+ET.db.anchor = __secret
+warningCount = #__out
+GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+check(GameTooltip.anchor == "ANCHOR_NONE" and #__out > warningCount
+    and __out[#__out]:find("Invalid tooltip anchor"),
+    "restricted saved anchors warn and leave the native position untouched")
+set("anchor", "default")
+set("scale", 1)
+_G.GetCursorPosition = realCursorPosition
+GameTooltip.IsClampedToScreen, GameTooltip.SetClampedToScreen = realClamped, realSetClamped
 
 -- Hiding in combat with a modifier override.
 local function shown(owner, unit)

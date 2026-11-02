@@ -20,8 +20,8 @@ These versions do not require AceEvent, AceTimer, AceAddon, or AceHook.
 
 ## Database compatibility
 
-EverSuiteDB schema 8 retains the existing `profiles`, `profileKeys`, `global`,
-and persistence probe. Versions 0–7 run the existing versioned layout migrations
+EverUIDB schema 8 uses `profiles`, `profileKeys`, `global`, and the persistence
+probe. Versions 0–7 of this database run the existing versioned layout migrations
 before the AceDB adapter is initialized. Module tables remain directly inside
 their profile/global scope, not AceDB namespaces; `GetModuleDB` retains the
 legacy module-name aliases and default merging.

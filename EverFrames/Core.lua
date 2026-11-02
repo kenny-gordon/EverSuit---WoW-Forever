@@ -17,7 +17,8 @@ local defaults = {
     },
     party = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,  width = 170, height = 40, powerHeight = 3, spacing = 2, fontSize = 11 },
     raid  = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,  width = 96,  height = 38, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 10 },
-    boss  = { point = "LEFT",  relPoint = "LEFT",  x = 30,  y = 150, width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
+    -- x clears Blizzard's raid-manager slide-out (about 222 units wide when expanded).
+    boss  = { point = "LEFT",  relPoint = "LEFT",  x = 250, y = 150, width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
     -- ElvUI-style standalone player cast bar above the action bar block.
     castbar = { enabled = true, point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 440, width = 220, height = 18,
                 showIcon = true, showTime = true },

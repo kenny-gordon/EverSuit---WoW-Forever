@@ -1,7 +1,6 @@
--- EverCore options: one settings model for every installed Ever module, rendered by
--- the flat EverUI window (this file, default) or the Blizzard-style Ace3 dialog
--- (AceOptions.lua). Modules list their settings in EC:RegisterModule(name, { options = {...} })
--- and EverUI renders them with the shared widgets in Widgets.lua.
+-- EverCore options: one settings model for every installed Ever module.
+-- Modules list their settings in EC:RegisterModule(name, { options = {...} })
+-- and the EverUI window renders them with the shared widgets in Widgets.lua.
 --
 -- Option entries:
 --   { type = "header",    label = "..." }   -- starts a category; module pages with 2+ show a category column
@@ -315,7 +314,7 @@ end
 -- Pages
 ---------------------------------------------------------------------------
 local function MenuDB()
-    return EC:GetModuleDB("EverCoreMenu", { style = "ever" }, "global")
+    return EC:GetModuleDB("EverCoreMenu", nil, "global")
 end
 
 function O:ShowAdvanced()
@@ -668,55 +667,13 @@ local function BuildModuleList(parent, width)
     return f
 end
 
----------------------------------------------------------------------------
--- Settings menu style: EverUI (flat window, default) or Blizzard (Ace3 dialog)
----------------------------------------------------------------------------
-local MENU_STYLES = {
-    { value = "ever",     label = "EverUI (flat)" },
-    { value = "blizzard", label = "Blizzard (Ace3)" },
-}
-O.MENU_STYLES = MENU_STYLES
-
-function O:GetMenuStyle()
-    if not EC.Database.ready then return "ever" end
-    return MenuDB().style == "blizzard" and "blizzard" or "ever"
-end
-
--- Account-wide; switching closes the visible menu and opens the same place in the other one.
-function O:SetMenuStyle(style)
-    if not EC.Database.ready then return false end
-    style = style == "blizzard" and "blizzard" or "ever"
-    MenuDB().style = style
-    local everShown = self.frame and self.frame:IsShown()
-    local aceShown = self.IsAceConfigOpen and self:IsAceConfigOpen()
-    if not (everShown or aceShown) then return true end
-    local module
-    if everShown then
-        module = self.current and EC.modules[self.current] and self.current or nil
-    else
-        module = self.aceOpenModule
-    end
-    -- Deferred so neither renderer closes from inside its own change handler.
-    C_Timer.After(0, function()
-        if style == "blizzard" then
-            if O.frame then O.frame:Hide() end
-            O:OpenAceConfig(module)
-        else
-            if O.CloseAceConfig then O:CloseAceConfig() end
-            O:Open(module)
-        end
-    end)
-    return true
-end
-
--- Opens settings in the chosen style. Without a module, a second call closes EverUI.
+-- Without a module, a second call closes the settings window.
 function O:OpenMenu(moduleName)
     if not EC.Database.ready then
         EC:Print("Configuration unavailable: the database has not initialized safely.")
         return false
     end
     if moduleName and not EC:GetModule(moduleName) then moduleName = nil end
-    if self:GetMenuStyle() == "blizzard" then return self:OpenAceConfig(moduleName) end
     if not moduleName and self.frame and self.frame:IsShown() then
         self.frame:Hide()
         return true
@@ -726,7 +683,7 @@ function O:OpenMenu(moduleName)
 end
 
 ---------------------------------------------------------------------------
--- Profile actions shared by both menu styles
+-- Profile actions shared with the AceConfig adapter
 ---------------------------------------------------------------------------
 local P = {}
 O.ProfileTools = P
@@ -907,12 +864,6 @@ local function GeneralOptions()
     local options = {
         { type = "text", text = "Suite defaults apply to every Ever module that uses the suite appearance. "
             .. "A module set to a custom appearance keeps its own fonts, textures and colors." },
-        { type = "header", label = "Settings window" },
-        { type = "select", label = "Settings menu style", values = MENU_STYLES,
-          get = function() return O:GetMenuStyle() end,
-          set = function(value) O:SetMenuStyle(value) end,
-          desc = "Only changes how this settings window looks. EverUI is the flat suite window; Blizzard uses "
-              .. "the stock Ace3 dialog. Both edit the same settings. Shared by every character." },
         { type = "header", label = "Fonts and bar textures" },
         { type = "text", text = "Blizzard's built-in fonts and bar textures are listed, plus any shared by other "
             .. "addons through LibSharedMedia. You can also restyle Blizzard's own UI fonts." },
@@ -1171,10 +1122,7 @@ function O:Build()
     -- Settings stay readable over gameplay regardless of the suite's surface opacity.
     UI.SetTextureColor(f.EverBG, C.window, 0.97)
     if UISpecialFrames then table.insert(UISpecialFrames, "EverCoreOptions") end
-    f:SetScript("OnHide", function()
-        GameTooltip:Hide()
-        O.blizzardReturn = nil
-    end)
+    f:SetScript("OnHide", function() GameTooltip:Hide() end)
     self.frame = f
 
     -- Title bar (drag handle)
@@ -1202,7 +1150,7 @@ function O:Build()
     gear:SetTexture(EC:GetModuleIcon(ADDON))
     O.TrimIcon(gear)
     self.titleIcon = gear
-    local title = UI.Text(bar, "Ever Suite", 15, C.accent)
+    local title = UI.Text(bar, "EverUI", 15, C.accent)
     title:SetPoint("LEFT", gear, "RIGHT", S(8), 0)
     local version = UI.Text(bar, "v" .. tostring(EC.version), 12, C.muted)
     version:SetPoint("LEFT", title, "RIGHT", S(8), 0)
@@ -1220,13 +1168,7 @@ function O:Build()
     EC.Media:SetFont(self.backButton.label, TEXT, "")
     UI.Tooltip(self.backButton, "Back to results", "Returns to your last search results.")
     self.backButton:Hide()
-    self.blizzardButton = UI.Button(bar, "Back to Blizzard settings", 200, 24, function() O:ReturnToBlizzard() end)
-    self.blizzardButton:SetPoint("RIGHT", self.backButton, "LEFT", -S(8), 0)
-    EC.Media:SetFont(self.blizzardButton.label, TEXT, "")
-    UI.Tooltip(self.blizzardButton, "Back to Blizzard settings",
-        "Closes this editor and returns to the Blizzard-style settings dialog.")
-    self.blizzardButton:Hide()
-    self.crumb:SetPoint("RIGHT", self.blizzardButton, "LEFT", -S(8), 0)
+    self.crumb:SetPoint("RIGHT", close, "LEFT", -S(8), 0)
 
     -- Sidebar
     local side = CreateFrame("Frame", nil, f)
@@ -1675,13 +1617,8 @@ function O:UpdateCrumb()
     end
     self.crumb:SetText(text)
     self.backButton:SetShown(self.searchOrigin ~= nil and self.current == self.searchOriginKey)
-    self.blizzardButton:SetShown(self.blizzardReturn ~= nil)
-    self.blizzardButton:ClearAllPoints()
-    if self.backButton:IsShown() then
-        self.blizzardButton:SetPoint("RIGHT", self.backButton, "LEFT", -S(8), 0)
-    else
-        self.blizzardButton:SetPoint("RIGHT", self.closeButton, "LEFT", -S(8), 0)
-    end
+    self.crumb:SetPoint("RIGHT", self.backButton:IsShown() and self.backButton or self.closeButton,
+        "LEFT", -S(8), 0)
 end
 
 function O:Select(key)
@@ -1779,14 +1716,6 @@ function O:BackToResults()
     return true
 end
 
-function O:ReturnToBlizzard()
-    local module = self.blizzardReturn
-    if not module then return false end
-    self.frame:Hide()
-    self:OpenAceConfig(EC.modules[module] and module or nil)
-    return true
-end
-
 local function Highlight(widget)
     if not widget.everHighlight then
         widget.everHighlight = widget:CreateTexture(nil, "BACKGROUND")
@@ -1804,11 +1733,10 @@ end
 
 -- Opens a page, reveals the option's category (and advanced settings if needed), then
 -- scrolls to and highlights it. `occurrence` picks among identically shaped entries;
--- origin "search" offers Back to results, origin "blizzard" offers a return to that dialog.
+-- origin "search" offers Back to results.
 function O:OpenEditor(key, option, occurrence, origin)
     local query = self.searchText
     self:Open(key)
-    if origin == "blizzard" then self.blizzardReturn = key end
     if origin == "search" and query and query ~= "" then
         self.searchOrigin, self.searchOriginKey = query, self.current
     end
@@ -1875,17 +1803,17 @@ end
 function O:RegisterBlizzardPanel()
     if self.blizzardPanel then return end
     local panel = CreateFrame("Frame")
-    panel.name = "Ever Suite"
+    panel.name = "EverUI"
     panel.OnCommit = function() end
     panel.OnDefault = function() end
     panel.OnRefresh = function() end
 
-    local title = UI.Text(panel, "Ever Suite", 18, C.accent)
+    local title = UI.Text(panel, "EverUI", 18, C.accent)
     title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16)
     local desc = UI.Text(panel, "Search suite defaults, profiles, module appearance and individual frame settings.",
         12, C.muted)
     desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-    local open = UI.Button(panel, "Open Ever Suite settings", 200, 26, function()
+    local open = UI.Button(panel, "Open EverUI settings", 200, 26, function()
         if SettingsPanel and SettingsPanel:IsShown() then pcall(HideUIPanel, SettingsPanel) end
         if InterfaceOptionsFrame and InterfaceOptionsFrame:IsShown() then
             pcall(HideUIPanel, InterfaceOptionsFrame)
@@ -1893,8 +1821,7 @@ function O:RegisterBlizzardPanel()
         O:OpenMenu()
     end)
     open:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -16)
-    local hint = UI.Text(panel, "You can also type /ever. Choose EverUI or Blizzard style under Suite defaults > Settings window.",
-        12, C.muted)
+    local hint = UI.Text(panel, "You can also type /ever to open EverUI settings.", 12, C.muted)
     hint:SetPoint("TOPLEFT", open, "BOTTOMLEFT", 0, -10)
 
     if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
@@ -1906,5 +1833,11 @@ function O:RegisterBlizzardPanel()
     self.blizzardPanel = panel
 end
 
-EC:On("PLAYER_LOGIN", function() O:RegisterBlizzardPanel() end)
+EC:On("PLAYER_LOGIN", function()
+    if EC.Database.ready then
+        local menu = EC.Database.ace.global.EverCoreMenu
+        if type(menu) == "table" then menu.style = nil end
+    end
+    O:RegisterBlizzardPanel()
+end)
 EC.RegisterCallback(O, "EverCore_MediaChanged", function() O:Refresh() end)

@@ -138,8 +138,9 @@ end
 function EB:SetSearch(text)
     text = text or ""
     EB.searchText = text
-    EB.nativeSearch = C_Container and C_Container.SetItemSearch ~= nil
-    if EB.nativeSearch then pcall(C_Container.SetItemSearch, text) end
+    local native = C_Container and C_Container.SetItemSearch
+    -- A failing native search falls back to Ever's own name filter.
+    EB.nativeSearch = native ~= nil and pcall(native, text)
     if EB.window and EB.window:IsShown() then EB:UpdateSlots() end
 end
 

@@ -1,4 +1,4 @@
--- EverChat: flat chat windows for the Ever Suite.
+-- EverChat: flat chat windows for EverUI.
 -- Direction follows Glass (minimal, flat chat) and Prat (short channel
 -- names, URL copy, chat copy, sticky channels); written from scratch.
 -- Secret message text always passes through untouched.
@@ -36,7 +36,8 @@ local defaults = {
     historyLines = 100,
     copyLines = 200,
     dock = true,
-    layout = { point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 12, y = 12, width = 420, height = 180 },
+    -- x/y sit at the client's chat clamp so the docked spot is reachable as saved.
+    layout = { point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 32, y = 64, width = 420, height = 180 },
 }
 ECh.defaults = defaults
 

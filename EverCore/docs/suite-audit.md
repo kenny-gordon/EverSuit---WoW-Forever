@@ -1,11 +1,11 @@
-# EverSuite 0.1.0 baseline audit
+# EverUI 0.1.0 baseline audit
 
 ## 1. Scope and verdict
 
-This audit establishes **EverSuite 0.1.0** as the production baseline. It covers
+This audit establishes **EverUI 0.1.0** as the production baseline. It covers
 all eleven addon manifests (EverCore, EverFrames, EverHeals, EverPlates, EverTips,
 EverBags, EverPanel, EverBars, EverMeter, EverMaps, EverChat), their TOC-loaded
-Lua, the vendored libraries' integration, both settings menus and the docs.
+Lua, the vendored libraries' integration, the settings window and the docs.
 
 **Verdict:** ready as a 0.1.0 baseline for real-client testing. All seven
 recorded functional findings (F1–F7) and the first-run database regression are
@@ -20,17 +20,18 @@ text remains in git history at those commits.
 
 ## 2. Validation evidence
 
-- `npm --prefix tests test`: **62 scenarios / 398,077 checks** passing, with
+- Historical baseline `npm --prefix tests test`, before removal of the alternate
+  menu: **62 scenarios / 398,077 checks** passing, with
   **73** addon and embedded-library Lua files parsing as Lua 5.1, and every TOC
   validated for `Version: 0.1.0` and an `Interface\Icons\...` `IconTexture`.
 - Coverage includes module combinations and standalone loads, migrations,
   first-run and future-schema startup, combat deferral, Edit Mode, competing
   addons, Masque/LibDataBroker, all-module appearance inheritance, real
-  AceConfigDialog navigation and both menu styles in the UI mock.
+  AceConfigDialog navigation and the former menu styles in the UI mock.
 - `tests/settings-journeys.lua` walks the settings user journeys in the mock:
   find and change a setting, switch appearance source without affecting other
-  modules, search to a (possibly advanced) control and back, the Blizzard editor
-  round trip, combat-queued and reload-required feedback, resize/clamp and
+  modules, search to a (possibly advanced) control and back, specialized
+  editors, combat-queued and reload-required feedback, resize/clamp and
   scoped module resets.
 - **Limits:** the harness is a mocked client. There is no live WoW: Forever or
   UIForever run of this baseline, no combat/taint sign-off and no measured
@@ -49,15 +50,15 @@ text remains in git history at those commits.
 | F6 | Future database schema silently relabeled | Startup refuses without writing | `Future schema safe startup` |
 | F7 | Broker options used fixed line spacing | Variable-height layout | `UI polish` |
 | R1 | First run rejected absent saved variables (`schema false`) | Absent database distinguished from invalid value | `First-run saved settings` |
-| R2 | Closing and reopening the Blizzard-style menu in one frame left it closed (AceConfigDialog defers `Close`) | `OpenAceConfig` cancels the pending close | `Menu styles and EverUI navigation` |
+| R2 | The former alternate menu could remain closed when reopened in one frame (AceConfigDialog defers `Close`) | Previously fixed; the alternate menu is now removed | Historical baseline |
 
 ### 0.1.0 baseline review
 
 | Area | Result |
 |---|---|
-| Menu styles | **EverUI** (flat, default) and **Blizzard** (stock Ace3) render the same options. `/ever`, the addon compartment and the Blizzard AddOns panel follow the account-wide choice; `/ever options` and `/ever config` force a style. Switching hands over at the same addon. |
+| Settings window | `/ever`, its aliases, the addon compartment and the Blizzard AddOns panel use the flat EverUI window. The obsolete menu-style preference is removed without changing other saved window settings. |
 | Parity gaps closed | EverUI gained search, a Profiles page and icons; profile logic moved to shared `ProfileTools`, removing duplicated create/copy/reset code paths and profile buttons from General. |
-| Icons | Every TOC declares `IconTexture`; EverCore keeps the gear. Unknown or invalid paths fall back safely. Icons appear in EverUI navigation, search results and the Blizzard tree. |
+| Icons | Every TOC declares `IconTexture`; EverCore keeps the gear. Unknown or invalid paths fall back safely. Icons appear in EverUI navigation, search results and the AceConfig adapter. |
 | Legacy wording | "Ace3/themed/legacy window" wording removed from code, TOC notes, help, README and configuration design; stale bag-position and test-count text corrected. |
 | Libraries | Full pinned Ace3 kept. AceConsole is required lazily by AceConfigCmd. `AceGUIContainer-Window` has no suite consumer but is kept for upstream completeness and external AceGUI consumers; it loads with AceGUI but only registers a widget type and creates no frames until used. |
 | Bloat | No unused TOC files, dead modules or duplicate helpers found. The test harness and `node_modules` are development-only and are not loaded by WoW. |
@@ -79,7 +80,7 @@ Retain:
   values; `EC.Appearance:SetOwner` scopes surfaces; LibSharedMedia remains the
   catalog with late-registration refresh and safe fallback.
 - **Explicit profile semantics.** Reload-required switching and the central
-  `DB.pendingReload` lock across both menus.
+  `DB.pendingReload` lock across the window and AceConfig adapter.
 
 Recommendations: keep module states distinguishable (waiting, deferred, paused,
 ready, disabled, failed); document `ApplyWhenSafe`'s immediate-versus-deferred
@@ -89,7 +90,7 @@ return value so it is not read as success; keep shared factories small.
 
 | Addon | Strengths | Next steps (not defects) |
 |---|---|---|
-| EverCore | Shared services, both menus, profiles, appearance inheritance, combat deferral | Live-client checks of both menus at several UI scales |
+| EverCore | Shared services, settings window, profiles, appearance inheritance, combat deferral | Live-client checks of the window at several UI scales |
 | EverFrames | Shared unit-frame factory, solo V, group/boss frames, resources | Collision previews for large auras/cast bars; optional collapsible option groups |
 | EverHeals | Secure cells, click-casting, party/raid settings, indicators | Share harmful-aura scans with dispel indicators; combat roster tests |
 | EverPlates | Native plate units, role-aware threat colors, scoped updates ([audit](everplates-audit.md)) | Live-client threat, soft-interact and widget-plate checks; competing plate addon tests |
@@ -116,7 +117,7 @@ No MB savings or FPS gains are claimed.
 | Meter rebuilding | [Core.lua:261](../../EverMeter/Core.lua#L261) refreshes native lists/rows; queueing already coalesces events | Preserve coalescing, then measure sorting/list churn. Reuse bounded rows; avoid stale native session caches. |
 | Chat transformations/history | [Core.lua:138](../../EverChat/Core.lua#L138), [Extras.lua:139](../../EverChat/Extras.lua#L139) | Cache parsed keyword configuration. A ring buffer can avoid front-removal shifts, but only adopt it with evidence and a clear serialized-history migration. |
 | Media refresh | [Media.lua:348](../Media.lua#L348) loops tracked regions and resolves current choices | Resolve effective assets once per context/revision, then apply to tracked regions. Keep late LSM registration and native restoration behavior intact. |
-| Memory UI and GC | [Data.lua:137](../../EverPanel/Data.lua#L137), [Data.lua:153](../../EverPanel/Data.lua#L153) use Lua heap count and force collection on click | Label this as Lua memory across the environment, not EverSuite-specific usage. Treat full GC as a diagnostic operation with possible pauses, not a performance improvement button. Never add routine forced collection. |
+| Memory UI and GC | [Data.lua:137](../../EverPanel/Data.lua#L137), [Data.lua:153](../../EverPanel/Data.lua#L153) use Lua heap count and force collection on click | Label this as Lua memory across the environment, not EverUI-specific usage. Treat full GC as a diagnostic operation with possible pauses, not a performance improvement button. Never add routine forced collection. |
 
 ### Measurement protocol
 
@@ -138,8 +139,8 @@ No MB savings or FPS gains are claimed.
 ## 7. Remaining risks and release checklist
 
 1. **Live-client validation** on WoW: Forever 1.60.1.70707 (and UIForever): load
-   with no errors, `/ever probe`, SavedVariables after full logout, both menu
-   styles, icons resolving, and secure behavior in combat for EverHeals,
+   with no errors, `/ever probe`, SavedVariables after full logout, settings
+   navigation, icons resolving, and secure behavior in combat for EverHeals,
    EverBars and protected frames.
 2. **Layout** at multiple resolutions/UI scales, including party/raid grids and
    move mode; do not auto-move custom anchors.

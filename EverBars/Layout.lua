@@ -1,16 +1,47 @@
 local ADDON, EB = ...
 local EC, L = EverCore, EverCore.Layout
-local frames, layers, hooks, warnings, progressSkins = {}, {}, {}, {}, {}
+local frames, layers, hooks, warnings, progressSkins, dividerSkins, actionArt = {}, {}, {}, {}, {}, {}, {}
 local rows = {
     {names = {"MainActionBar", "MainMenuBar"}, prefix = "ActionButton"},
     {names = {"MultiBarBottomLeft"}, prefix = "MultiBarBottomLeftButton"},
     {names = {"MultiBarBottomRight"}, prefix = "MultiBarBottomRightButton"},
+}
+local additionalBars = {
+    {name = "MultiBarRight", prefix = "MultiBarRightButton"},
+    {name = "MultiBarLeft", prefix = "MultiBarLeftButton"},
+    {name = "MultiBar5", prefix = "MultiBar5Button"},
+    {name = "MultiBar6", prefix = "MultiBar6Button"},
+    {name = "MultiBar7", prefix = "MultiBar7Button"},
 }
 
 local function Warn(key, message)
     if warnings[key] then return end
     warnings[key] = true
     EC:PrintAs("EverBars", message)
+end
+
+local function CanLayoutActionGrid(bar)
+    return type(bar.shownButtonContainers) == "table" and type(bar.Layout) == "function"
+        and GridLayoutUtil and type(GridLayoutUtil.ApplyGridLayout) == "function"
+        and type(GridLayoutUtil.CreateStandardGridLayout) == "function"
+        and type(GridLayoutUtil.CreateVerticalGridLayout) == "function"
+        and AnchorUtil and type(AnchorUtil.CreateAnchor) == "function"
+        and type(bar.numRows) == "number" and not EC.IsSecret(bar.numRows) and bar.numRows >= 1
+end
+
+local function LayoutActionGrid(bar, gap)
+    local cells = bar.shownButtonContainers
+    if #cells == 0 then return end
+    local create = bar.isHorizontal and GridLayoutUtil.CreateStandardGridLayout or GridLayoutUtil.CreateVerticalGridLayout
+    local grid = create(math.ceil(#cells / bar.numRows), gap, gap,
+        bar.addButtonsToRight and 1 or -1, bar.addButtonsToTop and 1 or -1)
+    local point
+    if bar.addButtonsToLeft then point = "LEFT"
+    elseif bar.addButtonsToTop then point = bar.addButtonsToRight and "BOTTOMLEFT" or "BOTTOMRIGHT"
+    else point = bar.addButtonsToRight and "TOPLEFT" or "TOPRIGHT" end
+    GridLayoutUtil.ApplyGridLayout(cells, AnchorUtil.CreateAnchor(point, bar, point), grid)
+    bar:Layout()
+    if bar.UpdateSpellFlyoutDirection then bar:UpdateSpellFlyoutDirection() end
 end
 
 -- Coalesces native refreshes into one pass on the next frame. Geometry-only
@@ -66,7 +97,7 @@ local function ReleasePosition(frame, entry)
     entry.positionClaimed, entry.nativeInfo, entry.layoutInfo = nil, nil, nil
 end
 
-local function Acquire(frame, group)
+local function Acquire(frame, group, keepPosition)
     if not frame then return end
     if frame.IsForbidden and frame:IsForbidden() then
         Warn("forbidden", "A protected client bar forbids addon layout; its native presentation is retained.")
@@ -79,7 +110,11 @@ local function Acquire(frame, group)
         for _, method in ipairs({"SetSize", "SetWidth", "SetHeight", "SetScale"}) do
             hooksecurefunc(frame, method, function()
                 if entry.native and entry.native.applying then return end
-                entry.width, entry.height, entry.scale = frame:GetWidth(), frame:GetHeight(), frame:GetScale()
+                if method == "SetScale" then entry.scale = frame:GetScale()
+                else
+                    if method ~= "SetHeight" then entry.width = frame:GetWidth() end
+                    if method ~= "SetWidth" then entry.height = frame:GetHeight() end
+                end
                 if entry.group then EB:QueueLayout() end
             end)
         end
@@ -90,13 +125,17 @@ local function Acquire(frame, group)
         frame:HookScript("OnShow", function() if entry.group then EB:QueueLayout() end end)
         frame:HookScript("OnHide", function() if entry.group then EB:QueueLayout() end end)
     end
+    if keepPosition and entry.positionClaimed then
+        ReleasePosition(frame, entry)
+        L:ReleaseNative(frame, "EverBars")
+    end
     local state = L:ClaimNative(frame, "EverBars")
     if not state then
         Warn("layout-frame", "A native bar cannot be managed on this client; its native layout is retained.")
         return
     end
-    entry.native, entry.group, entry.used = state, group, true
-    ClaimPosition(frame, entry)
+    entry.native, entry.group, entry.used, entry.keepPosition = state, group, true, keepPosition
+    if not keepPosition then ClaimPosition(frame, entry) end
     return entry
 end
 
@@ -112,9 +151,30 @@ local function Place(frame, group, width, height, relative, point, x, y)
     return true
 end
 
-local function ReleaseUnused()
+-- Blizzard positions pooled dividers once, so they must be rebuilt after a resize.
+local function RefreshProgressDividers(frame)
+    local entry = frames[frame]
+    if not entry or type(frame.UpdateDividers) ~= "function" or type(frame.GetExpectedSegments) ~= "function" then return end
+    local width = frame:GetWidth()
+    if type(width) ~= "number" or EC.IsSecret(width) then
+        Warn("progress-divider-width", "Native tracking bar dividers could not be resized on this client.")
+        return
+    end
+    if entry.dividerWidth == width then return end
+    local segments = frame:GetExpectedSegments()
+    if type(segments) ~= "number" or EC.IsSecret(segments) or segments < 0 then
+        Warn("progress-divider-count", "Native tracking bar divider settings are unavailable on this client.")
+        return
+    end
+    frame:UpdateDividers(segments)
+    entry.dividerWidth = width
+end
+
+local function ReleaseUnused(skipGridLayout)
+    local grids = {}
     for frame, entry in pairs(frames) do
         if entry.group and not entry.used then
+            local progress = entry.group == "progress"
             entry.group = nil
             ReleasePosition(frame, entry)
             entry.native.applying = true
@@ -122,6 +182,18 @@ local function ReleaseUnused()
             frame:SetSize(entry.width, entry.height)
             entry.native.applying = nil
             L:ReleaseNative(frame, "EverBars")
+            if progress then RefreshProgressDividers(frame) end
+            if entry.nativeGrid then
+                grids[#grids + 1] = frame
+                entry.nativeGrid = nil
+            end
+            if entry.keepPosition then L:Queue() end
+        end
+    end
+    -- Restore cells first; native bar bounds are derived from their restored sizes.
+    if not skipGridLayout then
+        for _, bar in ipairs(grids) do
+            LayoutActionGrid(bar, math.max(bar.minButtonPadding or 0, bar.buttonPadding or 0))
         end
     end
 end
@@ -147,6 +219,52 @@ local function Suppress(region, hidden)
     entry.hidden, entry.applying = hidden, true
     region:SetAlpha(hidden and 0 or entry.alpha)
     entry.applying = nil
+end
+
+-- Dividers are child frames rather than regions on the bar itself.
+local function HideDividerPool(pool)
+    if not pool or type(pool.EnumerateActive) ~= "function" then return end
+    for divider in pool:EnumerateActive() do Suppress(divider, true) end
+end
+
+local function HideProgressDividers(container)
+    HideDividerPool(container and container.HorizontalDividersPool)
+end
+
+local function HideActionDividers(bar)
+    HideDividerPool(bar.HorizontalDividersPool)
+    HideDividerPool(bar.VerticalDividersPool)
+end
+
+local function ApplyActionArt(bar, hidden)
+    if not bar then return end
+    actionArt[bar] = hidden
+    local seen = hooks[bar] or {}
+    hooks[bar] = seen
+    if type(bar.UpdateDividers) == "function" and not seen.UpdateDividers then
+        seen.UpdateDividers = true
+        hooksecurefunc(bar, "UpdateDividers", function()
+            if actionArt[bar] then HideActionDividers(bar) end
+        end)
+    end
+    if hidden then HideActionDividers(bar) end
+end
+
+local function WatchProgressDividers(container)
+    if not container or type(container.UpdateDividers) ~= "function" then return end
+    local seen = hooks[container] or {}
+    hooks[container] = seen
+    if seen.UpdateDividers then return end
+    seen.UpdateDividers = true
+    hooksecurefunc(container, "UpdateDividers", function()
+        local frame = frames[container]
+        if frame then frame.dividerWidth = container:GetWidth() end
+        local skin = dividerSkins[container]
+        if skin and skin.active and (not EB.layoutApplying or skin.used) then
+            HideProgressDividers(container)
+        end
+        if EB.ready then EB:QueueLayout() end
+    end)
 end
 
 local function VisibilitySetting(index)
@@ -246,6 +364,11 @@ local function SkinProgress(bar, status, container)
     if fill then fill:SetTexCoord(0, 1, 0, 1) end
     HideProgressArt(bar, fill)
     if container ~= bar then HideProgressArt(container, fill) end
+    if entry.container and entry.container ~= container and dividerSkins[entry.container] == entry then
+        dividerSkins[entry.container] = nil
+    end
+    entry.container, dividerSkins[container] = container, entry
+    HideProgressDividers(container)
     entry.texts = entry.texts or {}
     for _, surface in ipairs({bar, status, bar.OverlayFrame or bar}) do
         local text = surface.Text
@@ -272,6 +395,7 @@ local function ReleaseProgressSkins()
             for text in pairs(entry.texts or {}) do EC.Media:RestoreNativeFont(text) end
             entry.bar.EverBG:Hide()
             for _, edge in ipairs(entry.bar.EverEdges) do edge:Hide() end
+            if dividerSkins[entry.container] == entry then dividerSkins[entry.container] = nil end
         end
     end
 end
@@ -294,6 +418,7 @@ local function ApplyProgress(holder, width, y)
         for _, container in ipairs(containers) do
             Hook(container, "ApplyPendingBarToShow")
             Hook(container, "UpdateShownState")
+            WatchProgressDividers(container)
             local bar = container.GetShownBar and container:GetShownBar()
             if not bar and container.bars then
                 for _, candidate in pairs(container.bars) do
@@ -342,6 +467,7 @@ local function ApplyProgress(holder, width, y)
                     if status ~= frame and status ~= bar then
                         Place(status, "progress", width - 2 * inset, height - 2 * inset, bar, "BOTTOMLEFT", inset, inset)
                     end
+                    RefreshProgressDividers(frame)
                 end
                 if db.styleProgress then SkinProgress(bar, status, frame) end
                 if db.manageProgress then
@@ -387,20 +513,64 @@ local function UtilityCount(utility)
 end
 
 local function ArrangeButtons(bar, prefix, count, holder, width, size, gap, x, y)
+    local barScaleChanged = bar:GetScale() ~= 1
     if not Place(bar, "actions", width, size, holder, "BOTTOMLEFT", x, y) then return false end
+    if CanLayoutActionGrid(bar) then frames[bar].nativeGrid = true end
     for i = 1, count do
         local button = _G[prefix .. i]
         if button then
             local container = button.container
+            local scaleChanged = barScaleChanged or button:GetScale() ~= 1 or container and container:GetScale() ~= 1
             if container then
                 Place(container, "actions", size, size, bar, "BOTTOMLEFT", (i - 1) * (size + gap), 0)
                 Place(button, "actions", size, size, container)
             else
                 Place(button, "actions", size, size, bar, "BOTTOMLEFT", (i - 1) * (size + gap), 0)
             end
+            if scaleChanged and button.EverBarsSkinned then EB:RefreshButtonGeometry(button) end
         end
     end
     return true
+end
+
+local function NormalizeActionBar(bar, prefix, size, gap)
+    if not bar:IsShown() then return end
+    if not CanLayoutActionGrid(bar) then
+        Warn("action-grid", "A native action bar cannot use uniform sizing on this client; its native layout is retained.")
+        return
+    end
+    if #bar.shownButtonContainers == 0 then return end
+    local entry = Acquire(bar, "actions", true)
+    if not entry then return end
+    entry.nativeGrid, entry.native.applying = true, true
+    local updating = {entry.native}
+    local parent = bar:GetParent()
+    local barScaleChanged = math.abs(bar:GetEffectiveScale() - UIParent:GetEffectiveScale()) > 0.000001
+    bar:SetScale(UIParent:GetEffectiveScale() / (parent and parent:GetEffectiveScale() or 1))
+    for i = 1, 12 do
+        local button = _G[prefix .. i]
+        if button then
+            local cell = button.container or button
+            local scaleChanged = barScaleChanged or cell:GetScale() ~= 1 or button:GetScale() ~= 1
+            local state = Acquire(cell, "actions")
+            if not state then error("Native action bar button could not be resized: " .. prefix .. i) end
+            state.native.applying = true
+            updating[#updating + 1] = state.native
+            cell:SetScale(1)
+            cell:SetSize(size, size)
+            if cell ~= button then Place(button, "actions", size, size, cell) end
+            if scaleChanged and button.EverBarsSkinned then EB:RefreshButtonGeometry(button) end
+        end
+    end
+    LayoutActionGrid(bar, gap)
+    for _, state in ipairs(updating) do state.applying = nil end
+    -- Only size is managed: native anchors and panel-inset updates stay live.
+    L:ReleaseNative(bar, "EverBars")
+end
+
+local function WatchActionBar(bar)
+    WatchVisibility(bar)
+    Hook(bar, "UpdateGridLayout")
 end
 
 function EB:ApplyLayout()
@@ -413,6 +583,7 @@ function EB:ApplyLayout()
         local db = EB.db
         local active = EB.active and not L.editMode
         local compact = active and db.cleanLayout
+        for _, name in ipairs(rows[1].names) do ApplyActionArt(_G[name], active and db.hideArt) end
         SetRowVisibility(compact)
         local layoutTop = 0
         if active and (compact or db.manageProgress or db.styleProgress) then
@@ -424,16 +595,24 @@ function EB:ApplyLayout()
             L:Place(holder, {point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = EC.Px(db.bottomOffset)})
             holder:Show()
             if compact then
-                for i = 1, db.rows do
-                    local spec, bar = rows[i]
+                for i, spec in ipairs(rows) do
+                    local bar
                     for _, name in ipairs(spec.names) do
                         if _G[name] then bar = _G[name]; break end
                     end
+                    WatchActionBar(bar)
                     if bar and _G[spec.prefix .. "1"] then
-                        if ArrangeButtons(bar, spec.prefix, 12, holder, width, size, gap, 0, height) then
+                        if i <= db.rows and ArrangeButtons(bar, spec.prefix, 12, holder, width, size, gap, 0, height) then
                             height = height + size + rowGap
+                        elseif i > db.rows then
+                            NormalizeActionBar(bar, spec.prefix, size, gap)
                         end
                     end
+                end
+                for _, spec in ipairs(additionalBars) do
+                    local bar = _G[spec.name]
+                    WatchActionBar(bar)
+                    if bar then NormalizeActionBar(bar, spec.prefix, size, gap) end
                 end
             end
             self.layoutWidth, self.actionHeight = width, math.max(0, height - rowGap)
@@ -473,8 +652,9 @@ function EB:ApplyLayout()
     if not ok then
         -- Release claimed native geometry rather than leaving a partial replacement.
         self.layoutApplying = true
+        for bar in pairs(actionArt) do actionArt[bar] = false end
         for _, entry in pairs(frames) do entry.used = nil end
-        ReleaseUnused()
+        ReleaseUnused(true)
         for _, entry in pairs(progressSkins) do entry.used = nil end
         ReleaseProgressSkins()
         for region in pairs(layers) do Suppress(region, false) end

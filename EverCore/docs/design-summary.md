@@ -1,8 +1,8 @@
-# EverSuite 0.1.0 design summary
+# EverUI 0.1.0 design summary
 
-EverSuite is a WoW: Forever interface suite: one engine (**EverCore**) and ten
+EverUI is a WoW: Forever interface suite: one engine (**EverCore**) and ten
 independently installable modules that share its media, skin, profiles and
-settings menus. Version 0.1.0 is the baseline that future changes build on.
+settings window. Version 0.1.0 is the baseline that future changes build on.
 
 ## Design principles
 
@@ -14,10 +14,10 @@ settings menus. Version 0.1.0 is the baseline that future changes build on.
    and Edit Mode stay Blizzard-owned; Ever restyles and arranges them reversibly.
 4. **Combat safe.** Protected changes queue until combat ends; nothing is
    silently dropped.
-5. **Define once, render twice.** Each setting is declared once and appears in
-   both settings menus and search.
+5. **Define once, find easily.** Each setting is declared once and appears in
+   the EverUI window and search.
 
-## EverUI style (default)
+## EverUI style
 
 The flat house style used by Ever frames and the EverUI settings window.
 
@@ -52,27 +52,18 @@ The flat house style used by Ever frames and the EverUI settings window.
   **Reload UI** when needed.
 - Specialized inline editors: click-cast bindings, frame sections, data feeds.
 
-## Blizzard style
-
-The stock Ace3 AceConfigDialog tree for players who prefer a Blizzard-like
-menu: Overview, Find settings, Suite defaults, Layout and movement, Profiles,
-one group per addon (same names and icons) and Advanced tools. Labels,
-descriptions, disabled reasons and status text match EverUI. Specialized editors
-open EverUI at the right place with **Back to Blizzard settings**. The style
-choice affects only the settings menu, not the in-game frames.
-
 ## Menus and commands
 
 | Entry | Opens |
 |---|---|
-| `/ever`, addon compartment, Options > AddOns > Ever Suite | The chosen style (Suite defaults > Settings window, account-wide) |
-| `/ever options` | EverUI |
-| `/ever config` | Blizzard style |
-| `/ever <module> options` / `/ever <module> config` | That addon in EverUI / Blizzard style |
+| `/ever`, addon compartment, Options > AddOns > EverUI | Toggle EverUI |
+| `/ever options` | Toggle EverUI |
+| `/ever config` | Open EverUI |
+| `/ever <module> options` / `/ever <module> config` | That addon's EverUI page |
 | `/ever unlock`, `/ever lock` | Move mode for every installed module |
 
-Switching style while a menu is open closes it and reopens the other at the same
-addon.
+The obsolete saved menu-style preference is removed without changing other
+window preferences.
 
 ## Addon icons
 
@@ -103,8 +94,8 @@ EverCore (engine)
 ├─ Skin       palettes, accents, flat frames; Appearance owners per module
 ├─ Layout     anchors, move mode, Edit Mode handoff, combat-safe apply
 ├─ UnitFrame / CastBar / Auras   shared factories for frames and heal cells
-├─ Options    EverUI renderer, search, ProfileTools
-└─ AceOptions Blizzard-style renderer (same option tables)
+├─ Options    EverUI window, search, ProfileTools
+└─ AceOptions integration adapter (same option tables)
 Modules: EverFrames, EverHeals, EverPlates, EverTips, EverBags,
          EverPanel, EverBars, EverMeter, EverMaps, EverChat
 ```
@@ -118,7 +109,7 @@ Modules: EverFrames, EverHeals, EverPlates, EverTips, EverBags,
 - **Media:** names are saved, not paths. Missing or late media fall back safely
   without overwriting the saved choice and refresh when the provider registers.
 - **Profiles:** character or shared profiles; create, copy and reset are
-  confirmed and take effect after reload; both menus lock until then.
+  confirmed and take effect after reload; the window and adapter lock until then.
 - **Ownership:** EverHeals owns party/raid before EverFrames; Masque owns
   button art when installed; competing addons pause the matching module.
 

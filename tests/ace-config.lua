@@ -1,6 +1,6 @@
 local EC, O, DB = EverCore, EverCore.Options, EverCore.Database
 local registry = LibStub("AceConfigRegistry-3.0")
-local originalDB, databaseFields, optionFields = EverSuiteDB, {}, {}
+local originalDB, databaseFields, optionFields = EverUIDB, {}, {}
 local priorSessions, databaseError, combat = EC.priorSessions, EC.databaseError, __inCombat
 local reloadUI, originalOpen = ReloadUI, O.OpenEditor
 local module = assert(EC:GetModule("EverHeals"), "menu contracts require the full suite")
@@ -30,17 +30,20 @@ end
 
 local function validate()
     O:RefreshAceOptions()
-    return registry:GetOptionsTable("EverSuite", "dialog", "AceConfigDialog-3.0")
+    return registry:GetOptionsTable("EverUI", "dialog", "AceConfigDialog-3.0")
 end
 
 local function run()
-    EverSuiteDB = EC.DeepCopy(originalDB)
+    EverUIDB = EC.DeepCopy(originalDB)
     DB.ready, DB.error, EC.databaseError = nil, nil, nil
     check(DB:Init(), "isolated menu database initializes")
     O.reloadPending, O.deferredPending, __inCombat = nil, nil, false
     local tree = validate()
+    check(tree.name == "EverUI", "AceConfig identifies the settings as EverUI")
     check(tree.args.suite and tree.args.search and tree.args.profiles,
         "actual AceConfig registry validates suite, search and profile categories")
+    check(not find(tree.args.suite, "Settings menu style") and not find(tree.args.suite, "Settings window"),
+        "the AceConfig adapter does not expose the removed choice or an empty section")
     for _, info in ipairs(EC:GetModules()) do
         check(tree.args[info.name], info.name .. " settings are registered")
         check(find(tree.args[info.name], "Appearance source"),
@@ -163,7 +166,7 @@ local function run()
     profiles.create.func()
     check(DB:AssignedProfile() == "MenuContractDefaults" and DB.profile == active,
         "new profile assignment is deferred until reload")
-    check(next(EverSuiteDB.profiles.MenuContractDefaults) == nil, "new profile defaults mode starts empty")
+    check(next(EverUIDB.profiles.MenuContractDefaults) == nil, "new profile defaults mode starts empty")
     check(not DB.pendingReload and not toggle.disabled(), "queued assignment leaves active settings editable")
     check(profiles.copy.disabled() and profiles.reset.disabled(), "queued assignment blocks destructive active operations")
     check(tree.args.suiteState.name():find("Edits still affect the active profile", 1, true),
@@ -177,9 +180,9 @@ local function run()
     profiles.newName.set(nil, "MenuContractClone")
     profiles.copyCurrent.set(nil, true)
     profiles.create.func()
-    check(EverSuiteDB.profiles.MenuContractClone.ContractCopyMarker.value == 42,
+    check(EverUIDB.profiles.MenuContractClone.ContractCopyMarker.value == 42,
         "copy-current creation retains active profile settings")
-    check(EverSuiteDB.profiles.MenuContractClone.ContractCopyMarker ~= DB.ace.profile.ContractCopyMarker,
+    check(EverUIDB.profiles.MenuContractClone.ContractCopyMarker ~= DB.ace.profile.ContractCopyMarker,
         "new copied profile does not share nested settings")
     profiles.use.set(nil, active)
     profiles.source.set(nil, "MenuContractDefaults")
@@ -240,7 +243,7 @@ end
 local ok, err = xpcall(run, debug.traceback)
 module.options, ReloadUI, O.OpenEditor = originalOptions, reloadUI, originalOpen
 local isolatedAce = DB.ace
-EverSuiteDB = originalDB
+EverUIDB = originalDB
 for key in pairs(DB) do DB[key] = nil end
 for key, value in pairs(databaseFields) do DB[key] = value end
 for key in pairs(O) do O[key] = nil end

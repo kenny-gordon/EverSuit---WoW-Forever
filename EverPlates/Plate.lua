@@ -49,7 +49,18 @@ end
 local hiddenSet, keptSet, visitedSet = {}, {}, {}
 local walkFrame, walkHiding
 local fallbackKeys = {"healthBar", "name", "healthBarTexture", "LevelFrame",
-    "ClassificationFrame", "RaidTargetFrame", "castBar", "CastBar", "BuffFrame"}
+    "ClassificationFrame", "RaidTargetFrame", "castBar", "CastBar", "BuffFrame", "AurasFrame", "CastBarsContainer"}
+
+-- Forever's plates nest the cast bar in CastBarsContainer and auras in AurasFrame;
+-- older layouts expose castBar/CastBar and BuffFrame directly.
+local function NativeCast(uf)
+    local container = uf.CastBarsContainer
+    return uf.castBar or uf.CastBar or (type(container) == "table" and (container.castBar or container.CastBar)) or nil
+end
+
+local function NativeBuff(uf)
+    return uf.BuffFrame or uf.AurasFrame
+end
 
 local function Keep(f, region)
     if not region then return end
@@ -94,12 +105,14 @@ end
 function EP:SyncNative(f)
     local uf = f.nativeUnit
     if type(uf) ~= "table" then return end
-    f.nativeCast = uf.castBar or uf.CastBar
-    f.nativeBuff = uf.BuffFrame
+    f.nativeCast = NativeCast(uf)
+    f.nativeBuff = NativeBuff(uf)
     local retained = f.retained
     wipe(retained)
-    for _, region in ipairs({f.nativeCast, f.nativeBuff, uf.WidgetContainer, uf.ClassPowerBar}) do
-        retained[region] = true
+    -- Any of these can be nil, so avoid ipairs stopping at the first hole.
+    local surfaces = {f.nativeCast, f.nativeBuff, uf.WidgetContainer, uf.ClassPowerBar}
+    for i = 1, 4 do
+        if surfaces[i] then retained[surfaces[i]] = true end
     end
     local cfg = f.layoutCfg
     local replacing = f.nativeActive and cfg.display == "ever"
@@ -573,8 +586,8 @@ local function CreateOverlay(plate, uf)
     local f = CreateFrame("Frame", nil, plate)
     EC.Appearance:SetOwner(f, "EverPlates")
     f.nativeRegions, f.nativeLookup, f.retained, f.nativeUnit = {}, {}, {}, uf
-    f.nativeCast = uf.castBar or uf.CastBar
-    f.nativeBuff = uf.BuffFrame
+    f.nativeCast = NativeCast(uf)
+    f.nativeBuff = NativeBuff(uf)
     if uf.HookScript then
         uf:HookScript("OnShow", function() EP:SyncNative(f) end)
     end

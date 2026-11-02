@@ -1,6 +1,5 @@
--- End-to-end settings journeys through the EverUI window, with Blizzard-style parity checks.
+-- End-to-end settings journeys through the EverUI window.
 local EC, O, DB, A = EverCore, EverCore.Options, EverCore.Database, EverCore.Appearance
-local dialog = LibStub("AceConfigDialog-3.0")
 
 local function check(value, message)
     __checks = __checks + 1
@@ -132,6 +131,8 @@ check(target.everHighlight and target.everHighlight:IsShown(), "the exact contro
 check(O.backButton:IsShown(), "Back to results is offered")
 click(O.backButton)
 check(O.current == "Search" and O.searchBox:GetText() == "player width", "back restores the same search")
+check(not O.backButton:IsShown() and O.crumb.points.RIGHT.relative == O.closeButton,
+    "returning to search restores the available breadcrumb width")
 O.searchBox:SetText("")
 check(O.current == "EverBags", "clearing search returns to the page you started on")
 
@@ -161,31 +162,35 @@ O.searchBox.scripts.OnEnterPressed(O.searchBox)
 check(O.current ~= "Search" and O.backButton:IsShown(), "Enter opens the first match")
 O:ClearSearch()
 
--- Journey 4: specialized editor from the Blizzard style, with a way back.
+-- Journey 4: specialized editors stay in the EverUI window.
 local clickEditor
 for _, opt in ipairs(EC:GetModule("EverHeals").options) do
     if opt.type == "custom" then clickEditor = opt; break end
 end
-O:SetMenuStyle("blizzard")
-__advance()
-O:OpenAceConfig("EverHeals")
+check(clickEditor and O:OpenEditor("EverHeals", clickEditor), "the specialized editor opens in EverUI")
+check(O.frame:IsShown() and O.current == "EverHeals", "the editor stays on the requested module")
+check(not O.blizzardButton, "the editor does not offer a return to the removed menu")
+local function findEditor(group)
+    for _, entry in pairs(group.args or {}) do
+        if entry.type == "execute" and entry.name == clickEditor.label then return entry end
+        if entry.type == "group" then
+            local found = findEditor(entry)
+            if found then return found end
+        end
+    end
+end
+local editorEntry = findEditor(O:BuildAceOptions().args.EverHeals)
+check(editorEntry and not editorEntry.disabled() and not editorEntry.hidden(),
+    "the retained AceConfig adapter exposes the specialized editor")
+local dialog = LibStub("AceConfigDialog-3.0")
+O.frame:Hide()
+dialog:Open("EverUI")
 __advanceAceUI()
-local tree = O:BuildAceOptions()
-check(tree.args.suite.name == "Suite defaults" and tree.args.layout and tree.args.advanced,
-    "the Blizzard style has the same suite, layout and advanced pages")
-check(tree.args.EverHeals.name == "Healer frames", "the Blizzard style uses the same module names")
-check(O:OpenEditor("EverHeals", clickEditor, nil, "blizzard"), "the editor opens in EverUI")
-check(O.frame:IsShown() and O.blizzardButton:IsShown(), "the editor offers a way back to Blizzard settings")
-click(O.blizzardButton)
+editorEntry.func()
 __advanceAceUI()
-check(not O.frame:IsShown() and dialog.OpenFrames.EverSuite, "returning reopens the Blizzard dialog")
-check(O.aceOpenModule == "EverHeals", "the Blizzard dialog returns to the same module")
-dialog:Close("EverSuite")
-__advanceAceUI()
-O:SetMenuStyle("ever")
-__advance()
-O:Open("EverHeals")
-check(not O.blizzardButton:IsShown(), "the Blizzard return only appears when you came from there")
+check(O.frame:IsShown() and O.current == "EverHeals" and not dialog.OpenFrames.EverUI,
+    "the adapter hands its specialized editor to EverUI and closes its dialog")
+check(not O.blizzardButton, "the adapter handoff does not offer the removed menu")
 
 -- Journey 5: combat-queued changes are reported as queued, not applied.
 O:Open("EverFrames")
@@ -203,7 +208,7 @@ O:SetOption("EverFrames", "frames.player.width", before)
 check(O.frame.resizeBounds and O.frame.resizeBounds[1] > 0, "the window has a minimum size")
 O.frame:SetSize(1200, 760)
 O:FinishResize()
-local saved = EverSuiteDB.global.EverCoreMenu.window
+local saved = EverUIDB.global.EverCoreMenu.window
 check(saved and saved.w == 1200 and saved.h == 760, "the window size is remembered")
 check(O.current == "EverFrames" and O.currentPage:GetWidth() > 800, "resizing rebuilds the page at the new width")
 O.frame:SetSize(5000, 5000)
@@ -243,7 +248,7 @@ click(resetAll)
 check(not DB.pendingReload, "the first click only arms the reset")
 click(resetAll)
 check(DB.pendingReload and O.reloadPending, "confirmed module reset requires a reload")
-check(EverSuiteDB.profiles[DB.profile].EverBags == nil, "the module's settings were cleared")
+check(EverUIDB.profiles[DB.profile].EverBags == nil, "the module's settings were cleared")
 check(EverFrames.db.frames.player.width == framesWidth, "other modules keep their settings")
 check(O.currentPage.title:GetText() == "Reload required" and O.footer.reload:IsShown(),
     "settings lock with a clear reload prompt")

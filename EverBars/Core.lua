@@ -16,7 +16,9 @@ local defaults = {
     shortHotkeys = true,
     showMacroNames = false,
     rangeColor = true,
+    rangeTint = "icon",
     powerColor = true,
+    cooldownDesaturation = true,
     fadeOpacity = 0,
     fade = { mainBars = "always", sideBars = "always", petBar = "always", stanceBar = "always",
              microMenu = "mouseover", bagBar = "mouseover" },
@@ -54,6 +56,17 @@ local BAR_BUTTONS = {
     { prefix = "MultiBar7Button", count = 12 },
     { prefix = "StanceButton", count = 10 },
     { prefix = "PetActionButton", count = 10 },
+}
+
+local AUX_BUTTONS = {
+    { prefix = "PossessButton", count = 2 },
+    { prefix = "OverrideActionBarButton", count = 6 },
+    { prefix = "VehicleActionButton", count = 12 },
+    { prefix = "VehicleMenuBarActionButton", count = 6 },
+}
+local NAMED_BUTTONS = {
+    "ExtraActionButton1",
+    "ZoneAbilityFrame.SpellButton",
 }
 
 -- Decorative art only; names missing on this client are skipped.
@@ -219,13 +232,19 @@ local function OnRange(button, checksRange, inRange)
     local icon = button and Part(button, "icon")
     if not icon or not button.EverBarsSkinned then return end
     if EC.IsSecret(checksRange) or EC.IsSecret(inRange) then return end
+    local wasOut = button.EverBarsOutOfRange
     if EB.active and EB.db.rangeColor and checksRange and not inRange then
-        icon:SetVertexColor(RANGE_TINT[1], RANGE_TINT[2], RANGE_TINT[3])
         button.EverBarsOutOfRange = true
     elseif button.EverBarsOutOfRange then
         button.EverBarsOutOfRange = nil
-        if type(button.UpdateUsable) == "function" then pcall(button.UpdateUsable, button)
-        else icon:SetVertexColor(1, 1, 1) end
+    end
+    if wasOut ~= button.EverBarsOutOfRange then
+        local update = button.UpdateUsable
+        if type(update) == "function" then pcall(update, button)
+        else
+            icon:SetVertexColor(1, 1, 1)
+            EB.UpdateUsable(button)
+        end
     end
 end
 
@@ -246,20 +265,101 @@ end
 
 -- Blizzard's usable refresh resets the icon color, so range and power tints
 -- are reapplied afterwards.
+local UpdateCooldownDesaturation
+
 function EB.UpdateUsable(button)
     local icon = button and Part(button, "icon")
     if not icon or not EB.active or not button.EverBarsSkinned then return end
-    if button.EverBarsOutOfRange and EB.db.rangeColor then
+    local range = button.EverBarsOutOfRange and EB.db.rangeColor
+    local hotkey = Part(button, "HotKey")
+    if hotkey and hotkey.SetTextColor and button.EverBarsHotkeyColor then
+        if range and EB.db.rangeTint == "hotkey" then
+            if not button.EverBarsHotkeyRangeColored then
+                button.EverBarsHotkeyRangeColored = true
+                hotkey:SetTextColor(RANGE_TINT[1], RANGE_TINT[2], RANGE_TINT[3])
+            end
+        elseif button.EverBarsHotkeyRangeColored then
+            button.EverBarsHotkeyRangeColored = nil
+            hotkey:SetTextColor(unpack(button.EverBarsHotkeyColor))
+        end
+    end
+    if range and EB.db.rangeTint ~= "hotkey" then
         icon:SetVertexColor(RANGE_TINT[1], RANGE_TINT[2], RANGE_TINT[3])
-        return
+    elseif EB.db.powerColor then
+        local action = ActionSlot(button)
+        if action then
+            local _, noPower = IsUsable(action)
+            if noPower and not EC.IsSecret(noPower) then
+                icon:SetVertexColor(POWER_TINT[1], POWER_TINT[2], POWER_TINT[3])
+            end
+        end
     end
-    if not EB.db.powerColor then return end
-    local action = ActionSlot(button)
-    if not action then return end
-    local _, noPower = IsUsable(action)
-    if noPower and not EC.IsSecret(noPower) then
-        icon:SetVertexColor(POWER_TINT[1], POWER_TINT[2], POWER_TINT[3])
+    if UpdateCooldownDesaturation then UpdateCooldownDesaturation(button) end
+end
+
+local function GlobalCooldownDuration()
+    if C_Spell and type(C_Spell.GetSpellCooldown) == "function" then
+        local ok, info = pcall(C_Spell.GetSpellCooldown, 61304)
+        local duration = ok and type(info) == "table" and info.duration
+        if type(duration) == "number" and not EC.IsSecret(duration) and duration > 0 then return duration end
     end
+    if type(_G.GetSpellCooldown) == "function" then
+        local ok, _, duration = pcall(_G.GetSpellCooldown, 61304)
+        if ok and type(duration) == "number" and not EC.IsSecret(duration) and duration > 0 then return duration end
+    end
+    return 1.5
+end
+
+UpdateCooldownDesaturation = function(button)
+    local icon = Part(button, "icon") or Part(button, "Icon")
+    if not icon or type(icon.SetDesaturated) ~= "function" then return end
+    local now = GetTime and GetTime() or 0
+    local endTime, duration = button.EverBarsCooldownEnd, button.EverBarsCooldownDuration
+    local desaturate = EB.active and EB.db.cooldownDesaturation
+        and type(endTime) == "number" and type(duration) == "number"
+        and not EC.IsSecret(endTime) and not EC.IsSecret(duration)
+        and endTime > now and duration > GlobalCooldownDuration()
+    if desaturate then
+        if not button.EverBarsCooldownDesaturated then
+            button.EverBarsCooldownDesaturated = true
+            icon:SetDesaturated(true)
+        end
+    elseif button.EverBarsCooldownDesaturated then
+        button.EverBarsCooldownDesaturated = nil
+        icon:SetDesaturated(false)
+    end
+end
+
+local function HookCooldown(button)
+    local cooldown = Part(button, "cooldown") or Part(button, "Cooldown")
+    if not cooldown or cooldown.EverBarsCooldownHooked then return end
+    cooldown.EverBarsCooldownHooked = true
+    if type(cooldown.SetCooldown) == "function" then
+        hooksecurefunc(cooldown, "SetCooldown", function(_, start, duration)
+            if type(start) ~= "number" or type(duration) ~= "number"
+                or EC.IsSecret(start) or EC.IsSecret(duration) then return end
+            button.EverBarsCooldownDuration = duration > 0 and duration or nil
+            button.EverBarsCooldownEnd = duration > 0 and start + duration or nil
+            UpdateCooldownDesaturation(button)
+        end)
+    end
+    if type(cooldown.HookScript) == "function" then
+        cooldown:HookScript("OnCooldownDone", function()
+            button.EverBarsCooldownDuration, button.EverBarsCooldownEnd = nil, nil
+            UpdateCooldownDesaturation(button)
+        end)
+    end
+end
+
+local function RefreshActionCooldown(button)
+    local action, get = ActionSlot(button), _G.GetActionCooldown
+    if not action or type(get) ~= "function" then return end
+    local ok, start, duration = pcall(get, action)
+    if not ok or type(start) ~= "number" or type(duration) ~= "number"
+        or EC.IsSecret(start) or EC.IsSecret(duration) then return end
+    button.EverBarsCooldownDuration = duration > 0 and duration or nil
+    button.EverBarsCooldownEnd = duration > 0 and start + duration or nil
+    UpdateCooldownDesaturation(button)
 end
 
 ---------------------------------------------------------------------------
@@ -295,7 +395,7 @@ function EB:GetMasqueGroup()
     if self.masqueGroup == nil then
         local masque = LibStub and LibStub("Masque", true)
         local ok, group = false, nil
-        if masque then ok, group = pcall(masque.Group, masque, "Ever Suite", "Action Bars") end
+        if masque then ok, group = pcall(masque.Group, masque, "EverUI", "Action Bars") end
         self.masqueGroup = ok and group or false
     end
     return self.masqueGroup or nil
@@ -304,6 +404,14 @@ end
 local function HookButton(button, hotkey)
     button.EverBarsSkinned = true
     EB.buttons[#EB.buttons + 1] = button
+    if hotkey and not button.EverBarsHotkeyColor then
+        local color = { 1, 1, 1, 1 }
+        if type(hotkey.GetTextColor) == "function" then
+            local ok, r, g, b, a = pcall(hotkey.GetTextColor, hotkey)
+            if ok and type(r) == "number" then color = { r, g, b, a or 1 } end
+        end
+        button.EverBarsHotkeyColor = color
+    end
     if type(button.UpdateUsable) == "function" then hooksecurefunc(button, "UpdateUsable", EB.UpdateUsable) end
     if hotkey and not hotkey.EverBarsHooked then
         hotkey.EverBarsHooked = true
@@ -314,10 +422,11 @@ end
 function EB:SkinButton(button)
     if not button or (button.IsForbidden and button:IsForbidden()) then return end
     EC.Appearance:SetOwner(button, "EverBars")
-    local db, flat = self.db, self.active and self.db.flatButtons
+    local flat = self.active and self.db.flatButtons
     local icon = Part(button, "icon") or Part(button, "Icon")
-    local hotkey, count, name = Part(button, "HotKey"), Part(button, "Count"), Part(button, "Name")
+    local hotkey = Part(button, "HotKey")
     local masque = self.active and self:GetMasqueGroup()
+    HookCooldown(button)
 
     if masque and not button.EverBarsSkinned then
         HookButton(button, hotkey)
@@ -326,7 +435,6 @@ function EB:SkinButton(button)
         if not ok then geterrorhandler()(err) end
     elseif flat and not button.EverBarsSkinned then
         HookButton(button, hotkey)
-        local px = EC.Px(1)
         for _, key in ipairs(HIDDEN_LAYERS) do
             local layer = Part(button, key)
             if key == "IconMask" and layer and icon and icon.RemoveMaskTexture then
@@ -338,8 +446,43 @@ function EB:SkinButton(button)
             local normal = button:GetNormalTexture()
             if normal then normal:SetAlpha(0) end
         end
+        if icon then icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+        EC.Skin.Flat(button, UI.colors.panel, UI.colors.border)
+        button.EverBarsFlat = true
+        local border = Part(button, "Border")
+        if border then
+            for _, method in ipairs({ "Show", "Hide", "SetShown" }) do
+                if type(border[method]) == "function" then
+                    hooksecurefunc(border, method, function() EB.UpdateEquipped(button) end)
+                end
+            end
+        end
+        if button.GetHighlightTexture then FlatState(button:GetHighlightTexture(), 1, 1, 1, 0.15) end
+        if button.GetPushedTexture then FlatState(button:GetPushedTexture(), 1, 1, 1, 0.25) end
+        if button.GetCheckedTexture then
+            local c = UI.colors.accent
+            local checked = button:GetCheckedTexture()
+            FlatState(checked, c[1], c[2], c[3], 0.35)
+            if checked then EC.Skin.ColorTexture(checked, UI.colors.accent, 0.35) end
+        end
+    end
+
+    self:RefreshButtonGeometry(button)
+    RefreshActionCooldown(button)
+    UpdateCooldownDesaturation(button)
+    if button.EverBarsOutOfRange and type(button.UpdateUsable) == "function" then
+        pcall(button.UpdateUsable, button)
+    end
+    self.UpdateEquipped(button)
+end
+
+function EB:RefreshButtonGeometry(button)
+    local db = self.db
+    local icon = Part(button, "icon") or Part(button, "Icon")
+    local hotkey, count, name = Part(button, "HotKey"), Part(button, "Count"), Part(button, "Name")
+    if button.EverBarsFlat then
+        local px = EC.Px(1, button)
         if icon then
-            icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
             icon:ClearAllPoints()
             icon:SetPoint("TOPLEFT", button, "TOPLEFT", px, -px)
             icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -px, px)
@@ -362,24 +505,9 @@ function EB:SkinButton(button)
                 text:SetPoint(spec[2], button, spec[2], spec[3], spec[4])
             end
         end
-        EC.Skin.Flat(button, UI.colors.panel, UI.colors.border)
-        button.EverBarsFlat = true
-        local border = Part(button, "Border")
-        if border then
-            for _, method in ipairs({ "Show", "Hide", "SetShown" }) do
-                if type(border[method]) == "function" then
-                    hooksecurefunc(border, method, function() EB.UpdateEquipped(button) end)
-                end
-            end
-        end
-        if button.GetHighlightTexture then FlatState(button:GetHighlightTexture(), 1, 1, 1, 0.15) end
-        if button.GetPushedTexture then FlatState(button:GetPushedTexture(), 1, 1, 1, 0.25) end
-        if button.GetCheckedTexture then
-            local c = UI.colors.accent
-            local checked = button:GetCheckedTexture()
-            FlatState(checked, c[1], c[2], c[3], 0.35)
-            if checked then EC.Skin.ColorTexture(checked, UI.colors.accent, 0.35) end
-        end
+        local edges = button.EverEdges
+        edges[1]:SetHeight(px); edges[2]:SetHeight(px)
+        edges[3]:SetWidth(px); edges[4]:SetWidth(px)
     end
 
     if hotkey then
@@ -399,7 +527,6 @@ function EB:SkinButton(button)
             EC.Media:SetFont(countdown, db.cooldownFontSize, "OUTLINE")
         end
     end
-    self.UpdateEquipped(button)
 end
 
 local function ApplyArt()
@@ -420,20 +547,26 @@ end
 local function ApplyNow()
     local db = EB.db
     EB.active = db.enabled and true or false
-    local found = 0
+    EB:ApplyLayout()
+    local found, seen = 0, {}
+    local function ApplyButton(button)
+        if not button or seen[button] then return end
+        seen[button] = true
+        found = found + 1
+        local ok, err = pcall(EB.SkinButton, EB, button)
+        if not ok then geterrorhandler()(err) end
+    end
     for _, bar in ipairs(BAR_BUTTONS) do
-        for i = 1, bar.count do
-            local button = _G[bar.prefix .. i]
-            if button then
-                found = found + 1
-                local ok, err = pcall(EB.SkinButton, EB, button)
-                if not ok then geterrorhandler()(err) end
-            end
-        end
+        for i = 1, bar.count do ApplyButton(_G[bar.prefix .. i]) end
+    end
+    for _, bar in ipairs(AUX_BUTTONS) do
+        for i = 1, bar.count do ApplyButton(_G[bar.prefix .. i]) end
+    end
+    for _, path in ipairs(NAMED_BUTTONS) do
+        ApplyButton(Resolve(path))
     end
     EB.found = found
     ApplyArt()
-    EB:ApplyLayout()
     EB:ApplyFade()
 end
 
@@ -462,7 +595,9 @@ end
 local function Full() if EB.ready then EB:QueueLayout(true) end end
 local function Geometry() if EB.ready then EB:QueueLayout() end end
 for _, event in ipairs({ "UPDATE_MULTI_ACTIONBAR", "ADDON_LOADED", "PLAYER_ENTERING_WORLD",
-    "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do
+    "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
+    "UPDATE_VEHICLE_ACTIONBAR", "UPDATE_OVERRIDE_ACTIONBAR", "UNIT_ENTERED_VEHICLE",
+    "UNIT_EXITED_VEHICLE" }) do
     EC:On(event, Full)
 end
 EC:On("GROUP_ROSTER_UPDATE", Geometry)
@@ -569,12 +704,23 @@ EC:RegisterModule("EverBars", {
           hidden = function() return EB:GetMasqueGroup() ~= nil end,
           desc = "Cropped icons, a 1px border and flat highlight states." },
         { type = "text", hidden = function() return EB:GetMasqueGroup() == nil end,
-          text = "Masque is installed, so it draws the button skin. Choose a skin in Masque's settings under Ever Suite > Action Bars." },
+          text = "Masque is installed, so it draws the button skin. Choose a skin in Masque's settings under EverUI > Action Bars." },
         { type = "toggle", key = "hideArt", label = "Hide bar art", apply = Apply,
-          desc = "Hides the end caps and decorative bar backgrounds." },
-        { type = "toggle", key = "rangeColor", label = "Red icons when out of range", apply = Apply },
+          desc = "Hides end caps, decorative bar backgrounds and the main bar's between-button dividers." },
+        { type = "toggle", key = "rangeColor", label = "Tint actions when out of range", apply = Apply },
+        { type = "select", key = "rangeTint", label = "Out-of-range indicator",
+          values = {
+              { value = "icon", label = "Tint the icon" },
+              { value = "hotkey", label = "Tint the hotkey" },
+          },
+          disabled = function() return not EB.db.rangeColor end,
+          disabledReason = "Enable out-of-range tint first.",
+          desc = "Choose whether an out-of-range action tints its icon or its hotkey text.",
+          apply = Apply },
         { type = "toggle", key = "powerColor", label = "Blue icons when out of power", apply = Apply,
-          desc = "Tints abilities you cannot afford, as Bartender4 does. Range tint takes priority." },
+          desc = "Tints abilities you cannot afford, as Bartender4 does. Icon-based range tint takes priority." },
+        { type = "toggle", key = "cooldownDesaturation", label = "Desaturate long cooldowns", apply = Apply,
+          desc = "Grey out action icons during cooldowns longer than the global cooldown, without polling." },
         { type = "toggle", key = "equippedBorder", label = "Green border on equipped items", apply = Apply,
           hidden = function() return EB:GetMasqueGroup() ~= nil end,
           disabled = function() return not EB.db.flatButtons end,
@@ -582,11 +728,13 @@ EC:RegisterModule("EverBars", {
           desc = "Flat buttons replace Blizzard's equipped-item frame with a green 1px border." },
         { type = "header", label = "Layout" },
         { type = "toggle", key = "cleanLayout", label = "Use compact centered layout", apply = Apply,
-          desc = "Centers up to three 12-button rows, with visible pet/stance bars above them. Turn off to restore Blizzard positions and bar visibility. Side bars and secure paging keep their native behaviour." },
+          desc = "Centers up to three bottom rows and gives all eight standard action bars the same button size, scale and spacing. Other bars keep their native positions, orientation and row count. Turn off to retain Blizzard's Edit Mode layout." },
+        { type = "text", text = "Move native bars in Game Menu > Edit Mode outside combat. Compact bottom rows are centered again when the editor closes; turn compact layout off to keep individual bottom-bar positions. Lock Action Bars only locks the spells/items on buttons." },
         { type = "range", key = "rows", label = "Centered rows", min = 1, max = 3,
           default = defaults.rows, apply = Apply },
         { type = "range", key = "buttonSize", label = "Button size", min = 20, max = 48,
-          default = defaults.buttonSize, apply = Apply },
+          default = defaults.buttonSize, apply = Apply,
+          desc = "Shared size for all eight standard action bars and compact pet/stance buttons while compact layout is enabled." },
         { type = "range", key = "buttonSpacing", label = "Button spacing", min = 0, max = 12,
           default = defaults.buttonSpacing, apply = Apply },
         { type = "range", key = "rowSpacing", label = "Row spacing", min = 0, max = 16,

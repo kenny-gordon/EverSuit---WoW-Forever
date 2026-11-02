@@ -170,7 +170,7 @@ SlashCmdList, UISpecialFrames = {}, {}
 RAID_CLASS_COLORS = { MAGE = {r = 0.25, g = 0.78, b = 0.92} }
 FACTION_BAR_COLORS = { [2] = {r = 1, g = 0.1, b = 0.1} }
 PowerBarColor = { MANA = {r = 0.1, g = 0.3, b = 1} }
-EverSuiteDB = {schema = 1, probe = {sessions = 1}}
+EverUIDB = {schema = 1, probe = {sessions = 1}}
 __loadedAddons = {}
 C_AddOns = {
     GetAddOnMetadata = function(name, field)
@@ -510,7 +510,7 @@ MainActionBar.template = "SecureHandlerStateTemplate"
 CreateFrame("Frame", "ChatFrame1", UIParent):SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 30)
 
 function __seedLegacy()
-    EverSuiteDB = {
+    EverUIDB = {
         schema = 1, probe = {sessions = 4},
         global = { EverTip = {fontSize = 17} },
         profiles = {
@@ -554,7 +554,7 @@ function __seedDetails(mode)
     for _, unit in ipairs({"player", "target", "targettarget", "pet", "focus", "focustarget"}) do frames[unit] = cfg() end
     local plate = cfg()
     plate.details.powerFormat, plate.details.stackText = "none", false
-    EverSuiteDB = {schema = 2, profiles = {Default = {
+    EverUIDB = {schema = 2, profiles = {Default = {
         EverFrames = {frames = frames, party = cfg(), raid = cfg(), boss = cfg()},
         EverHeals = {partyGrid = cfg(), grid = cfg()},
         EverPlates = plate,

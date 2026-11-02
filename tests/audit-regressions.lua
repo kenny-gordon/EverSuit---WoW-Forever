@@ -44,13 +44,13 @@ if EverHeals and EverHeals.ready and EverHeals.cells[1] then
     CC:ApplyAll()
 
     local DB = EC.Database
-    local savedDB, ready, profile, charKey, prior = EverSuiteDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions
+    local savedDB, ready, profile, charKey, prior = EverUIDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions
     local ace, aceCharKey, pendingReload = DB.ace, DB.aceCharKey, DB.pendingReload
     local function migrate(schema, modules)
         DB.ready = nil
-        EverSuiteDB = { schema = schema, profiles = { Default = modules } }
+        EverUIDB = { schema = schema, profiles = { Default = modules } }
         DB:Init()
-        return EverSuiteDB.profiles.Default
+        return EverUIDB.profiles.Default
     end
     local function grid(point, relPoint, x, y)
         return { point = point, relPoint = relPoint, x = x, y = y }
@@ -116,7 +116,7 @@ if EverHeals and EverHeals.ready and EverHeals.cells[1] then
     check(migrated.EverBags.point == "TOPLEFT" and migrated.EverBags.x == 240,
         "stock bags move away from right-side grids")
     check(migrated.EverMeter.point == "BOTTOMLEFT", "stock meter moves away from right-side grids")
-    check(EverSuiteDB.schema == 8, "layout migration advances the schema")
+    check(EverUIDB.schema == 8, "layout migration advances the schema")
     local vShape = migrate(6, {EverFrames = {
         frames = {
             pet = grid("BOTTOM", "BOTTOM", -400, 270),
@@ -142,17 +142,17 @@ if EverHeals and EverHeals.ready and EverHeals.cells[1] then
         "schema 7 centers the stock right-side grids vertically")
     check(vShape.EverFrames.raid.y == 12 and vShape.EverHeals.grid.y == 12,
         "schema 7 leaves custom right-side grid positions alone")
-    EverSuiteDB.profiles.Default = migrated
-    EverSuiteDB.profiles.Other = {
+    EverUIDB.profiles.Default = migrated
+    EverUIDB.profiles.Other = {
         EverBags = grid("RIGHT", "RIGHT", -44, 0),
         EverMeter = grid("BOTTOMRIGHT", "BOTTOMRIGHT", -20, 200),
         EverHeals = { grid = { point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 12, y = 210,
             orientation = "vertical", growth = "up" } },
     }
-    EverSuiteDB.schema = 5
+    EverUIDB.schema = 5
     DB.ready = nil
     DB:Init()
-    local other = EverSuiteDB.profiles.Other
+    local other = EverUIDB.profiles.Other
     check(other.EverBags.x == -44 and other.EverMeter.y == 200,
         "inactive profiles retain customized bag and meter anchors")
     check(other.EverHeals.grid.point == "RIGHT" and other.EverHeals.grid.orientation == "vertical"
@@ -161,7 +161,7 @@ if EverHeals and EverHeals.ready and EverHeals.cells[1] then
     DB:Init()
     check(migrated.EverHeals.grid.point == "RIGHT" and migrated.EverFrames.frames.target.x == 123,
         "layout migration is idempotent")
-    EverSuiteDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions = savedDB, ready, profile, charKey, prior
+    EverUIDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions = savedDB, ready, profile, charKey, prior
     DB.ace, DB.aceCharKey, DB.pendingReload = ace, aceCharKey, pendingReload
 end
 
@@ -437,28 +437,28 @@ end
 
 do
     local DB = EC.Database
-    local savedDB, ready, profile, charKey, prior = EverSuiteDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions
+    local savedDB, ready, profile, charKey, prior = EverUIDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions
     local ace, aceCharKey, pendingReload = DB.ace, DB.aceCharKey, DB.pendingReload
     DB.ready = nil
-    EverSuiteDB = { schema = 6, profileKeys = { ["Alt-Realm"] = "Default" },
+    EverUIDB = { schema = 6, profileKeys = { ["Alt-Realm"] = "Default" },
         profiles = { Default = { EverBars = { scale = 0.9 } }, Raid = { EverBars = { scale = 1.2 } } } }
     DB:Init()
     local key = DB.charKey
     check(DB.profile == "Default" and DB:CountUsers("Default") == 2, "characters share Default by default")
     check(DB:UseProfile(key, true), "character profile is created")
-    check(EverSuiteDB.profileKeys[key] == key and DB.profile == "Default", "profile switch waits for reload")
-    check(EverSuiteDB.profiles[key].EverBars.scale == 0.9, "character profile copies active settings")
-    check(EverSuiteDB.profiles[key] ~= EverSuiteDB.profiles.Default
-        and EverSuiteDB.profiles[key].EverBars ~= EverSuiteDB.profiles.Default.EverBars, "copied profile is independent")
+    check(EverUIDB.profileKeys[key] == key and DB.profile == "Default", "profile switch waits for reload")
+    check(EverUIDB.profiles[key].EverBars.scale == 0.9, "character profile copies active settings")
+    check(EverUIDB.profiles[key] ~= EverUIDB.profiles.Default
+        and EverUIDB.profiles[key].EverBars ~= EverUIDB.profiles.Default.EverBars, "copied profile is independent")
     check(not DB:UseProfile(key, true), "assigning the pending profile again is rejected")
     check(not DB:UseProfile("   "), "blank profile names are rejected")
-    check(DB:ProfileCommand("use Default") and EverSuiteDB.profileKeys[key] == "Default", "/ever profile use switches")
-    check(DB:ProfileCommand("copy Raid") and EverSuiteDB.profiles.Default.EverBars.scale == 1.2,
+    check(DB:ProfileCommand("use Default") and EverUIDB.profileKeys[key] == "Default", "/ever profile use switches")
+    check(DB:ProfileCommand("copy Raid") and EverUIDB.profiles.Default.EverBars.scale == 1.2,
         "/ever profile copy replaces the active profile")
     check(not DB:ProfileCommand("copy Missing") and not DB:ProfileCommand("copy Default"), "invalid copy sources are rejected")
     check(not DB:ProfileCommand("bogus") and DB:ProfileCommand(""), "unknown actions print usage; empty lists")
     local names = DB:ListProfiles()
     check(#names == 3 and names[1] == "Default", "profiles list in sorted order")
-    EverSuiteDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions = savedDB, ready, profile, charKey, prior
+    EverUIDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions = savedDB, ready, profile, charKey, prior
     DB.ace, DB.aceCharKey, DB.pendingReload = ace, aceCharKey, pendingReload
 end

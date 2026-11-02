@@ -188,7 +188,8 @@ EB.Sync = Sync
 -- the next bag key press opens instead of closing an invisible bag.
 function EB:OnWindowHidden()
     if EB.syncing or not EB.active then return end
-    if AnyBagOpen() and type(CloseAllBags) == "function" then
+    -- An unknown state (no IsBagOpen) still closes; CloseAllBags is a no-op when nothing is open.
+    if AnyBagOpen() ~= false and type(CloseAllBags) == "function" then
         EB.syncing = true
         pcall(CloseAllBags)
         EB.syncing = nil

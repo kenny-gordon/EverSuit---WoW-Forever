@@ -10,8 +10,8 @@ them, so every change is limited to alpha, textures, fonts, anchors and hooks.
 | Addon | What it does | What EverBars adopts |
 | --- | --- | --- |
 | Bartender4 | Delegates button logic to LibActionButton-1.0, exposing range/power colors, hides the equipped glow, and ships a WoW: Forever preset | Range and power tint priority (already present) |
-| LibActionButton-1.0 | Range tint by icon or hotkey, hides the `RANGE_INDICATOR` dot unless out of range, and handles usable/power colors | Hidden unbound dot; `C_ActionBar.IsUsableAction` first |
-| ElvUI | A full localized key-abbreviation table, an equipped-item border color, a fixed 0.2s fade, and desaturation for cooldowns longer than the GCD | Localized key table (numpad, wheel, navigation keys); green equipped border on flat buttons |
+| LibActionButton-1.0 | Range tint by icon or hotkey, hides the `RANGE_INDICATOR` dot unless out of range, and handles usable/power colors | Hidden unbound dot; selectable icon/hotkey range tint; `C_ActionBar.IsUsableAction` first |
+| ElvUI | A full localized key-abbreviation table, an equipped-item border color, a fixed 0.2s fade, and desaturation for cooldowns longer than the GCD | Localized key table (numpad, wheel, navigation keys); green equipped border; optional long-cooldown desaturation |
 | Dominos | Independent fade-in/out durations and delays per bar, a polled fade manager, and combat/target show conditions | Fade-in time, fade-out time, fade-out delay; "with a target" fade mode |
 | Masque | Button skins | Already supported: Masque draws the skin when installed |
 | tullaRange / OmniCC | Range coloring; cooldown text | Event-driven range fallback; suite font and size for Blizzard's countdown numbers |
@@ -33,14 +33,14 @@ preset for Bartender4 only changes defaults.
 | 8 | API | The code depended on the legacy globals `IsUsableAction` and `ActionButton_UpdateRangeIndicator` | `C_ActionBar.IsUsableAction` is preferred, and `ACTION_RANGE_CHECK_UPDATE` is used when the global range callback is missing |
 | 9 | Fading | Only on/off alpha changes, with no target mode and no bottom bars | Eased fades with configurable durations and a mouse-out delay, a "with a target" mode, and a bottom action bars group. Combat start and spell drags still show bars instantly |
 | 10 | Cooldowns | Blizzard's countdown numbers ignored the suite font | Styled with the suite font at a configurable size. **Show cooldown numbers** is a shortcut to the account-wide CVar when present |
+| 11 | Cooldowns | Long cooldowns had no optional icon desaturation | Cooldown `SetCooldown` and `OnCooldownDone` hooks desaturate icons only while a tracked cooldown exceeds the global cooldown; no per-frame polling |
+| 12 | Range display | Out-of-range feedback was limited to the icon | The **Out-of-range indicator** option can tint either the icon or the hotkey text |
+| 13 | Auxiliary buttons | Blizzard's possess, vehicle, override, extra-action and zone-ability buttons were not included in the styling scan | Known Blizzard button globals are included in the out-of-combat skin pass; no secure buttons are created or replaced |
+| 14 | Consistency | Only the centered rows were resized, leaving enabled side and extra bars at different native sizes/scales | Compact layout normalizes all eight standard bars with native grid helpers, preserving additional bars' anchors, orientation, row count and visibility; native sizes/scales/spacing return on opt-out or Edit Mode |
+| 15 | Artwork | The main numbered bar's pooled divider frames were not part of the button textures or bar background | Both horizontal and vertical divider pools follow Hide bar art, including native pool refreshes during combat; paging controls remain intact |
 
 ## Not adopted
 
-- **Cooldown desaturation (ElvUI).** This needs per-button cooldown polling or
-  `SetCooldown` hooks on protected buttons. It is a reasonable follow-up, but
-  without in-game measurements its cost is unknown.
-- **Hotkey-text range mode (LibActionButton-1.0).** It would duplicate the existing
-  icon tint for little gain.
 - **Secure state drivers for show conditions (Dominos).** Fading changes alpha
   only, so Lua polling is enough and taint-free; a state driver would make bar
   visibility protected.
@@ -52,6 +52,12 @@ Regression checks in `tests/bars-layout.lua` cover:
 - stacked, numpad and wheel hotkeys
 - the unbound dot
 - the event range fallback
+- icon/hotkey range tint selection
+- long-cooldown desaturation and global-cooldown exclusion
+- possess, vehicle, override, extra-action and zone-ability button styling
+- all eight standard bars sharing size/scale/spacing, with native grid shapes and anchors preserved
+- consistent rendered borders and hotkeys with saved native scales, UI-scale changes and late-showing bars
+- horizontal/vertical main-bar divider pools and native artwork restoration
 - equipped borders
 - layout-only progress updates
 - late pet and stance bars, including form-count centering
@@ -59,3 +65,5 @@ Regression checks in `tests/bars-layout.lua` cover:
 - eased fades with delays, and the driver stopping
 
 Run `node run.js` in `tests/`.
+For the all-bars/saved-scale regression alone, run
+`node tests\run.js "EverBars all native bars"` from the repository root.

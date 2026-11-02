@@ -5,6 +5,21 @@ local function check(value, message) __checks = __checks + 1; assert(value, mess
 local function near(a, b, message) check(math.abs(a - b) < 0.000001, message) end
 local function y(frame) local _, _, _, _, offset = frame:GetPoint(); return offset end
 local saved = EC.DeepCopy(db)
+if __barsAllNative then
+    for _, name in ipairs({"MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7"}) do
+        local button = _G[name .. "Button2"]
+        near(button:GetWidth() * button:GetEffectiveScale(),
+            ActionButton1:GetWidth() * ActionButton1:GetEffectiveScale(),
+            "saved native scales are normalized on the first login")
+        near(button.EverEdges[1]:GetHeight() * button:GetEffectiveScale(),
+            ActionButton1.EverEdges[1]:GetHeight() * ActionButton1:GetEffectiveScale(),
+            "the first skin uses the final bar scale for consistent border thickness")
+        local _, fontSize = button.HotKey:GetFont()
+        local _, mainFontSize = ActionButton1.HotKey:GetFont()
+        near(fontSize * button:GetEffectiveScale(), mainFontSize * ActionButton1:GetEffectiveScale(),
+            "saved native scales cannot leave oversized hotkey text on login")
+    end
+end
 if __barsOptOut then
     check(not db.cleanLayout and not db.manageProgress, "saved native-layout preferences override the new defaults")
     check(not L.native[MainActionBar] or not L.native[MainActionBar].owner, "native-layout opt-out does not claim native frames")
@@ -17,7 +32,157 @@ end
 db.enabled, db.cleanLayout, db.manageProgress, db.styleProgress = true, true, true, true
 db.rows, db.buttonSize, db.buttonSpacing, db.rowSpacing, db.bottomOffset = 3, 32, 4, 6, 40
 db.progressHeight, db.progressSpacing, db.showXP, db.showRep = 12, 4, true, true
+db.hideArt = true
+local extraBars = {
+    {name = "MultiBarRight", prefix = "MultiBarRightButton"},
+    {name = "MultiBarLeft", prefix = "MultiBarLeftButton"},
+    {name = "MultiBar5", prefix = "MultiBar5Button"},
+    {name = "MultiBar6", prefix = "MultiBar6Button"},
+    {name = "MultiBar7", prefix = "MultiBar7Button"},
+}
+for i, spec in ipairs(extraBars) do
+    local bar = _G[spec.name]
+    spec.shown, spec.scale = bar:IsShown(), bar:GetScale()
+    spec.point = {bar:GetPoint()}
+    spec.nativeScale = 0.7 + i * 0.1
+    bar:SetScale(spec.nativeScale)
+    bar:Show()
+end
+MultiBar5Button2:SetScale(1.25)
 EB:Apply()
+__advance()
+for _, spec in ipairs(extraBars) do
+    local bar = _G[spec.name]
+    near(bar:GetEffectiveScale(), UIParent:GetEffectiveScale(), spec.name .. " uses the common effective scale")
+    for i = 1, 12 do
+        local button = _G[spec.prefix .. i]
+        near(button:GetWidth(), EC.Px(db.buttonSize), spec.name .. " uses the common button width")
+        near(button:GetHeight(), EC.Px(db.buttonSize), spec.name .. " uses the common button height")
+        near(button:GetEffectiveScale(), ActionButton1:GetEffectiveScale(), spec.name .. " has no per-button scale mismatch")
+        check(button.EverBarsFlat, spec.name .. " uses the same flat skin")
+        near(button.EverEdges[1]:GetHeight() * button:GetEffectiveScale(),
+            ActionButton1.EverEdges[1]:GetHeight() * ActionButton1:GetEffectiveScale(),
+            spec.name .. " has the same rendered border thickness")
+    end
+    local point = {bar:GetPoint()}
+    check(point[1] == spec.point[1] and point[2] == spec.point[2] and point[4] == spec.point[4],
+        spec.name .. " keeps its native anchor")
+    check(not L.native[bar].owner and bar:IsInDefaultPosition(),
+        spec.name .. " leaves native positioning and panel offsets active")
+    local _, _, _, x, y = _G[spec.prefix .. "2"].container:GetPoint()
+    near(x, bar.isHorizontal and EC.Px(db.buttonSize + db.buttonSpacing) or 0,
+        spec.name .. " retains horizontal grid spacing")
+    near(y, bar.isHorizontal and 0 or -EC.Px(db.buttonSize + db.buttonSpacing),
+        spec.name .. " retains vertical grid spacing")
+end
+local function checkActionDividers(alpha, context)
+    local count = 0
+    for _, pool in ipairs({MainActionBar.HorizontalDividersPool, MainActionBar.VerticalDividersPool}) do
+        for divider in pool:EnumerateActive() do
+            count = count + 1
+            near(divider:GetAlpha(), alpha, context)
+        end
+    end
+    check(count == 11, context .. ": native divider count is unchanged")
+end
+checkActionDividers(0, "flat main bar suppresses native artwork between numbered buttons")
+__inCombat = true
+EC.Options:SetOption("EverBars", "hideArt", false)
+MainActionBar.isHorizontal = false
+MainActionBar:UpdateDividers()
+checkActionDividers(0, "new vertical dividers stay hidden until the combat-deferred edit applies")
+__inCombat = false
+__fire("PLAYER_REGEN_ENABLED")
+__advance()
+checkActionDividers(1, "disabling art suppression restores native divider alpha")
+check(MainActionBar.ActionBarPageNumber:IsShown() and MainActionBar.ActionBarPageNumber.Text:GetText() == "1",
+    "native paging controls and the page number are not hidden")
+set("hideArt", true)
+MainActionBar.isHorizontal = true
+MainActionBar:UpdateDividers()
+__advance()
+checkActionDividers(0, "native horizontal divider refresh cannot reintroduce gap artwork")
+
+-- Native grids, growth directions and positions remain editable independently.
+MultiBar5.numRows = 3
+MultiBar5:UpdateGridLayout()
+__advance()
+near(MultiBar5:GetWidth(), EC.Px(4 * 32 + 3 * 4), "extra bar keeps its native multi-row width")
+near(MultiBar5:GetHeight(), EC.Px(3 * 32 + 2 * 4), "extra bar keeps its native multi-row height")
+MultiBarRight.numRows = 2
+MultiBarRight:UpdateGridLayout()
+__advance()
+near(MultiBarRight:GetWidth(), EC.Px(2 * 32 + 4), "vertical bar retains multiple columns")
+near(MultiBarRight:GetHeight(), EC.Px(6 * 32 + 5 * 4), "vertical bar retains six buttons per column")
+MultiBar6.addButtonsToRight, MultiBar6.addButtonsToTop, MultiBar6.numRows = false, false, 2
+MultiBar6:UpdateGridLayout()
+__advance()
+local point, _, _, gridX, gridY = MultiBar6Button2.container:GetPoint()
+check(point == "TOPRIGHT", "native reversed growth keeps the correct grid corner")
+near(gridX, -EC.Px(36), "native leftward growth is retained")
+near(gridY, 0, "native reversed horizontal row stays horizontal")
+local nativeCells = MultiBar7.shownButtonContainers
+MultiBar7.shownButtonContainers = {nativeCells[1], nativeCells[4]}
+MultiBar7:UpdateGridLayout()
+__advance()
+near(MultiBar7:GetWidth(), EC.Px(2 * 32 + 4), "native no-spacer grids use only their actual cells")
+MultiBar7.shownButtonContainers = nativeCells
+MultiBar5.numRows, MultiBarRight.numRows = 1, 1
+MultiBar6.addButtonsToRight, MultiBar6.addButtonsToTop, MultiBar6.numRows = true, true, 1
+for _, spec in ipairs(extraBars) do _G[spec.name]:UpdateGridLayout() end
+__advance()
+MultiBar5:ClearAllPoints()
+MultiBar5:SetPoint("BOTTOM", UIParent, "BOTTOM", 173, 220)
+__advance()
+local _, movedRelative, _, movedX, movedY = MultiBar5:GetPoint()
+check(movedRelative == UIParent and movedX == 173, "extra bars retain native movement with compact sizing enabled")
+near(movedY, 220 + L.bottom, "native movement respects the shared panel inset")
+local insetTop, insetBottom = L.top, L.bottom
+L:SetInsets(insetTop, insetBottom + 9)
+__advance()
+near(y(MultiBar5), 220 + L.bottom, "sizing-only bars continue following live panel-inset changes")
+L:SetInsets(insetTop, insetBottom)
+__advance()
+local scaledParent = CreateFrame("Frame", nil, UIParent)
+scaledParent:SetScale(0.75)
+MultiBar5:SetParent(scaledParent)
+__advance()
+near(MultiBar5Button1:GetEffectiveScale(), ActionButton1:GetEffectiveScale(),
+    "native reparenting cannot introduce inherited scale differences")
+MultiBar5:SetParent(UIParent)
+MultiBar5:Hide()
+__advance()
+near(MultiBar5Button2:GetScale(), 1.25, "hidden bars release their original per-button scale")
+EC.Skin:RefreshGeometry()
+MultiBar5:Show()
+__advance()
+near(MultiBar5Button2:GetScale(), 1, "a newly enabled bar immediately regains uniform sizing")
+near(MultiBar5Button2.EverEdges[1]:GetHeight(), EC.Px(1, MultiBar5Button2),
+    "showing a native-scaled bar refreshes its border geometry without a full reskin")
+for _, spacing in ipairs({0, 10}) do
+    set("buttonSpacing", spacing)
+    local _, _, _, _, offset = MultiBarRightButton2.container:GetPoint()
+    near(offset, -EC.Px(db.buttonSize + spacing), "side bars use the full configured spacing range")
+    near(MultiBar5:GetWidth(), EC.Px(12 * db.buttonSize + 11 * spacing),
+        "extra bars resize their bounds for the configured spacing")
+end
+set("buttonSpacing", 4)
+local uiScale = UIParent:GetScale()
+for _, scale in ipairs({0.65, 1}) do
+    UIParent:SetScale(scale)
+    __fire("UI_SCALE_CHANGED")
+    __advance()
+    for _, spec in ipairs(extraBars) do
+        local button = _G[spec.prefix .. "1"]
+        near(button:GetWidth() * button:GetEffectiveScale(),
+            ActionButton1:GetWidth() * ActionButton1:GetEffectiveScale(),
+            "all enabled bars have identical rendered button widths after a UI-scale change")
+        near(button.EverEdges[1]:GetHeight(), EC.Px(1, button),
+            "flat borders stay exactly one physical pixel after a UI-scale change")
+    end
+end
+UIParent:SetScale(uiScale)
+__fire("UI_SCALE_CHANGED")
 __advance()
 local width = EC.Px(12 * 32 + 11 * 4)
 check(EB.found >= 36, "all 36 centered native action buttons are styled")
@@ -98,6 +263,29 @@ __advance()
 local manager = StatusTrackingBarManager
 local xpContainer, repContainer = manager.barContainers[1], manager.barContainers[2]
 local xp, rep = xpContainer:GetShownBar(), repContainer:GetShownBar()
+local function checkDividers(container, alpha, context)
+    local count, allAlpha, allShown, allWithin, allSpaced, slots = 0, true, true, true, true, {}
+    for divider in container.HorizontalDividersPool:EnumerateActive() do
+        count = count + 1
+        local _, relative, _, offset = divider:GetPoint()
+        local slot = math.floor(offset / container:GetWidth() * container.dividerSegments + 0.5)
+        allAlpha = allAlpha and divider:GetAlpha() == alpha
+        allShown = allShown and divider:IsShown()
+        allWithin = allWithin and relative == container and offset > 0 and offset < container:GetWidth()
+        allSpaced = allSpaced and not slots[slot] and slot > 0 and slot < container.dividerSegments
+            and math.abs(offset - container:GetWidth() * slot / container.dividerSegments) < 0.000001
+        slots[slot] = true
+    end
+    check(count == container.dividerSegments - 1, context .. ": native divider count is retained")
+    check(allAlpha, context .. ": divider visibility is correct")
+    check(allShown, context .. ": native divider frames stay shown")
+    check(allWithin, context .. ": dividers fit the current bar width")
+    check(allSpaced, context .. ": dividers retain even native segment spacing")
+end
+checkDividers(xpContainer, 0, "flat XP bar")
+checkDividers(repContainer, 0, "flat reputation bar")
+check(xp.ExhaustionTick:IsShown() and xp.ExhaustionTick:GetAlpha() == 1,
+    "flat progress styling preserves the native rested-XP marker")
 near(y(xpContainer), EC.Px(3 * 38 + 4), "XP strip sits above all action rows")
 near(y(repContainer) - y(xpContainer), EC.Px(12 + 4), "XP and reputation use separate slim strips")
 near(xp.StatusBar:GetWidth(), width - EC.Px(2), "XP fill fits the square border")
@@ -122,9 +310,53 @@ local color = {rep.StatusBar:GetStatusBarColor()}
 EC.Skin:Apply()
 for i = 1, 3 do near(({rep.StatusBar:GetStatusBarColor()})[i], color[i], "skins preserve reputation colors") end
 
+local xpDividerUpdates, repDividerUpdates = xpContainer.dividerUpdates, repContainer.dividerUpdates
+__fire("PLAYER_XP_UPDATE")
+__advance()
+check(xpContainer.dividerUpdates == xpDividerUpdates and repContainer.dividerUpdates == repDividerUpdates,
+    "progress updates do not rebuild dividers when widths are unchanged")
+set("styleProgress", false)
+checkDividers(xpContainer, 1, "unstyled compact XP bar")
+checkDividers(repContainer, 1, "unstyled compact reputation bar")
+set("buttonSize", 36)
+checkDividers(xpContainer, 1, "resized unstyled XP bar")
+checkDividers(repContainer, 1, "resized unstyled reputation bar")
+set("buttonSize", 32)
+set("styleProgress", true)
+local divider = next(xpContainer.HorizontalDividersPool.active)
+divider:SetAlpha(0.6)
+check(divider:GetAlpha() == 0, "native divider alpha changes cannot reveal flat bar art")
+set("styleProgress", false)
+near(divider:GetAlpha(), 0.6, "disabling flat styling restores the latest native divider alpha")
+divider:SetAlpha(1)
+set("styleProgress", true)
+xpContainer.dividerSegments = 22
+__inCombat = true
+EC.Options:SetOption("EverBars", "styleProgress", false)
+xpContainer:UpdateDividers(xpContainer:GetExpectedSegments())
+checkDividers(xpContainer, 0, "dividers recreated while styling changes are deferred in combat")
+__inCombat = false
+__fire("PLAYER_REGEN_ENABLED")
+__advance()
+checkDividers(xpContainer, 1, "deferred native styling after combat")
+set("styleProgress", true)
+xpContainer.dividerSegments = 20
+xpContainer:UpdateDividers(xpContainer:GetExpectedSegments())
+__advance()
+checkDividers(xpContainer, 0, "native divider refresh")
+for _, inactive in ipairs(xpContainer.HorizontalDividersPool.inactive) do
+    check(inactive:GetAlpha() == 1, "released pooled dividers regain their native alpha")
+end
+xpContainer:SetSize(810, 17)
+xpContainer:UpdateDividers(xpContainer:GetExpectedSegments())
+__advance()
+near(xpContainer:GetWidth(), width, "native tracking resize is reclaimed")
+checkDividers(xpContainer, 0, "dividers after a native tracking resize")
+
 __inCombat = true
 set("buttonSize", 36)
 near(ActionButton1:GetWidth(), EC.Px(32), "protected button size does not change in combat")
+near(MultiBarRightButton1:GetWidth(), EC.Px(32), "side-bar sizing also stays unchanged in combat")
 check(EC:HasDeferredSettings(), "layout changes defer with standard suite notification")
 xp.StatusBar:SetValue(__secret)
 rep.StatusBar:SetValue(800)
@@ -136,6 +368,7 @@ __inCombat = false
 __fire("PLAYER_REGEN_ENABLED")
 __advance()
 near(ActionButton1:GetWidth(), EC.Px(36), "latest protected layout applies after combat")
+near(MultiBarRightButton1:GetWidth(), EC.Px(36), "the latest side-bar size also applies after combat")
 set("buttonSize", 32)
 set("showXP", false)
 check(xpContainer:GetAlpha() == 0 and repContainer:GetAlpha() == 1, "XP can be hidden without hiding reputation")
@@ -171,12 +404,14 @@ set("manageProgress", false)
 near(xpContainer:GetWidth(), originalXPWidth, "disabling tracking management restores native container size")
 near(xp.StatusBar:GetWidth(), 804, "native progress fill size is restored")
 check(xp.Background:GetAlpha() == 0 and xp.EverBG:IsShown(), "progress styling is independent of arranged geometry")
+checkDividers(xpContainer, 0, "styled native-width XP bar")
 set("styleProgress", false)
 check(xp.OverlayFrame.Text.font == "Fonts\\FRIZQT__.TTF" and xp.OverlayFrame.Text.fontSize == 11,
     "disabling progress styling restores native label fonts")
 EC.Media:Refresh()
 check(xp.OverlayFrame.Text.font == "Fonts\\FRIZQT__.TTF", "released labels leave shared media tracking")
 check(xp.Background:GetAlpha() == 1 and not xp.EverBG:IsShown(), "native progress art is restored")
+checkDividers(xpContainer, 1, "restored native XP bar")
 check(xp.StatusBar:GetStatusBarTexture():GetTexture() == "Interface\\TargetingFrame\\UI-StatusBar",
     "disabling progress styling restores the native fill texture")
 xp.StatusBar:SetStatusBarTexture("Interface\\RaidFrame\\Raid-Bar-Hp-Fill")
@@ -228,6 +463,20 @@ EC.Media:Refresh()
 __advance()
 set("manageProgress", true)
 
+local savedRow2, savedRow3 = db.nativeBarVisibility.PROXY_SHOW_ACTIONBAR_2, db.nativeBarVisibility.PROXY_SHOW_ACTIONBAR_3
+db.nativeBarVisibility.PROXY_SHOW_ACTIONBAR_2, db.nativeBarVisibility.PROXY_SHOW_ACTIONBAR_3 = true, true
+set("rows", 1)
+for _, spec in ipairs({
+    {bar = MultiBarBottomLeft, button = MultiBarBottomLeftButton1},
+    {bar = MultiBarBottomRight, button = MultiBarBottomRightButton1},
+}) do
+    local _, relative = spec.bar:GetPoint()
+    check(spec.bar:IsShown() and relative ~= holder and not L.native[spec.bar].owner,
+        "enabled bottom bars outside the centered row count retain native positions")
+    near(spec.button:GetWidth(), EC.Px(db.buttonSize), "uncentered enabled bottom bars retain uniform sizing")
+end
+set("rows", 3)
+db.nativeBarVisibility.PROXY_SHOW_ACTIONBAR_2, db.nativeBarVisibility.PROXY_SHOW_ACTIONBAR_3 = savedRow2, savedRow3
 set("rows", 2)
 near(EB.actionHeight, EC.Px(2 * 32 + 6), "two-row option has correct footprint")
 check(not MultiBarBottomRight:IsShown(), "unused third row returns to native visibility")
@@ -239,6 +488,12 @@ edit:Show()
 __advance()
 check(xp.StatusBar:GetStatusBarTexture():GetTexture() == "Interface\\TargetingFrame\\UI-StatusBar"
     and not xp.EverBG:IsShown(), "Edit Mode restores native progress styling")
+checkDividers(xpContainer, 1, "Edit Mode native XP bar")
+checkActionDividers(1, "Edit Mode restores native main-bar divider art")
+for _, spec in ipairs(extraBars) do
+    near(_G[spec.name]:GetScale(), spec.nativeScale, "Edit Mode restores native bar scale")
+    near(_G[spec.prefix .. "1"]:GetWidth(), 45, "Edit Mode restores native extra-bar buttons")
+end
 near(ActionButton1:GetWidth(), 45, "Edit Mode restores native button geometry")
 check(not L.native[MainActionBar].owner, "Edit Mode releases native layout ownership")
 check(MainActionBar:IsInDefaultPosition() and not MainActionBar.ignoreFramePositionManager,
@@ -260,6 +515,14 @@ check(MainActionBar:IsInDefaultPosition() and not MainActionBar.ignoreFramePosit
     "compact layout opt-out restores native position management")
 near(y(MainActionBar), 60 + L.bottom, "turning off layout restores the user's latest native edit")
 near(ActionButton1:GetWidth(), 47, "native sizes edited in Edit Mode are retained")
+for _, spec in ipairs(extraBars) do
+    local bar = _G[spec.name]
+    near(bar:GetScale(), spec.nativeScale, "layout opt-out restores each bar's native scale")
+    near(_G[spec.prefix .. "1"]:GetWidth(), 45, "layout opt-out restores native side/extra button sizes")
+    near(bar.isHorizontal and bar:GetWidth() or bar:GetHeight(), 12 * 45 + 11 * 2,
+        "native grid bounds are rebuilt after all cell sizes restore")
+end
+near(MultiBar5Button2:GetScale(), 1.25, "layout opt-out retains original per-button scale")
 check(Settings.GetValue("PROXY_SHOW_ACTIONBAR_3"), "native visibility edited in Edit Mode is retained")
 check(EB.layoutTop >= y(holder) + y(repContainer) + repContainer:GetHeight(),
     "progress-only layout publishes its occupied height without compact action rows")
@@ -275,6 +538,7 @@ check(ActionButton1:GetParent() == parent, "layout updates never reparent protec
 set("enabled", false)
 near(y(MainActionBar), 70 + L.bottom, "disabling EverBars restores latest native anchors")
 check(xp.Background:GetAlpha() == 1 and not holder:IsShown(), "disabling EverBars restores native tracking")
+checkDividers(xpContainer, 1, "disabled EverBars native XP bar")
 set("enabled", true)
 
 local tick = xp.UpdateTick
@@ -284,10 +548,25 @@ EB:Apply()
 check(#__errors == errors + 1, "native progress layout errors are surfaced")
 __errors[#__errors] = nil
 check(not L.native[MainActionBar].owner and not holder:IsShown(), "failed layout releases native frames rather than leaving partial UI")
+MainActionBar:UpdateDividers()
+checkActionDividers(1, "failed layout also releases ongoing native art suppression")
 xp.UpdateTick = tick
 EB:Apply()
 __advance()
 check(L.native[MainActionBar].owner == "EverBars", "layout can recover after native failure is fixed")
+local layout = MultiBar5.Layout
+MultiBar5.Layout = function() error("simulated native grid failure") end
+errors = #__errors
+EB:Apply()
+check(#__errors == errors + 1 and __errors[#__errors]:find("simulated native grid failure", 1, true),
+    "native grid failures are reported without repeating the failing layout during rollback")
+__errors[#__errors] = nil
+check(not EB.layoutApplying and not L.native[MainActionBar].owner and not L.native[MultiBar5].owner,
+    "a grid failure cannot leave the layout locked or native anchors claimed")
+MultiBar5.Layout = layout
+EB:Apply()
+__advance()
+near(MultiBar5Button1:GetWidth(), EC.Px(db.buttonSize), "uniform sizing recovers after a native grid failure")
 
 for _, utility in ipairs({
     {name = "StanceBar", prefix = "StanceButton"},
@@ -441,6 +720,21 @@ check(side:GetAlpha() == 1 and micro:GetAlpha() == 1, "dragging a spell reveals 
 __cursorInfo = nil
 set("fadeOpacity", 40)
 check(math.abs(side:GetAlpha() - 0.4) < 0.0001, "faded opacity is configurable")
+local microContainer, microParent = _G.MicroMenuContainer, micro:GetParent()
+local nestedContainer = CreateFrame("Frame", "MicroMenuContainer", UIParent)
+micro:SetParent(nestedContainer)
+set("fade.microMenu", "mouseover")
+check(math.abs(nestedContainer:GetAlpha() - 0.4) < 0.0001 and micro:GetAlpha() == 1,
+    "a nested micro menu is faded once, not compounded")
+micro.mouseOver = true
+EB:UpdateFade()
+check(nestedContainer:GetAlpha() == 1, "hovering a nested frame still reveals its group")
+micro.mouseOver = nil
+set("fade.microMenu", "always")
+micro:SetParent(microParent)
+_G.MicroMenuContainer = microContainer
+EB:UpdateFade()
+set("fade.microMenu", "mouseover")
 L.editMode = true
 EB:UpdateFade()
 check(side:GetAlpha() == 1 and micro:GetAlpha() == 1, "Edit Mode restores full visibility")
@@ -458,7 +752,49 @@ ActionButton2:UpdateUsable()
 check(ActionButton2.icon.vertex[1] > 0.8 and ActionButton2.icon.vertex[3] < 0.5, "range tint survives native usable refreshes")
 ActionButton_UpdateRangeIndicator(ActionButton2, true, true)
 check(ActionButton2.icon.vertex[3] == 1, "returning to range re-applies the power tint")
+set("rangeTint", "hotkey")
+ActionButton_UpdateRangeIndicator(ActionButton2, true, false)
+check(ActionButton2.icon.vertex[1] < 0.5 and ActionButton2.icon.vertex[3] == 1
+    and ActionButton2.HotKey.textColor[1] > 0.8 and ActionButton2.HotKey.textColor[2] < 0.3,
+    "hotkey range mode leaves the power tint on the icon and tints the hotkey")
+ActionButton_UpdateRangeIndicator(ActionButton2, true, true)
+check(ActionButton2.HotKey.textColor[1] == 1 and ActionButton2.HotKey.textColor[2] == 1,
+    "returning in range restores the hotkey's original color")
+set("rangeTint", "icon")
+ActionButton_UpdateRangeIndicator(ActionButton2, true, false)
+check(ActionButton2.icon.vertex[1] > 0.8 and ActionButton2.HotKey.textColor[1] == 1,
+    "switching back restores icon range mode")
+ActionButton_UpdateRangeIndicator(ActionButton2, true, true)
 __unusable = nil
+
+-- Long cooldowns desaturate the icon without polling, but the global cooldown does not.
+local oldSpellCooldown = GetSpellCooldown
+function ActionButton1.icon:SetDesaturated(value) self.desaturated = value end
+GetSpellCooldown = function(spell)
+    if spell == 61304 then return 0, 1.5, 1 end
+    return 0, 0, 1
+end
+local cooldownStart = GetTime() + 1
+ActionButton1.cooldown:SetCooldown(cooldownStart, 1.5)
+check(not ActionButton1.icon.desaturated, "global cooldowns do not desaturate icons")
+ActionButton1.cooldown:SetCooldown(cooldownStart, 4)
+check(ActionButton1.icon.desaturated, "long action cooldowns desaturate icons")
+set("cooldownDesaturation", false)
+check(not ActionButton1.icon.desaturated, "cooldown desaturation can be disabled")
+set("cooldownDesaturation", true)
+check(ActionButton1.icon.desaturated, "enabling desaturation updates an active cooldown")
+ActionButton1.cooldown.scripts.OnCooldownDone(ActionButton1.cooldown)
+check(not ActionButton1.icon.desaturated, "cooldown completion restores the icon")
+GetSpellCooldown = oldSpellCooldown
+local oldActionCooldown = GetActionCooldown
+GetActionCooldown = function(action)
+    if action == 1 then return GetTime(), 4, 1 end
+end
+EB:Apply()
+__advance()
+check(ActionButton1.icon.desaturated, "existing active action cooldowns are picked up when EverBars applies")
+ActionButton1.cooldown.scripts.OnCooldownDone(ActionButton1.cooldown)
+GetActionCooldown = oldActionCooldown
 
 -- Hotkey abbreviations cover stacked client modifiers, numpad and extra mouse buttons.
 check(EB.ShortHotkey("c-s-1") == "CS1", "stacked abbreviated modifiers are shortened")
@@ -539,6 +875,36 @@ PetActionBar:Hide()
 StanceBar:Hide()
 __advance()
 
+-- Blizzard-owned auxiliary action buttons are styled on load and vehicle transitions.
+local function makeAuxButton(name)
+    local button = CreateFrame("CheckButton", name, UIParent)
+    button.icon = button:CreateTexture()
+    button.cooldown = CreateFrame("Cooldown", name .. "Cooldown", button)
+    return button
+end
+local auxiliary = {
+    makeAuxButton("PossessButton1"),
+    makeAuxButton("OverrideActionBarButton1"),
+    makeAuxButton("VehicleActionButton1"),
+    makeAuxButton("VehicleMenuBarActionButton1"),
+    makeAuxButton("ExtraActionButton1"),
+}
+auxiliary[3].action = 400
+auxiliary[3].icon.SetVertexColor = function(self, r, g, b) self.vertex = {r, g, b} end
+ZoneAbilityFrame = CreateFrame("Frame", "ZoneAbilityFrame", UIParent)
+ZoneAbilityFrame.SpellButton = makeAuxButton("ZoneAbilityFrameSpellButton")
+__fire("UPDATE_VEHICLE_ACTIONBAR")
+__advance()
+for _, button in ipairs(auxiliary) do
+    check(button.EverBarsSkinned and button.EverBarsFlat, button:GetName() .. " gets the flat skin")
+end
+check(ZoneAbilityFrame.SpellButton.EverBarsFlat, "the zone-ability spell button gets the flat skin")
+EB.OnActionRange(nil, 400, false, true)
+check(auxiliary[3].icon.vertex[1] > 0.8 and auxiliary[3].icon.vertex[2] < 0.3,
+    "range fallback also updates auxiliary buttons without native usable hooks")
+EB.OnActionRange(nil, 400, true, true)
+check(auxiliary[3].icon.vertex[1] == 1, "auxiliary button range tint clears when back in range")
+
 -- Bottom bars and the target fade mode.
 db.fadeOpacity, db.fadeIn, db.fadeOut, db.fadeDelay = 0, 0, 0, 0
 MainActionBar:SetAlpha(1)
@@ -591,6 +957,14 @@ check(not driver:IsShown(), "the fade driver stops when nothing fades")
 
 for key in pairs(db) do db[key] = nil end
 for key, value in pairs(saved) do db[key] = value end
+MultiBar5Button2:SetScale(1)
+for _, spec in ipairs(extraBars) do
+    local bar = _G[spec.name]
+    bar:SetShown(spec.shown)
+    bar:SetScale(spec.scale)
+    bar:ClearAllPoints()
+    bar:SetPoint(unpack(spec.point))
+end
 EB:Apply()
 __advance()
 check(#__errors == 0, table.concat(__errors, "\n"))

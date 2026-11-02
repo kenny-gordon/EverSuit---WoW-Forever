@@ -3,11 +3,11 @@ local function check(value, message)
     assert(value, message)
     __checks = __checks + 1
 end
-local original, fields = EverSuiteDB, {}
+local original, fields = EverUIDB, {}
 local priorSessions, databaseError = EC.priorSessions, EC.databaseError
 for key, value in pairs(DB) do fields[key] = value end
 local function init(saved)
-    EverSuiteDB = saved
+    EverUIDB = saved
     DB.ready, DB.error, EC.databaseError = nil, nil, nil
     return DB:Init()
 end
@@ -20,20 +20,20 @@ local function equal(a, b)
 end
 
 check(LibStub("AceDB-3.0").db_registry[DB.ace], "actual AceDB owns the database")
-check(DB.ace.sv == EverSuiteDB and DB.ace.profile == EverSuiteDB.profiles[DB.profile]
-    and DB.ace.global == EverSuiteDB.global, "AceDB directly owns existing saved scopes")
+check(DB.ace.sv == EverUIDB and DB.ace.profile == EverUIDB.profiles[DB.profile]
+    and DB.ace.global == EverUIDB.global, "AceDB directly owns existing saved scopes")
 for _, library in ipairs({"AceGUI-3.0", "AceConfig-3.0", "AceConfigRegistry-3.0",
     "AceConfigDialog-3.0", "AceConfigCmd-3.0", "AceConsole-3.0"}) do
     check(LibStub(library, true) ~= nil, library .. " embedded")
 end
 
 check(init(nil) and DB.ready and DB.error == nil, "absent saved variables initialize on first run")
-check(type(EverSuiteDB) == "table" and EverSuiteDB.schema == DB.schema
-    and EverSuiteDB.probe.sessions == 1, "first run creates the current database and persistence probe")
-check(DB.ace.sv == EverSuiteDB and DB.ace.profile == EverSuiteDB.profiles[DB.profile],
+check(type(EverUIDB) == "table" and EverUIDB.schema == DB.schema
+    and EverUIDB.probe.sessions == 1, "first run creates the current database and persistence probe")
+check(DB.ace.sv == EverUIDB and DB.ace.profile == EverUIDB.profiles[DB.profile],
     "first-run profile is owned by AceDB")
 local empty = {}
-check(init(empty) and EverSuiteDB == empty, "an existing empty saved table initializes in place")
+check(init(empty) and EverUIDB == empty, "an existing empty saved table initializes in place")
 check(empty.schema == DB.schema and empty.probe.sessions == 1, "empty saved tables receive current defaults")
 
 local legacy = {
@@ -108,8 +108,8 @@ check(DB:CountUsers("Old") == 0 and DB:CountUsers("Canonical") == 2,
 for _, saved in ipairs({false, "invalid", 42}) do
     check(not init(saved) and type(DB.error) == "string" and DB.error:find(type(saved), 1, true),
         "non-table saved values fail with a type diagnostic")
-    check(EverSuiteDB == saved, "non-table saved values are not overwritten")
-    check(not pcall(EC.GetModuleDB, EC, "NoWrite", {enabled = true}) and EverSuiteDB == saved,
+    check(EverUIDB == saved, "non-table saved values are not overwritten")
+    check(not pcall(EC.GetModuleDB, EC, "NoWrite", {enabled = true}) and EverUIDB == saved,
         "module access leaves invalid saved values unchanged")
 end
 
@@ -129,7 +129,7 @@ for _, schema in ipairs({DB.schema + 1, "invalid", -1, 1.5, false}) do
     check(equal(future, before), "all access paths leave unsupported data unchanged")
 end
 
-EverSuiteDB = original
+EverUIDB = original
 for key in pairs(DB) do DB[key] = nil end
 for key, value in pairs(fields) do DB[key] = value end
 EC.priorSessions, EC.databaseError = priorSessions, databaseError

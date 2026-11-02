@@ -439,6 +439,32 @@ UnitCanAttack, UnitIsFriend = canAttackAPI, isFriendAPI
 UnitPlayerControlled, UnitClassification = controlledAPI, classificationAPI
 __fire("NAME_PLATE_UNIT_REMOVED", "target")
 
+-- Forever nests the cast bar in CastBarsContainer and auras in AurasFrame, with no WidgetContainer.
+EP.db.display, EP.db.showCast, EP.db.nativeAuras = "ever", true, true
+EP:ApplySettings()
+local fplate = CreateFrame("Frame", nil, UIParent)
+local fnative = CreateFrame("Frame", nil, fplate)
+fplate.UnitFrame = fnative
+fnative.healthBar = CreateFrame("StatusBar", nil, fnative)
+fnative.CastBarsContainer = CreateFrame("Frame", nil, fnative)
+fnative.CastBarsContainer.castBar = CreateFrame("StatusBar", nil, fnative.CastBarsContainer)
+fnative.CastBarsContainer.castBar:SetAlpha(0.6)
+local fcastText = fnative.CastBarsContainer.castBar:CreateFontString()
+fnative.AurasFrame = CreateFrame("Frame", nil, fnative)
+fnative.AurasFrame:SetAlpha(0.75)
+local fauraIcon = fnative.AurasFrame:CreateTexture()
+fnative.ClassPowerBar = CreateFrame("Frame", nil, fnative)
+EP:SkinPlate(fplate, "target")
+local ff = fplate.EverFrame
+check(ff.nativeCast == fnative.CastBarsContainer.castBar and ff.nativeBuff == fnative.AurasFrame,
+    "Forever cast and aura containers are recognised")
+check(ff.retained[fnative.ClassPowerBar], "surfaces after a missing WidgetContainer are still retained")
+check(fnative.CastBarsContainer.castBar:GetAlpha() == 0.6 and fcastText:GetAlpha() == 1
+    and fnative.CastBarsContainer:GetAlpha() == 1, "Forever cast bar keeps its alpha and ancestors")
+check(fnative.AurasFrame:GetAlpha() == 0.75 and fauraIcon:GetAlpha() == 1, "native Forever auras stay visible")
+check(fnative.healthBar:GetAlpha() == 0, "Forever native health art is suppressed")
+__fire("NAME_PLATE_UNIT_REMOVED", "target")
+
 UnitDetailedThreatSituation, UnitGroupRolesAssigned = threatAPI, rolesAPI
 EP:RefreshRole()
 EP.db = saved

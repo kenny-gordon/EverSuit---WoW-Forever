@@ -58,13 +58,19 @@ assets from the reference addons are bundled.
   parsed from creature and vehicle GUIDs only. Restricted IDs and GUIDs are
   skipped.
 - **Anchor.** *Blizzard default*, *Cursor for world units* (tooltips Blizzard
-  anchors to `UIParent`/`WorldFrame`) or *Cursor*. Blizzard's
+  anchors to `UIParent`/`WorldFrame`), *Cursor*, or a fixed screen position.
+  Cursor modes retain Blizzard's automatic placement by default; choosing one of
+  eight directions enables a distance in UI units. Fixed positions offer nine
+  screen points and signed horizontal/vertical offsets. Custom positions are
+  clamped to the screen, so their distance can change near an edge. Only the
+  main tooltip using Blizzard's default anchor is affected; tooltips with their
+  own owners and anchors are left alone. Blizzard's
   `GameTooltip_SetDefaultAnchor` always runs first; EverTips only changes the
-  owner anchor afterwards through `hooksecurefunc`.
+  anchor afterwards through `hooksecurefunc`.
 - **Combat.** *Never*, *World units*, *All units* or *All tooltips*, with an
   optional Shift/Ctrl/Alt key that shows the tooltip anyway. A restricted
-  modifier state never reveals it. Only `GameTooltip` is hidden; it is not a
-  protected frame.
+  modifier state never reveals it. Only `GameTooltip` is hidden. Protected
+  tooltip positioning is left alone in combat, and restoration is deferred.
 - **Disabled.** Turning off **Style tooltips** restores artwork, backdrops,
   padding, scale, fonts and the health bar texture and color, and every content
   hook becomes inert.
@@ -82,8 +88,8 @@ assets from the reference addons are bundled.
 - **Replacing `SetOwner` or `GameTooltip_SetDefaultAnchor`.** Overwriting
   either taints secure anchoring paths, including Edit Mode. EverTips uses
   post-hooks only.
-- **Static anchor positions and mover frames.** EverUI leaves Blizzard layout
-  positions to native Edit Mode; cursor anchoring covers the common need.
+- **Drag-to-move anchor frames.** Fixed screen presets and offsets cover static
+  placement without adding another mover to Blizzard's Edit Mode.
 
 ## Verification
 
@@ -108,7 +114,9 @@ Regression checks in `tests/tooltips.lua` cover:
 - inert hooks while disabled
 - health bar unit color, surviving native recolors, and restoring the native
   color
-- default, world-unit and cursor anchors, and no re-anchoring while disabled
+- default and world-only anchors; eight cursor directions and distances,
+  movement, scale, all nine screen points, offsets, clamping, restoration,
+  restricted values and protected frames, including deferred restoration
 - each combat-hide mode, the modifier override, restricted modifier state, and
   tooltips returning after combat
 

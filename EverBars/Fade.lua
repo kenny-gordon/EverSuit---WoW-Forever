@@ -17,19 +17,32 @@ EB.FADE_GROUPS = {
 local POLL = 0.05
 local tracked, groups, driver, polled = {}, {}, nil, 0
 
+-- Only the outermost listed frames are faded, since alpha multiplies down the
+-- tree (MicroMenu inside MicroMenuContainer would otherwise fade twice). Every
+-- listed frame still counts for hover.
 local function Discover(group)
-    local list = {}
+    local all, set = {}, {}
     for _, name in ipairs(group.frames) do
         local frame = _G[name]
-        if type(frame) == "table" and frame.SetAlpha and not (frame.IsForbidden and frame:IsForbidden()) then
-            list[#list + 1] = frame
+        if type(frame) == "table" and frame.SetAlpha and not (frame.IsForbidden and frame:IsForbidden())
+            and not set[frame] then
+            all[#all + 1], set[frame] = frame, true
         end
+    end
+    local list = { all = all }
+    for _, frame in ipairs(all) do
+        local parent, nested = frame.GetParent and frame:GetParent(), false
+        while parent and not nested do
+            nested = set[parent] == true
+            parent = parent.GetParent and parent:GetParent()
+        end
+        if not nested then list[#list + 1] = frame end
     end
     return list
 end
 
 local function Hovered(frames)
-    for _, frame in ipairs(frames) do
+    for _, frame in ipairs(frames.all or frames) do
         if frame:IsVisible() and frame.IsMouseOver and frame:IsMouseOver() then return true end
     end
     return false

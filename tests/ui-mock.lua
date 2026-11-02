@@ -125,6 +125,36 @@ __sent = {}
 C_ChatInfo = { SendChatMessage = function(text, channel) __sent[#__sent + 1] = channel .. ":" .. text end }
 
 -- Action bars
+AnchorUtil = {
+    CreateAnchor = function(point, relative, relativePoint)
+        return {point = point, relative = relative, relativePoint = relativePoint}
+    end,
+}
+GridLayoutUtil = {
+    CreateStandardGridLayout = function(stride, xGap, yGap, xDirection, yDirection)
+        return {stride = stride, xGap = xGap, yGap = yGap, xDirection = xDirection, yDirection = yDirection}
+    end,
+}
+function GridLayoutUtil.CreateVerticalGridLayout(...)
+    local layout = GridLayoutUtil.CreateStandardGridLayout(...)
+    layout.vertical = true
+    return layout
+end
+function GridLayoutUtil.ApplyGridLayout(cells, anchor, layout)
+    local columns, rows = 0, 0
+    for i, cell in ipairs(cells) do
+        local column, row = (i - 1) % layout.stride, math.floor((i - 1) / layout.stride)
+        if layout.vertical then column, row = row, column end
+        cell:ClearAllPoints()
+        cell:SetPoint(anchor.point, anchor.relative, anchor.relativePoint,
+            column * (cell:GetWidth() + layout.xGap) * layout.xDirection,
+            row * (cell:GetHeight() + layout.yGap) * layout.yDirection)
+        columns, rows = math.max(columns, column + 1), math.max(rows, row + 1)
+    end
+    local cell = cells[1]
+    anchor.relative.gridWidth = cell and columns * cell:GetWidth() + (columns - 1) * layout.xGap or 0
+    anchor.relative.gridHeight = cell and rows * cell:GetHeight() + (rows - 1) * layout.yGap or 0
+end
 MainActionBar = MainActionBar or CreateFrame("Frame", "MainActionBar", UIParent)
 MainActionBar.EndCaps = CreateFrame("Frame", nil, MainActionBar)
 local function actionButton(bar, prefix, i)
@@ -151,17 +181,38 @@ local function actionButton(bar, prefix, i)
     function b:GetCheckedTexture() return self.checkedTexture end
     b.cooldown = CreateFrame("Cooldown", name .. "Cooldown", b)
     function b:UpdateUsable() self.icon:SetVertexColor(1, 1, 1) end
+    bar.actionButtons[#bar.actionButtons + 1] = b
+    bar.shownButtonContainers[#bar.shownButtonContainers + 1] = container
 end
 for _, spec in ipairs({
     {name = "MainActionBar", prefix = "ActionButton"},
     {name = "MultiBarBottomLeft", prefix = "MultiBarBottomLeftButton"},
     {name = "MultiBarBottomRight", prefix = "MultiBarBottomRightButton"},
+    {name = "MultiBarRight", prefix = "MultiBarRightButton", vertical = true},
+    {name = "MultiBarLeft", prefix = "MultiBarLeftButton", vertical = true},
+    {name = "MultiBar5", prefix = "MultiBar5Button"},
+    {name = "MultiBar6", prefix = "MultiBar6Button"},
+    {name = "MultiBar7", prefix = "MultiBar7Button"},
 }) do
     local bar = _G[spec.name] or CreateFrame("Frame", spec.name, UIParent)
     bar.systemInfo = {isInDefaultPosition = true}
     bar.savedSystemInfo = bar.systemInfo
     function bar:IsInDefaultPosition() return self.systemInfo.isInDefaultPosition end
     function bar:UpdateSystem(info) self.systemInfo, self.savedSystemInfo = info, info end
+    bar.actionButtons, bar.shownButtonContainers = {}, {}
+    bar.isHorizontal, bar.numRows = not spec.vertical, 1
+    bar.addButtonsToRight, bar.addButtonsToTop = true, not spec.vertical
+    bar.minButtonPadding, bar.buttonPadding = 2, 2
+    function bar:Layout() self:SetSize(self.gridWidth, self.gridHeight) end
+    function bar:UpdateGridLayout()
+        local stride = math.ceil(#self.shownButtonContainers / self.numRows)
+        local create = self.isHorizontal and GridLayoutUtil.CreateStandardGridLayout or GridLayoutUtil.CreateVerticalGridLayout
+        local grid = create(stride, self.buttonPadding, self.buttonPadding,
+            self.addButtonsToRight and 1 or -1, self.addButtonsToTop and 1 or -1)
+        local point = self.addButtonsToTop and "BOTTOMLEFT" or "TOPLEFT"
+        GridLayoutUtil.ApplyGridLayout(self.shownButtonContainers, AnchorUtil.CreateAnchor(point, self, point), grid)
+        self:Layout()
+    end
     bar:SetSize(572, 45)
     bar.template = "SecureHandlerStateTemplate"
     if spec.name ~= "MainActionBar" then
@@ -169,7 +220,35 @@ for _, spec in ipairs({
         bar:Hide()
     end
     for i = 1, 12 do actionButton(bar, spec.prefix, i) end
+    bar:UpdateGridLayout()
 end
+MainActionBar.HorizontalDividersPool = {active = {}}
+MainActionBar.VerticalDividersPool = {active = {}}
+function MainActionBar.HorizontalDividersPool:EnumerateActive() return pairs(self.active) end
+function MainActionBar.VerticalDividersPool:EnumerateActive() return pairs(self.active) end
+function MainActionBar:UpdateDividers()
+    local pool = self.isHorizontal and self.HorizontalDividersPool or self.VerticalDividersPool
+    for _, inactivePool in ipairs({self.HorizontalDividersPool, self.VerticalDividersPool}) do
+        for divider in pairs(inactivePool.active) do divider:Hide() end
+        inactivePool.active = {}
+    end
+    for i = 2, 12 do
+        local divider = pool[i]
+        if not divider then
+            divider = CreateFrame("Frame", nil, self)
+            divider.art = texture(divider)
+            pool[i] = divider
+        end
+        pool.active[divider] = true
+        divider:ClearAllPoints()
+        divider:SetPoint("RIGHT", self.actionButtons[i], "LEFT", 5, 0)
+        divider:Show()
+    end
+end
+MainActionBar.ActionBarPageNumber = CreateFrame("Frame", nil, MainActionBar)
+MainActionBar.ActionBarPageNumber.Text = MainActionBar.ActionBarPageNumber:CreateFontString()
+MainActionBar.ActionBarPageNumber.Text:SetText("1")
+MainActionBar:UpdateDividers()
 -- Native Edit Mode repositions default bars on visibility/grid updates, including combat.
 function __nativeActionBarLayout()
     local combat = __inCombat
@@ -220,6 +299,7 @@ function __nativeProgressBar(parent, kind)
     bar.OverlayFrame.Text:SetFont("Fonts\\FRIZQT__.TTF", 11, "")
     bar.OverlayFrame.Text:SetText(kind == "xp" and "XP: 250 / 1000" or "Stormwind: 250 / 1000")
     bar.ExhaustionLevelFillBar = texture(bar)
+    if kind == "xp" then bar.ExhaustionTick = CreateFrame("Button", nil, bar) end
     bar.Background = texture(bar)
     bar:RegisterEvent(kind == "xp" and "PLAYER_XP_UPDATE" or "UPDATE_FACTION")
     bar:SetScript("OnEnter", function() __progressTooltip = kind end)
@@ -236,6 +316,32 @@ for i, kind in ipairs({"xp", "rep"}) do
     function container:GetShownBar() return self.bars[self.shownBarIndex] end
     function container:ApplyPendingBarToShow() end
     function container:UpdateShownState() end
+    container.dividerSegments = 20
+    container.HorizontalDividersPool = {active = {}, inactive = {}}
+    function container.HorizontalDividersPool:EnumerateActive() return pairs(self.active) end
+    function container:GetExpectedSegments() return self.dividerSegments end
+    function container:UpdateDividers(segments)
+        local pool = self.HorizontalDividersPool
+        self.dividerUpdates = (self.dividerUpdates or 0) + 1
+        for divider in pairs(pool.active) do
+            divider:Hide()
+            divider:ClearAllPoints()
+            pool.active[divider] = nil
+            pool.inactive[#pool.inactive + 1] = divider
+        end
+        for index = 1, segments - 1 do
+            local divider = table.remove(pool.inactive)
+            if not divider then
+                divider = CreateFrame("Frame", nil, self)
+                divider:SetSize(3, 10)
+                divider.BarDividerTexture = texture(divider)
+            end
+            divider:SetPoint("LEFT", self, "LEFT", self:GetWidth() * index / segments, 0)
+            pool.active[divider] = true
+            divider:Show()
+        end
+    end
+    container:UpdateDividers(container:GetExpectedSegments())
     StatusTrackingBarManager.barContainers[i] = container
 end
 function StatusTrackingBarManager:UpdateBarsShown() end

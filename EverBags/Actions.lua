@@ -59,7 +59,10 @@ function EB:Sort()
     if EB:CanReverseSort() and EB.db then
         pcall(C_Container.SetSortBagsRightToLeft, EB.db.reverseSort and true or false)
     end
-    pcall(sort)
+    if not pcall(sort) then
+        EC:PrintAs("EverBags", "Bags could not be sorted.")
+        return false
+    end
     return true
 end
 
@@ -79,7 +82,7 @@ function EB:JunkList()
         for slot = 1, EB.SlotCount(bag) do
             local info = EB:GetItemInfo(bag, slot)
             if info and info.quality == 0 and not info.hasNoValue and not info.isLocked
-                and not EB:IsJunkProtected(info.itemID) and not EB:QuestInfo(bag, slot) then
+                and not EB:IsJunkProtected(info.itemID) and not EB:MayBeQuestItem(bag, slot) then
                 list[#list + 1] = { bag = bag, slot = slot, itemID = info.itemID, value = SellPrice(info) }
             end
         end
@@ -91,8 +94,34 @@ function EB:CountJunk()
     return #EB:JunkList()
 end
 
+local CONFIRM_TRIES = 5
+
+-- A sale is only counted once the item has left its slot; UseContainerItem
+-- returns before the server answers, and may do nothing at all.
+local function Pending(result)
+    local waiting = false
+    for _, entry in ipairs(result.attempted) do
+        if not entry.done then
+            local info = EB:GetItemInfo(entry.bag, entry.slot)
+            if not info or info.itemID ~= entry.itemID then
+                entry.done = true
+                result.sold = result.sold + 1
+                result.value = result.value + entry.value
+            elseif info.isLocked then
+                waiting = true
+            end
+        end
+    end
+    return waiting
+end
+
 local function Finish(quiet)
     local result = EB.selling
+    if Pending(result) and result.tries < CONFIRM_TRIES then
+        result.tries = result.tries + 1
+        C_Timer.After(SELL_INTERVAL, function() Finish(quiet) end)
+        return
+    end
     EB.selling = nil
     if result.sold > 0 then
         local value = result.value > 0 and (" for " .. EB.FormatMoney(result.value)) or ""
@@ -121,7 +150,7 @@ function EB:SellJunk(auto)
         if not auto then EC:PrintAs("EverBags", "No junk to sell.") end
         return 0
     end
-    EB.selling = { sold = 0, value = 0 }
+    EB.selling = { sold = 0, value = 0, tries = 0, attempted = {} }
     local index = 0
     local function Step()
         index = index + 1
@@ -133,11 +162,10 @@ function EB:SellJunk(auto)
         -- The bag may have changed since the list was made; sell only the same item.
         local info = EB:GetItemInfo(entry.bag, entry.slot)
         if info and info.itemID == entry.itemID and info.quality == 0 and not info.isLocked
-            and not EB:IsJunkProtected(info.itemID) and not EB:QuestInfo(entry.bag, entry.slot) then
-            local ok = pcall(C_Container.UseContainerItem, entry.bag, entry.slot)
-            if ok then
-                EB.selling.sold = EB.selling.sold + 1
-                EB.selling.value = EB.selling.value + entry.value
+            and not EB:IsJunkProtected(info.itemID) and not EB:MayBeQuestItem(entry.bag, entry.slot) then
+            if pcall(C_Container.UseContainerItem, entry.bag, entry.slot) then
+                local attempted = EB.selling.attempted
+                attempted[#attempted + 1] = entry
             end
         end
         C_Timer.After(SELL_INTERVAL, Step)

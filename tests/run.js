@@ -12,6 +12,12 @@ for (const addon of addons) {
   tocMeta[addon] = {};
   for (const match of toc.matchAll(/^## ([^:]+):\s*(.*?)\s*$/gm)) tocMeta[addon][match[1]] = match[2];
   if (tocMeta[addon].Version !== '0.1.0') throw new Error(`${addon}.toc must declare Version 0.1.0`);
+  if (!(tocMeta[addon].Notes || '').includes('EverUI')) {
+    throw new Error(`${addon}.toc must identify the addon as part of EverUI`);
+  }
+  if (addon === 'EverCore' && tocMeta[addon].SavedVariables !== 'EverUIDB') {
+    throw new Error('EverCore.toc must declare EverUIDB as its saved variable');
+  }
   if (!/^Interface\\Icons\\\w+$/.test(tocMeta[addon].IconTexture || '')) {
     throw new Error(`${addon}.toc must declare an Interface\\Icons IconTexture`);
   }
@@ -31,6 +37,14 @@ function execute(L, text, name) {
     throw new Error(`${name}: ${lua.lua_tojsstring(L, -1)}`);
   }
 }
+const masqueSetup = `
+  __masque = {buttons = {}}
+  local masque = LibStub:NewLibrary("Masque", 1)
+  function masque:Group(addon, group)
+      __masque.addon, __masque.group = addon, group
+      return {AddButton = function(_, button) __masque.buttons[#__masque.buttons + 1] = button end}
+  end
+`;
 const scenarios = [
   { name: 'Full suite', addons },
   { name: 'EverPanel functionality regressions', addons: ['EverCore', 'EverPanel'], ui: true,
@@ -45,25 +59,41 @@ const scenarios = [
   { name: 'Core only', addons: ['EverCore'] },
   { name: 'AceDB migration adapter', addons: ['EverCore'], only: ['ace-database.lua'] },
   { name: 'First-run saved settings', addons, ui: true, aceUI: true,
-    only: ['database-first-run.lua'], setup: 'EverSuiteDB = nil' },
+    only: ['database-first-run.lua'], setup: 'EverUIDB = nil' },
+  { name: 'EverUI core first-run', addons: ['EverCore'], ui: true, aceUI: true,
+    only: ['database-first-run.lua'], setup: 'EverUIDB = nil' },
+  { name: 'Legacy Blizzard menu preference', addons, ui: true, aceUI: true,
+    only: ['menu-style-migration.lua'], setup: `
+      EverUIDB = {
+          schema = 8, profiles = {Default = {CustomModule = {keep = 73}}},
+          global = {
+              EverCoreMenu = {
+                  style = "blizzard", advanced = true, marker = "keep",
+                  window = {w = 1120, h = 740, left = 140, top = 850},
+              },
+              sentinel = {keep = 29},
+          },
+      }
+    ` },
   { name: 'Future schema safe startup', addons, only: ['database-startup.lua'], setup: `
-      EverSuiteDB = {
+      EverUIDB = {
           schema = 99, profileKeys = {["Player-TestRealm"] = "Future"},
-          profiles = {Future = {custom = {anchor = 123}}}, global = {sentinel = 42},
+          profiles = {Future = {custom = {anchor = 123}}},
+          global = {sentinel = 42, EverCoreMenu = {style = "blizzard", advanced = true}},
           probe = {sessions = 91},
       }
-      __rejectedDatabase = EverSuiteDB
+      __rejectedDatabase = EverUIDB
     ` },
   ...addons.slice(1).map(addon => ({ name: addon + ' standalone', addons: ['EverCore', addon] })),
   { name: 'Frames + Heals', addons: ['EverCore', 'EverFrames', 'EverHeals'] },
   { name: 'Reversed group load order', addons: ['EverCore', 'EverHeals', 'EverFrames'] },
   { name: 'Reversed full load order', addons: ['EverCore', ...addons.slice(1).reverse()] },
   { name: 'Legacy settings migration', addons, setup: '__migration = "stock"; __seedLegacy()' },
-  { name: 'Custom settings migration', addons, setup: '__migration = "custom"; __seedLegacy(); EverSuiteDB.profiles.Default.EverHeal.grid.x = 245' },
-  { name: 'Unversioned settings migration', addons, setup: '__migration = "stock"; __seedLegacy(); EverSuiteDB.schema = nil' },
+  { name: 'Custom settings migration', addons, setup: '__migration = "custom"; __seedLegacy(); EverUIDB.profiles.Default.EverHeal.grid.x = 245' },
+  { name: 'Unversioned settings migration', addons, setup: '__migration = "stock"; __seedLegacy(); EverUIDB.schema = nil' },
   { name: 'Standalone legacy raid placement', addons: ['EverCore', 'EverFrames'], setup: `
       __framesMigration = true
-      EverSuiteDB = { schema = 1, profiles = { Default = { EverFrames = {
+      EverUIDB = { schema = 1, profiles = { Default = { EverFrames = {
           party = {point = "LEFT", relPoint = "LEFT", x = 88, y = -20},
           raid = {point = "TOPLEFT", relPoint = "TOPLEFT", x = 30, y = -40}
       } } } }
@@ -87,11 +117,11 @@ const scenarios = [
     ` },
   { name: 'Native child with Ever parent', addons, detailsOnly: true, setup: `
       __seedDetails("native")
-      EverSuiteDB.profiles.Default.EverFrames.frames.target.display = "ever"
+      EverUIDB.profiles.Default.EverFrames.frames.target.display = "ever"
       __mixedTarget = true
     ` },
   { name: 'Optional solo healing frame', addons, setup: `
-      EverSuiteDB = {schema = 2, profiles = {Default = {EverHeals = {partyGrid = {showSolo = true}}}}}
+      EverUIDB = {schema = 2, profiles = {Default = {EverHeals = {partyGrid = {showSolo = true}}}}}
     ` },
   { name: 'Native Edit Mode events', addons, setup: '__createEditMode(true)' },
   { name: 'Native Edit Mode frame fallback', addons, setup: '__createEditMode(false, true)' },
@@ -104,7 +134,7 @@ const scenarios = [
   { name: 'UI polish', addons, ui: true, only: ['ui-polish.lua'] },
   { name: 'Independent appearance and AceConfig', addons, ui: true, aceUI: true, only: ['appearance.lua'] },
   { name: 'AceConfig menu contracts', addons, ui: true, only: ['ace-config.lua'] },
-  { name: 'Menu styles and EverUI navigation', addons, ui: true, aceUI: true, only: ['menu-styles.lua'] },
+  { name: 'EverUI settings navigation', addons, ui: true, aceUI: true, only: ['menu-styles.lua'] },
   { name: 'Settings journeys', addons, ui: true, aceUI: true, only: ['settings-journeys.lua'] },
   { name: 'Appearance surface integration', addons, ui: true, only: ['appearance-surfaces.lua'] },
   { name: 'Architecture repair regressions', addons, ui: true, only: ['architecture-repairs.lua'] },
@@ -124,13 +154,22 @@ const scenarios = [
   ...['EverBars', 'EverMeter', 'EverMaps', 'EverChat'].map(addon => ({ name: addon + ' styled standalone', addons: ['EverCore', addon], ui: true })),
   { name: 'EverBars native layout opt-out', addons: ['EverCore', 'EverBars'], ui: true, setup: `
       __barsOptOut = true
-      EverSuiteDB = {schema = 2, profiles = {Default = {EverBars = {
+      EverUIDB = {schema = 2, profiles = {Default = {EverBars = {
           cleanLayout = false, manageProgress = false, buttonSize = 40
       }}}}
     ` },
+  { name: 'EverBars all native bars', addons: ['EverCore', 'EverBars'], ui: true, only: ['bars-layout.lua'], setup: `
+      __barsAllNative = true
+      __createEditMode(true)
+      for _, name in ipairs({"MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7"}) do
+          _G[name]:SetScale(0.75)
+          _G[name]:Show()
+          _G[name .. "Button2"]:SetScale(1.25)
+      end
+    ` },
   { name: 'Saved shared skin', addons, compatOnly: true, setup: `
       __expectedSkin = true
-      EverSuiteDB = {schema = 2, profileKeys = {["Player-TestRealm"] = "Styled"}, profiles = {
+      EverUIDB = {schema = 2, profileKeys = {["Player-TestRealm"] = "Styled"}, profiles = {
           Default = {EverCore = {skin = {palette = "midnight", accent = "violet"}}},
           Styled = {EverCore = {skin = {palette = "charcoal", accent = "cyan"}}},
       }}
@@ -144,16 +183,11 @@ const scenarios = [
     ` },
   { name: 'Competing addon allowed in saved settings', addons, only: ['conflicts.lua'], setup: `
       __loadedAddons.Plater, __conflictAllowed = true, true
-      EverSuiteDB = {schema = 2, profiles = {Default = {EverCore = {compat = {allow = {EverPlates = true}}}}}}
+      EverUIDB = {schema = 2, profiles = {Default = {EverCore = {compat = {allow = {EverPlates = true}}}}}}
     ` },
-  { name: 'Masque skins action buttons', addons, ui: true, only: ['interop.lua'], beforeLogin: `
-      __masque = {buttons = {}}
-      local masque = LibStub:NewLibrary("Masque", 1)
-      function masque:Group(addon, group)
-          __masque.addon, __masque.group = addon, group
-          return {AddButton = function(_, button) __masque.buttons[#__masque.buttons + 1] = button end}
-      end
-    ` },
+  { name: 'Masque skins action buttons', addons, ui: true, only: ['interop.lua'], beforeLogin: masqueSetup },
+  { name: 'EverUI Masque standalone', addons: ['EverCore', 'EverBars'], ui: true,
+    only: ['interop.lua'], beforeLogin: masqueSetup },
 ];
 let total = 0;
 const selected = process.argv.length > 2

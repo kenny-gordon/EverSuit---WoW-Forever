@@ -121,7 +121,7 @@ end
 ---------------------------------------------------------------------------
 local EB = __namespaces.EverBars
 if __masque and EB and EB.active then
-    check(__masque.addon == "Ever Suite" and __masque.group == "Action Bars", "buttons join an Ever Suite Masque group")
+    check(__masque.addon == "EverUI" and __masque.group == "Action Bars", "buttons join an EverUI Masque group")
     check(#__masque.buttons > 0 and #__masque.buttons == #EB.buttons, "every action button is given to Masque")
     local all = true
     for _, button in ipairs(__masque.buttons) do
@@ -138,7 +138,8 @@ if __masque and EB and EB.active then
     local note = FindWidget(page, function(opt) return opt.type == "text" and type(opt.text) == "string"
         and opt.text:find("Masque", 1, true) end)
     check(flat and not flat:IsShown(), "the flat skin option steps aside for Masque")
-    check(note and note:IsShown(), "options say where to choose the button skin")
+    check(note and note:IsShown() and note.opt.text:find("EverUI > Action Bars", 1, true),
+        "options identify the EverUI Masque group for button skins")
     EC.Options.frame:Hide()
     check(#__errors == 0, table.concat(__errors, "\n"))
 elseif EB and EB.active and EB.db.flatButtons then

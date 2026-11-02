@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: EverHeals
-## Notes: Party and 40-man raid grids with click-casting, dispel, aggro and target highlights for the Ever Suite.
+## Notes: Party and 40-man raid grids with click-casting, dispel, aggro and target highlights for EverUI.
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore

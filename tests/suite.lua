@@ -23,12 +23,12 @@ if __inCombat then
     __fire("PLAYER_REGEN_ENABLED")
     __fire("PLAYER_ENTERING_WORLD")
 end
-check(EverSuiteDB.schema == 8, "database migrated to schema 8")
+check(EverUIDB.schema == 8, "database migrated to schema 8")
 if __migration then
-    local profile = EverSuiteDB.profiles.Default
+    local profile = EverUIDB.profiles.Default
     check(profile.EverChat.buttons == "shown" and profile.EverChat.hideButtons == nil,
         "visible chat buttons migrate to always shown")
-    check(EverSuiteDB.profiles.Other.EverChat.buttons == "mouseover" and EverSuiteDB.profiles.Other.EverChat.hideButtons == nil,
+    check(EverUIDB.profiles.Other.EverChat.buttons == "mouseover" and EverUIDB.profiles.Other.EverChat.hideButtons == nil,
         "hidden chat buttons migrate to mouseover reveal")
     local frames = profile.EverFrames.frames
     check(frames.player.point == "BOTTOM" and frames.player.x == -260 and frames.player.y == 385,
@@ -36,9 +36,9 @@ if __migration then
     check(frames.target.point == "CENTER" and frames.target.x == 200, "custom target frame position is untouched")
     check(profile.EverHeal == nil and profile.EverTip == nil, "old module keys removed")
     check(profile.EverTips.fontSize == 16 and profile.EverTips.smallFontSize == 9, "new settings win and legacy gaps merge")
-    check(EverSuiteDB.global.EverTips.fontSize == 17 and EverSuiteDB.global.EverTip == nil, "global settings migrate")
-    check(EverSuiteDB.profiles.Other.EverHeals.grid.x == 99, "inactive profile custom position survives")
-    check(EverSuiteDB.profiles.Other.EverTips.enabled == false, "inactive profile disabled flag survives")
+    check(EverUIDB.global.EverTips.fontSize == 17 and EverUIDB.global.EverTip == nil, "global settings migrate")
+    check(EverUIDB.profiles.Other.EverHeals.grid.x == 99, "inactive profile custom position survives")
+    check(EverUIDB.profiles.Other.EverTips.enabled == false, "inactive profile disabled flag survives")
     check(profile.EverHeals.grid.width == 86 and profile.EverHeals.hideBlizzard == false, "dimensions and toggles survive rename")
     check(profile.EverHeals.bindings["shift-left"].spell == "Flash Heal", "saved click binding survives rename")
     check(profile.EverHeals.partyGrid.orientation == "vertical" and profile.EverHeals.partyGrid.growth == "down"
@@ -69,13 +69,13 @@ EC.modules.TieA, EC.modules.TieB = nil, nil
 
 EC.Options:Open()
 check(EC.Options.frame:IsShown(), "options window opens")
-local saved = snapshot(EverSuiteDB)
+local saved = snapshot(EverUIDB)
 for _, info in ipairs(EC:GetModules()) do
     check(EC:IsModuleReady(info), info.name .. " initializes")
     EC.Options:Open(info.name)
 end
 EC.Options:Refresh()
-check(saved == snapshot(EverSuiteDB), "options refresh does not rewrite saved settings")
+check(saved == snapshot(EverUIDB), "options refresh does not rewrite saved settings")
 if EverHeals then
     check(EC:GetModule("EverHeal") == EC:GetModule("EverHeals"), "legacy heals name resolves")
     SlashCmdList.EVERCORE("heal options")
@@ -288,14 +288,25 @@ if EverPanel then
     __money = 20000
     __fire("PLAYER_MONEY")
     check(plain("gold") == "Gold: 2g 0s 0c", "gold updates from event")
-    local store = EverSuiteDB.global.EverPanelGold
+    local store = EverUIDB.global.EverPanelGold
     check(store and store[EC.Database.charKey or "default"] == 20000, "gold is remembered per character")
     local toggles = __bagToggles or 0
     panel.widgets.bags.scripts.OnClick()
     check(__bagToggles == toggles + 1, "panel bag click works independently")
+    local chatBefore = select(5, ChatFrame1:GetPoint())
+    local meterBefore = EverMeterWindow and select(5, EverMeterWindow:GetPoint())
     panel.db.position = "BOTTOM"
     panel:Apply()
     check(panel.frame.points.BOTTOMLEFT and panel.frame.points.BOTTOMRIGHT, "panel can dock at bottom")
+    __advance()
+    local lift = EC.Layout.bottom
+    check(lift > 0 and EC.Layout.top == 0, "bottom panel reserves space at the bottom edge")
+    if EverChat and EverChat.docked then
+        check(select(5, ChatFrame1:GetPoint()) == chatBefore + lift, "bottom panel lifts the docked chat")
+    end
+    if meterBefore then
+        check(select(5, EverMeterWindow:GetPoint()) >= meterBefore + lift - 0.01, "bottom panel lifts the meter")
+    end
     panel.db.clock = false
     panel:Apply()
     check(not panel.widgets.clock:IsShown(), "each panel data item can be hidden")
@@ -310,6 +321,11 @@ end
 EC.Probe:Run()
 local report = EC.Probe.window.edit:GetText()
 check(report:find("C_UnitAuras.GetAuraDataByIndex", 1, true), "probe reports aura support")
+check(report:find("C_Container.SetSortBagsRightToLeft", 1, true) and not report:find("GetSortBagsRightClick", 1, true),
+    "probe checks the reverse-sort API EverBags uses")
+check(report:find("UnitPower(player) secret:", 1, true) and (report:find("UnitCastingInfo(player) secret:", 1, true)
+    or report:find("UnitCastingInfo(player): not available", 1, true)),
+    "probe samples non-health values for secrets")
 __inCombat = true
 local templates = __secureTemplates
 EC.Probe:Run()

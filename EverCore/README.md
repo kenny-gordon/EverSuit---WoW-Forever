@@ -1,6 +1,6 @@
 # EverCore
 
-EverCore is the shared foundation for the Ever Suite on WoW: Forever
+EverCore is the shared foundation for EverUI on WoW: Forever
 (Interface 16001). Every Ever module depends on EverCore, but not on the other
 modules, so you can use one feature on its own or combine modules in a
 coordinated suite. EverCore provides their shared media, settings, options and
@@ -13,21 +13,25 @@ For the documented feature scope and reference-addon comparison, see the
 Copy the `EverCore` folder into `World of Warcraft\_forever_\Interface\AddOns\`,
 plus any Ever modules you want. The folder name must match `EverCore.toc` exactly.
 
+### Development baseline
+EverUI stores settings in `EverUIDB` and uses the `EverUI > Action Bars` Masque
+group. Settings saved under earlier development names are not imported.
+
 ### Renamed modules
 EverHeal is now **EverHeals**, and EverTip is now **EverTips**. Remove the old
 addon folders (or old imports in a simulator) and enable the new names; do not
 load both versions. Restart WoW after changing addon folders to refresh its
-addon list. Settings and click bindings migrate within `EverSuiteDB`
+addon list. Settings and click bindings migrate within `EverUIDB`
 for every profile, including profiles not currently in use. Existing settings
 under the new names take precedence when both names are present.
 
 ## Commands
 | Command | What it does |
 | --- | --- |
-| `/ever` | Open settings in your chosen menu style (EverUI by default) |
-| `/ever options` | Open the EverUI settings window: search, profiles and specialized editors |
-| `/ever config` | Open the Blizzard-style (Ace3) settings |
-| `/ever <module> options`, `/ever <module> config` | Open that addon in EverUI or the Blizzard-style menu |
+| `/ever` | Toggle the EverUI settings window |
+| `/ever options` | Toggle the EverUI settings window: search, profiles and specialized editors |
+| `/ever config` | Open the EverUI settings window |
+| `/ever <module> options`, `/ever <module> config` | Open that addon's page in EverUI |
 | `/ever unlock`, `/ever lock` | Move mode for every installed module at once |
 | `/ever <module> <cmd>` | Run a module command, e.g. `/ever heals bind shift-left spell Flash Heal` |
 | `/ever <module> help` | List a module's commands |
@@ -40,25 +44,17 @@ Module shortcuts still work: `/ef` (frames), `/eh` (heals), `/ep` (plates),
 `/et` (tips), `/eb` (bags), `/evp` (panel), `/ebar` (bars),
 `/emeter` (meter), `/emap` (minimap), `/ech` (chat). The older `/ever heal` and
 `/ever tip` commands remain aliases. Settings are also listed under
-**Options > AddOns > Ever Suite** and in the addon compartment, both following
-the chosen menu style.
+**Options > AddOns > EverUI** and in the addon compartment; both open the
+EverUI window.
 
-## Settings menus
+## Settings window
 
-One settings model drives two interchangeable menu styles. Choose between them
-under **Suite defaults > Settings window > Settings menu style**; the choice is
-account-wide. Both styles show the same pages, labels, descriptions and actions.
-
-- **EverUI** (default) is the suite's flat, opaque window. Its sidebar is
-  grouped into **Suite** (Suite defaults, Layout, Profiles), **Modules** (one
-  entry per installed addon, with its name and TOC `IconTexture`) and **Tools**
-  (Advanced tools). Module pages with several categories show a category column;
-  a breadcrumb shows where you are. The window remembers its size and position
-  and stays on screen.
-- **BlizzardUI** uses the stock Ace3 dialog (AceConfigDialog) with the same
-  tree, **Find settings** and profile actions. Specialized editors (click
-  bindings, frame sections, data feeds) open in EverUI with a **Back to Blizzard
-  settings** button.
+EverUI uses a flat, opaque settings window. Its sidebar is grouped into
+**Suite** (Suite defaults, Layout, Profiles), **Modules** (one entry per
+installed addon, with its name and TOC `IconTexture`) and **Tools** (Advanced
+tools). Module pages with several categories show a category column; a
+breadcrumb shows where you are. The window remembers its size and position
+and stays on screen.
 
 Search stays at the top of EverUI. It matches every word against labels,
 descriptions, categories, module names and familiar terms. Each result shows its
@@ -73,24 +69,23 @@ controls explain why in their description. The footer reports the last change,
 changes queued until combat ends and operations that need a reload, with a
 **Reload UI** button when one is pending.
 
-Switching styles closes one menu and opens the other at the same addon.
-`/ever options` and `/ever config` always open EverUI and the Blizzard style
-respectively, regardless of the default.
+An older saved menu-style preference is removed on login; window position, size,
+advanced-setting visibility and the rest of the saved settings are retained.
 
 ## Configuration and independent appearance
 
 EverCore embeds AceDB-3.0, AceConfig-3.0 and AceGUI-3.0 alongside the shared
-LibSharedMedia catalog. AceDB manages the existing `EverSuiteDB` profiles and
-account-wide stores; schema 8 migrates existing character assignments without
+LibSharedMedia catalog. AceDB manages `EverUIDB` profiles and account-wide
+stores; schema 8 migrates older versions within that database without
 discarding custom positions, inactive profiles, chat history or gold data.
 Profile switching/copy/reset still requires a reload because active modules hold
 their configuration tables. An unsupported future schema stops initialization
 with a diagnostic rather than overwriting the saved version.
 
-Both menus separate **Suite defaults**, **Layout and movement**, **Profiles**,
-each installed addon and **Advanced tools** (installed modules, diagnostics).
-Existing frame sections, display modes, aura settings and layout controls remain
-available in both.
+The settings window separates **Suite defaults**, **Layout and movement**,
+**Profiles**, each installed addon and **Advanced tools** (installed modules,
+diagnostics). The AceConfig adapter remains available for integrations, but
+EverUI does not offer a separate menu style.
 
 Every addon has an **Appearance** section:
 
@@ -300,7 +295,10 @@ The default layout places player and target at the upper left/right of a V,
 with pet directly below player and target-of-target directly below target.
 Focus forms the lower central vertex, with focus-target below it. Party/raid
 grids stay vertically centered on the right; boss frames remain on the left,
-and EverMeter stays above chat on the left. Schema 7 moves only the previous
+clear of Blizzard's expanded raid-manager slide-out, and EverMeter stays above
+chat on the left, lined up with the chat panel's left edge (and its width while
+the meter width is stock). EverChat re-docks the main chat window whenever Edit
+Mode re-anchors it. Schema 7 moves only the previous
 stock unit/cast anchors and centers stock right-side grids; custom positions
 are preserved.
 When EverBars arranges the bottom bars, the stock V and player cast bar lift
@@ -414,10 +412,14 @@ A footer shows the bag bar, free/total slots and your money.
 - **Item cues:** item level on weapons and armor, quality borders (optional),
   gold borders on quest items, junk coins and new-item glows.
 - **Bag bar in the footer:** hover a bag to highlight its slots; click or drag to
-  swap bags outside combat. It can be hidden.
+  swap bags outside combat. It can be hidden. Quiver/ammo and soul-bag tooltips
+  include the corresponding item totals.
+- **Inventory totals:** the footer shows total individual items and occupied
+  stacks across the bags currently shown.
 - **Junk selling:** a Junk button appears at merchants when you carry
-  poor-quality items. It sells one item at a time and stops if the merchant
-  closes or combat starts. *Sell junk automatically* is off by default.
+  poor-quality items. Quest items and item IDs protected with `/eb protect`
+  are skipped. It sells one item at a time and stops if the merchant closes or
+  combat starts. *Sell junk automatically* is off by default.
 - **Sorting:** uses Blizzard's cleanup, is blocked in combat, and can fill
   bags right to left on clients that support it.
 - **Only the bag windows are replaced.** The native bag bar and micro menu stay;
@@ -450,7 +452,7 @@ longer values more room without overflowing the bar.
 | Performance (green/yellow/red) | home and world latency, frame rate, addon memory | free addon memory |
 | Time | local and realm time | calendar; right-click stopwatch and alarm |
 
-Gold per character is kept account-wide in `EverSuiteDB.global.EverPanelGold`.
+Gold per character is kept account-wide in `EverUIDB.global.EverPanelGold`.
 Feeds from other addons (LibDataBroker data sources and launchers) appear under
 **Other addons' data feeds** in the options and stay off until you turn them on.
 Each one shows the feed's own text, tooltip and click actions.
@@ -485,16 +487,21 @@ replacing it, and each one depends only on EverCore. Settings live under
 `/ever <module> options`.
 
 - **EverBars** (Masque/ElvUI style) gives the native action buttons flat 1px
-  borders, cropped icons, short hotkeys (`S1`, `CM3`), a red out-of-range tint
-  and hides the bar art. Its default layout centers three 12-button rows with
+  borders, cropped icons, short hotkeys (`S1`, `CM3`), red out-of-range
+  highlighting (icon or hotkey text), long-cooldown desaturation and hides the
+  bar art. Its default layout centers three 12-button rows with
   32-unit square buttons, 4-unit button gaps and 6-unit row gaps, 40 units above
   the usable bottom edge. XP and watched reputation use separate 12-unit native
   tracking strips above the rows; visible pet/stance bars sit above tracking.
-  Side bars, micro-menu, bag controls and special-action controls remain native.
+  All eight standard action bars share the configured button size, scale and
+  spacing; additional bars keep their native positions, orientation and row count.
+  Menu/bag controls keep native positions. Blizzard's possess,
+  vehicle, override, extra-action and zone-ability buttons also receive the
+  flat skin when present; their secure behavior remains Blizzard-owned.
   Its Quick Keybind button and `/ebar bind` command open Blizzard's native
   hover-to-bind mode when available. Paging and bindings remain Blizzard-owned.
   Layout and skin changes wait until combat ends. With Masque installed, Masque
-  draws the button skin (group **Ever Suite > Action Bars**); EverBars keeps
+  draws the button skin (group **EverUI > Action Bars**); EverBars keeps
   the hotkeys, fonts, tints, layout and fading.
 - **EverMeter** (Details! style) is a flat window over Blizzard's
   `C_DamageMeter`: damage, healing, absorbs, damage taken, avoidable damage,
@@ -552,7 +559,10 @@ replacing it, and each one depends only on EverCore. Settings live under
 
 ### EverChat layout and features
 Following ElvUI's left chat panel, the main chat window docks bottom-left
-(420x180, 12 units from the edge, above EverPanel's bottom bar when present).
+(420x180 at 32,64, so the input box keeps the same margin from the bottom edge
+as the chat panel has from the left). When EverPanel sits at the bottom with
+**Reserve space** on, chat, the meter and the action bars all rise by the
+panel's height.
 Dragging or resizing it with the native chat controls saves the new spot. Use
 **Reset chat position** to return to the default, or turn **Dock** off to give
 the window back to Blizzard's layout.
@@ -591,6 +601,15 @@ slots. Native secure buttons, paging, flyouts, pet/form availability and binding
 remain in place. The three-row default enables native Action Bars 2 and 3;
 their previous visibility settings are saved and restored when layout is disabled.
 Existing saved EverBars layout choices are not overwritten.
+All eight standard action bars use the same button dimensions, effective scale
+and spacing while compact layout is enabled. Side bars and Action Bars 6–8 keep
+their native anchors, horizontal/vertical orientation, row count and visibility.
+Native grid helpers lay them out; no action slots are replaced. Turning compact
+layout off restores each bar's native sizes, scales and spacing.
+Border thickness, icon/cooldown insets and label geometry are refreshed at the
+final effective scale, including after UI-scale changes or showing a bar later.
+**Hide bar art** also suppresses the main numbered bar's pooled dividers, which
+otherwise leave ornate textures between flat buttons.
 
 **Arrange progress bars** independently controls the native tracking strips.
 XP and watched reputation have separate visibility toggles and configurable strip
@@ -602,7 +621,9 @@ available. Older clients' native XP/reputation frames are supported as well.
 
 **Style XP and reputation bars** adds flat borders and the suite's selected
 status bar texture and label font, including LibSharedMedia choices. Native label
-sizes and outlines are preserved. Styling also works with
+sizes and outlines are preserved. Decorative segment dividers are hidden while
+styled; without styling, dividers fit the current bar width. The rested-XP marker
+remains Blizzard-controlled. Styling also works with
 native positions when **Arrange progress bars** is off. Turning styling off,
 disabling EverBars or entering Edit Mode restores native artwork and fill
 textures and label fonts. Changes to the shared texture apply outside combat; native progress
@@ -645,6 +666,12 @@ Blizzard's combat/visibility layout passes do not put it back in the default spl
 stack. Edit Mode, disabling compact layout or disabling EverBars restores the
 original native record and frame-manager flag. Button labels are anchored to
 their own buttons rather than retaining native offsets.
+To move bars, use **Game Menu > Edit Mode** outside combat. Additional bars keep
+their edited positions with compact layout enabled. The selected centered bottom
+rows return to the compact stack when Edit Mode closes; disable **Use compact
+centered layout** to retain individual native positions for those rows.
+Blizzard's **Lock Action Bars** option prevents dragging spells/items off
+buttons; it is not a bar-position lock.
 EverPanel's bottom inset moves the whole bar block once,
 not each row separately. Protected work saves and waits for combat to end, while
 native XP/reputation events continue updating their data. Disabling EverBars
@@ -697,16 +724,17 @@ From the AddOns folder, run `npm test` in `tests`. The simulator exercises
 standalone modules, module combinations, settings migrations, combat deferrals,
 Edit Mode, information display modes, selected missing-API cases, competing
 addons, and LibDataBroker and Masque integration. For the 0.1.0 baseline, the
-suite passed 62 scenarios and 398,077 checks, with Lua 5.1 syntax validation passing
-for 73 addon and embedded-library files. These are mocked regression results;
+runner also validates Lua 5.1 syntax for every addon and embedded-library file
+listed in the TOCs. These are mocked regression results;
 they do not replace real-client testing for taint, rendering, persistence, or
 WoW: Forever API compatibility.
 
-First-run coverage also starts the entire suite with `EverSuiteDB` absent and
-opens both the EverUI window and the Blizzard-style AceConfig dialog in the UI
-mock. Missing saved variables create
-a new database; malformed saved values and invalid/future schema versions are
-rejected without overwriting existing data.
+First-run coverage also starts the entire suite with `EverUIDB` absent, opens
+the EverUI window and validates the AceConfig registry in the UI mock. A
+separate scenario checks removal of an older Blizzard-style preference without
+losing other settings. Missing saved variables create a new database; malformed
+saved values and invalid/future schema versions are rejected without overwriting
+existing data.
 
 ## Visual style
 Keep square edges, flat dark fills and clear Inter text. Unit labels use a thin
@@ -778,8 +806,11 @@ and `/ever plates options`, independently for each owned frame/grid section:
   settings tooltips, are styled too (optional). Optional class/reaction and
   item-quality borders, class-colored names, a target line and item/spell/NPC
   ID lines (`/et ids`) are appended through tooltip data post-calls and skip
-  restricted values. Tooltips can follow the cursor (all, or world units only),
-  hide in combat by type with a Shift/Ctrl/Alt override, scale, and use a
+  restricted values. The main tooltip can follow the cursor (all, or world
+  units only) with a chosen direction and distance, or use one of nine fixed
+  screen anchors with horizontal and vertical offsets. Custom positions stay
+  on screen; tooltips that set their own anchors are unchanged. Tooltips can
+  also hide in combat by type with a Shift/Ctrl/Alt override, scale, and use a
   separate title size. See `docs/evertips-audit.md`.
   Tooltip font settings affect tooltip-specific fonts only; global numeric
   fonts remain controlled by EverCore's **Restyle Blizzard shared fonts** option.
@@ -914,7 +945,7 @@ From the repository root, run `npm --prefix tests ci`, then
 The runner parses all addon Lua as Lua 5.1, validates every TOC's `Version`
 (0.1.0) and `IconTexture` metadata, and checks module combinations,
 load order, migrations, ownership, aura rendering, preview layouts, text formats,
-status/casts, native fallbacks, both settings menu styles and panel updates/edge
+status/casts, native fallbacks, settings navigation and panel updates/edge
 offsets in a mocked client.
 Simulator screenshots help with layout, but actual
 WoW testing is still required for protected actions and secret values.

@@ -1,4 +1,4 @@
-# Ever Suite: Project Charter
+# EverUI: Project Charter
 
 *The guiding star for the project. Every design and scope decision gets measured against this document.*
 
@@ -6,7 +6,7 @@
 
 ## 1. Vision
 
-The Ever Suite is a modular UI system for WoW: Forever, bringing a consistent, clean and flat visual style together with thoughtful polish and quality-of-life improvements. Its broad, cohesive approach takes inspiration from suites such as EllesmereUI and ElvUI, while its modules let players choose only the parts they want.
+EverUI is a modular UI system for WoW: Forever, bringing a consistent, clean and flat visual style together with thoughtful polish and quality-of-life improvements. Its broad, cohesive approach takes inspiration from suites such as EllesmereUI and ElvUI, while its modules let players choose only the parts they want.
 
 EverCore is the shared foundation and a required dependency for every Ever module. Modules can be installed and used independently of one another, or together as a coordinated suite; EverCore keeps their shared media, settings and options consistent.
 
@@ -79,10 +79,10 @@ is hidden solo by default, with an explicit opt-in for solo self-healing.
 
 | Module | Purpose | Inspiration |
 | --- | --- | --- |
-| EverCore | Master database (`EverSuiteDB`), shared media registration, hiding default Blizzard UI, one options window (`/ever`), one command namespace and suite-wide move mode | n/a |
+| EverCore | Master database (`EverUIDB`), shared media registration, hiding default Blizzard UI, one options window (`/ever`), one command namespace and suite-wide move mode | n/a |
 | EverFrames | Player, Target, Focus and Boss unit frames | Shadow Unit Frames |
 | EverHeals | 40-man secure click-casting raid grid | HealBot |
-| EverBars | Flat restyle of the native action bars: square cropped icons, short hotkeys, range tint, hidden bar art and a shortcut to Blizzard's native Quick Keybind mode. Masque draws the skin when installed. Edit Mode still owns layout and paging | Masque, ElvUI, Bartender4 and Dominos |
+| EverBars | Flat restyle of the native action bars: square cropped icons, short hotkeys, range tint, hidden bar art and a shortcut to Blizzard's native Quick Keybind mode. Masque draws the skin when installed. The optional compact layout arranges and normalizes the eight standard bars, and hands placement back to Edit Mode when turned off or while Edit Mode is open; paging stays native | Masque, ElvUI, Bartender4 and Dominos |
 | EverPlates | Threat-colored nameplates | Plater, Threat Plates and Platynator |
 | EverBags | Single flat inventory matrix | Bagnon |
 | EverMeter | Flat damage, healing and threat meter built on `C_DamageMeter` | Details! |

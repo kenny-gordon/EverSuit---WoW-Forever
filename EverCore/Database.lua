@@ -1,4 +1,4 @@
--- EverCore database: one account-wide table (EverSuiteDB) with per-character
+-- EverCore database: one account-wide table (EverUIDB) with per-character
 -- profile selection and per-module sub-tables merged with defaults.
 local ADDON, EC = ...
 
@@ -116,7 +116,7 @@ migrations[6] = function(db, context)
             end
             MoveStock(frames.party, { "LEFT", 30, 0 }, { "RIGHT", -30, 45 })
             MoveStock(frames.raid, { "LEFT", 30, 0 }, { "RIGHT", -30, 45 })
-            MoveStock(frames.boss, { "RIGHT", -30, 150 }, { "LEFT", 30, 150 })
+            MoveStock(frames.boss, { "RIGHT", -30, 150 }, { "LEFT", 250, 150 })
             if MoveStock(frames.castbar, { "BOTTOM", 0, 232 }, { "BOTTOM", 0, 360 })
                 and frames.castbar.width == 300 then
                 frames.castbar.width = 220
@@ -191,23 +191,23 @@ function DB:Init()
 
     -- Never construct AceDB (which writes profileKeys) before this guard.
     local version
-    if type(EverSuiteDB) == "table" then
-        version = EverSuiteDB.schema
-    elseif EverSuiteDB ~= nil then
-        return Fail("Invalid EverSuiteDB saved value of type " .. type(EverSuiteDB) .. ".")
+    if type(EverUIDB) == "table" then
+        version = EverUIDB.schema
+    elseif EverUIDB ~= nil then
+        return Fail("Invalid EverUIDB saved value of type " .. type(EverUIDB) .. ".")
     end
     if version ~= nil and (type(version) ~= "number" or version < 0 or version % 1 ~= 0) then
-        return Fail("Invalid EverSuiteDB schema " .. tostring(version) .. ".")
+        return Fail("Invalid EverUIDB schema " .. tostring(version) .. ".")
     end
     if version and version > SCHEMA then
-        return Fail("EverSuiteDB schema " .. version .. " is newer than supported schema " .. SCHEMA
+        return Fail("EverUIDB schema " .. version .. " is newer than supported schema " .. SCHEMA
             .. "; install a compatible EverCore version before logging in again.")
     end
     local AceDB = LibStub and LibStub("AceDB-3.0", true)
     if not AceDB then return Fail("Required library AceDB-3.0 is missing.") end
 
-    if type(EverSuiteDB) ~= "table" then EverSuiteDB = {} end
-    local db = EverSuiteDB
+    if type(EverUIDB) ~= "table" then EverUIDB = {} end
+    local db = EverUIDB
 
     -- Persistence canary: if data from a previous session is present, saved
     -- variables are being read back correctly on this client.
@@ -284,10 +284,10 @@ end
 function DB:CountUsers(name)
     if not self:Init() then return 0 end
     local count, seen = 0, {}
-    for key, profile in pairs(EverSuiteDB.profileKeys) do
+    for key, profile in pairs(EverUIDB.profileKeys) do
         local character = key:gsub(" %- ", "-")
         local canonical = key:match(" %- ") and key or key:gsub("^([^-]+)%-(.+)$", "%1 - %2")
-        profile = EverSuiteDB.profileKeys[canonical] or profile
+        profile = EverUIDB.profileKeys[canonical] or profile
         if profile == name and not seen[character] then
             seen[character], count = true, count + 1
         end
@@ -305,7 +305,7 @@ end
 -- Profile assigned to this character from the next load; differs from DB.profile until /reload.
 function DB:AssignedProfile()
     if not self:Init() then return nil end
-    return EverSuiteDB.profileKeys[self.aceCharKey] or self.profile
+    return EverUIDB.profileKeys[self.aceCharKey] or self.profile
 end
 
 local function ProfileName(name)
@@ -330,12 +330,12 @@ function DB:UseProfile(name, copyCurrent)
         EC:Print("This character already uses profile '" .. name .. "'.")
         return false
     end
-    local profiles = EverSuiteDB.profiles
+    local profiles = EverUIDB.profiles
     if not profiles[name] then
         profiles[name] = copyCurrent and EC.DeepCopy(self.ace.profile) or {}
     end
-    EverSuiteDB.profileKeys[self.charKey] = name
-    EverSuiteDB.profileKeys[self.aceCharKey] = name
+    EverUIDB.profileKeys[self.charKey] = name
+    EverUIDB.profileKeys[self.aceCharKey] = name
     EC:Print("This character will use profile '" .. name .. "'. Type /reload to apply.")
     return true
 end
@@ -345,7 +345,7 @@ function DB:CopyProfile(from)
     if not self:Init() then return false end
     from = ProfileName(from)
     if not from then return false end
-    local source = EverSuiteDB.profiles[from]
+    local source = EverUIDB.profiles[from]
     if not source then
         EC:Print("No profile named '" .. from .. "'.")
         return false
@@ -388,7 +388,7 @@ function DB:PrintStatus()
     end
     EC:Print("Saved-variable check")
     print("  Profile: " .. tostring(self.profile) .. "  (" .. tostring(self.charKey) .. ")")
-    print("  Sessions recorded: " .. tostring(EverSuiteDB.probe.sessions))
+    print("  Sessions recorded: " .. tostring(EverUIDB.probe.sessions))
     if EC.priorSessions > 0 then
         print("  |cff00ff00Persistence OK|r: data from " .. EC.priorSessions .. " earlier session(s) was read back.")
     else

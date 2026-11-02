@@ -78,6 +78,25 @@ function ECh:PlaceDock()
     self.placing = nil
 end
 
+-- Edit Mode layouts and Blizzard chat code re-anchor and resize ChatFrame1
+-- after login; put the docked window back on the next frame.
+local function QueueDock()
+    if ECh.dockQueued or ECh.placing or not ECh.docked or L.editMode then return end
+    ECh.dockQueued = true
+    C_Timer.After(0, function()
+        ECh.dockQueued = nil
+        ECh:PlaceDock()
+    end)
+end
+
+local function WatchDock(cf)
+    if ECh.dockWatched then return end
+    ECh.dockWatched = true
+    for _, method in ipairs({ "SetPoint", "SetSize", "SetWidth", "SetHeight" }) do
+        if type(cf[method]) == "function" then hooksecurefunc(cf, method, QueueDock) end
+    end
+end
+
 function ECh:ApplyDock()
     local cf = _G.ChatFrame1
     if not cf then return end
@@ -90,6 +109,7 @@ function ECh:ApplyDock()
         if not L:ClaimNative(cf, "EverChat") then return end
         if cf.IsUserPlaced then self.nativeUserPlaced = cf:IsUserPlaced() end
         self.docked = true
+        WatchDock(cf)
     elseif not want and self.docked then
         self.docked = false
         L.owned[cf] = nil

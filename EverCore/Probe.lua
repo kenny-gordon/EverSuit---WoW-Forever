@@ -48,7 +48,7 @@ local APIS = {
     "C_Container.GetContainerItemCooldown", "C_Container.GetContainerItemLink",
     "C_Container.GetContainerItemQuestInfo", "C_Container.PickupContainerItem",
     "C_Container.SplitContainerItem", "C_Container.UseContainerItem",
-    "C_Container.SortBags", "C_Container.GetSortBagsRightClick",
+    "C_Container.SortBags", "C_Container.SetSortBagsRightToLeft",
     "GetContainerNumSlots", "GetContainerItemInfo", "PickupContainerItem",
     "ToggleAllBags",
 }
@@ -61,6 +61,57 @@ local TEMPLATES = {
     { "Frame",  "BackdropTemplate" },
     { "ScrollFrame", "UIPanelScrollFrameTemplate" },
 }
+
+-- Reports whether any value a call returns (or any field of a returned table)
+-- is secret. Returns true when a secret was seen.
+local function SampleSecret(add, label, fn, ...)
+    if type(fn) ~= "function" then
+        add(label .. ": not available")
+        return false
+    end
+    local function Collect(...) return select("#", ...), { ... } end
+    local count, result = Collect(pcall(fn, ...))
+    if not result[1] then
+        add(label .. " failed: " .. EC.SafeString(result[2], "Restricted error detail."))
+        return false
+    end
+    local secret = false
+    for i = 2, count do
+        local value = result[i]
+        if EC.IsSecret(value) then
+            secret = true
+        elseif type(value) == "table" then
+            pcall(function()
+                for _, field in pairs(value) do
+                    if EC.IsSecret(field) then secret = true end
+                end
+            end)
+        end
+    end
+    add(label .. " secret: " .. tostring(secret))
+    return secret
+end
+
+-- Health is not the only restricted surface; power, casts, auras and threat
+-- feed EverFrames, EverHeals and EverPlates too.
+local function ProbeOtherValues(unit, add)
+    local seen = false
+    local function sample(label, fn, ...)
+        seen = SampleSecret(add, label, fn, ...) or seen
+    end
+    sample("UnitPower(" .. unit .. ")", UnitPower, unit)
+    sample("UnitPowerMax(" .. unit .. ")", UnitPowerMax, unit)
+    sample("UnitGetTotalAbsorbs(" .. unit .. ")", UnitGetTotalAbsorbs, unit)
+    sample("UnitCastingInfo(" .. unit .. ")", UnitCastingInfo, unit)
+    sample("UnitChannelInfo(" .. unit .. ")", UnitChannelInfo, unit)
+    local auras = C_UnitAuras
+    sample("Aura 1 HELPFUL(" .. unit .. ")", auras and auras.GetAuraDataByIndex, unit, 1, "HELPFUL")
+    sample("Aura 1 HARMFUL(" .. unit .. ")", auras and auras.GetAuraDataByIndex, unit, 1, "HARMFUL")
+    if unit ~= "player" then
+        sample("UnitDetailedThreatSituation(player, " .. unit .. ")", UnitDetailedThreatSituation, "player", unit)
+    end
+    return seen
+end
 
 local function ProbeUnit(unit, add)
     add("-- " .. unit .. " --")
@@ -107,7 +158,7 @@ local function ProbeUnit(unit, add)
     check("Arithmetic (hp - 1)", function() return hp - 1 end)
     check("Comparison (hp > 1)", function() return hp > 1 end)
     check("Concatenation ('x'..hp)", function() return "x" .. hp end)
-    return observedSecret
+    return observedSecret, ProbeOtherValues(unit, add)
 end
 
 local function Build()
@@ -143,10 +194,14 @@ local function Build()
         P.testFS = UIParent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         P.testBar:Hide(); P.testFS:Hide()
     end
-    local observedSecret = false
-    for _, unit in ipairs({ "player", "target" }) do
-        local observed = ProbeUnit(unit, add)
+    local observedSecret, otherSecret = false, false
+    for _, unit in ipairs({ "player", "target", "nameplate1" }) do
+        local observed, other = ProbeUnit(unit, add)
         observedSecret = observedSecret or observed
+        otherSecret = otherSecret or other
+    end
+    if otherSecret then
+        add("Secret power, cast, aura or threat values observed; review the samples above.")
     end
     if not has("issecretvalue") then
         add("Secret detection unavailable; secret-value handling remains unverified.")
@@ -164,7 +219,7 @@ local function Build()
     add("")
 
     add("== Saved variables ==")
-    add("Sessions recorded: " .. tostring(EverSuiteDB and EverSuiteDB.probe and EverSuiteDB.probe.sessions))
+    add("Sessions recorded: " .. tostring(EverUIDB and EverUIDB.probe and EverUIDB.probe.sessions))
     add("Earlier sessions read back: " .. tostring(EC.priorSessions or 0))
     add("")
 
@@ -194,7 +249,7 @@ local function ShowWindow(text)
             f:SetScript("OnDragStop", f.StopMovingOrSizing)
             local close = EC.UI.CloseButton(f, 24)
             close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -4)
-            local title = EC.UI.Text(f, "Ever Suite diagnostics", 13, EC.Skin.colors.accent)
+            local title = EC.UI.Text(f, "EverUI diagnostics", 13, EC.Skin.colors.accent)
             title:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -8)
             title:SetPoint("RIGHT", close, "LEFT", -8, 0)
             title:SetWordWrap(false)

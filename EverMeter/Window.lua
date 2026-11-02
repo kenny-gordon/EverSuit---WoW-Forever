@@ -15,12 +15,24 @@ local function RowHeight() return UI.Snap(EM.db.barHeight) end
 local function RowStep() return RowHeight() + UI.Snap(EM.db.spacing) end
 
 ---------------------------------------------------------------------------
--- Placement. The stock position sits above chat on the left and lifts
--- itself clear of the visible chat window without changing saved settings.
+-- Placement. The stock position sits above chat on the left, lifts itself
+-- clear of the visible chat window and lines up with the chat panel's left
+-- edge (and its width while the meter width is stock) without changing
+-- saved settings.
 ---------------------------------------------------------------------------
+-- Horizontal padding between the chat frame and its visible flat panel.
+local function ChatPanelInset(chat)
+    local bg = chat.EverChatBG
+    if not (bg and bg.IsShown and bg:IsShown() and bg.GetPoint) then return 0 end
+    local _, relative, _, x = bg:GetPoint(1)
+    if relative ~= chat or type(x) ~= "number" then return 0 end
+    return -x
+end
+
 function EM:Place()
     if not self.frame or not self.db then return end
     local db, cfg, defaults = self.db, self.db, self.defaults
+    local width = UI.Snap(db.width)
     local chat = _G.ChatFrame1
     if db.point == defaults.point and (db.relPoint or db.point) == defaults.relPoint
         and db.x == defaults.x and db.y == defaults.y and chat
@@ -43,9 +55,15 @@ function EM:Place()
                 end
                 cfg = EC.DeepCopy(db)
                 cfg.y = math.max(db.y, clearanceTop - EC.Layout.bottom)
+                local inset = ChatPanelInset(chat) * scale
+                cfg.x = UI.Snap(left * scale - inset)
+                if db.width == defaults.width then
+                    width = UI.Snap(math.max(140, math.min(480, (right - left) * scale + 2 * inset)))
+                end
             end
         end
     end
+    if math.abs(self.frame:GetWidth() - width) > 0.001 then self.frame:SetWidth(width) end
     EC.Layout:Place(self.frame, cfg)
 end
 

@@ -9,7 +9,7 @@ end
 
 local function click(button) button.scripts.OnClick(button, "LeftButton") end
 
-local function aceOpen() return dialog.OpenFrames.EverSuite ~= nil end
+local function aceOpen() return dialog.OpenFrames.EverUI ~= nil end
 
 local function widgetFor(page, label)
     for _, widget in ipairs(page.widgets) do
@@ -27,14 +27,23 @@ for _, info in ipairs(EC:GetModules()) do
     check(icon == __tocMeta[info.name].IconTexture and icon ~= GEAR, info.name .. " has its own TOC icon")
 end
 check(EC:GetModuleIcon("NotAnAddon"):find("QuestionMark", 1, true), "unknown addons fall back to a neutral icon")
+check(O.blizzardPanel and O.blizzardPanel.name == "EverUI", "Blizzard settings identify the addon as EverUI")
+check(table.concat(__out, "\n"):find("|cff33ccffEverUI|r v" .. EC.version .. " loaded:", 1, true),
+    "startup chat identifies the product as EverUI")
 
--- EverUI is the default style and /ever toggles it.
-check(O:GetMenuStyle() == "ever", "EverUI is the default menu style")
+-- Every normal entry point uses EverUI, and /ever toggles it.
 SlashCmdList.EVERCORE("")
-check(O.frame:IsShown() and not aceOpen(), "/ever opens EverUI by default")
+check(O.frame:IsShown() and not aceOpen(), "/ever opens EverUI")
 check(O.titleIcon.texture == GEAR, "the title bar shows the suite gear")
+local hasTitle = false
+for _, region in ipairs({O.titleIcon:GetParent():GetRegions()}) do
+    if region.GetText and region:GetText() == "EverUI" then hasTitle = true end
+end
+check(hasTitle, "the settings window title identifies the product as EverUI")
 check(O.nav.General.icon.texture == GEAR and O.nav.Profiles.icon.texture == O.PROFILE_ICON,
     "General and Profiles have navigation icons")
+check(O.crumb.points.RIGHT.relative == O.closeButton,
+    "the breadcrumb uses the available title-bar space without a return button")
 for _, info in ipairs(EC:GetModules()) do
     check(O.nav[info.name].icon.texture == EC:GetModuleIcon(info), info.name .. " navigation uses its icon")
 end
@@ -43,7 +52,7 @@ check(-firstY >= O.searchBox:GetHeight() + 8, "navigation starts below the searc
 SlashCmdList.EVERCORE("")
 check(not O.frame:IsShown(), "a second /ever closes EverUI")
 EverCore_OnAddonCompartmentClick()
-check(O.frame:IsShown(), "the compartment follows the menu style")
+check(O.frame:IsShown() and not aceOpen(), "the compartment opens EverUI")
 O.frame:Hide()
 
 -- Search across suite, profiles and modules.
@@ -73,6 +82,8 @@ for _, row in ipairs(results.rows) do
 end
 click(target)
 check(O.current == "EverFrames" and O.searchBox:GetText() == "", "opening a result leaves search")
+check(O.backButton:IsShown() and O.crumb.points.RIGHT.relative == O.backButton,
+    "the breadcrumb leaves room for Back to results")
 local highlighted
 for _, widget in ipairs(O.currentPage.widgets) do
     if widget.everHighlight and widget.everHighlight:IsShown() then highlighted = widget end
@@ -116,6 +127,8 @@ O.reloadPending = reloadBefore
 local general = O:GetPage("General")
 check(not widgetFor(general, "Reset profile") and not widgetFor(general, "Character profile"),
     "profile actions moved from General to Profiles")
+check(not widgetFor(general, "Settings menu style") and not widgetFor(general, "Settings window"),
+    "Suite defaults does not offer a menu style or an empty settings-window section")
 check(not widgetFor(general, "API probe") and widgetFor(O:GetPage("Advanced"), "API probe"),
     "diagnostics live under Advanced tools, outside the everyday pages")
 local tree = O:BuildAceOptions()
@@ -126,39 +139,54 @@ check(tree.args.profiles.icon == O.PROFILE_ICON and tree.args.suite.icon == GEAR
 for _, info in ipairs(EC:GetModules()) do
     check(tree.args[info.name].icon == EC:GetModuleIcon(info), info.name .. " Ace3 group shows its icon")
 end
-check(not tree.args.overview.name:find("themed", 1, true), "Ace3 overview uses current menu names")
+check(not tree.args.overview.name:find("Blizzard", 1, true), "AceConfig overview describes EverUI")
 
--- Switching to the Blizzard style hands over to the same place.
-O:Open("EverHeals")
-local style = widgetFor(O:GetPage("General"), "Settings menu style")
-check(style, "General offers the settings menu style")
-O:SetMenuStyle("blizzard")
-__advance()
-__advanceAceUI()
-check(O:GetMenuStyle() == "blizzard" and aceOpen() and not O.frame:IsShown(), "Blizzard style replaces EverUI")
-check(O.aceOpenModule == "EverHeals", "Blizzard style opens the module that was visible")
-check(EverSuiteDB.global.EverCoreMenu.style == "blizzard", "menu style is stored account-wide")
-dialog:Close("EverSuite")
-__advanceAceUI()
-SlashCmdList.EVERCORE("")
-__advanceAceUI()
-check(aceOpen() and not O.frame:IsShown(), "/ever follows the Blizzard style")
-SlashCmdList.EVERCORE("options")
-__advanceAceUI()
-check(O.frame:IsShown() and not aceOpen(), "/ever options always opens EverUI and closes Ace3")
+-- Even a stale preference cannot route any entry point to the old dialog.
+EverUIDB.global.EverCoreMenu.style = "blizzard"
 O.frame:Hide()
+local function everShown(message)
+    __advance()
+    __advanceAceUI()
+    check(O.frame:IsShown() and not aceOpen(), message)
+end
+SlashCmdList.EVERCORE("")
+everShown("/ever ignores a stale Blizzard preference")
+SlashCmdList.EVERCORE("")
+check(not O.frame:IsShown(), "/ever still toggles the window")
+SlashCmdList.EVERCORE("options")
+everShown("/ever options opens EverUI")
+SlashCmdList.EVERCORE("options")
+check(not O.frame:IsShown(), "/ever options still toggles the window")
 SlashCmdList.EVERCORE("config")
-__advanceAceUI()
-check(aceOpen(), "/ever config always opens the Blizzard style")
-O:Open("General")
+everShown("/ever config opens EverUI")
 SlashCmdList.EVERCORE("config")
+everShown("/ever config keeps the window open when repeated")
+SlashCmdList.EVERCORE("bags config")
+everShown("/ever bags config opens EverUI")
+check(O.current == "EverBags", "module config selects its own page")
+SlashCmdList.EVERCORE("heals options")
+everShown("/ever heals options opens EverUI")
+check(O.current == "EverHeals", "module options selects its own page")
+SlashCmdList.EVERBAGS("config")
+everShown("the module shortcut config opens EverUI")
+check(O.current == "EverBags", "the module shortcut selects its own page")
+O.frame:Hide()
+EverCore_OnAddonCompartmentClick()
+everShown("the compartment ignores a stale Blizzard preference")
+O.frame:Hide()
+local panelButton
+for _, child in ipairs({O.blizzardPanel:GetChildren()}) do
+    if child.label and child.label:GetText() == "Open EverUI settings" then panelButton = child end
+end
+check(panelButton, "the native AddOns category contains the EverUI launch button")
+click(panelButton)
+everShown("the native AddOns category opens EverUI")
+O.frame:Hide()
+dialog:Open("EverUI")
 __advanceAceUI()
-check(aceOpen() and not O.frame:IsShown(), "reopening Ace3 in the same frame cancels its deferred close")
-O:SetMenuStyle("ever")
-__advance()
-__advanceAceUI()
-check(O:GetMenuStyle() == "ever" and O.frame:IsShown() and not aceOpen(), "switching back restores EverUI")
-EC:RunModuleCommand("EverBags", "options")
-check(O.current == "EverBags", "module options open their EverUI page")
+check(aceOpen(), "AceConfig remains available to integrations")
+check(O:OpenAceConfig("frames"), "the old settings entry point remains callable")
+everShown("the old entry point closes AceConfig and opens EverUI")
+check(O.current == "EverFrames", "the old entry point resolves the requested module")
 O.frame:Hide()
 check(#__errors == 0, table.concat(__errors, "\n"))

@@ -1,6 +1,6 @@
 local ADDON, EC = ...
 local O = EC.Options
-local APP = "EverSuite"
+local APP = "EverUI"
 local search, profileName, copyFrom = "", "", nil
 local copyCurrent = false
 
@@ -176,14 +176,12 @@ local function AddOptions(group, options, info, context, pageKey)
             local entry = {
                 type = "execute", name = label, order = i,
                 desc = "Opens this specialized editor in the EverUI window. Its changes apply to "
-                    .. (info and EC:GetModuleTitle(info) or "the suite") .. " only. Use Back to Blizzard "
-                    .. "settings in that window's title bar to return here.",
+                    .. (info and EC:GetModuleTitle(info) or "the suite") .. " only.",
                 disabled = optionDisabled,
                 hidden = hidden,
                 func = function()
                     if hidden() or optionDisabled() then return end
-                    LibStub("AceConfigDialog-3.0"):Close(APP)
-                    O:OpenEditor(info and info.name or pageKey, opt, nil, "blizzard")
+                    O:OpenEditor(info and info.name or pageKey, opt)
                 end,
             }
             current.args[id] = entry
@@ -356,14 +354,13 @@ local function SuiteGroup(name, order, desc, icon)
 end
 
 function O:BuildAceOptions()
-    local root = {type = "group", name = "Ever Suite", childGroups = "tree", args = {}}
+    local root = {type = "group", name = "EverUI", childGroups = "tree", args = {}}
     AddState(root)
     root.args.overview = {
         type = "description", order = 0, width = "full",
-        name = "Blizzard-style view of the same Ever Suite settings as the EverUI window. Find settings searches "
-            .. "every page. Suite defaults hold the shared look; each module's Appearance section says whether it "
-            .. "uses the suite appearance or a custom one. Specialized editors open in the EverUI window with a "
-            .. "button to come back. Switch styles under Suite defaults > Settings window.",
+        name = "EverUI settings for the suite and installed modules. Find settings searches every page. "
+            .. "Suite defaults hold the shared look; each module's Appearance section says whether it "
+            .. "uses the suite appearance or a custom one. Specialized editors open in the EverUI window.",
     }
     local results = {type = "group", name = "Find settings", order = 1, args = {}}
     AddState(results)
@@ -382,7 +379,7 @@ function O:BuildAceOptions()
     local pages = {
         {id = "suite", key = "General", name = "Suite defaults", order = 2, icon = EC:GetModuleIcon(ADDON),
          options = O.GeneralOptions(),
-         desc = "Shared look for every module that uses the suite appearance, plus the settings window style."},
+         desc = "Shared look for every module that uses the suite appearance."},
         {id = "layout", key = "Layout", name = "Layout and movement", order = 3,
          icon = "Interface\\Icons\\INV_Misc_Map_01", options = O.LayoutOptions(),
          desc = "Unlock, move and snap the frames of every installed module at once."},
@@ -455,20 +452,14 @@ function O:RegisterAceOptions()
     self.aceRegistered = true
 end
 
+-- Keep the old entry point for callers, but always open the EverUI window.
 function O:OpenAceConfig(moduleName)
     if not EC.Database.ready then
         EC:Print("Configuration unavailable: the database has not initialized safely.")
         return false
     end
-    self:RegisterAceOptions()
-    if self.frame then self.frame:Hide() end
-    local dialog = LibStub("AceConfigDialog-3.0")
-    -- Close is deferred a frame; a reopen in the same frame must cancel it.
-    if dialog.frame and dialog.frame.closing then dialog.frame.closing[APP] = nil end
-    dialog:Open(APP)
     local info = moduleName and EC:GetModule(moduleName)
-    self.aceOpenModule = info and info.name or nil
-    if info then dialog:SelectGroup(APP, info.name) end
+    self:Open(info and info.name or nil)
     return true
 end
 
@@ -478,7 +469,6 @@ end
 
 function O:CloseAceConfig()
     if self:IsAceConfigOpen() then LibStub("AceConfigDialog-3.0"):Close(APP) end
-    self.aceOpenModule = nil
 end
 
 EC:On("PLAYER_LOGIN", function()

@@ -1,19 +1,14 @@
-# EverSuite configuration design
+# EverUI configuration design
 
 ## Direction and scope
 
-Version 0.1.0 establishes one settings model with two renderers:
-
-- **EverUI** (default): EverCore's flat window. It owns search, the Profiles
-  page and specialized editors (click bindings, frame sections, data feeds)
-  inline, in the suite's charcoal-and-accent flat style.
-- **Blizzard**: the stock Ace3 AceConfigDialog tree for players who prefer a
-  Blizzard-like menu. It renders the same option tables, icons, search and
-  profile actions; specialized editors hand over to EverUI.
-
-Both read the module `options` lists registered with `EC:RegisterModule` and the
-shared `EC.Appearance` options, so a setting is defined once. Profile actions
-(`EC.Options.ProfileTools`) are shared rather than duplicated per renderer.
+EverUI uses one flat settings window, with search, the Profiles page and
+specialized editors (click bindings, frame sections, data feeds) inline in the
+suite's charcoal-and-accent style. It reads the module `options` lists registered
+with `EC:RegisterModule` and the shared `EC.Appearance` options, so a setting is
+defined once. The retained AceConfig adapter exposes the same settings and
+profile actions (`EC.Options.ProfileTools`) for integrations, not as a
+selectable menu style.
 
 Design inspiration from X-Perl/Z-Perl, Shadowed Unit Frames, Platynator and
 ElvUI-style flat suites is limited to goals—clear module ownership, dense but
@@ -32,13 +27,12 @@ restrained accents and consistent spacing. Ace3 is infrastructure only.
 
 ## Entry points and hierarchy
 
-- `/ever`, the addon compartment and **Options > AddOns > Ever Suite** open the
-  chosen style (account-wide, **Suite defaults > Settings window**). `/ever
-  options` always opens EverUI; `/ever config` always opens the Blizzard style.
-  Module `options`/`config` subcommands open that addon in the respective menu.
-- Both styles share one hierarchy and one set of labels:
-  - **Suite defaults**: settings window, fonts and bar textures, colors and
-    surfaces, Blizzard UI scale.
+- `/ever`, `/ever options`, the addon compartment and **Options > AddOns >
+  EverUI** open or toggle the EverUI window; `/ever config` opens it. Module
+  `options` and `config` subcommands both open that addon's EverUI page.
+- The window uses one hierarchy and one set of labels:
+  - **Suite defaults**: fonts and bar textures, colors and surfaces, Blizzard
+    UI scale.
   - **Layout and movement**: move mode, grid snapping, positioning.
   - **Profiles**: use, create, copy or reset profiles.
   - **Modules**: one page per installed addon, shown by its friendly name and
@@ -59,10 +53,8 @@ restrained accents and consistent spacing. Ace3 is infrastructure only.
   "Module > Category > Group" paths. Choosing one (or Enter) opens the category,
   reveals advanced settings if needed, scrolls to and highlights the control;
   **Back to results** returns, and clearing search returns to the original page.
-  The Blizzard style has the same **Find settings** results.
 - Specialized editors (click bindings, frame sections, data feeds) are inline in
-  EverUI. From the Blizzard style they open EverUI with **Back to Blizzard
-  settings**.
+  EverUI.
 - The footer reports the last change, combat-queued work ("queued and apply when
   combat ends") and reload-required operations with a **Reload UI** button. Combat
   deferral still prints a single chat line; changes are not reported as applied
@@ -92,7 +84,7 @@ structure, with concise UX observations and next refinements.
 
 | Menu | Current categories and controls | UX finding / recommendation |
 |---|---|---|
-| **EverCore — Suite defaults, Layout, Profiles, Advanced tools** | Menu style, shared media, colors and surfaces, Blizzard UI scale; move mode/positioning on Layout; installed modules and diagnostics on Advanced tools; separate **Profiles** page. | Central place for suite defaults, module readiness and global tools. Account-wide/native controls are labelled as such; profile actions live only on Profiles. |
+| **EverCore — Suite defaults, Layout, Profiles, Advanced tools** | Shared media, colors and surfaces, Blizzard UI scale; move mode/positioning on Layout; installed modules and diagnostics on Advanced tools; separate **Profiles** page. | Central place for suite defaults, module readiness and global tools. Account-wide/native controls are labelled as such; profile actions live only on Profiles. |
 | **EverFrames** | General; player cast bar; indicators and fading; class resources; separate Player, Target, Target of target, Pet, Focus, Focus target, Party, Raid and Boss sizing/health/cast/aura settings; unlock/preview/reset actions. | Largest page, now split into one category per frame so only one frame's settings show at a time; search paths name the frame. Owner-dependent Party/Raid options stay hidden with an explanation when another provider owns those frames. |
 | **EverHeals** | General and Blizzard-frame visibility; Party/Raid grid sizing, orientation, growth, health color and highlights; click-casting editor; unlock/reset actions. | The custom binding editor is appropriately specialized. Preserve the party-versus-raid scope in labels/search results and explain provider ownership when a grid is unavailable. |
 | **EverPlates** | Coloring (threat, target), size (width, height, name size), refresh action. | Short, focused page; clarify which changes are live and keep threat/target semantics independent of visual overrides. |
@@ -120,7 +112,7 @@ settings remain untouched.
 | Create profile | Require a unique, non-empty name of at most 50 characters; start from defaults or copy active settings; assign after reload. |
 | Copy into active profile | Confirm replacement; source remains unchanged. Disable copy/reset while a different profile assignment is queued. |
 | Reset active profile | Confirm the destructive action and require reload. Other profiles are unaffected. |
-| Destructive profile write pending reload | The central `DB.pendingReload` lock disables controls/actions in both menus until reload; EverUI shows a read-only reload page and Reload UI when safe. |
+| Destructive profile write pending reload | The central `DB.pendingReload` lock disables controls/actions in the window and AceConfig adapter until reload; EverUI shows a read-only reload page and Reload UI when safe. |
 
 Appearance inheritance is independent of profile assignment: profiles contain
 suite and module settings, while each module can separately inherit the current
@@ -128,7 +120,7 @@ suite appearance or retain its own appearance choices.
 
 ## Data and ownership invariants
 
-1. Keep `EverSuiteDB` and its AceDB `global`, `profiles`, and `profileKeys`
+1. Keep `EverUIDB` and its AceDB `global`, `profiles`, and `profileKeys`
    anchors. Preserve existing module keys, defaults/migrations, profile sharing,
    character assignments, and saved positions (`point`, `relPoint`, `x`, `y`).
    Do not reset/re-anchor frames as a side effect of the UI migration.
@@ -158,18 +150,19 @@ make confirmation/reload consequences visible before destructive actions.
 
 ## Baseline 0.1.0 status and roadmap
 
-**Implemented:** EverUI and Blizzard menu styles with account-wide selection;
-EverUI search, Profiles page and addon icons; AceConfig tree/search adapter with
-group icons; shared profile actions and state messaging; links from the
-Blizzard style to EverUI editors; module Appearance controls and inheritance
-copy/reset behavior; per-region appearance ownership and suite fallback.
-`Refresh`, reload-state changes and combat-deferred updates notify both menus.
+**Implemented:** EverUI search, Profiles page and addon icons; an AceConfig
+tree/search adapter with group icons; shared profile actions and state messaging;
+module Appearance controls and inheritance copy/reset behavior; per-region
+appearance ownership and suite fallback. The obsolete account-wide menu-style
+preference is removed while other window preferences are retained.
+`Refresh`, reload-state changes and combat-deferred updates notify the window
+and AceConfig adapter.
 Unavailable media produces a once-only warning while preserving the saved
 choice; late providers refresh the module override. These behaviors pass the
 mocked test harness (see the README for current totals); that is not live-client
 validation, combat/taint sign-off or parity evidence.
 
-**Still to validate in the live client:** custom-editor handoff and layout at
+**Still to validate in the live client:** custom-editor layout at
 client UI scales; profile-lock and safe-reload behavior; appearance refresh
 across factory-created surfaces in combat; module pages under missing, paused and
 conflicting-addon states; icon availability for every TOC `IconTexture`.

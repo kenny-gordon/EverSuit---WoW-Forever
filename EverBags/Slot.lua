@@ -298,11 +298,20 @@ function EB:UpdateCooldown(s)
     end
 end
 
+-- Returns the quest info, or nil plus true when the client API failed and the
+-- quest state is unknown.
 function EB:QuestInfo(bag, slot)
     if not C_Container.GetContainerItemQuestInfo then return nil end
     local ok, qi = pcall(C_Container.GetContainerItemQuestInfo, bag, slot)
-    if not ok or type(qi) ~= "table" or not (qi.isQuestItem or qi.questID) then return nil end
+    if not ok then return nil, true end
+    if type(qi) ~= "table" or not (qi.isQuestItem or qi.questID) then return nil end
     return qi
+end
+
+-- Junk selling must fail closed: an unknown quest state keeps the item.
+function EB:MayBeQuestItem(bag, slot)
+    local qi, unknown = EB:QuestInfo(bag, slot)
+    return qi ~= nil or unknown == true
 end
 
 local function UpdateQuest(s, bag, slot)

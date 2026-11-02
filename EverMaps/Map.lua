@@ -69,6 +69,20 @@ local function ApplyHybrid(square)
     if not square then EM.hybridMask = nil end
 end
 
+-- The client has no mask getter, so remember masks other addons set and give
+-- that one back when EverMaps stops squaring the map.
+if type(Minimap) == "table" and type(Minimap.SetMaskTexture) == "function" then
+    pcall(hooksecurefunc, Minimap, "SetMaskTexture", function(_, texture)
+        if not EM.settingMask then EM.nativeMask = texture end
+    end)
+end
+
+local function SetMask(texture)
+    EM.settingMask = true
+    Try(Minimap, "SetMaskTexture", texture)
+    EM.settingMask = nil
+end
+
 ---------------------------------------------------------------------------
 -- Shape, border and size
 ---------------------------------------------------------------------------
@@ -77,7 +91,7 @@ function EM:ApplyShape(db)
     local changed = false
     -- Only touch what EverMaps changed, so turning it off leaves native state alone.
     if square or self.squared then
-        Try(Minimap, "SetMaskTexture", square and SQUARE_MASK or ROUND_MASK)
+        SetMask(square and SQUARE_MASK or self.nativeMask or ROUND_MASK)
         changed = square ~= (self.squared or false)
         self.squared = square or nil
         ApplyRings(square)

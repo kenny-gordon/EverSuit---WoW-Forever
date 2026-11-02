@@ -117,32 +117,32 @@ check(not A:GetSettings("EverFrames").overrideSuite and A:GetSettings("EverFrame
     "appearance reset clears only local style choices and rejoins suite")
 check(playerConfig.width == width and playerConfig.x == x, "appearance reset preserves size and placement")
 local registry = LibStub("AceConfigRegistry-3.0")
-check(registry:GetOptionsTable("EverSuite", "dialog", "AceConfigDialog-3.0") ~= nil,
+check(registry:GetOptionsTable("EverUI", "dialog", "AceConfigDialog-3.0") ~= nil,
     "actual AceConfig registry supplies the migrated menu")
-check(O:OpenAceConfig("EverFrames"), "AceConfigDialog opens the migrated module menu")
 local dialog = LibStub("AceConfigDialog-3.0")
-SlashCmdList.EVERCORE("")
-EC:RunModuleCommand("EverFrames", "config")
+O.frame:Hide()
+dialog:Open("EverUI")
+dialog:SelectGroup("EverUI", "EverFrames")
 __advanceAceUI()
-check(dialog.OpenFrames.EverSuite ~= nil and #__errors == 0, "AceGUI constructs the real configuration window")
+check(dialog.OpenFrames.EverUI ~= nil and #__errors == 0, "AceGUI constructs the real configuration window")
 local function navigate(group, path)
     for key, child in pairs(group.args or {}) do
         if child.type == "group" and not (child.hidden == true
             or (type(child.hidden) == "function" and child.hidden())) then
             local nextPath = {unpack(path)}
             nextPath[#nextPath + 1] = key
-            dialog:SelectGroup("EverSuite", unpack(nextPath))
+            dialog:SelectGroup("EverUI", unpack(nextPath))
             __advanceAceUI()
-            check(dialog.OpenFrames.EverSuite.frame:IsShown(), "AceGUI renders " .. table.concat(nextPath, " > "))
+            check(dialog.OpenFrames.EverUI.frame:IsShown(), "AceGUI renders " .. table.concat(nextPath, " > "))
             check(#__errors == 0, table.concat(__errors, "\n"))
             navigate(child, nextPath)
         end
     end
 end
 navigate(O:BuildAceOptions(), {})
-dialog:Close("EverSuite")
+dialog:Close("EverUI")
 __advanceAceUI()
-check(dialog.OpenFrames.EverSuite == nil and #__errors == 0, "AceGUI releases the actual window after deferred close")
+check(dialog.OpenFrames.EverUI == nil and #__errors == 0, "AceGUI releases the actual window after deferred close")
 
 for _, info in ipairs(EC:GetModules()) do
     local db = EC:GetModuleDB(info.name)

@@ -12,6 +12,11 @@ local defaults = {
     skinAddonTooltips = true,
     scale             = 1,
     anchor            = "default",
+    cursorDirection   = "automatic",
+    cursorDistance    = 24,
+    screenPoint       = "BOTTOMRIGHT",
+    screenX           = 0,
+    screenY           = 0,
     combatHide        = "never",
     combatModifier    = "shift",
     unitBorder        = true,
@@ -71,6 +76,7 @@ function ET:ApplySettings()
     else
         self:UnskinAll()
     end
+    self:ApplyAnchorSettings()
     ApplyFonts(db)
     self:ApplyHealth()
 end
@@ -84,7 +90,10 @@ local function Setup()
 end
 
 EC:On("ADDON_LOADED", function()
-    if ET.ready and ET.active then ET:SkinAll() end
+    if ET.ready and ET.active then
+        ET:InstallAnchorHooks()
+        ET:SkinAll()
+    end
 end)
 
 ---------------------------------------------------------------------------
@@ -109,6 +118,11 @@ end
 
 local function Inactive() return not (ET.db and ET.db.enabled) end
 local function HealthHidden() return Inactive() or not ET.db.showHealthBar end
+local function CursorHidden()
+    return Inactive() or (ET.db.anchor ~= "cursor" and ET.db.anchor ~= "cursorWorld")
+end
+local function ManualCursorHidden() return CursorHidden() or ET.db.cursorDirection == "automatic" end
+local function ScreenHidden() return Inactive() or ET.db.anchor ~= "screen" end
 local INACTIVE = "Turn on Style tooltips first."
 
 EC:RegisterModule("EverTips", {
@@ -145,12 +159,46 @@ EC:RegisterModule("EverTips", {
         { type = "header", label = "Position and combat" },
         { type = "select", key = "anchor", label = "Anchor", apply = Apply,
           disabled = Inactive, disabledReason = INACTIVE,
-          desc = "Where tooltips that use Blizzard's default position appear.",
+          desc = "Where the main tooltip appears when it uses Blizzard's default position. Changes apply on the next tooltip.",
           values = {
               { value = "default",     label = "Blizzard default" },
               { value = "cursorWorld", label = "Cursor for world units" },
               { value = "cursor",      label = "Cursor" },
+              { value = "screen",      label = "Fixed screen position" },
           } },
+        { type = "select", key = "cursorDirection", label = "Cursor direction", apply = Apply,
+          disabled = CursorHidden, disabledReason = "Choose a cursor anchor first.",
+          desc = "Choose where the tooltip appears relative to the cursor. Automatic keeps Blizzard's cursor behavior.",
+          values = {
+              { value = "automatic",  label = "Automatic (Blizzard)" },
+              { value = "aboveLeft",  label = "Above left" },
+              { value = "above",      label = "Above" },
+              { value = "aboveRight", label = "Above right" },
+              { value = "left",       label = "Left" },
+              { value = "right",      label = "Right" },
+              { value = "belowLeft",  label = "Below left" },
+              { value = "below",      label = "Below" },
+              { value = "belowRight", label = "Below right" },
+          } },
+        { type = "range", key = "cursorDistance", label = "Distance from cursor", min = 0, max = 128, step = 4,
+          default = defaults.cursorDistance, apply = Apply, disabled = ManualCursorHidden,
+          disabledReason = "Choose a cursor direction other than Automatic.",
+          desc = "Distance to the nearest tooltip edge or corner in UI units. Near screen edges the tooltip is kept on screen." },
+        { type = "select", key = "screenPoint", label = "Screen anchor point", apply = Apply,
+          disabled = ScreenHidden, disabledReason = "Choose Fixed screen position first.",
+          values = {
+              { value = "TOPLEFT", label = "Top left" }, { value = "TOP", label = "Top" },
+              { value = "TOPRIGHT", label = "Top right" }, { value = "LEFT", label = "Left" },
+              { value = "CENTER", label = "Center" }, { value = "RIGHT", label = "Right" },
+              { value = "BOTTOMLEFT", label = "Bottom left" }, { value = "BOTTOM", label = "Bottom" },
+              { value = "BOTTOMRIGHT", label = "Bottom right" },
+          } },
+        { type = "range", key = "screenX", label = "Screen horizontal offset", min = -400, max = 400, step = 5,
+          default = defaults.screenX, apply = Apply, disabled = ScreenHidden,
+          disabledReason = "Choose Fixed screen position first.", desc = "Positive moves right; negative moves left." },
+        { type = "range", key = "screenY", label = "Screen vertical offset", min = -400, max = 400, step = 5,
+          default = defaults.screenY, apply = Apply, disabled = ScreenHidden,
+          disabledReason = "Choose Fixed screen position first.", desc = "Positive moves up; negative moves down." },
         { type = "select", key = "combatHide", label = "Hide in combat", apply = Apply,
           disabled = Inactive, disabledReason = INACTIVE,
           desc = "Hides the main tooltip while you are in combat.",

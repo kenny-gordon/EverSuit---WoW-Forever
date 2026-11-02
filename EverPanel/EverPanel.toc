@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: EverPanel
-## Notes: Flat information bar for the Ever Suite: zone, friends, guild, gold, bags, durability, performance, time and other addons' data feeds.
+## Notes: Flat information bar for EverUI: zone, friends, guild, gold, bags, durability, performance, time and other addons' data feeds.
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore

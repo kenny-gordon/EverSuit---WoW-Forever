@@ -250,7 +250,10 @@ if EverBags and EverBags.ready and EverBags.window then
     CloseAllBags()
     check(not window:IsShown(), "closing all bags closes the window")
     IsBagOpen = nil
-
+    window:Show()
+    __bagCalls = {}
+    window:Hide()
+    check(__bagCalls[1] == "CloseAllBags", "without IsBagOpen, closing the window still closes Blizzard's bags")
     -- Search, junk marker, money and free-slot footer.
     local info = C_Container.GetContainerItemInfo
     C_Container.GetContainerItemInfo = function(bag, s)
@@ -276,6 +279,12 @@ if EverBags and EverBags.ready and EverBags.window then
     check(searched == "ore" and Bags.nativeSearch, "Blizzard's item search is used when available")
     window:Hide()
     check(window.search:GetText() == "" and searched == "", "closing the window clears the search")
+    window:Show()
+    C_Container.SetItemSearch = function() error("search failed") end
+    window.search:SetText("linen")
+    check(not Bags.nativeSearch and ore.EverDim:IsShown(), "a failing native search falls back to Ever's filter")
+    window.search:SetText("")
+    window:Hide()
     C_Container.SetItemSearch = nil
     C_Container.GetContainerItemInfo = info
     GetMoney = getMoney
@@ -349,7 +358,27 @@ if EverBags and EverBags.ready and EverBags.window then
         if bag == 0 and s == 1 then return {isQuestItem = true} end
     end
     check(Bags:CountJunk() == 1, "quest items are excluded from junk selling")
+    C_Container.GetContainerItemQuestInfo = function() error("quest API failed") end
+    check(Bags:CountJunk() == 0, "an unknown quest state keeps items out of junk selling")
     C_Container.GetContainerItemQuestInfo = questInfo
+    -- Sales are counted only once the item leaves its slot.
+    local present, sellPrint = {true, true}, EC.PrintAs
+    local sellInfo, printed = C_Container.GetContainerItemInfo, {}
+    C_Container.GetContainerItemInfo = function(bag, s)
+        if bag == 0 and present[s] then return {iconFileID = 1, itemID = 2770 + s, quality = 0, stackCount = 1} end
+    end
+    EC.PrintAs = function(_, _, msg) printed[#printed + 1] = msg end
+    C_Container.UseContainerItem = function(bag, s) if s == 1 then present[1] = nil end end
+    Bags:SellJunk()
+    for _ = 1, 4 do __advance() end
+    check(Bags.selling == nil and tostring(printed[#printed]):find("^Sold 1 junk item[%. ]"),
+        "only items that left the bag are reported as sold: " .. tostring(printed[#printed]))
+    C_Container.UseContainerItem = function() end
+    present, printed = {true}, {}
+    Bags:SellJunk()
+    for _ = 1, 4 do __advance() end
+    check(printed[#printed] == "No junk was sold.", "a sale the server ignored is not counted")
+    EC.PrintAs, C_Container.GetContainerItemInfo = sellPrint, sellInfo
     local sold = {}
     C_Container.UseContainerItem = function(bag, s) sold[#sold + 1] = bag * 10 + s end
     check(Bags:SellJunk() == 2 and #sold == 1, "junk sells one item at a time")
@@ -372,6 +401,10 @@ if EverBags and EverBags.ready and EverBags.window then
     __sorted, __inCombat = nil, true
     check(Bags:Sort() == false and not __sorted, "sorting is blocked in combat")
     __inCombat = false
+    local sortBags = C_Container.SortBags
+    C_Container.SortBags = function() error("sort failed") end
+    check(Bags:Sort() == false, "a failed sort is reported")
+    C_Container.SortBags = sortBags
 
     -- Cooldown and lock events update slots in place instead of rebuilding.
     local rebuilds, rebuild = 0, Bags.Rebuild
@@ -487,6 +520,12 @@ if EverMaps then
         EC.Options:SetOption("EverMaps", "square", false)
         check(Minimap.mask == "Textures\\MinimapMask", "the round mask returns")
         check(GetMinimapShape and GetMinimapShape() == "ROUND", "the prior minimap shape provider is restored")
+        Minimap:SetMaskTexture("Interface\\AddOns\\Custom\\Mask")
+        EC.Options:SetOption("EverMaps", "square", true)
+        check(Minimap.mask == "Interface\\Buttons\\WHITE8X8", "squaring replaces a custom mask")
+        EC.Options:SetOption("EverMaps", "square", false)
+        check(Minimap.mask == "Interface\\AddOns\\Custom\\Mask", "another addon's mask is restored, not the round one")
+        Minimap:SetMaskTexture("Textures\\MinimapMask")
         EC.Options:SetOption("EverMaps", "square", true)
         EC.Options:SetOption("EverMaps", "hideZoom", false)
         check(MinimapZoomIn:IsShown(), "zoom buttons return")
@@ -741,9 +780,17 @@ if EverChat then
         EC.Options:SetOption("EverChat", "classColors", false)
         check(ChatTypeInfo.SAY.colorNameByClass == false, "class colours restore the native choice")
         EC.Options:SetOption("EverChat", "classColors", true)
-        local p, _, rp, x = ChatFrame1:GetPoint()
-        check(p == "BOTTOMLEFT" and rp == "BOTTOMLEFT" and x == 12, "main chat docks bottom-left")
+        local p, _, rp, x, y = ChatFrame1:GetPoint()
+        check(p == "BOTTOMLEFT" and rp == "BOTTOMLEFT" and x == 32, "main chat docks bottom-left")
+        check(y == 64 + EC.Layout.bottom, "main chat leaves room for its input box above the bottom edge")
         check(ChatFrame1:GetWidth() == EC.Px(420), "docked chat uses the default width")
+        ChatFrame1:ClearAllPoints()
+        ChatFrame1:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 35, 50)
+        ChatFrame1:SetSize(430, 170)
+        __advance()
+        p, _, rp, x = ChatFrame1:GetPoint()
+        check(x == 32 and ChatFrame1:GetWidth() == EC.Px(420),
+            "an Edit Mode re-anchor of the main chat is re-docked")
         EC.Options:SetOption("EverChat", "dock", false)
         p, _, rp, x = ChatFrame1:GetPoint()
         check(x == 20, "undocking restores the native position")
@@ -851,10 +898,22 @@ if EverMeter then
                 check(moved >= chatTop + EC.Px(60), "chat geometry changes refresh meter clearance")
             end
         end
+        EM:Place()
+        local _, _, _, alignedX = EM.frame:GetPoint()
+        local panelInset = 12 - alignedX
+        check(panelInset >= 0 and panelInset < 20, "stock meter lines up with the chat panel's left edge")
+        check(math.abs(EM.frame:GetWidth() - EC.UI.Snap(math.min(480, 488 + 2 * panelInset))) < 0.001,
+            "stock meter width follows the chat panel")
+        EM.db.width = 300
+        EM:Place()
+        check(math.abs(EM.frame:GetWidth() - EC.UI.Snap(300)) < 0.001, "a custom meter width is kept beside chat")
+        EM.db.width = savedDB.width
         EM.db.x, EM.db.y = 80, 90
         EM:Place()
         local _, _, _, x, y = EM.frame:GetPoint()
         check(x == 80 and y == 90 + EC.Layout.bottom, "custom meter anchors are preserved even beside chat")
+        check(math.abs(EM.frame:GetWidth() - EC.UI.Snap(EM.db.width)) < 0.001,
+            "custom meter anchors use the configured width")
         EM.db.x, EM.db.y = 12, 240
         local editTop = chat.editBox.GetTop
         chat.editBox.GetTop = function() return 1600 end

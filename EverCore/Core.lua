@@ -1,4 +1,4 @@
--- EverCore: shared engine for the Ever Suite.
+-- EverCore: shared engine for EverUI.
 -- Other Ever modules access this through the global `EverCore`.
 local ADDON, EC = ...
 _G.EverCore = EC
@@ -170,7 +170,7 @@ function EC:ReportDatabaseUnavailable()
     local detail = self.databaseError or (self.Database and self.Database.error)
     local message = "Startup is disabled because saved settings could not be initialized safely."
     if detail then message = message .. " " .. tostring(detail) end
-    self:PrintAs("Ever Suite", message .. " Use /ever db for details.")
+    self:PrintAs("EverUI", message .. " Use /ever db for details.")
 end
 
 function EC:RegisterModule(name, info)
@@ -353,7 +353,7 @@ function EC:PrintModuleHelp(info)
     if info.shortcut then via = via .. " or " .. info.shortcut end
     self:PrintAs(info.name, "commands (" .. via .. "):")
     local rows = {
-        { "config", "open this addon in the Blizzard-style (Ace3) settings" },
+        { "config", "open this addon in the EverUI settings window" },
         { "options", "open this addon in the EverUI settings window" },
     }
     for _, c in ipairs(info.commands) do
@@ -380,11 +380,7 @@ function EC:RunModuleCommand(name, msg)
         self:PrintModuleHelp(info)
         return
     end
-    if cmd == "config" then
-        self.Options:OpenAceConfig(name)
-        return
-    end
-    if cmd == "options" then
+    if cmd == "config" or cmd == "options" then
         self.Options:Open(name)
         return
     end
@@ -485,7 +481,7 @@ EC:On("PLAYER_LOGIN", function()
     local names = {}
     for _, info in ipairs(EC:GetModules()) do names[#names + 1] = info.name end
     if #names > 0 then
-        EC:PrintAs("Ever Suite", "v" .. EC.version .. " loaded: " .. table.concat(names, ", ")
+        EC:PrintAs("EverUI", "v" .. EC.version .. " loaded: " .. table.concat(names, ", ")
             .. ". Type /ever for options.")
     end
 end)
@@ -494,11 +490,11 @@ end)
 -- Slash commands
 ---------------------------------------------------------------------------
 local function ShowHelp()
-    EC:PrintAs("Ever Suite", "v" .. EC.version .. " commands:")
+    EC:PrintAs("EverUI", "v" .. EC.version .. " commands:")
     EC:PrintRows({
-        { "/ever",               "open settings in your chosen menu style" },
-        { "/ever options",       "open the EverUI settings window (search, profiles, editors)" },
-        { "/ever config",        "open the Blizzard-style (Ace3) settings" },
+        { "/ever",               "toggle the EverUI settings window" },
+        { "/ever options",       "toggle the EverUI settings window (search, profiles, editors)" },
+        { "/ever config",        "open the EverUI settings window" },
         { "/ever unlock",        "move mode for every installed module" },
         { "/ever lock",          "leave move mode" },
         { "/ever <module> help", "list a module's commands" },
@@ -533,7 +529,7 @@ SlashCmdList["EVERCORE"] = function(msg)
     elseif cmd == "" then
         EC.Options:OpenMenu()
     elseif cmd == "config" then
-        EC.Options:OpenAceConfig()
+        EC.Options:Open()
     elseif cmd == "options" then
         EC.Options:Toggle()
     elseif cmd == "unlock" then
