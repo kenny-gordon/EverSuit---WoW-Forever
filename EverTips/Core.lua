@@ -1,26 +1,40 @@
--- EverTips: setup and slash commands (/et).
--- Applies the flat skin to Blizzard tooltip frames and (optionally) overrides
--- tooltip font objects with the selected suite font. Font path falls back to
--- the client default if the bundled TTF is missing.
+-- EverTips: settings, fonts and slash commands (/et).
+-- Skin.lua styles tooltip frames, Health.lua the native health bar, Info.lua
+-- optional content (borders, names, target, IDs) and Anchor.lua placement and
+-- combat visibility. Every setting applies live, including in combat: tooltips
+-- are not protected frames.
 local ADDON, ET = ...
 local EC = _G.EverCore
 _G.EverTips = ET
 
 local defaults = {
-    enabled       = true,
-    replaceFont   = true,
-    fontSize      = 12,
-    fontFlags     = "OUTLINE",
-    smallFontSize = 10,
-    showHealthBar = true,
-    healthFormat = "none",
-    numberStyle = "short",
-    healthBarHeight = 12,
+    enabled           = true,
+    skinAddonTooltips = true,
+    scale             = 1,
+    anchor            = "default",
+    combatHide        = "never",
+    combatModifier    = "shift",
+    unitBorder        = true,
+    classNames        = true,
+    showTarget        = true,
+    itemBorder        = true,
+    showIDs           = false,
+    replaceFont       = true,
+    fontSize          = 12,
+    headerFontSize    = 14,
+    fontFlags         = "OUTLINE",
+    smallFontSize     = 10,
+    showHealthBar     = true,
+    healthBarColor    = "unit",
+    healthFormat      = "none",
+    numberStyle       = "short",
+    healthBarHeight   = 12,
 }
+ET.defaults = defaults
 
 local FONT_OBJECTS = {
     { name = "GameTooltipText",       sizeKey = "fontSize" },
-    { name = "GameTooltipHeaderText", sizeKey = "fontSize" },
+    { name = "GameTooltipHeaderText", sizeKey = "headerFontSize" },
     { name = "GameTooltipTextSmall",  sizeKey = "smallFontSize" },
 }
 
@@ -43,79 +57,21 @@ local function ApplyFonts(db)
     end
 end
 
-local function SkinAll()
-    local n = 0
-    for _, name in ipairs(ET.tooltipNames) do
-        local tt = _G[name]
-        if tt and ET:SkinTooltip(tt) then n = n + 1 end
-    end
-    return n
-end
-
-local function UnskinAll()
-    for _, name in ipairs(ET.tooltipNames) do ET:UnskinTooltip(_G[name]) end
-end
-
-function ET:UpdateHealth()
-    local bar, settings = self.healthBar, self.db
-    if not bar or not settings then return end
-    self.healthText:SetText("")
-    if not self.active then
-        bar:SetAlpha(self.healthAlpha)
-        bar:SetHeight(self.healthHeight)
-        return
-    end
-    bar:SetAlpha(settings.showHealthBar and self.healthAlpha or 0)
-    bar:SetHeight(settings.healthFormat ~= "none" and settings.healthBarHeight or self.healthHeight)
-    if not settings.showHealthBar or settings.healthFormat == "none" then return end
-    if not GameTooltip.GetUnit then
-        EC.UnitFrame.Warn("tooltip-unit", "Tooltip unit data is unavailable; native tooltip content is unchanged.")
-        return
-    end
-    local ok, _, unit = pcall(GameTooltip.GetUnit, GameTooltip)
-    if not ok or EC.IsSecret(unit) then
-        EC.UnitFrame.Warn("tooltip-unit", "Tooltip unit data is restricted; native tooltip content is unchanged.")
-        return
-    end
-    if not unit then return end
-    EC.UnitFrame.SetValueText(self.healthText, settings.healthFormat, settings.numberStyle, unit)
-end
-
-local function SetupHealth()
-    if ET.healthBar or not ET.active then return end
-    local bar = _G.GameTooltipStatusBar
-    if not bar then return end
-    ET.healthBar, ET.healthAlpha = bar, bar:GetAlpha()
-    ET.healthHeight = bar:GetHeight()
-    ET.healthText = bar:CreateFontString(nil, "OVERLAY")
-    EC.Media:SetFont(ET.healthText, ET.db.smallFontSize, ET.db.fontFlags)
-    ET.healthText:SetAllPoints(bar)
-    ET.healthText:SetJustifyH("CENTER")
-    ET.healthText:SetWordWrap(false)
-    local function update() ET:UpdateHealth() end
-    bar:HookScript("OnValueChanged", update)
-    bar:HookScript("OnShow", update)
-    GameTooltip:HookScript("OnShow", update)
-    GameTooltip:HookScript("OnHide", function() ET.healthText:SetText("") end)
-    hooksecurefunc(bar, "SetMinMaxValues", update)
-    if GameTooltip.SetUnit then hooksecurefunc(GameTooltip, "SetUnit", update) end
-end
-
--- Applies every saved setting immediately; tooltips are not protected, so
--- this is also safe in combat.
+-- Applies every saved setting immediately.
 function ET:ApplySettings()
     local db = self.db
     if not db then return end
     self.active = db.enabled and true or false
-    if self.active then SkinAll() else UnskinAll() end
-    ApplyFonts(db)
-    SetupHealth()
-    if self.healthBar then
-        if self.active then EC.Media:StyleNativeStatusBar(self.healthBar)
-        else EC.Media:RestoreNativeStatusBar(self.healthBar) end
+    if self.active then
+        self:InstallStyleHook()
+        self:InstallInfoHooks()
+        self:InstallAnchorHooks()
+        self:SkinAll()
+    else
+        self:UnskinAll()
     end
-    if self.healthText then EC.Media:SetFont(self.healthText, db.smallFontSize, db.fontFlags) end
-    self:UpdateHealth()
+    ApplyFonts(db)
+    self:ApplyHealth()
 end
 
 local function Setup()
@@ -127,7 +83,7 @@ local function Setup()
 end
 
 EC:On("ADDON_LOADED", function()
-    if ET.ready and ET.active then SkinAll() end
+    if ET.ready and ET.active then ET:SkinAll() end
 end)
 
 ---------------------------------------------------------------------------
@@ -135,7 +91,7 @@ end)
 ---------------------------------------------------------------------------
 local function ToggleSetting(key, label)
     EC.Options:SetOption("EverTips", key, not ET.db[key])
-    EC:PrintAs("EverTips", label .. ": " .. tostring(ET.db[key]) .. ".")
+    EC:PrintAs("EverTips", label .. ": " .. (ET.db[key] and "on" or "off") .. ".")
 end
 
 local function Apply()
@@ -147,17 +103,21 @@ local function Reskin()
         EC:PrintAs("EverTips", "Tooltip skinning is off; enable it first.")
         return
     end
-    EC:PrintAs("EverTips", "Reskinned " .. SkinAll() .. " tooltip frame(s).")
+    EC:PrintAs("EverTips", "Reskinned " .. ET:SkinAll() .. " tooltip frame(s).")
 end
+
+local function Inactive() return not (ET.db and ET.db.enabled) end
+local function HealthHidden() return Inactive() or not ET.db.showHealthBar end
+local INACTIVE = "Turn on Style tooltips first."
 
 EC:RegisterModule("EverTips", {
     title    = "Tooltips",
     setup    = Setup,
-    conflicts = { "ElvUI", "TipTac", "TinyTooltip" },
+    conflicts = { "ElvUI", "TipTac", "TinyTooltip", "TinyTooltip-Remake" },
     command  = "tips",
     aliases  = { "tip", "EverTip" },
     shortcut = "/et",
-    desc     = "Flat tooltips with the selected shared font.",
+    desc     = "Flat tooltips with class, reaction and quality borders, target and ID lines.",
     order    = 40,
     isReady  = function() return ET.db ~= nil end,
     notReady = "Not ready.",
@@ -166,16 +126,85 @@ EC:RegisterModule("EverTips", {
         { name = "scan",   desc = "reskin every known tooltip frame", run = Reskin },
         { name = "font",   desc = "toggle shared font override for tooltip text",
           run = function() ToggleSetting("replaceFont", "Replace tooltip font") end },
+        { name = "ids",    desc = "toggle item, spell and NPC ID lines",
+          run = function() ToggleSetting("showIDs", "ID lines") end },
         { name = "toggle", desc = "turn the tooltip skin on or off",
           run = function() ToggleSetting("enabled", "EverTips enabled") end },
     },
     options = {
         { type = "header", label = "General" },
-        { type = "toggle", key = "enabled", label = "Skin tooltips", apply = Apply,
-          desc = "Applies the flat Ever style to Blizzard tooltips." },
+        { type = "toggle", key = "enabled", label = "Style tooltips", apply = Apply,
+          desc = "Applies the flat Ever style and the options below to Blizzard tooltips. Turning it off restores Blizzard's tooltips." },
+        { type = "toggle", key = "skinAddonTooltips", label = "Style addon tooltips", apply = Apply,
+          disabled = Inactive, disabledReason = INACTIVE,
+          desc = "Also styles tooltips that other addons create from Blizzard's tooltip template." },
+        { type = "range", key = "scale", label = "Tooltip scale", min = 0.5, max = 1.5, step = 0.05,
+          default = defaults.scale, apply = Apply, disabled = Inactive, disabledReason = INACTIVE,
+          desc = "Scales Blizzard's tooltips. Borders stay one pixel wide." },
+        { type = "header", label = "Position and combat" },
+        { type = "select", key = "anchor", label = "Anchor", apply = Apply,
+          disabled = Inactive, disabledReason = INACTIVE,
+          desc = "Where tooltips that use Blizzard's default position appear.",
+          values = {
+              { value = "default",     label = "Blizzard default" },
+              { value = "cursorWorld", label = "Cursor for world units" },
+              { value = "cursor",      label = "Cursor" },
+          } },
+        { type = "select", key = "combatHide", label = "Hide in combat", apply = Apply,
+          disabled = Inactive, disabledReason = INACTIVE,
+          desc = "Hides the main tooltip while you are in combat.",
+          values = {
+              { value = "never", label = "Never" },
+              { value = "world", label = "World units" },
+              { value = "units", label = "All units" },
+              { value = "all",   label = "All tooltips" },
+          } },
+        { type = "select", key = "combatModifier", label = "Show anyway while holding", apply = Apply,
+          disabled = function() return Inactive() or ET.db.combatHide == "never" end,
+          disabledReason = "Choose what to hide in combat first.",
+          values = {
+              { value = "none",  label = "Nothing" },
+              { value = "shift", label = "Shift" },
+              { value = "ctrl",  label = "Ctrl" },
+              { value = "alt",   label = "Alt" },
+          } },
+        { type = "header", label = "Units" },
+        { type = "toggle", key = "unitBorder", label = "Class and reaction border", apply = Apply,
+          disabled = Inactive, disabledReason = INACTIVE,
+          desc = "Colors the border by class for players and by reaction for other units." },
+        { type = "toggle", key = "classNames", label = "Class-colored player names", apply = Apply,
+          disabled = Inactive, disabledReason = INACTIVE },
+        { type = "toggle", key = "showTarget", label = "Show the unit's target", apply = Apply,
+          disabled = Inactive, disabledReason = INACTIVE,
+          desc = "Adds a Target line. Restricted names are left out rather than guessed." },
+        { type = "header", label = "Unit health (native tooltip content is retained)" },
+        { type = "toggle", key = "showHealthBar", label = "Show tooltip health bar", apply = Apply },
+        { type = "select", key = "healthBarColor", label = "Health bar color", apply = Apply,
+          disabled = HealthHidden, disabledReason = "Show the tooltip health bar first.",
+          values = {
+              { value = "unit",   label = "Class or reaction" },
+              { value = "native", label = "Blizzard" },
+          } },
+        { type = "select", key = "healthFormat", label = "Health text", apply = Apply,
+          disabled = HealthHidden, disabledReason = "Show the tooltip health bar first.",
+          values = EC.UnitFrame.numberFormats },
+        { type = "range", key = "healthBarHeight", label = "Health bar height with text", min = 8, max = 24,
+          default = 12, apply = Apply },
+        { type = "select", key = "numberStyle", label = "Numbers", apply = Apply, values = {
+            {value = "short", label = "Abbreviated"}, {value = "full", label = "Full"},
+        } },
+        { type = "header", label = "Items and spells" },
+        { type = "toggle", key = "itemBorder", label = "Item quality border", apply = Apply,
+          disabled = Inactive, disabledReason = INACTIVE,
+          desc = "Colors item tooltip borders by quality. Common items keep the neutral border." },
+        { type = "toggle", key = "showIDs", label = "Show IDs", apply = Apply,
+          disabled = Inactive, disabledReason = INACTIVE,
+          desc = "Adds item, spell and NPC ID lines when the client exposes them." },
+        { type = "header", label = "Fonts" },
         { type = "toggle", key = "replaceFont", label = "Use the shared font", apply = Apply,
           desc = "Replaces tooltip text fonts with the selected suite font." },
-        { type = "header", label = "Fonts" },
+        { type = "range", key = "headerFontSize", label = "Title size", min = 8, max = 28,
+          default = defaults.headerFontSize, apply = Apply },
         { type = "range", key = "fontSize", label = "Text size", min = 8, max = 24,
           default = defaults.fontSize, apply = Apply },
         { type = "range", key = "smallFontSize", label = "Small text size", min = 6, max = 20,
@@ -187,15 +216,6 @@ EC:RegisterModule("EverTips", {
               { value = "THICKOUTLINE", label = "Thick outline" },
           },
           apply = Apply },
-        { type = "header", label = "Unit health (native tooltip content is retained)" },
-        { type = "toggle", key = "showHealthBar", label = "Show tooltip health bar", apply = Apply },
-        { type = "select", key = "healthFormat", label = "Health text", apply = Apply,
-          values = EC.UnitFrame.numberFormats },
-        { type = "range", key = "healthBarHeight", label = "Health bar height with text", min = 8, max = 24,
-          default = 12, apply = Apply },
-        { type = "select", key = "numberStyle", label = "Numbers", apply = Apply, values = {
-            {value = "short", label = "Abbreviated"}, {value = "full", label = "Full"},
-        } },
         { type = "buttons", buttons = {
             { label = "Reskin tooltips", width = 150, func = Reskin,
               desc = "Re-applies the skin to every known tooltip frame." },

@@ -765,6 +765,14 @@ and `/ever plates options`, independently for each owned frame/grid section:
   The flat skin survives native backdrop/layout refreshes and automatically
   covers known tooltips created by load-on-demand UI. `/et scan` remains available
   for a manual rescan; disabling the skin restores native artwork and padding.
+  Blizzard's own padding requests (embedded rewards, progress bars) are kept.
+  Tooltips that addons build from Blizzard's template, including EverUI's
+  settings tooltips, are styled too (optional). Optional class/reaction and
+  item-quality borders, class-colored names, a target line and item/spell/NPC
+  ID lines (`/et ids`) are appended through tooltip data post-calls and skip
+  restricted values. Tooltips can follow the cursor (all, or world units only),
+  hide in combat by type with a Shift/Ctrl/Alt override, scale, and use a
+  separate title size. See `docs/evertips-audit.md`.
   Tooltip font settings affect tooltip-specific fonts only; global numeric
   fonts remain controlled by EverCore's **Restyle Blizzard shared fonts** option.
 

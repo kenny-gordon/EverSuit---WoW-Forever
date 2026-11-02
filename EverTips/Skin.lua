@@ -1,7 +1,7 @@
 -- EverTips: applies the flat Ever look to Blizzard tooltip frames.
 -- One skin per frame: solid 1px-bordered background, no NineSlice, no stone.
 -- Guards native artwork against layout and backdrop refreshes. Blizzard's look
--- is recorded first so the skin can be removed without a reload.
+-- (artwork, padding, scale) is recorded first so the skin can be removed live.
 local ADDON, ET = ...
 local EC = _G.EverCore
 
@@ -19,21 +19,43 @@ ET.tooltipNames = {
     "EmbeddedItemTooltip",
     "FloatingBattlePetTooltip",
     "FloatingPetBattleAbilityTooltip",
+    "BattlePetTooltip",
     "PVPQueueStatusTooltip",
     "SettingsTooltip",
     "WorldMapTooltip",
+    "GameSmallHeaderTooltip",
+    "GameNoHeaderTooltip",
+    "QuickKeybindTooltip",
+    "ReputationParagonTooltip",
+    "NamePlateTooltip",
+    "LibDBIconTooltip",
+    "AceGUITooltip",
+    "AceConfigDialogTooltip",
 }
+local known = {}
+for _, name in ipairs(ET.tooltipNames) do known[name] = true end
+
+-- Tooltips discovered through Blizzard's shared backdrop style (addon tooltips).
+ET.discovered = setmetatable({}, { __mode = "k" })
 
 local BG      = EC.Skin.colors.window
 local BORDER  = EC.Skin.colors.border
-local PADDING = { 8, 8, 8, 6 }  -- left, right, top, bottom
+-- Minimum padding in GameTooltip:SetPadding order: right, bottom, left, top.
+-- Larger values requested by Blizzard (embedded items, progress bars) win.
+local PADDING = { 8, 8, 8, 6 }
+local applied = {}
 
 local ARROWS = { "TopArrow", "BottomArrow", "Arrow" }
+
+local function IsKnown(tt)
+    local name = tt.GetName and tt:GetName()
+    return name and known[name] and _G[name] == tt
+end
 
 -- Records Blizzard's own look once so the skin can be removed live.
 local function Remember(tt)
     if tt.EverTipsNative then return end
-    local native = { regions = {} }
+    local native = { regions = {}, scale = tt.GetScale and tt:GetScale() or 1 }
     if tt.GetPadding then
         local ok, a, b, c, d = pcall(tt.GetPadding, tt)
         if ok then native.padding = { a or 0, b or 0, c or 0, d or 0 }
@@ -69,9 +91,31 @@ local function SetPadding(tt, padding)
     if not ok then geterrorhandler()(err) end
 end
 
+local function ApplyPadding(tt)
+    local native = tt.EverTipsNative.padding or PADDING
+    for i = 1, 4 do
+        local value = EC.SafeNumber(native[i], 0)
+        applied[i] = value > PADDING[i] and value or PADDING[i]
+    end
+    SetPadding(tt, applied)
+end
+
 local function SetSkinShown(tt, shown)
     if tt.EverBG then tt.EverBG:SetShown(shown) end
     for _, edge in ipairs(tt.EverEdges or {}) do edge:SetShown(shown) end
+end
+
+local function PaintBorder(tt)
+    if not tt.EverEdges then return end
+    local color = tt.EverTipsBorderColor or BORDER
+    for _, edge in ipairs(tt.EverEdges) do EC.Skin.ColorTexture(edge, color) end
+end
+
+local function ApplyScale(tt)
+    if not IsKnown(tt) or not tt.SetScale then return end
+    local scale = ET.db and EC.SafeNumber(ET.db.scale, 1) or 1
+    if tt:GetScale() ~= scale then tt:SetScale(scale) end
+    tt.EverTipsScaled = true
 end
 
 local function Refresh(tt)
@@ -93,10 +137,35 @@ local function Refresh(tt)
             tt:SetBackdrop(nil)
         end
     end
+    ApplyScale(tt)
     EC.Skin.Flat(tt, BG, BORDER)
+    PaintBorder(tt)
     SetSkinShown(tt, true)
-    SetPadding(tt, PADDING)
+    ApplyPadding(tt)
     tt.EverTipsUpdating = nil
+end
+ET.RefreshTooltip = Refresh
+
+-- Gameplay border colors (class, reaction, item quality) for the current content.
+function ET:SetBorderColor(tt, r, g, b)
+    if not tt or not tt.EverTipsActive or tt:IsForbidden() then return false end
+    local color = tt.EverTipsBorderColor or {}
+    color[1], color[2], color[3], color[4] = r, g, b, 1
+    tt.EverTipsBorderColor = color
+    PaintBorder(tt)
+    return true
+end
+
+function ET:ResetBorder(tt)
+    if not tt or not tt.EverTipsBorderColor then return end
+    tt.EverTipsBorderColor = nil
+    if tt.EverTipsActive and not tt:IsForbidden() then PaintBorder(tt) end
+end
+
+-- Content is rebuilt after a clear; drop its border and appended-line markers.
+local function Cleared(tt)
+    if tt.EverTipsAdded then wipe(tt.EverTipsAdded) end
+    ET:ResetBorder(tt)
 end
 
 function ET:SkinTooltip(tt)
@@ -108,7 +177,21 @@ function ET:SkinTooltip(tt)
     tt.EverTipsSkinned = true
 
     tt:HookScript("OnShow", Refresh)
-    for _, method in ipairs({ "SetBackdrop", "ApplyBackdrop", "SetBackdropStyle", "SetPadding" }) do
+    tt:HookScript("OnHide", Cleared)
+    if tt.GetObjectType and tt:GetObjectType() == "GameTooltip" then
+        tt:HookScript("OnTooltipCleared", Cleared)
+    end
+    if tt.SetPadding then
+        hooksecurefunc(tt, "SetPadding", function(self, ...)
+            if not self.EverTipsUpdating and self.EverTipsNative and not self:IsForbidden() then
+                local padding = self.EverTipsNative.padding or {}
+                for i = 1, 4 do padding[i] = select(i, ...) or 0 end
+                self.EverTipsNative.padding = padding
+            end
+            Refresh(self)
+        end)
+    end
+    for _, method in ipairs({ "SetBackdrop", "ApplyBackdrop", "SetBackdropStyle" }) do
         if tt[method] then hooksecurefunc(tt, method, Refresh) end
     end
     return true
@@ -117,6 +200,7 @@ end
 function ET:UnskinTooltip(tt)
     if not tt or not tt.EverTipsActive or tt:IsForbidden() then return false end
     tt.EverTipsActive = nil
+    tt.EverTipsBorderColor = nil
     SetSkinShown(tt, false)
     local native = tt.EverTipsNative
     if native.backdrop and tt.SetBackdrop then
@@ -128,6 +212,46 @@ function ET:UnskinTooltip(tt)
         if saved.alpha then region:SetAlpha(saved.value)
         else region:SetShown(saved.value) end
     end
+    if tt.EverTipsScaled then
+        tt:SetScale(native.scale or 1)
+        tt.EverTipsScaled = nil
+    end
     SetPadding(tt, native.padding or { 0, 0, 0, 0 })
     return true
+end
+
+function ET:SkinAll()
+    local n = 0
+    for _, name in ipairs(self.tooltipNames) do
+        local tt = _G[name]
+        if tt and self:SkinTooltip(tt) then n = n + 1 end
+    end
+    local addons = self.db and self.db.skinAddonTooltips
+    for tt in pairs(self.discovered) do
+        if addons then
+            if self:SkinTooltip(tt) then n = n + 1 end
+        else
+            self:UnskinTooltip(tt)
+        end
+    end
+    return n
+end
+
+function ET:UnskinAll()
+    for _, name in ipairs(self.tooltipNames) do self:UnskinTooltip(_G[name]) end
+    for tt in pairs(self.discovered) do self:UnskinTooltip(tt) end
+end
+
+-- Blizzard applies its tooltip style through one shared function, so hooking
+-- it covers tooltips that addons create from GameTooltipTemplate. Embedded
+-- tooltips draw inside their parent and are left alone.
+function ET:InstallStyleHook()
+    if self.styleHooked or type(_G.SharedTooltip_SetBackdropStyle) ~= "function" then return end
+    self.styleHooked = true
+    hooksecurefunc("SharedTooltip_SetBackdropStyle", function(tt, _, embedded)
+        if not ET.active or not ET.db.skinAddonTooltips or embedded then return end
+        if type(tt) ~= "table" or not tt.IsForbidden or tt:IsForbidden() or tt.IsEmbedded then return end
+        if not IsKnown(tt) then ET.discovered[tt] = true end
+        ET:SkinTooltip(tt)
+    end)
 end
