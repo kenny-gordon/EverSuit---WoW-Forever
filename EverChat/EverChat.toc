@@ -8,4 +8,8 @@
 
 Messages.lua
 Extras.lua
+Shared.lua
+Copy.lua
+Skin.lua
+Buttons.lua
 Core.lua

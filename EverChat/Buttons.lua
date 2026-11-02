@@ -1,0 +1,98 @@
+-- EverChat chat buttons (shown, mouseover or hidden) and sticky chat channels.
+local ADDON, ECh = ...
+local EC = _G.EverCore
+local internal = ECh.internal
+local SetFaded, SetHidden, ChatFrames = internal.SetFaded, internal.SetHidden, internal.ChatFrames
+
+local BUTTONS = { "ChatFrameMenuButton", "ChatFrameChannelButton", "QuickJoinToastButton",
+    "ChatFrameToggleVoiceDeafenButton", "ChatFrameToggleVoiceMuteButton" }
+local STICKY = { "PARTY", "RAID", "GUILD", "OFFICER", "INSTANCE_CHAT", "WHISPER", "BN_WHISPER", "CHANNEL" }
+
+---------------------------------------------------------------------------
+-- Chat buttons: shown, revealed on mouseover (Glass/ElvUI style) or hidden.
+-- Mouseover only changes alpha, so the buttons stay clickable and every
+-- native menu (chat settings, channels, social, voice) remains reachable.
+---------------------------------------------------------------------------
+local buttonDriver, buttonElapsed = nil, 0
+
+local function ButtonFrames(frames)
+    local list = {}
+    for _, name in ipairs(BUTTONS) do
+        if type(_G[name]) == "table" then list[#list + 1] = _G[name] end
+    end
+    for _, cf in ipairs(frames or ChatFrames()) do
+        local name = cf.GetName and cf:GetName() or ""
+        local column = cf.buttonFrame or _G[name .. "ButtonFrame"]
+        if type(column) == "table" then list[#list + 1] = column end
+    end
+    return list
+end
+
+local function Over(frame)
+    return type(frame) == "table" and frame.IsVisible and frame:IsVisible()
+        and frame.IsMouseOver and frame:IsMouseOver()
+end
+
+function ECh:ChatHovered(buttons)
+    for _, frame in ipairs(buttons or self.buttonFrames or ButtonFrames()) do
+        if frame.IsShown and frame:IsShown() and frame.IsMouseOver and frame:IsMouseOver() then return true end
+    end
+    for _, cf in ipairs(self.chatFrames or ChatFrames()) do
+        local name = cf.GetName and cf:GetName() or ""
+        if Over(cf) or Over(cf.EverChatBG) or Over(_G[name .. "Tab"]) then return true end
+        local edit = cf.editBox or _G[name .. "EditBox"]
+        if type(edit) == "table" and edit.HasFocus and edit:HasFocus() then return true end
+    end
+    return false
+end
+
+function ECh:ButtonMode()
+    if not self.active then return "shown" end
+    return self.db.buttons or "mouseover"
+end
+
+function ECh:UpdateButtons()
+    local mode = self:ButtonMode()
+    local buttons = self.buttonFrames or ButtonFrames()
+    local hovered = mode == "mouseover" and self:ChatHovered(buttons)
+    for _, frame in ipairs(buttons) do
+        SetHidden(frame, mode == "hidden")
+        SetFaded(frame, mode == "mouseover" and not hovered)
+    end
+    if buttonDriver then buttonDriver:SetShown(mode == "mouseover") end
+end
+
+function ECh:ApplyButtons()
+    if not buttonDriver then
+        buttonDriver = CreateFrame("Frame")
+        buttonDriver:Hide()
+        buttonDriver:SetScript("OnUpdate", function(_, delta)
+            buttonElapsed = buttonElapsed + (delta or 0)
+            if buttonElapsed < 0.1 then return end
+            buttonElapsed = 0
+            ECh:UpdateButtons()
+        end)
+    end
+    self:UpdateButtons()
+end
+
+local stickyNative = {}
+local function ApplySticky()
+    if type(ChatTypeInfo) ~= "table" then return end
+    for _, kind in ipairs(STICKY) do
+        local info = ChatTypeInfo[kind]
+        if info then
+            if ECh.active and ECh.db.sticky then
+                if stickyNative[kind] == nil then stickyNative[kind] = info.sticky or 0 end
+                info.sticky = 1
+            elseif stickyNative[kind] ~= nil then
+                info.sticky = stickyNative[kind]
+                stickyNative[kind] = nil
+            end
+        end
+    end
+end
+
+-- Shared with the later EverChat files through ECh.internal; not a public API.
+internal.ButtonFrames = ButtonFrames
+internal.ApplySticky = ApplySticky

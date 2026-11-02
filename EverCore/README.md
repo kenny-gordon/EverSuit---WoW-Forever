@@ -996,7 +996,7 @@ settings page explain that EverUI needs updating, so mismatched releases fail
 clearly instead of erroring.
 
 Option types: `header`, `text`, `toggle`, `range`, `select`, `buttons` and
-`custom`. See `Options.lua` for the fields. Use `apply = function(value) end`
+`custom`. See `OptionsModel.lua` for the fields. Use `apply = function(value) end`
 to update frames live, and wrap protected work in
 `EC:ApplyWhenSafe("Module:scope", fn)`: it runs now, or once when combat ends,
 keeping only the latest queued work per key. Build frames once and reconfigure

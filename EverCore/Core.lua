@@ -165,7 +165,7 @@ end)
 --     minCoreApi = 1,               -- lowest EC.apiVersion this module needs
 --     commands = { { name = "unlock", desc = "...", run = function(rest) end,
 --                    usage = "<arg>", anytime = true } },
---     options  = { ... },           -- see EverCore/Options.lua
+--     options  = { ... },           -- see EverCore/OptionsModel.lua
 -- })
 ---------------------------------------------------------------------------
 local commandIndex = {}

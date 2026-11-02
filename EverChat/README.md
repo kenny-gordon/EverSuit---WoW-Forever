@@ -92,14 +92,21 @@ severity ratings.
 
 ### Architecture after refactoring
 
-- [Core.lua](Core.lua): options, native-frame lifecycle, visual styling, popup,
-  copy/search, button visibility and reversible presentation.
+- [Shared.lua](Shared.lua): saved-variable defaults, reversible hiding helpers
+  and the chat message hook shared by the files below.
+- [Copy.lua](Copy.lua): copy/search popup and chat-copy window.
+- [Skin.lua](Skin.lua): chat frame, tab and edit box styling, fonts and
+  shift-scroll.
+- [Buttons.lua](Buttons.lua): chat button visibility and sticky channels.
+- [Core.lua](Core.lua): options, native-frame lifecycle, apply/setup and
+  registration.
 - [Messages.lua](Messages.lua): shared token reader, URL/channel/keyword
   transforms, keyword cache, safe text checks and plain-text export.
 - [Extras.lua](Extras.lua): native class colours/fading, shared dock ownership,
   and bounded per-character history preparation/record/replay.
-- [EverChat.toc](EverChat.toc): loads message/history helpers before Core
-  registers setup, including when the addon loads after login.
+- [EverChat.toc](EverChat.toc): loads message/history helpers and the split
+  feature files before Core registers setup, including when the addon loads
+  after login.
   No new SavedVariables, dependency or schema migration is required.
 
 The bounded chronological history array is intentional. Front-shifting up to

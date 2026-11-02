@@ -8,5 +8,8 @@
 ## OptionalDeps: Masque
 
 Core.lua
+Hotkeys.lua
+Tint.lua
+Skin.lua
 Layout.lua
 Fade.lua

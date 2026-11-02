@@ -55,5 +55,9 @@ Layout.lua
 Probe.lua
 Widgets.lua
 Movers.lua
-Options.lua
+OptionsModel.lua
+OptionsControls.lua
+OptionsPages.lua
+OptionsSearch.lua
+OptionsWindow.lua
 AceOptions.lua

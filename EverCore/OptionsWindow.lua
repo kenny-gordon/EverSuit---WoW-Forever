@@ -1,0 +1,672 @@
+-- EverCore options: the settings window frame, footer status, sidebar navigation, page
+-- selection, open/toggle/refresh and the Blizzard AddOns panel entry.
+local ADDON, EC = ...
+local UI = EC.UI
+local C = UI.colors
+local S = UI.Snap
+local O = EC.Options
+local internal = O.internal
+local Accessors = O.Accessors
+local ProfileOptions = O.ProfileOptions
+local GeneralOptions = O.GeneralOptions
+local LayoutOptions = O.LayoutOptions
+local AdvancedOptions = O.AdvancedOptions
+local DEFAULT_W, DEFAULT_H, MIN_W = internal.DEFAULT_W, internal.DEFAULT_H, internal.MIN_W
+local MIN_H, TITLE_H, SIDEBAR_W = internal.MIN_H, internal.TITLE_H, internal.SIDEBAR_W
+local CATEGORY_W, FOOTER_H, SCROLLBAR_W = internal.CATEGORY_W, internal.FOOTER_H, internal.SCROLLBAR_W
+local PAD, GROUP_H, NAV_H, GENERAL = internal.PAD, internal.GROUP_H, internal.NAV_H, internal.GENERAL
+local LAYOUT, PROFILES, ADVANCED = internal.LAYOUT, internal.PROFILES, internal.ADVANCED
+local SEARCH, SEARCH_H, TEXT = internal.SEARCH, internal.SEARCH_H, internal.TEXT
+local SUITE_PAGES, GEAR_ICON, PROFILE_ICON = internal.SUITE_PAGES, internal.GEAR_ICON, internal.PROFILE_ICON
+local MenuDB, BuildPage, Layout = internal.MenuDB, internal.BuildPage, internal.Layout
+local RefreshPage, Fill, BuildSearchResults = internal.RefreshPage, internal.Fill, internal.BuildSearchResults
+
+---------------------------------------------------------------------------
+-- Window
+---------------------------------------------------------------------------
+function O:Build()
+    if self.frame then return self.frame end
+    local px = EC.Px(1)
+
+    local f = CreateFrame("Frame", "EverCoreOptions", UIParent)
+    local saved = EC.Database.ready and MenuDB().window or nil
+    f:SetSize(S(saved and saved.w or DEFAULT_W), S(saved and saved.h or DEFAULT_H))
+    f:SetPoint("CENTER")
+    f:SetFrameStrata("DIALOG")
+    f:SetToplevel(true)
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:SetResizable(true)
+    if f.SetResizeBounds then
+        f:SetResizeBounds(S(MIN_W), S(MIN_H))
+    elseif f.SetMinResize then
+        f:SetMinResize(S(MIN_W), S(MIN_H))
+    end
+    f:EnableMouse(true)
+    f:Hide()
+    EC.Skin.Flat(f, C.window, C.border)
+    -- Settings stay readable over gameplay regardless of the suite's surface opacity.
+    UI.SetTextureColor(f.EverBG, C.window, 0.97)
+    if UISpecialFrames then table.insert(UISpecialFrames, "EverCoreOptions") end
+    f:SetScript("OnHide", function() GameTooltip:Hide() end)
+    self.frame = f
+
+    -- Title bar (drag handle)
+    local bar = CreateFrame("Frame", nil, f)
+    bar:SetPoint("TOPLEFT", f, "TOPLEFT", px, -px)
+    bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -px, -px)
+    bar:SetHeight(S(TITLE_H))
+    bar:EnableMouse(true)
+    bar:RegisterForDrag("LeftButton")
+    bar:SetScript("OnDragStart", function() f:StartMoving() end)
+    bar:SetScript("OnDragStop", function()
+        f:StopMovingOrSizing()
+        O:SnapPosition()
+    end)
+    Fill(bar, C.panel, nil, 1)
+    local barLine = bar:CreateTexture(nil, "ARTWORK")
+    barLine:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)
+    barLine:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0)
+    barLine:SetHeight(px)
+    UI.SetTextureColor(barLine, C.border)
+
+    local gear = bar:CreateTexture(nil, "ARTWORK")
+    gear:SetSize(S(20), S(20))
+    gear:SetPoint("LEFT", bar, "LEFT", S(12), 0)
+    gear:SetTexture(EC:GetModuleIcon(ADDON))
+    O.TrimIcon(gear)
+    self.titleIcon = gear
+    local title = UI.Text(bar, "EverUI", 15, C.accent)
+    title:SetPoint("LEFT", gear, "RIGHT", S(8), 0)
+    local version = UI.Text(bar, "v" .. tostring(EC.version), 12, C.muted)
+    version:SetPoint("LEFT", title, "RIGHT", S(8), 0)
+    self.crumb = UI.Text(bar, "", TEXT, C.muted)
+    self.crumb:SetPoint("LEFT", version, "RIGHT", S(16), 0)
+    self.crumb:SetWordWrap(false)
+
+    local close = UI.CloseButton(bar, TITLE_H - 4, function() f:Hide() end)
+    close:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
+    self.closeButton = close
+    UI.Tooltip(close, "Close", "Closes settings. Your changes are already saved.")
+
+    self.backButton = UI.Button(bar, "Back to results", 140, 24, function() O:BackToResults() end)
+    self.backButton:SetPoint("RIGHT", close, "LEFT", -S(8), 0)
+    EC.Media:SetFont(self.backButton.label, TEXT, "")
+    UI.Tooltip(self.backButton, "Back to results", "Returns to your last search results.")
+    self.backButton:Hide()
+    self.crumb:SetPoint("RIGHT", close, "LEFT", -S(8), 0)
+
+    -- Sidebar
+    local side = CreateFrame("Frame", nil, f)
+    side:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
+    side:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", px, px)
+    side:SetWidth(S(SIDEBAR_W))
+    Fill(side, C.panel, nil, 1)
+    local sideLine = side:CreateTexture(nil, "ARTWORK")
+    sideLine:SetPoint("TOPRIGHT", side, "TOPRIGHT", 0, 0)
+    sideLine:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", 0, 0)
+    sideLine:SetWidth(px)
+    UI.SetTextureColor(sideLine, C.border)
+    self.sidebar = side
+
+    local search = UI.EditBox(side, SIDEBAR_W - 20, SEARCH_H, "Search settings")
+    search:SetPoint("TOPLEFT", side, "TOPLEFT", S(10), -S(10))
+    search:HookScript("OnTextChanged", function(selfBox) O:Search(selfBox:GetText()) end)
+    search:SetScript("OnEscapePressed", function(selfBox)
+        if (selfBox:GetText() or "") ~= "" then selfBox:SetText("") else selfBox:ClearFocus() end
+    end)
+    search:SetScript("OnEnterPressed", function(selfBox)
+        selfBox:ClearFocus()
+        O:OpenFirstResult()
+    end)
+    UI.Tooltip(search, "Search settings",
+        "Type any part of a setting name, description or module, such as 'font', 'scale' or 'bags'. "
+            .. "Press Enter to open the first match; Escape clears the search.")
+    self.searchBox = search
+
+    -- Category column for module pages with several sections.
+    local cats = CreateFrame("Frame", nil, f)
+    cats:SetPoint("TOPLEFT", side, "TOPRIGHT", 0, 0)
+    cats:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", 0, 0)
+    cats:SetWidth(S(CATEGORY_W))
+    Fill(cats, C.window, nil, 1)
+    local catLine = cats:CreateTexture(nil, "ARTWORK")
+    catLine:SetPoint("TOPRIGHT", cats, "TOPRIGHT", 0, 0)
+    catLine:SetPoint("BOTTOMRIGHT", cats, "BOTTOMRIGHT", 0, 0)
+    catLine:SetWidth(px)
+    UI.SetTextureColor(catLine, C.border)
+    cats:Hide()
+    self.categoryBar = cats
+
+    -- Footer
+    local footer = CreateFrame("Frame", nil, f)
+    footer:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", 0, 0)
+    footer:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -px, px)
+    footer:SetHeight(S(FOOTER_H))
+    Fill(footer, C.panel, nil, 1)
+    local footLine = footer:CreateTexture(nil, "ARTWORK")
+    footLine:SetPoint("TOPLEFT", footer, "TOPLEFT", 0, 0)
+    footLine:SetPoint("TOPRIGHT", footer, "TOPRIGHT", 0, 0)
+    footLine:SetHeight(px)
+    UI.SetTextureColor(footLine, C.border)
+    footer.text = UI.Text(footer, "", TEXT, C.muted)
+    footer.text:SetPoint("LEFT", footer, "LEFT", S(PAD), 0)
+    footer.reload = UI.Button(footer, "Reload UI", 110, 26, function()
+        if InCombatLockdown() then O:Notify("Leave combat before reloading the UI.") else ReloadUI() end
+    end)
+    EC.Media:SetFont(footer.reload.label, TEXT, "")
+    footer.reload:SetPoint("RIGHT", footer, "RIGHT", -S(28), 0)
+    footer.text:SetPoint("RIGHT", footer.reload, "LEFT", -S(8), 0)
+    footer.text:SetWordWrap(true)
+    self.footer = footer
+
+    -- Resize grip
+    local grip = CreateFrame("Button", nil, f)
+    grip:SetSize(S(16), S(16))
+    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -S(3), S(3))
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    grip:SetScript("OnMouseDown", function() f:StartSizing("BOTTOMRIGHT") end)
+    grip:SetScript("OnMouseUp", function()
+        f:StopMovingOrSizing()
+        O:FinishResize()
+    end)
+    UI.Tooltip(grip, "Resize", "Drag to resize the settings window. The size is remembered.")
+    self.resizeGrip = grip
+
+    -- Scrolling page area
+    local scroll = CreateFrame("ScrollFrame", nil, f)
+    scroll:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", -S(SCROLLBAR_W), 0)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(selfScroll, delta)
+        local range = selfScroll:GetVerticalScrollRange() or 0
+        local v = selfScroll:GetVerticalScroll() - delta * S(48)
+        selfScroll:SetVerticalScroll(math.max(0, math.min(range, v)))
+        O:UpdateScrollBar()
+    end)
+    scroll:SetScript("OnScrollRangeChanged", function() O:UpdateScrollBar() end)
+    self.scroll = scroll
+    self:AnchorScroll(false)
+
+    local sb = CreateFrame("Slider", nil, f)
+    sb:SetOrientation("VERTICAL")
+    sb:SetPoint("TOPLEFT", scroll, "TOPRIGHT", S(5), -S(6))
+    sb:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", S(5), S(6))
+    sb:SetWidth(S(4))
+    sb:EnableMouse(true)
+    Fill(sb, C.control)
+    sb.thumb = sb:CreateTexture(nil, "OVERLAY")
+    sb.thumb:SetSize(S(4), S(40))
+    UI.SetTextureColor(sb.thumb, C.accent)
+    sb:SetThumbTexture(sb.thumb)
+    sb:SetMinMaxValues(0, 1)
+    sb:SetScript("OnValueChanged", function(_, v)
+        if not O.syncing then scroll:SetVerticalScroll(v) end
+    end)
+    sb:Hide()
+    self.scrollBar = sb
+
+    self:UpdateFooter()
+    return f
+end
+
+function O:AnchorScroll(withCategories)
+    self.scroll:ClearAllPoints()
+    self.scroll:SetPoint("TOPLEFT", withCategories and self.categoryBar or self.sidebar, "TOPRIGHT", 0, 0)
+    self.scroll:SetPoint("BOTTOMRIGHT", self.footer, "TOPRIGHT", -S(SCROLLBAR_W), 0)
+end
+
+-- Keeps the window inside the screen and remembers where it is.
+function O:SnapPosition()
+    local f = self.frame
+    local left, top = f:GetLeft(), f:GetTop()
+    if not left or not top then return end
+    local maxW, maxH = UIParent:GetWidth(), UIParent:GetHeight()
+    if maxW and maxH and maxW > 0 and maxH > 0 then
+        local w, h = math.min(f:GetWidth(), maxW), math.min(f:GetHeight(), maxH)
+        if w ~= f:GetWidth() or h ~= f:GetHeight() then f:SetSize(w, h) end
+        left = math.max(0, math.min(left, maxW - w))
+        top = math.max(h, math.min(top, maxH))
+    end
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", S(left), S(top))
+    if EC.Database.ready then
+        MenuDB().window = { w = f:GetWidth(), h = f:GetHeight(), left = S(left), top = S(top) }
+    end
+end
+
+function O:RestorePosition()
+    local saved = EC.Database.ready and MenuDB().window
+    if saved and saved.left and saved.top then
+        self.frame:ClearAllPoints()
+        self.frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", saved.left, saved.top)
+    end
+    self:SnapPosition()
+end
+
+-- Pages are sized when built, so a resize rebuilds them and returns to the same place.
+function O:FinishResize()
+    self:SnapPosition()
+    local page, current = self.currentPage, self.current
+    local category = page and page.category
+    for _, p in pairs(self.pages) do
+        p:Hide()
+        if p.categoryFrame then p.categoryFrame:Hide() end
+    end
+    self.pages = {}
+    if current and self.frame:IsShown() then
+        self:Select(current)
+        if category and self.currentPage.categories then self:SelectCategory(category) end
+    end
+end
+
+function O:UpdateScrollBar()
+    local scroll, sb = self.scroll, self.scrollBar
+    if not scroll then return end
+    local range = scroll:GetVerticalScrollRange() or 0
+    if range < 1 then
+        sb:Hide()
+        if scroll:GetVerticalScroll() ~= 0 then scroll:SetVerticalScroll(0) end
+        return
+    end
+    local view = scroll:GetHeight()
+    sb.thumb:SetHeight(math.max(S(24), sb:GetHeight() * view / (view + range)))
+    self.syncing = true
+    sb:SetMinMaxValues(0, range)
+    sb:SetValue(math.min(range, scroll:GetVerticalScroll()))
+    self.syncing = false
+    sb:Show()
+end
+
+-- One status line instead of chat spam: the latest change, then any pending reload or combat queue.
+function O:UpdateFooter()
+    local footer = self.footer
+    if footer then
+        local text, color = self:StatusText()
+        footer.text:SetText(text)
+        UI.SetColor(footer.text, color)
+        footer.reload:SetShown(self.reloadPending and true or false)
+    end
+end
+
+function O:StatusText()
+    local parts, color = {}, C.muted
+    if self.notice then parts[#parts + 1] = self.notice; color = C.accent end
+    if self.reloadPending then
+        parts[#parts + 1] = "Some saved changes apply after a UI reload."
+        color = C.accent
+    end
+    if self.deferredPending then
+        parts[#parts + 1] = "Frame changes are queued and apply when combat ends."
+        color = C.accent
+    end
+    if #parts == 0 then return "Changes save and apply immediately.", C.muted end
+    return table.concat(parts, " "), color
+end
+
+function O:Notify(text)
+    self.notice = text
+    local token = {}
+    self.noticeToken = token
+    self:UpdateFooter()
+    if self.RefreshAceOptions then self:RefreshAceOptions() end
+    C_Timer.After(8, function()
+        if O.noticeToken == token then
+            O.notice = nil
+            O:UpdateFooter()
+        end
+    end)
+end
+
+function O:NoteChange(label, reload)
+    local name = label and ("'" .. tostring(label) .. "'") or "Setting"
+    if reload then
+        self:Notify("Saved " .. name .. "; it applies after a UI reload.")
+    elseif self.deferredPending and InCombatLockdown() then
+        self:Notify("Saved " .. name .. "; waiting for combat to end.")
+    else
+        self:Notify("Applied " .. name .. ".")
+    end
+end
+
+function O:MarkReload()
+    self.reloadPending = true
+    self:UpdateFooter()
+    if self.RefreshAceOptions then self:RefreshAceOptions() end
+end
+
+function O:MarkDeferred(state)
+    self.deferredPending = state and true or nil
+    self:UpdateFooter()
+    if self.RefreshAceOptions then self:RefreshAceOptions() end
+end
+
+-- Applies one registered option exactly as its widget would.
+function O:SetOption(moduleName, key, value)
+    local info = EC:GetModule(moduleName)
+    for _, opt in ipairs(info and self:GetModuleOptions(info) or {}) do
+        if opt.key == key then
+            local _, set = Accessors(info, opt)
+            set(value)
+            self:Refresh()
+            return true
+        end
+    end
+    return false
+end
+
+---------------------------------------------------------------------------
+-- Navigation
+---------------------------------------------------------------------------
+local function NavLabel(key, info)
+    if info then return EC:GetModuleTitle(info) end
+    return SUITE_PAGES[key] and SUITE_PAGES[key].nav or key
+end
+
+local function NavState(info)
+    if not info then return "" end
+    if info.paused then return "paused" end
+    if info.incompatible then return "update" end
+    if not EC:IsModuleReady(info) then return "loading" end
+    return ""
+end
+
+function O:BuildNav()
+    local entries = {
+        { group = "Suite" },
+        { key = GENERAL, icon = EC:GetModuleIcon(ADDON) },
+        { key = LAYOUT, icon = "Interface\\Icons\\INV_Misc_Map_01" },
+        { key = PROFILES, icon = PROFILE_ICON },
+        { group = "Modules" },
+    }
+    for _, info in ipairs(EC:GetModules()) do
+        entries[#entries + 1] = { key = info.name, info = info, icon = EC:GetModuleIcon(info) }
+    end
+    entries[#entries + 1] = { group = "Tools" }
+    entries[#entries + 1] = { key = ADVANCED, icon = GEAR_ICON }
+
+    self.navGroups = self.navGroups or {}
+    local y, groups = S(10) + S(SEARCH_H) + S(10), 0
+    for _, e in ipairs(entries) do
+        if e.group then
+            groups = groups + 1
+            local g = self.navGroups[groups]
+            if not g then
+                g = UI.Text(self.sidebar, "", 11, C.muted)
+                self.navGroups[groups] = g
+            end
+            g:SetText(e.group:upper())
+            g:ClearAllPoints()
+            g:SetPoint("TOPLEFT", self.sidebar, "TOPLEFT", S(14), -(y + S(10)))
+            y = y + S(GROUP_H)
+        else
+            local b = self.nav[e.key]
+            if not b then
+                b = CreateFrame("Button", nil, self.sidebar)
+                b:SetHeight(S(NAV_H))
+                b.bg = Fill(b, { 0, 0, 0, 0 })
+                b.marker = b:CreateTexture(nil, "ARTWORK")
+                b.marker:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+                b.marker:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+                b.marker:SetWidth(S(3))
+                UI.SetTextureColor(b.marker, C.accent)
+                b.icon = b:CreateTexture(nil, "ARTWORK")
+                b.icon:SetSize(S(18), S(18))
+                b.icon:SetPoint("LEFT", b, "LEFT", S(14), 0)
+                O.TrimIcon(b.icon)
+                b.state = UI.Text(b, "", 11, C.muted)
+                b.state:SetPoint("RIGHT", b, "RIGHT", -S(10), 0)
+                b.text = UI.Text(b, "", TEXT)
+                b.text:SetPoint("LEFT", b.icon, "RIGHT", S(8), 0)
+                b.text:SetPoint("RIGHT", b.state, "LEFT", -S(4), 0)
+                b.text:SetWordWrap(false)
+                b:SetScript("OnClick", function() O:ClearSearch(); O:Select(e.key) end)
+                b:SetScript("OnEnter", function(selfButton)
+                    if O.current ~= e.key then
+                        UI.SetTextureColor(selfButton.bg, C.hover, 0.6)
+                    end
+                end)
+                b:SetScript("OnLeave", function() O:UpdateNav() end)
+                self.nav[e.key] = b
+            end
+            b.info = e.info
+            b.icon:SetTexture(e.icon)
+            b.text:SetText(NavLabel(e.key, e.info))
+            local tip = e.info and ((e.info.desc or "") .. "\nAddon: " .. e.info.name)
+                or (SUITE_PAGES[e.key] and SUITE_PAGES[e.key].desc)
+            UI.Tooltip(b, NavLabel(e.key, e.info), tip)
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", self.sidebar, "TOPLEFT", 0, -y)
+            b:SetPoint("TOPRIGHT", self.sidebar, "TOPRIGHT", -EC.Px(1), -y)
+            y = y + S(NAV_H)
+        end
+    end
+    self:UpdateNav()
+end
+
+function O:UpdateNav()
+    for key, b in pairs(self.nav) do
+        local selected = (key == self.current)
+        local ready = not b.info or EC:IsModuleReady(b.info)
+        b.marker:SetShown(selected)
+        b.state:SetText(NavState(b.info))
+        if selected then
+            UI.SetTextureColor(b.bg, C.control)
+            UI.SetColor(b.text, C.text)
+        else
+            UI.SetTextureColor(b.bg, { 0, 0, 0, 0 })
+            UI.SetColor(b.text, ready and { 0.85, 0.85, 0.85, 1 } or C.muted)
+        end
+        b.icon:SetDesaturated(not selected and not ready)
+    end
+end
+
+local function ModuleSubtitle(info)
+    local text = info.name .. " - /ever " .. (info.command or info.name:lower())
+    if info.shortcut then text = text .. " or " .. info.shortcut end
+    return text
+end
+
+function O:GetPage(key)
+    if EC.Database.pendingReload then
+        local pending = "profile:reload"
+        return self.pages[pending] or BuildPage(pending, "Reload required",
+            "Saved settings were replaced (profile change or reset). Reload the UI before editing settings "
+                .. "or using module tools, so nothing is written to the old data.", {
+                {type = "buttons", buttons = {{
+                    label = "Reload UI", allowPendingReload = true,
+                    func = function()
+                        if InCombatLockdown() then O:Notify("Leave combat before reloading the UI.")
+                        else ReloadUI() end
+                    end,
+                }}},
+            })
+    end
+    local suite = SUITE_PAGES[key]
+    if suite then
+        if self.pages[key] then return self.pages[key] end
+        local options = key == GENERAL and GeneralOptions() or key == LAYOUT and LayoutOptions()
+            or key == PROFILES and ProfileOptions() or AdvancedOptions()
+        return BuildPage(key, suite.title, suite.desc, options)
+    end
+    if key == SEARCH then
+        return self.pages[SEARCH] or BuildPage(SEARCH, "Search results",
+            "Matches from every page. Clear the search box to go back to where you were.",
+            { { type = "custom", label = "Search results", build = BuildSearchResults } })
+    end
+
+    local info = EC.modules[key]
+    local title = EC:GetModuleTitle(info)
+    if EC:IsModuleReady(info) then
+        return self.pages[key] or BuildPage(key, title, info.desc, self:GetModuleOptions(info), info,
+            ModuleSubtitle(info))
+    end
+
+    if info.paused then
+        local pausedKey = key .. ":paused"
+        return self.pages[pausedKey] or BuildPage(pausedKey, title, info.desc, {
+            { type = "text", text = function()
+                return "Paused because " .. (info.paused or "another addon") .. " is loaded and "
+                    .. "replaces the same part of the UI. Running both can make them fight over it. "
+                    .. "Its settings appear here once it runs."
+            end },
+            { type = "buttons", buttons = {
+                { label = "Run alongside " .. info.paused, width = 220,
+                  confirm = "Run " .. title .. " alongside " .. info.paused .. "?",
+                  desc = "Starts this module now and on every login, even with "
+                      .. info.paused .. " loaded.",
+                  func = function()
+                      if EC:AllowConflict(key) then O:Select(key) end
+                  end },
+            } },
+        }, nil, ModuleSubtitle(info))
+    end
+
+    local pendingKey = key .. ":pending"
+    return self.pages[pendingKey] or BuildPage(pendingKey, title, info.desc, {
+        { type = "text", text = function()
+            return info.notReady or "This module hasn't finished loading. "
+                .. "It finishes loading once you're out of combat, then its settings appear here."
+        end },
+    }, nil, ModuleSubtitle(info))
+end
+
+function O:UpdateCrumb()
+    if not self.crumb then return end
+    local page = self.currentPage
+    local text = ""
+    if page then
+        text = page.title:GetText() or ""
+        if page.categories and page.categories[page.category] then
+            text = text .. " > " .. (page.categories[page.category].header.opt.label or "")
+        end
+    end
+    self.crumb:SetText(text)
+    self.backButton:SetShown(self.searchOrigin ~= nil and self.current == self.searchOriginKey)
+    self.crumb:SetPoint("RIGHT", self.backButton:IsShown() and self.backButton or self.closeButton,
+        "LEFT", -S(8), 0)
+end
+
+function O:Select(key)
+    self:Build()
+    if not SUITE_PAGES[key] and key ~= SEARCH and not EC.modules[key] then key = GENERAL end
+    local page = self:GetPage(key)
+    for _, p in pairs(self.pages) do
+        if p ~= page then
+            p:Hide()
+            p.revealAdvanced = nil
+        end
+    end
+    if key ~= self.searchOriginKey and key ~= SEARCH then self.searchOrigin, self.searchOriginKey = nil, nil end
+    self.current = key
+    self.currentPage = page
+    self:AnchorScroll(page.categories ~= nil)
+    self.categoryBar:SetShown(page.categories ~= nil)
+    self.scroll:SetScrollChild(page)
+    page:Show()
+    RefreshPage(page)
+    self.scroll:SetVerticalScroll(0)
+    self:UpdateScrollBar()
+    self:UpdateNav()
+end
+
+function O:SelectCategory(index)
+    local page = self.currentPage
+    if not (page and page.categories and page.categories[index]) then return false end
+    page.category = index
+    RefreshPage(page)
+    self.scroll:SetVerticalScroll(0)
+    self:UpdateScrollBar()
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Public API
+---------------------------------------------------------------------------
+function O:Open(key)
+    self:Build()
+    self:BuildNav()
+    if self.CloseAceConfig then self:CloseAceConfig() end
+    self.frame:Show()
+    if not self.positioned then
+        self.positioned = true
+        self:RestorePosition()
+    end
+    if key and key ~= SEARCH then self:ClearSearch() end
+    local target = key or self.current or GENERAL
+    if target == SEARCH and (self.searchText or "") == "" then target = self.searchReturn or GENERAL end
+    self:Select(target)
+end
+
+function O:Toggle()
+    if self.frame and self.frame:IsShown() then
+        self.frame:Hide()
+    else
+        self:Open()
+    end
+end
+
+-- Named in EverCore.toc for clients with an addon compartment (minimap addon list).
+function EverCore_OnAddonCompartmentClick()
+    O:OpenMenu()
+end
+
+-- Re-reads every value on the visible page (after commands or resets).
+function O:Refresh()
+    if self.RefreshAceOptions then self:RefreshAceOptions() end
+    if not (self.frame and self.frame:IsShown() and self.currentPage) then return end
+    if EC.Database.pendingReload and self.currentPage ~= self.pages["profile:reload"] then
+        self:Select(self.current)
+        return
+    end
+    RefreshPage(self.currentPage)
+    self:UpdateScrollBar()
+    self:UpdateNav()
+end
+
+-- Re-positions the visible page after a custom widget changes height.
+function O:Relayout()
+    if not (self.frame and self.frame:IsShown() and self.currentPage) then return end
+    Layout(self.currentPage)
+    self:UpdateScrollBar()
+end
+
+---------------------------------------------------------------------------
+-- Entry in Blizzard's AddOns settings that opens the Ever window
+---------------------------------------------------------------------------
+function O:RegisterBlizzardPanel()
+    if self.blizzardPanel then return end
+    local panel = CreateFrame("Frame")
+    panel.name = "EverUI"
+    panel.OnCommit = function() end
+    panel.OnDefault = function() end
+    panel.OnRefresh = function() end
+
+    local title = UI.Text(panel, "EverUI", 18, C.accent)
+    title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16)
+    local desc = UI.Text(panel, "Search suite defaults, profiles, module appearance and individual frame settings.",
+        12, C.muted)
+    desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    local open = UI.Button(panel, "Open EverUI settings", 200, 26, function()
+        if SettingsPanel and SettingsPanel:IsShown() then pcall(HideUIPanel, SettingsPanel) end
+        if InterfaceOptionsFrame and InterfaceOptionsFrame:IsShown() then
+            pcall(HideUIPanel, InterfaceOptionsFrame)
+        end
+        O:OpenMenu()
+    end)
+    open:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -16)
+    local hint = UI.Text(panel, "You can also type /ever to open EverUI settings.", 12, C.muted)
+    hint:SetPoint("TOPLEFT", open, "BOTTOMLEFT", 0, -10)
+
+    if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
+        local ok, category = pcall(Settings.RegisterCanvasLayoutCategory, panel, panel.name)
+        if ok and category then pcall(Settings.RegisterAddOnCategory, category) end
+    elseif InterfaceOptions_AddCategory then
+        pcall(InterfaceOptions_AddCategory, panel)
+    end
+    self.blizzardPanel = panel
+end
+
+EC:On("PLAYER_LOGIN", function() O:RegisterBlizzardPanel() end)
+EC.RegisterCallback(O, "EverCore_MediaChanged", function() O:Refresh() end)

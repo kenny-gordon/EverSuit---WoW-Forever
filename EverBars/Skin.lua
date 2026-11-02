@@ -1,0 +1,179 @@
+-- EverBars button skin: flat square buttons (or Masque), equipped-item border,
+-- and per-button geometry and fonts.
+local ADDON, EB = ...
+local EC = _G.EverCore
+local UI = EC.UI
+local internal = EB.internal
+local Part, UpdateHotkey = internal.Part, internal.UpdateHotkey
+local UpdateCooldownDesaturation, HookCooldown = internal.UpdateCooldownDesaturation, internal.HookCooldown
+local RefreshActionCooldown = internal.RefreshActionCooldown
+
+-- Ornate button layers that the flat style replaces.
+local HIDDEN_LAYERS = { "NormalTexture", "SlotArt", "SlotBackground", "FloatingBG", "Border", "IconMask" }
+
+---------------------------------------------------------------------------
+-- Equipped items: Blizzard marks them with a green Border texture, which the
+-- flat skin hides, so the flat 1px border turns green instead (as in ElvUI).
+---------------------------------------------------------------------------
+local EQUIPPED_COLOR = { 0.3, 0.85, 0.3, 1 }
+
+function EB.UpdateEquipped(button)
+    local edges = button and button.EverEdges
+    if not edges or not button.EverBarsFlat then return end
+    local border = Part(button, "Border")
+    local equipped = EB.active and EB.db.equippedBorder and border and border.IsShown and border:IsShown()
+    local color = equipped and EQUIPPED_COLOR or UI.colors.border
+    if button.EverBarsEquipped == (equipped and true or false) then return end
+    button.EverBarsEquipped = equipped and true or false
+    for _, edge in ipairs(edges) do EC.Skin.ColorTexture(edge, color) end
+end
+
+---------------------------------------------------------------------------
+-- Button skin. With Masque installed, Masque draws the skin and EverBars
+-- keeps hotkeys, fonts, tints, layout and fading.
+---------------------------------------------------------------------------
+local function FlatState(texture, r, g, b, a)
+    if texture and texture.SetColorTexture then
+        texture:SetColorTexture(r, g, b, a)
+        texture:ClearAllPoints()
+        texture:SetAllPoints(texture:GetParent())
+    end
+end
+
+function EB:GetMasqueGroup()
+    if self.masqueGroup == nil then
+        local masque = LibStub and LibStub("Masque", true)
+        local ok, group = false, nil
+        if masque then ok, group = pcall(masque.Group, masque, "EverUI", "Action Bars") end
+        self.masqueGroup = ok and group or false
+    end
+    return self.masqueGroup or nil
+end
+
+local function HookButton(button, hotkey)
+    button.EverBarsSkinned = true
+    EB.buttons[#EB.buttons + 1] = button
+    if hotkey and not button.EverBarsHotkeyColor then
+        local color = { 1, 1, 1, 1 }
+        if type(hotkey.GetTextColor) == "function" then
+            local ok, r, g, b, a = pcall(hotkey.GetTextColor, hotkey)
+            if ok and type(r) == "number" then color = { r, g, b, a or 1 } end
+        end
+        button.EverBarsHotkeyColor = color
+    end
+    if type(button.UpdateUsable) == "function" then hooksecurefunc(button, "UpdateUsable", EB.UpdateUsable) end
+    if hotkey and not hotkey.EverBarsHooked then
+        hotkey.EverBarsHooked = true
+        hooksecurefunc(hotkey, "SetText", UpdateHotkey)
+    end
+end
+
+function EB:SkinButton(button)
+    if not button or (button.IsForbidden and button:IsForbidden()) then return end
+    EC.Appearance:SetOwner(button, "EverBars")
+    local flat = self.active and self.db.flatButtons
+    local icon = Part(button, "icon") or Part(button, "Icon")
+    local hotkey = Part(button, "HotKey")
+    local masque = self.active and self:GetMasqueGroup()
+    HookCooldown(button)
+
+    if masque and not button.EverBarsSkinned then
+        HookButton(button, hotkey)
+        button.EverBarsMasque = true
+        local ok, err = pcall(masque.AddButton, masque, button)
+        if not ok then geterrorhandler()(err) end
+    elseif flat and not button.EverBarsSkinned then
+        HookButton(button, hotkey)
+        for _, key in ipairs(HIDDEN_LAYERS) do
+            local layer = Part(button, key)
+            if key == "IconMask" and layer and icon and icon.RemoveMaskTexture then
+                pcall(icon.RemoveMaskTexture, icon, layer)
+            end
+            if layer and layer.SetAlpha then layer:SetAlpha(0) end
+        end
+        if button.GetNormalTexture then
+            local normal = button:GetNormalTexture()
+            if normal then normal:SetAlpha(0) end
+        end
+        if icon then icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+        EC.Skin.Flat(button, UI.colors.panel, UI.colors.border)
+        button.EverBarsFlat = true
+        local border = Part(button, "Border")
+        if border then
+            for _, method in ipairs({ "Show", "Hide", "SetShown" }) do
+                if type(border[method]) == "function" then
+                    hooksecurefunc(border, method, function() EB.UpdateEquipped(button) end)
+                end
+            end
+        end
+        if button.GetHighlightTexture then FlatState(button:GetHighlightTexture(), 1, 1, 1, 0.15) end
+        if button.GetPushedTexture then FlatState(button:GetPushedTexture(), 1, 1, 1, 0.25) end
+        if button.GetCheckedTexture then
+            local c = UI.colors.accent
+            local checked = button:GetCheckedTexture()
+            FlatState(checked, c[1], c[2], c[3], 0.35)
+            if checked then EC.Skin.ColorTexture(checked, UI.colors.accent, 0.35) end
+        end
+    end
+
+    self:RefreshButtonGeometry(button)
+    RefreshActionCooldown(button)
+    UpdateCooldownDesaturation(button)
+    if button.EverBarsOutOfRange and type(button.UpdateUsable) == "function" then
+        pcall(button.UpdateUsable, button)
+    end
+    self.UpdateEquipped(button)
+end
+
+function EB:RefreshButtonGeometry(button)
+    local db = self.db
+    local icon = Part(button, "icon") or Part(button, "Icon")
+    local hotkey, count, name = Part(button, "HotKey"), Part(button, "Count"), Part(button, "Name")
+    if button.EverBarsFlat then
+        local px = EC.Px(1, button)
+        if icon then
+            icon:ClearAllPoints()
+            icon:SetPoint("TOPLEFT", button, "TOPLEFT", px, -px)
+            icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -px, px)
+        end
+        local cooldown = Part(button, "cooldown") or Part(button, "Cooldown")
+        if cooldown then
+            if cooldown.SetDrawEdge then cooldown:SetDrawEdge(false) end
+            cooldown:ClearAllPoints()
+            cooldown:SetPoint("TOPLEFT", button, "TOPLEFT", px, -px)
+            cooldown:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -px, px)
+        end
+        for _, spec in ipairs({
+            {hotkey, "TOPRIGHT", -px, -px},
+            {count, "BOTTOMRIGHT", -px, px},
+            {name, "BOTTOM", 0, px},
+        }) do
+            local text = spec[1]
+            if text then
+                text:ClearAllPoints()
+                text:SetPoint(spec[2], button, spec[2], spec[3], spec[4])
+            end
+        end
+        local edges = button.EverEdges
+        edges[1]:SetHeight(px); edges[2]:SetHeight(px)
+        edges[3]:SetWidth(px); edges[4]:SetWidth(px)
+    end
+
+    if hotkey then
+        if self.active then EC.Media:SetFont(hotkey, db.hotkeyFontSize, "OUTLINE") end
+        UpdateHotkey(hotkey)
+    end
+    if count and self.active then EC.Media:SetFont(count, db.countFontSize, "OUTLINE") end
+    if name then
+        if self.active then EC.Media:SetFont(name, db.nameFontSize, "OUTLINE") end
+        name:SetAlpha((not self.active or db.showMacroNames) and 1 or 0)
+    end
+    -- Blizzard's own countdown numbers (Game Menu > Options) follow the suite font.
+    local cooldown = Part(button, "cooldown") or Part(button, "Cooldown")
+    if self.active and cooldown and type(cooldown.GetCountdownFontString) == "function" then
+        local ok, countdown = pcall(cooldown.GetCountdownFontString, cooldown)
+        if ok and countdown and countdown.SetFont then
+            EC.Media:SetFont(countdown, db.cooldownFontSize, "OUTLINE")
+        end
+    end
+end
