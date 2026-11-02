@@ -101,7 +101,7 @@ local function AddResult(context, entry, info, category, label, key, desc)
 end
 
 local function EditorName(info, category)
-    if not info then return "Open themed module overview" end
+    if not info then return "Open module overview in EverUI" end
     return "Open " .. category:lower() .. " editor"
 end
 
@@ -125,10 +125,8 @@ local function AddOptions(group, options, info, context)
             group.args[id] = current
         elseif opt.type == "buttons" then
             for n, spec in ipairs(opt.buttons) do
-                local reset = not info and spec.label == "Reset profile"
                 local function disabled()
                     return optionDisabled() or Disabled(info, spec)
-                        or (reset and EC.Database:AssignedProfile() ~= EC.Database.profile)
                 end
                 local entry = {
                     type = "execute", name = spec.label, desc = spec.desc,
@@ -150,7 +148,7 @@ local function AddOptions(group, options, info, context)
             local label = opt.label or EditorName(info, current.name)
             local entry = {
                 type = "execute", name = label, order = i,
-                desc = "Open the themed editor for this section. Close it and use /ever to return to Ace3 settings.",
+                desc = "Open this specialized editor in the EverUI window. /ever config returns to this menu.",
                 disabled = optionDisabled,
                 hidden = hidden,
                 func = function()
@@ -212,26 +210,15 @@ local function AddOptions(group, options, info, context)
 end
 
 local function Profiles()
-    local DB = EC.Database
-    local group = {type = "group", name = "Profiles", order = 3, args = {}}
+    local DB, P = EC.Database, O.ProfileTools
+    local group = {type = "group", name = "Profiles", order = 3, args = {}, icon = O.PROFILE_ICON,
+        iconCoords = O.ICON_COORDS}
     AddState(group)
-    local function blocked() return ProfilePending() or InCombatLockdown() end
+    local blocked = P.Blocked
     local function names(excludeActive)
         local values = {}
-        for _, name in ipairs(DB:ListProfiles()) do
-            if not excludeActive or name ~= DB.profile then
-                local users = DB:CountUsers(name)
-                values[name] = name .. " (" .. users .. (users == 1 and " character)" or " characters)")
-            end
-        end
+        for _, choice in ipairs(P.Choices(excludeActive)) do values[choice.value] = choice.label end
         return values
-    end
-    local function trimmedName() return profileName:match("^%s*(.-)%s*$") end
-    local function validNewName()
-        local name = trimmedName()
-        if name == "" or (strlenutf8 and strlenutf8(name) or #name) > 50 then return false end
-        for _, existing in ipairs(DB:ListProfiles()) do if existing == name then return false end end
-        return true
     end
     group.args.explanation = {
         type = "description", order = 0, width = "full",
@@ -245,8 +232,7 @@ local function Profiles()
         values = function() return names(false) end, get = function() return DB:AssignedProfile() end,
         disabled = blocked,
         set = function(_, value)
-            if blocked() then return end
-            if DB:UseProfile(value, false) then O:MarkReload() end
+            P.Use(value)
             Refresh()
         end,
     }
@@ -269,18 +255,14 @@ local function Profiles()
     group.args.create = {
         type = "execute", name = "Create profile", order = 4,
         desc = "Create a uniquely named profile and assign this character to it after reload.",
-        disabled = function() return blocked() or not validNewName() end,
+        disabled = function() return blocked() or not P.ValidName(profileName) end,
         func = function()
-            if blocked() or not validNewName() then return end
-            if DB:UseProfile(trimmedName(), copyCurrent) then
-                profileName = ""
-                O:MarkReload()
-            end
+            if P.Create(profileName, copyCurrent) then profileName = "" end
             Refresh()
         end,
     }
     group.args.source = {
-        type = "select", name = "Copy settings from", order = 5, width = "full",
+        type = "select", name = "Copy settings from", order = 5,
         values = function() return names(true) end, get = function() return copyFrom end,
         disabled = blocked,
         set = function(_, value)
@@ -294,11 +276,9 @@ local function Profiles()
         type = "execute", name = "Replace active profile with copy", order = 6,
         desc = "Overwrites the active profile for every character sharing it. Reload before making further changes.",
         confirm = function() return "Replace '" .. DB.profile .. "' with settings from '" .. tostring(copyFrom) .. "'?" end,
-        disabled = function() return blocked() or not copyFrom or not names(true)[copyFrom]
-            or DB:AssignedProfile() ~= DB.profile end,
+        disabled = function() return not (P.CanReplaceActive() and copyFrom and P.IsChoice(copyFrom, true)) end,
         func = function()
-            if blocked() or not copyFrom or not names(true)[copyFrom] or DB:AssignedProfile() ~= DB.profile then return end
-            if DB:CopyProfile(copyFrom) then O:MarkReload() end
+            P.Copy(copyFrom)
             Refresh()
         end,
     }
@@ -306,10 +286,9 @@ local function Profiles()
         type = "execute", name = "Reset active profile", order = 7,
         desc = "Clears all Ever settings for every character sharing the active profile. Other profiles are unchanged.",
         confirm = function() return "Reset every Ever setting in '" .. DB.profile .. "'? Reload will be required." end,
-        disabled = function() return blocked() or DB:AssignedProfile() ~= DB.profile end,
+        disabled = function() return not P.CanReplaceActive() end,
         func = function()
-            if blocked() or DB:AssignedProfile() ~= DB.profile then return end
-            if DB:ResetProfile() then O:MarkReload() end
+            P.Reset()
             Refresh()
         end,
     }
@@ -317,6 +296,24 @@ local function Profiles()
         type = "description", order = 8, width = "full",
         hidden = function() return DB:AssignedProfile() == DB.profile end,
         name = "Reload or select the active profile again before copying or resetting it.",
+    }
+    group.args.character = {
+        type = "execute", name = "Character profile", order = 9,
+        desc = "Copies the active settings into a profile for this character only, used after /reload.",
+        disabled = blocked,
+        func = function()
+            P.Use(DB.charKey, true)
+            Refresh()
+        end,
+    }
+    group.args.shared = {
+        type = "execute", name = "Shared profile", order = 10,
+        desc = "Returns this character to the shared 'Default' profile after /reload.",
+        disabled = blocked,
+        func = function()
+            P.Use("Default", false)
+            Refresh()
+        end,
     }
     return group
 end
@@ -326,11 +323,11 @@ function O:BuildAceOptions()
     AddState(root)
     root.args.overview = {
         type = "description", order = 0, width = "full",
-        name = "Choose a module and category on the left, or Find settings to search installed modules. "
-            .. "Suite defaults provide the shared skin and media; each module's Appearance category explains "
-            .. "whether it inherits those defaults or uses its own override. Layout and behavior stay independent. "
-            .. "Specialized editors remain available through their themed-editor buttons. /ever opens this menu; "
-            .. "/ever options opens the compatible themed window.",
+        name = "Blizzard-style view of the Ever Suite settings. Choose a module and category on the left, or "
+            .. "Find settings to search installed modules. Suite defaults provide the shared skin and media; each "
+            .. "module's Appearance category explains whether it inherits them or uses its own override. "
+            .. "Specialized editors open in the EverUI window. Change the default menu style under Suite defaults "
+            .. "and tools > General; /ever options always opens EverUI and /ever config this view.",
     }
     local results = {type = "group", name = "Find settings", order = 1, args = {}}
     AddState(results)
@@ -345,7 +342,8 @@ function O:BuildAceOptions()
         end,
     }
     root.args.search = results
-    local suite = {type = "group", name = "Suite defaults and tools", order = 2, args = {}}
+    local suite = {type = "group", name = "Suite defaults and tools", order = 2, args = {},
+        icon = EC:GetModuleIcon(ADDON), iconCoords = O.ICON_COORDS}
     AddState(suite)
     root.args.suite = suite
     AddOptions(suite, O.GeneralOptions(), nil, context)
@@ -355,7 +353,8 @@ function O:BuildAceOptions()
         AddResult(context, entry, nil, "Profiles", entry.name, nil, entry.desc)
     end
     for index, info in ipairs(EC:GetModules()) do
-        local group = {type = "group", name = info.name, order = index + 3, args = {}}
+        local group = {type = "group", name = info.name, order = index + 3, args = {},
+            icon = EC:GetModuleIcon(info), iconCoords = O.ICON_COORDS}
         AddState(group, info)
         root.args[info.name] = group
         group.args.status = {
@@ -403,9 +402,22 @@ function O:OpenAceConfig(moduleName)
     self:RegisterAceOptions()
     if self.frame then self.frame:Hide() end
     local dialog = LibStub("AceConfigDialog-3.0")
+    -- Close is deferred a frame; a reopen in the same frame must cancel it.
+    if dialog.frame and dialog.frame.closing then dialog.frame.closing[APP] = nil end
     dialog:Open(APP)
-    if moduleName and EC:GetModule(moduleName) then dialog:SelectGroup(APP, moduleName) end
+    local info = moduleName and EC:GetModule(moduleName)
+    self.aceOpenModule = info and info.name or nil
+    if info then dialog:SelectGroup(APP, info.name) end
     return true
+end
+
+function O:IsAceConfigOpen()
+    return self.aceRegistered and LibStub("AceConfigDialog-3.0").OpenFrames[APP] ~= nil or false
+end
+
+function O:CloseAceConfig()
+    if self:IsAceConfigOpen() then LibStub("AceConfigDialog-3.0"):Close(APP) end
+    self.aceOpenModule = nil
 end
 
 EC:On("PLAYER_LOGIN", function()

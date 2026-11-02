@@ -347,8 +347,8 @@ function EC:PrintModuleHelp(info)
     if info.shortcut then via = via .. " or " .. info.shortcut end
     self:PrintAs(info.name, "commands (" .. via .. "):")
     local rows = {
-        { "config", "open searchable Ace3 configuration for this addon" },
-        { "options", "open the themed settings and specialized editors" },
+        { "config", "open this addon in the Blizzard-style (Ace3) settings" },
+        { "options", "open this addon in the EverUI settings window" },
     }
     for _, c in ipairs(info.commands) do
         rows[#rows + 1] = { c.name .. (c.usage and (" " .. c.usage) or ""), c.desc }
@@ -490,8 +490,9 @@ end)
 local function ShowHelp()
     EC:PrintAs("Ever Suite", "v" .. EC.version .. " commands:")
     EC:PrintRows({
-        { "/ever",               "open searchable Ace3 configuration" },
-        { "/ever options",       "open the themed settings and specialized editors" },
+        { "/ever",               "open settings in your chosen menu style" },
+        { "/ever options",       "open the EverUI settings window (search, profiles, editors)" },
+        { "/ever config",        "open the Blizzard-style (Ace3) settings" },
         { "/ever unlock",        "move mode for every installed module" },
         { "/ever lock",          "leave move mode" },
         { "/ever <module> help", "list a module's commands" },
@@ -523,7 +524,9 @@ SlashCmdList["EVERCORE"] = function(msg)
         ShowHelp()
     elseif not EC:DatabaseAvailable() then
         EC:ReportDatabaseUnavailable()
-    elseif cmd == "" or cmd == "config" then
+    elseif cmd == "" then
+        EC.Options:OpenMenu()
+    elseif cmd == "config" then
         EC.Options:OpenAceConfig()
     elseif cmd == "options" then
         EC.Options:Toggle()

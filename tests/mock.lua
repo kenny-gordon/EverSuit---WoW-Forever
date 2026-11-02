@@ -173,7 +173,11 @@ PowerBarColor = { MANA = {r = 0.1, g = 0.3, b = 1} }
 EverSuiteDB = {schema = 1, probe = {sessions = 1}}
 __loadedAddons = {}
 C_AddOns = {
-    GetAddOnMetadata = function() return "0.1.0" end,
+    GetAddOnMetadata = function(name, field)
+        local meta = __tocMeta and __tocMeta[name]
+        if meta and meta[field] ~= nil then return meta[field] end
+        return field == "Version" and "0.1.0" or nil
+    end,
     IsAddOnLoaded = function(name) return __loadedAddons[name] == true end,
 }
 C_NamePlate = { GetNamePlates = function() return {} end, GetNamePlateForUnit = function() return nil end }

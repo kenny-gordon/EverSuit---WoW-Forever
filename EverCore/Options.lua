@@ -1,6 +1,7 @@
--- EverCore options: one flat settings window for every installed Ever module.
--- Modules list their existing settings in EC:RegisterModule(name, { options = {...} })
--- and this file renders them with the shared widgets in Widgets.lua.
+-- EverCore options: one settings model for every installed Ever module, rendered by
+-- the flat EverUI window (this file, default) or the Blizzard-style Ace3 dialog
+-- (AceOptions.lua). Modules list their settings in EC:RegisterModule(name, { options = {...} })
+-- and EverUI renders them with the shared widgets in Widgets.lua.
 --
 -- Option entries:
 --   { type = "header",  label = "..." }
@@ -10,7 +11,8 @@
 --   { type = "select",  key = "a.b", label = "...", values = { { value = x, label = "..." } } }
 --     `values` may also be a function returning that list (re-read on refresh, so
 --     late LibSharedMedia providers appear without reopening the window).
---   { type = "buttons", buttons = { { label = "...", func = fn, desc = "...", confirm = "..." } } }
+--   { type = "buttons", buttons = { { label = "...", func = fn, desc = "...", confirm = "...",
+--                                     disabled = function() end } } }
 --   { type = "custom",  build = function(parent, width) return frame end }
 -- `key` is a dotted path into the module's db(); entries may use get/set instead.
 -- Common fields: desc (tooltip), hidden = function() end, apply = function(value) end.
@@ -28,8 +30,29 @@ EC.Options = O
 local WIDTH, HEIGHT = 780, 540
 local TITLE_H, FOOTER_H, SIDEBAR_W, SCROLLBAR_W = 32, 36, 168, 14
 local PAD, ROW_GAP, COL_GAP, NAV_H = 20, 10, 24, 26
-local GENERAL = "General"
+local GENERAL, PROFILES, SEARCH = "General", "Profiles", "Search"
+local SEARCH_H, SEARCH_LIMIT = 22, 60
 local RELOAD_NOTE = "Applies after a UI reload."
+local ICON_COORDS = { 0.08, 0.92, 0.08, 0.92 }
+local GEAR_ICON = "Interface\\Icons\\INV_Misc_Gear_01"
+local PROFILE_ICON = "Interface\\Icons\\INV_Misc_Book_09"
+local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+O.ICON_COORDS = ICON_COORDS
+O.GEAR_ICON, O.PROFILE_ICON = GEAR_ICON, PROFILE_ICON
+
+-- Icon declared by an addon's TOC `## IconTexture`, cached on its module record.
+function EC:GetModuleIcon(info)
+    local name = type(info) == "table" and info.name or info
+    if type(info) == "table" and info.icon then return info.icon end
+    local ok, icon = false, nil
+    if GetMeta and type(name) == "string" then ok, icon = pcall(GetMeta, name, "IconTexture") end
+    if not (ok and type(icon) == "string" and icon:find("^[Ii]nterface[\\/]")) then
+        icon = name == ADDON and GEAR_ICON or FALLBACK_ICON
+    end
+    if type(info) == "table" then info.icon = icon end
+    return icon
+end
 local function NativeCVarsAvailable()
     return type(GetCVar) == "function" and type(SetCVar) == "function"
 end
@@ -130,6 +153,10 @@ local function CreateTextBlock(parent, opt, width)
     return w
 end
 
+local function SpecDisabled(spec)
+    return spec.disabled == true or (type(spec.disabled) == "function" and spec.disabled()) or false
+end
+
 local function CreateButtonRow(parent, opt, width)
     local w = CreateFrame("Frame", nil, parent)
     w:SetSize(width, S(24))
@@ -140,6 +167,7 @@ local function CreateButtonRow(parent, opt, width)
                 EC:Print("Reload the UI before using settings tools.")
                 return
             end
+            if SpecDisabled(spec) then return end
             Safe(spec.func)
             O:Refresh()
         end
@@ -178,6 +206,7 @@ local function CreateButtonRow(parent, opt, width)
             end
             b:ClearAllPoints()
             b:SetPoint("TOPLEFT", self, "TOPLEFT", x, -y)
+            if spec.disabled ~= nil then b:SetEnabled(not SpecDisabled(spec)) end
             x = x + b:GetWidth() + S(8)
             rowHeight = math.max(rowHeight, b:GetHeight())
         end
@@ -382,22 +411,256 @@ local function BuildModuleList(parent, width)
     return f
 end
 
+---------------------------------------------------------------------------
+-- Settings menu style: EverUI (flat window, default) or Blizzard (Ace3 dialog)
+---------------------------------------------------------------------------
+local MENU_STYLES = {
+    { value = "ever",     label = "EverUI (flat)" },
+    { value = "blizzard", label = "Blizzard (Ace3)" },
+}
+O.MENU_STYLES = MENU_STYLES
+
+local function MenuDB()
+    return EC:GetModuleDB("EverCoreMenu", { style = "ever" }, "global")
+end
+
+function O:GetMenuStyle()
+    if not EC.Database.ready then return "ever" end
+    return MenuDB().style == "blizzard" and "blizzard" or "ever"
+end
+
+-- Account-wide; switching closes the visible menu and opens the same place in the other one.
+function O:SetMenuStyle(style)
+    if not EC.Database.ready then return false end
+    style = style == "blizzard" and "blizzard" or "ever"
+    MenuDB().style = style
+    local everShown = self.frame and self.frame:IsShown()
+    local aceShown = self.IsAceConfigOpen and self:IsAceConfigOpen()
+    if not (everShown or aceShown) then return true end
+    local module
+    if everShown then
+        module = self.current and EC.modules[self.current] and self.current or nil
+    else
+        module = self.aceOpenModule
+    end
+    -- Deferred so neither renderer closes from inside its own change handler.
+    C_Timer.After(0, function()
+        if style == "blizzard" then
+            if O.frame then O.frame:Hide() end
+            O:OpenAceConfig(module)
+        else
+            if O.CloseAceConfig then O:CloseAceConfig() end
+            O:Open(module)
+        end
+    end)
+    return true
+end
+
+-- Opens settings in the chosen style. Without a module, a second call closes EverUI.
+function O:OpenMenu(moduleName)
+    if not EC.Database.ready then
+        EC:Print("Configuration unavailable: the database has not initialized safely.")
+        return false
+    end
+    if moduleName and not EC:GetModule(moduleName) then moduleName = nil end
+    if self:GetMenuStyle() == "blizzard" then return self:OpenAceConfig(moduleName) end
+    if not moduleName and self.frame and self.frame:IsShown() then
+        self.frame:Hide()
+        return true
+    end
+    self:Open(moduleName and EC:GetModule(moduleName).name or nil)
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Profile actions shared by both menu styles
+---------------------------------------------------------------------------
+local P = {}
+O.ProfileTools = P
+
+function P.Blocked()
+    return EC.Database.pendingReload or InCombatLockdown() or false
+end
+
+-- Copying or resetting acts on the active profile, so it waits until any queued switch is reloaded.
+function P.CanReplaceActive()
+    return not P.Blocked() and EC.Database:AssignedProfile() == EC.Database.profile
+end
+
+function P.Choices(excludeActive)
+    local DB, list = EC.Database, {}
+    for _, name in ipairs(DB:ListProfiles()) do
+        if not excludeActive or name ~= DB.profile then
+            local users = DB:CountUsers(name)
+            list[#list + 1] = { value = name,
+                label = name .. " (" .. users .. (users == 1 and " character)" or " characters)") }
+        end
+    end
+    return list
+end
+
+function P.IsChoice(name, excludeActive)
+    for _, choice in ipairs(P.Choices(excludeActive)) do
+        if choice.value == name then return true end
+    end
+    return false
+end
+
+-- Returns the trimmed name when it is new and at most 50 characters.
+function P.ValidName(name)
+    name = type(name) == "string" and name:match("^%s*(.-)%s*$") or ""
+    if name == "" or (strlenutf8 and strlenutf8(name) or #name) > 50 then return nil end
+    for _, existing in ipairs(EC.Database:ListProfiles()) do
+        if existing == name then return nil end
+    end
+    return name
+end
+
+function P.Use(name, copyCurrent)
+    if P.Blocked() or type(name) ~= "string" then return false end
+    if EC.Database:UseProfile(name, copyCurrent and true or false) then
+        O:MarkReload()
+        return true
+    end
+    return false
+end
+
+function P.Create(name, copyCurrent)
+    name = P.ValidName(name)
+    if not name then return false end
+    return P.Use(name, copyCurrent)
+end
+
+function P.Copy(source)
+    if not (P.CanReplaceActive() and source and P.IsChoice(source, true)) then return false end
+    if EC.Database:CopyProfile(source) then
+        O:MarkReload()
+        return true
+    end
+    return false
+end
+
+function P.Reset()
+    if not P.CanReplaceActive() then return false end
+    if EC.Database:ResetProfile() then
+        O:MarkReload()
+        return true
+    end
+    return false
+end
+
+function P.State()
+    local DB = EC.Database
+    local users = DB:CountUsers(DB.profile)
+    local text = "Active profile: " .. tostring(DB.profile) .. " (" .. tostring(DB.charKey) .. ")  -  used by "
+        .. users .. (users == 1 and " character" or " characters")
+    local assigned = DB:AssignedProfile()
+    if assigned ~= DB.profile then
+        text = text .. "\nAfter /reload: " .. tostring(assigned) .. ". Edits still affect the active profile."
+    end
+    return text
+end
+
+local everProfile = { name = "", copyCurrent = false, copyFrom = nil }
+
+local function BuildProfileCreator(parent, width)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, S(40))
+    local label = UI.Text(f, "New profile name", 12)
+    label:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    local edit = UI.EditBox(f, 220, 20, "Up to 50 characters")
+    edit:SetMaxLetters(50)
+    edit:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+    local create = UI.Button(f, "Create profile", 130, 20)
+    create:SetPoint("LEFT", edit, "RIGHT", S(8), 0)
+    UI.Tooltip(create, "Create profile",
+        "Creates a uniquely named profile and assigns this character to it after reload.")
+    local function Update()
+        create:SetEnabled(not P.Blocked() and P.ValidName(everProfile.name) ~= nil)
+    end
+    local function Submit()
+        if P.Create(everProfile.name, everProfile.copyCurrent) then
+            everProfile.name = ""
+            edit:SetText("")
+            edit:ClearFocus()
+        end
+        O:Refresh()
+    end
+    create.onClick = Submit
+    edit:HookScript("OnTextChanged", function(self)
+        everProfile.name = self:GetText() or ""
+        Update()
+    end)
+    edit:SetScript("OnEnterPressed", Submit)
+    f.edit, f.create = edit, create
+    f.Refresh = function()
+        if (edit:GetText() or "") ~= everProfile.name then edit:SetText(everProfile.name) end
+        if P.Blocked() then edit:Disable() else edit:Enable() end
+        Update()
+    end
+    return f
+end
+
+local function ProfileOptions()
+    local DB = EC.Database
+    return {
+        { type = "text", text = P.State },
+        { type = "text", text = "Profiles hold every Ever setting, including appearance and layout. Characters "
+            .. "assigned to the same profile share edits. Switches, copies and resets apply after /reload. "
+            .. "Each addon's Appearance override is separate from profiles." },
+        { type = "header", label = "Use a profile" },
+        { type = "select", label = "Use an existing profile", values = function() return P.Choices(false) end,
+          get = function() return DB:AssignedProfile() end, set = function(value) P.Use(value) end,
+          disabled = P.Blocked,
+          desc = "Assigns this character to a saved profile after reload. Until then, edits affect the active profile." },
+        { type = "buttons", buttons = {
+            { label = "Character profile", width = 160, disabled = P.Blocked,
+              func = function() P.Use(DB.charKey, true) end,
+              desc = "Copies the active settings into a profile for this character only, used after /reload." },
+            { label = "Shared profile", width = 160, disabled = P.Blocked,
+              func = function() P.Use("Default", false) end,
+              desc = "Returns this character to the shared 'Default' profile after /reload." },
+        } },
+        { type = "header", label = "New profile" },
+        { type = "custom", label = "New profile name", build = BuildProfileCreator },
+        { type = "toggle", label = "Start with active settings", disabled = P.Blocked,
+          get = function() return everProfile.copyCurrent end,
+          set = function(value) everProfile.copyCurrent = value and true or false end,
+          desc = "Otherwise the new profile starts with suite and module defaults." },
+        { type = "header", label = "Copy or reset" },
+        { type = "select", label = "Copy settings from", values = function() return P.Choices(true) end,
+          get = function() return everProfile.copyFrom end,
+          set = function(value) everProfile.copyFrom = value end,
+          disabled = function() return not P.CanReplaceActive() end,
+          desc = "Choose another profile to copy into the active profile. The source remains unchanged." },
+        { type = "buttons", buttons = {
+            { label = "Replace active profile with copy", confirm = "Click again to replace", width = 230,
+              disabled = function()
+                  return not (P.CanReplaceActive() and P.IsChoice(everProfile.copyFrom, true))
+              end,
+              func = function() if P.Copy(everProfile.copyFrom) then everProfile.copyFrom = nil end end,
+              desc = "Overwrites the active profile for every character sharing it. Reload before making further changes." },
+            { label = "Reset active profile", confirm = "Click again to reset", width = 170,
+              disabled = function() return not P.CanReplaceActive() end, func = P.Reset,
+              desc = "Clears all Ever settings for every character sharing the active profile. Other profiles are unchanged." },
+        } },
+        { type = "text", hidden = function() return DB:AssignedProfile() == DB.profile end,
+          text = "Reload or select the active profile again before copying or resetting it." },
+    }
+end
+O.ProfileOptions = ProfileOptions
+
 local function GeneralOptions()
     local DB = EC.Database
     local options = {
-        { type = "buttons", buttons = {
-            {label = "Ace3 configuration", width = 190, func = function() O:OpenAceConfig() end,
-                desc = "Open searchable, categorized settings for the suite and each addon."},
-        }},
         { type = "text", text = function()
-            local users = DB:CountUsers(DB.profile)
-            local text = "Version " .. tostring(EC.version) .. "\nProfile: " .. tostring(DB.profile)
-                .. " (" .. tostring(DB.charKey) .. ")  -  used by " .. users
-                .. (users == 1 and " character" or " characters")
-            local assigned = DB:AssignedProfile()
-            if assigned ~= DB.profile then text = text .. "\nAfter /reload: " .. assigned end
-            return text
+            return "Version " .. tostring(EC.version) .. "\n" .. P.State()
         end },
+        { type = "select", label = "Settings menu style", values = MENU_STYLES,
+          get = function() return O:GetMenuStyle() end,
+          set = function(value) O:SetMenuStyle(value) end,
+          desc = "EverUI is the flat suite window with search, profiles and specialized editors. Blizzard uses "
+              .. "the stock Ace3 dialog. /ever opens the chosen style; this choice is shared by every character." },
         { type = "header", label = "Shared media" },
         { type = "text", text = "The shared font applies to addons inheriting the suite appearance. You can also opt in to "
             .. "restyling Blizzard's shared UI fonts. Blizzard's built-in fonts and bar textures are included; "
@@ -447,28 +710,14 @@ local function GeneralOptions()
         } },
         { type = "header", label = "Modules" },
         { type = "custom", build = BuildModuleList },
-        { type = "header", label = "Profile and diagnostics" },
-        { type = "text", text = "Profiles hold every Ever setting. Characters share 'Default' unless given their own; "
-            .. "/ever profile lists, switches and copies profiles." },
-        { type = "buttons", buttons = {
-            { label = "Character profile", width = 160,
-              func = function() if DB:UseProfile(DB.charKey, true) then O:MarkReload() end end,
-              desc = "Copies the active settings into a profile for this character only, used after /reload." },
-            { label = "Shared profile", width = 160,
-              func = function() if DB:UseProfile("Default", false) then O:MarkReload() end end,
-              desc = "Returns this character to the shared 'Default' profile after /reload." },
-        } },
+        { type = "header", label = "Diagnostics" },
+        { type = "text", text = "Profiles are managed on the Profiles page; /ever profile also lists, switches "
+            .. "and copies them." },
         { type = "buttons", buttons = {
             { label = "Saved-variable check", width = 170, func = function() DB:PrintStatus() end,
               desc = "Prints whether settings are read back between sessions on this client." },
             { label = "API probe", func = function() EC.Probe:Run() end,
               desc = "Opens a report of which APIs and frames exist on this client." },
-            { label = "Reset profile", confirm = "Click again to reset", width = 160,
-              func = function()
-                  DB:ResetProfile()
-                  O:MarkReload()
-              end,
-              desc = "Clears every Ever setting in the active profile, for every character using it." },
         } },
     }
     for _, option in ipairs(remaining) do general[#general + 1] = option end
@@ -478,7 +727,7 @@ end
 O.GeneralOptions = GeneralOptions
 
 ---------------------------------------------------------------------------
--- Window
+-- Search across every page
 ---------------------------------------------------------------------------
 local function Fill(frame, color, layer)
     local t = frame:CreateTexture(nil, layer or "BACKGROUND")
@@ -487,6 +736,152 @@ local function Fill(frame, color, layer)
     return t
 end
 
+-- Crops the default icon border for the flat style.
+function O.TrimIcon(texture)
+    texture:SetTexCoord(ICON_COORDS[1], ICON_COORDS[2], ICON_COORDS[3], ICON_COORDS[4])
+end
+
+local function Resolve(value)
+    if type(value) == "function" then
+        local ok, result = pcall(value)
+        return ok and result or nil
+    end
+    return value
+end
+
+-- Option tables are rebuilt per page, so editors are matched by shape rather than identity.
+local function SameOption(a, b)
+    if a == b then return true end
+    if type(a) ~= "table" or type(b) ~= "table" or a.type ~= b.type then return false end
+    if a.type == "custom" then return a.build == b.build or (a.label ~= nil and a.label == b.label) end
+    if a.type == "buttons" then
+        return a.buttons and b.buttons and a.buttons[1] ~= nil and b.buttons[1] ~= nil
+            and a.buttons[1].label == b.buttons[1].label
+    end
+    return a.label == b.label and a.key == b.key
+end
+
+local function SearchSources()
+    local sources = {
+        { key = GENERAL,  name = "Suite",    options = GeneralOptions() },
+        { key = PROFILES, name = "Profiles", options = ProfileOptions() },
+    }
+    for _, info in ipairs(EC:GetModules()) do
+        if EC:IsModuleReady(info) then
+            sources[#sources + 1] = { key = info.name, name = info.name, info = info,
+                options = O:GetModuleOptions(info) }
+        end
+    end
+    return sources
+end
+
+function O:FindSettings(text)
+    local tokens = {}
+    for token in ((text or ""):lower()):gmatch("%S+") do tokens[#tokens + 1] = token end
+    local results, total = {}, 0
+    if #tokens == 0 then return results, total end
+    for _, source in ipairs(SearchSources()) do
+        local category, seen = source.name == "Suite" and "General" or "Settings", {}
+        for _, opt in ipairs(source.options) do
+            if opt.type == "header" then category = opt.label or category end
+            local occurrence = 1
+            for _, previous in ipairs(seen) do
+                if SameOption(previous, opt) then occurrence = occurrence + 1 end
+            end
+            seen[#seen + 1] = opt
+            local labels = {}
+            if opt.type == "buttons" then
+                for _, spec in ipairs(opt.buttons or {}) do labels[#labels + 1] = { spec.label, spec.desc } end
+            elseif opt.type == "custom" then
+                labels[1] = { opt.label or (category .. " editor"), opt.desc }
+            elseif opt.type == "toggle" or opt.type == "range" or opt.type == "select" then
+                labels[1] = { opt.label, opt.desc }
+            end
+            if not Resolve(opt.hidden) then
+                for _, pair in ipairs(labels) do
+                    local label = tostring(pair[1] or "")
+                    local haystack = (source.name .. " " .. category .. " " .. label .. " "
+                        .. tostring(Resolve(pair[2]) or "") .. " " .. tostring(opt.key or "")):lower()
+                    local matched = true
+                    for _, token in ipairs(tokens) do
+                        if not haystack:find(token, 1, true) then matched = false; break end
+                    end
+                    if matched then
+                        total = total + 1
+                        if #results < SEARCH_LIMIT then
+                            results[#results + 1] = { key = source.key, option = opt, occurrence = occurrence,
+                                label = label, path = source.name .. " > " .. category,
+                                icon = source.info and EC:GetModuleIcon(source.info)
+                                    or (source.key == PROFILES and PROFILE_ICON or GEAR_ICON) }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return results, total
+end
+
+local function BuildSearchResults(parent, width)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, S(20))
+    f.summary = UI.Text(f, "", 12, C.muted)
+    f.summary:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    f.summary:SetWidth(width)
+    f.rows = {}
+    f.Refresh = function(self)
+        local results, total = O:FindSettings(O.searchText)
+        if total == 0 then
+            self.summary:SetText("No matching settings. Try fewer words or another name.")
+        elseif total > #results then
+            self.summary:SetText(total .. " matches; showing the first " .. #results .. ". Add words to narrow it.")
+        else
+            self.summary:SetText(total .. (total == 1 and " match." or " matches.") .. " Click one to open it.")
+        end
+        local y, rowH = S(22), S(36)
+        for i, result in ipairs(results) do
+            local row = self.rows[i]
+            if not row then
+                row = CreateFrame("Button", nil, self)
+                row:SetSize(width, rowH - S(2))
+                row.bg = Fill(row, { 0, 0, 0, 0 })
+                row.icon = row:CreateTexture(nil, "ARTWORK")
+                row.icon:SetSize(S(20), S(20))
+                row.icon:SetPoint("LEFT", row, "LEFT", S(6), 0)
+                O.TrimIcon(row.icon)
+                row.label = UI.Text(row, "", 12)
+                row.label:SetPoint("TOPLEFT", row, "TOPLEFT", S(34), -S(3))
+                row.path = UI.Text(row, "", 11, C.muted)
+                row.path:SetPoint("TOPLEFT", row.label, "BOTTOMLEFT", 0, -S(2))
+                row:SetScript("OnEnter", function(selfRow) UI.SetTextureColor(selfRow.bg, C.hover, 0.6) end)
+                row:SetScript("OnLeave", function(selfRow) UI.SetTextureColor(selfRow.bg, { 0, 0, 0, 0 }) end)
+                row:SetScript("OnClick", function(selfRow)
+                    local r = selfRow.result
+                    if r then O:OpenEditor(r.key, r.option, r.occurrence) end
+                end)
+                self.rows[i] = row
+            end
+            row.result = result
+            row.icon:SetTexture(result.icon)
+            row.label:SetText(result.label)
+            row.path:SetText(result.path)
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -y)
+            row:Show()
+            y = y + rowH
+        end
+        for i = #results + 1, #self.rows do
+            self.rows[i].result = nil
+            self.rows[i]:Hide()
+        end
+        self:SetHeight(y)
+    end
+    return f
+end
+
+---------------------------------------------------------------------------
+-- Window
+---------------------------------------------------------------------------
 function O:Build()
     if self.frame then return self.frame end
     local px = EC.Px(1)
@@ -524,8 +919,14 @@ function O:Build()
     barLine:SetHeight(px)
     UI.SetTextureColor(barLine, C.border)
 
+    local gear = bar:CreateTexture(nil, "ARTWORK")
+    gear:SetSize(S(18), S(18))
+    gear:SetPoint("LEFT", bar, "LEFT", S(10), 0)
+    gear:SetTexture(EC:GetModuleIcon(ADDON))
+    O.TrimIcon(gear)
+    self.titleIcon = gear
     local title = UI.Text(bar, "Ever Suite", 14, C.accent)
-    title:SetPoint("LEFT", bar, "LEFT", S(14), 0)
+    title:SetPoint("LEFT", gear, "RIGHT", S(8), 0)
     local version = UI.Text(bar, "v" .. tostring(EC.version), 12, C.muted)
     version:SetPoint("LEFT", title, "RIGHT", S(8), 0)
 
@@ -544,6 +945,17 @@ function O:Build()
     sideLine:SetWidth(px)
     UI.SetTextureColor(sideLine, C.border)
     self.sidebar = side
+
+    local search = UI.EditBox(side, SIDEBAR_W - 16, SEARCH_H, "Search settings")
+    search:SetPoint("TOPLEFT", side, "TOPLEFT", S(8), -S(8))
+    search:HookScript("OnTextChanged", function(selfBox) O:Search(selfBox:GetText()) end)
+    search:SetScript("OnEscapePressed", function(selfBox)
+        if (selfBox:GetText() or "") ~= "" then selfBox:SetText("") else selfBox:ClearFocus() end
+    end)
+    search:SetScript("OnEnterPressed", function(selfBox) selfBox:ClearFocus() end)
+    UI.Tooltip(search, "Search settings",
+        "Match every word against setting names, descriptions, categories and addon names.")
+    self.searchBox = search
 
     -- Footer
     local footer = CreateFrame("Frame", nil, f)
@@ -673,11 +1085,12 @@ end
 -- Navigation
 ---------------------------------------------------------------------------
 function O:BuildNav()
-    local entries = { { key = GENERAL } }
+    local entries = { { key = GENERAL, icon = EC:GetModuleIcon(ADDON) }, { key = PROFILES, icon = PROFILE_ICON } }
     for _, info in ipairs(EC:GetModules()) do
-        entries[#entries + 1] = { key = info.name, info = info }
+        entries[#entries + 1] = { key = info.name, info = info, icon = EC:GetModuleIcon(info) }
     end
 
+    local top = S(8) + S(SEARCH_H) + S(8)
     for i, e in ipairs(entries) do
         local b = self.nav[e.key]
         if not b then
@@ -689,9 +1102,13 @@ function O:BuildNav()
             b.marker:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
             b.marker:SetWidth(S(2))
             UI.SetTextureColor(b.marker, C.accent)
+            b.icon = b:CreateTexture(nil, "ARTWORK")
+            b.icon:SetSize(S(16), S(16))
+            b.icon:SetPoint("LEFT", b, "LEFT", S(12), 0)
+            O.TrimIcon(b.icon)
             b.text = UI.Text(b, e.key, 12)
-            b.text:SetPoint("LEFT", b, "LEFT", S(14), 0)
-            b:SetScript("OnClick", function() O:Select(e.key) end)
+            b.text:SetPoint("LEFT", b.icon, "RIGHT", S(8), 0)
+            b:SetScript("OnClick", function() O:ClearSearch(); O:Select(e.key) end)
             b:SetScript("OnEnter", function(selfButton)
                 if O.current ~= e.key then
                     UI.SetTextureColor(selfButton.bg, C.hover, 0.6)
@@ -701,7 +1118,8 @@ function O:BuildNav()
             self.nav[e.key] = b
         end
         b.info = e.info
-        local y = -(S(8) + (i - 1) * S(NAV_H))
+        b.icon:SetTexture(e.icon)
+        local y = -(top + (i - 1) * S(NAV_H))
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", self.sidebar, "TOPLEFT", 0, y)
         b:SetPoint("TOPRIGHT", self.sidebar, "TOPRIGHT", -EC.Px(1), y)
@@ -721,6 +1139,7 @@ function O:UpdateNav()
             local ready = not b.info or EC:IsModuleReady(b.info)
             UI.SetColor(b.text, ready and { 0.85, 0.85, 0.85, 1 } or C.muted)
         end
+        b.icon:SetDesaturated(not selected and b.info ~= nil and not EC:IsModuleReady(b.info))
     end
 end
 
@@ -741,6 +1160,15 @@ function O:GetPage(key)
     if key == GENERAL then
         return self.pages[GENERAL] or BuildPage(GENERAL, "General",
             "Suite-wide tools shared by every installed Ever module.", GeneralOptions())
+    end
+    if key == PROFILES then
+        return self.pages[PROFILES] or BuildPage(PROFILES, "Profiles",
+            "Choose, create, copy or reset the settings profile used by this character.", ProfileOptions())
+    end
+    if key == SEARCH then
+        return self.pages[SEARCH] or BuildPage(SEARCH, "Search",
+            "Results from every installed Ever module. Clear the search box to return.",
+            { { type = "custom", build = BuildSearchResults } })
     end
 
     local info = EC.modules[key]
@@ -778,7 +1206,7 @@ end
 
 function O:Select(key)
     self:Build()
-    if key ~= GENERAL and not EC.modules[key] then key = GENERAL end
+    if key ~= GENERAL and key ~= PROFILES and key ~= SEARCH and not EC.modules[key] then key = GENERAL end
     local page = self:GetPage(key)
     for _, p in pairs(self.pages) do
         if p ~= page then p:Hide() end
@@ -799,23 +1227,71 @@ end
 function O:Open(key)
     self:Build()
     self:BuildNav()
+    if self.CloseAceConfig then self:CloseAceConfig() end
     self.frame:Show()
     if not self.positioned then
         self.positioned = true
         self:SnapPosition()
     end
-    self:Select(key or self.current or GENERAL)
+    if key and key ~= SEARCH then self:ClearSearch() end
+    local target = key or self.current or GENERAL
+    if target == SEARCH and (self.searchText or "") == "" then target = self.searchReturn or GENERAL end
+    self:Select(target)
 end
 
-function O:OpenEditor(key, option)
+-- Shows matches while the sidebar box has text; clearing it returns to the previous page.
+function O:Search(text)
+    text = type(text) == "string" and text:match("^%s*(.-)%s*$") or ""
+    self.searchText = text
+    if not (self.frame and self.frame:IsShown()) or self.clearingSearch then return end
+    if text == "" then
+        if self.current == SEARCH then self:Select(self.searchReturn or GENERAL) end
+        return
+    end
+    if self.current ~= SEARCH then self.searchReturn = self.current end
+    self:Select(SEARCH)
+end
+
+function O:ClearSearch()
+    self.searchText = ""
+    if self.searchBox and (self.searchBox:GetText() or "") ~= "" then
+        self.clearingSearch = true
+        self.searchBox:SetText("")
+        self.clearingSearch = nil
+        if self.searchBox.UpdatePlaceholder then self.searchBox:UpdatePlaceholder() end
+    end
+end
+
+local function Highlight(widget)
+    if not widget.everHighlight then
+        widget.everHighlight = widget:CreateTexture(nil, "BACKGROUND")
+        widget.everHighlight:SetPoint("TOPLEFT", widget, "TOPLEFT", -S(6), S(4))
+        widget.everHighlight:SetPoint("BOTTOMRIGHT", widget, "BOTTOMRIGHT", S(6), -S(4))
+    end
+    UI.SetTextureColor(widget.everHighlight, C.accent, 0.18)
+    widget.everHighlight:Show()
+    local token = {}
+    widget.everHighlightToken = token
+    C_Timer.After(1.5, function()
+        if widget.everHighlightToken == token then widget.everHighlight:Hide() end
+    end)
+end
+
+-- Opens a page and scrolls to an option; `occurrence` picks among identically shaped entries.
+function O:OpenEditor(key, option, occurrence)
     self:Open(key)
+    local wanted, seen = occurrence or 1, 0
     for _, widget in ipairs(self.currentPage.widgets) do
-        if widget.opt == option or (widget.opt.type == "custom" and widget.opt.build == option.build) then
-            local _, _, _, _, y = widget:GetPoint()
-            local range = self.scroll:GetVerticalScrollRange()
-            self.scroll:SetVerticalScroll(math.max(0, math.min(range, -y - S(PAD))))
-            self:UpdateScrollBar()
-            return true
+        if widget.opt == option or SameOption(widget.opt, option) then
+            seen = seen + 1
+            if seen == wanted then
+                local _, _, _, _, y = widget:GetPoint()
+                local range = self.scroll:GetVerticalScrollRange()
+                self.scroll:SetVerticalScroll(math.max(0, math.min(range, -y - S(PAD))))
+                self:UpdateScrollBar()
+                Highlight(widget)
+                return true
+            end
         end
     end
     EC:Print("The requested settings editor is unavailable in this module's current state.")
@@ -832,7 +1308,7 @@ end
 
 -- Named in EverCore.toc for clients with an addon compartment (minimap addon list).
 function EverCore_OnAddonCompartmentClick()
-    O:OpenAceConfig()
+    O:OpenMenu()
 end
 
 -- Re-reads every value on the visible page (after commands or resets).
@@ -868,18 +1344,19 @@ function O:RegisterBlizzardPanel()
 
     local title = UI.Text(panel, "Ever Suite", 18, C.accent)
     title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16)
-    local desc = UI.Text(panel, "Search suite defaults, module appearance and individual frame settings.",
+    local desc = UI.Text(panel, "Search suite defaults, profiles, module appearance and individual frame settings.",
         12, C.muted)
     desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-    local open = UI.Button(panel, "Open Ever Suite options", 200, 26, function()
+    local open = UI.Button(panel, "Open Ever Suite settings", 200, 26, function()
         if SettingsPanel and SettingsPanel:IsShown() then pcall(HideUIPanel, SettingsPanel) end
         if InterfaceOptionsFrame and InterfaceOptionsFrame:IsShown() then
             pcall(HideUIPanel, InterfaceOptionsFrame)
         end
-        O:OpenAceConfig()
+        O:OpenMenu()
     end)
     open:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -16)
-    local hint = UI.Text(panel, "You can also type /ever.", 12, C.muted)
+    local hint = UI.Text(panel, "You can also type /ever. Choose EverUI or Blizzard style on the General page.",
+        12, C.muted)
     hint:SetPoint("TOPLEFT", open, "BOTTOMLEFT", 0, -10)
 
     if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then

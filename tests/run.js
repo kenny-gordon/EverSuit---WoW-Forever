@@ -5,9 +5,16 @@ const { lua, lauxlib, lualib, to_luastring } = require('fengari');
 const root = path.resolve(__dirname, '..');
 const addons = ['EverCore', 'EverFrames', 'EverHeals', 'EverPlates', 'EverTips', 'EverBags', 'EverPanel', 'EverBars', 'EverMeter', 'EverMaps', 'EverChat'];
 const sources = new Map();
+const tocMeta = {};
 let count = 0;
 for (const addon of addons) {
   const toc = fs.readFileSync(path.join(root, addon, addon + '.toc'), 'utf8');
+  tocMeta[addon] = {};
+  for (const match of toc.matchAll(/^## ([^:]+):\s*(.*?)\s*$/gm)) tocMeta[addon][match[1]] = match[2];
+  if (tocMeta[addon].Version !== '0.1.0') throw new Error(`${addon}.toc must declare Version 0.1.0`);
+  if (!/^Interface\\Icons\\\w+$/.test(tocMeta[addon].IconTexture || '')) {
+    throw new Error(`${addon}.toc must declare an Interface\\Icons IconTexture`);
+  }
   const files = toc.split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#'));
   sources.set(addon, files.map(file => {
     const text = fs.readFileSync(path.join(root, addon, ...file.split('\\')), 'utf8');
@@ -88,6 +95,7 @@ const scenarios = [
   { name: 'UI polish', addons, ui: true, only: ['ui-polish.lua'] },
   { name: 'Independent appearance and AceConfig', addons, ui: true, aceUI: true, only: ['appearance.lua'] },
   { name: 'AceConfig menu contracts', addons, ui: true, only: ['ace-config.lua'] },
+  { name: 'Menu styles and EverUI navigation', addons, ui: true, aceUI: true, only: ['menu-styles.lua'] },
   { name: 'Appearance surface integration', addons, ui: true, only: ['appearance-surfaces.lua'] },
   { name: 'Architecture repair regressions', addons, ui: true, only: ['architecture-repairs.lua'] },
   { name: 'EverTips refresh regressions', addons: ['EverCore', 'EverTips'], only: ['tooltips.lua'] },
@@ -141,6 +149,9 @@ for (const scenario of selected) {
   lualib.luaL_openlibs(L);
   try {
     execute(L, fs.readFileSync(path.join(__dirname, 'mock.lua'), 'utf8'), 'mock.lua');
+    execute(L, `__tocMeta = {}\n` + Object.entries(tocMeta).map(([addon, fields]) =>
+      `__tocMeta[${JSON.stringify(addon)}] = {${Object.entries(fields).map(([k, v]) =>
+        `[${JSON.stringify(k)}] = ${JSON.stringify(v)}`).join(', ')}}`).join('\n'), 'toc metadata');
     if (scenario.ui) execute(L, fs.readFileSync(path.join(__dirname, 'ui-mock.lua'), 'utf8'), 'ui-mock.lua');
     if (scenario.aceUI) execute(L, fs.readFileSync(path.join(__dirname, 'ace-ui-mock.lua'), 'utf8'), 'ace-ui-mock.lua');
     if (scenario.setup) execute(L, scenario.setup, 'scenario setup');

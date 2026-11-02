@@ -27,6 +27,10 @@ check(dialog.OpenFrames.EverSuite and dialog.OpenFrames.EverSuite.frame:IsShown(
 dialog:Close("EverSuite")
 __advanceAceUI()
 check(dialog.OpenFrames.EverSuite == nil, "first-run configuration closes normally")
+check(EC.Options:GetMenuStyle() == "ever", "first run defaults to the EverUI menu style")
+SlashCmdList.EVERCORE("")
+check(EC.Options.frame and EC.Options.frame:IsShown(), "/ever opens the EverUI window on first run")
+EC.Options.frame:Hide()
 check(#__errors == 0, table.concat(__errors, "\n"))
 check(not table.concat(__out, "\n"):find("Database disabled", 1, true),
     "first-run startup does not print the screenshot's database-disabled error")
