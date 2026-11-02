@@ -406,6 +406,8 @@ for _, kind in ipairs({"Normal", "Pushed", "Highlight", "Disabled"}) do
     M["Get" .. kind .. "Texture"] = function(self) return self[kind .. "Texture"] end
 end
 function M:SetStatusBarColor(...) self.barColor = {...} end
+function M:SetReverseFill(value) self.reverseFill = value end
+function M:SetClipsChildren(value) self.clipsChildren = value end
 function M:SetStatusBarTexture(value) self.barTexture = self.barTexture or self:CreateTexture(); self.barTexture.texture = value end
 function M:GetStatusBarTexture() return self.barTexture end
 function M:SetMinMaxValues(minimum, maximum) self.minimum, self.maximum = minimum, maximum end

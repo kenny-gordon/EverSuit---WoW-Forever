@@ -20,6 +20,8 @@ local defaults = {
     mouseoverHighlight = true,
     highlightPriorityAuras = false,
     showQuestMarker = true,
+    showLevelBadge = true,
+    showPrediction = true,
     friendlyScale = 1,
     enemyScale = 1,
     eliteScale = 1,
@@ -69,6 +71,8 @@ local function RegisterGlobalEvents()
     EC:On("PLAYER_FOCUS_CHANGED", function() EP:UpdateTargets() end)
     EC:On("UPDATE_MOUSEOVER_UNIT", function() EP:UpdateMouseover() end)
     EC:On("QUEST_LOG_UPDATE", function() EP:UpdateQuests() end)
+    -- Difficulty colors are relative to the player's level.
+    EC:On("PLAYER_LEVEL_UP", function() EP:UpdateAll("level") end)
     for _, event in ipairs({"RAID_TARGET_UPDATE", "PARTY_LEADER_CHANGED", "PLAYER_FLAGS_CHANGED"}) do
         EC:On(event, function() EP:UpdateAll("status") end)
     end
@@ -198,8 +202,6 @@ EC:RegisterModule("EverPlates", {
           desc = "A bright border identifies your selected unit.", apply = ApplySettings },
         { type = "toggle", key = "focusHighlight", label = "Highlight focus",
           desc = "Uses the suite accent border for your focus when it is not your target.", apply = ApplySettings },
-        { type = "toggle", key = "showQuestMarker", label = "Quest objective marker",
-          desc = "Marks units identified as quest objectives by the client.", apply = ApplySettings },
         { type = "range", key = "targetScale", label = "Target size", min = 1, max = 1.5, step = 0.05,
           default = defaults.targetScale, apply = ApplyLayout,
           desc = "Enlarges the highlighted target's plate. Borders stay one pixel wide." },
@@ -208,6 +210,15 @@ EC:RegisterModule("EverPlates", {
           desc = "Fades plates that are not your target, only while you have a target." },
         { type = "toggle", key = "mouseoverHighlight", label = "Mouseover highlight", apply = ApplySettings,
           desc = "Brightens the plate under your cursor." },
+        { type = "header", label = "Indicators" },
+        { type = "toggle", key = "showLevelBadge", label = "Level and classification",
+          desc = "Shows level beside the name, colored by difficulty: + elite, R rare, ?? boss.",
+          apply = ApplySettings },
+        { type = "toggle", key = "showPrediction", label = "Absorbs and incoming heals",
+          desc = "Draws shields, incoming heals and healing absorbs on the health bar like Blizzard plates.",
+          apply = ApplySettings },
+        { type = "toggle", key = "showQuestMarker", label = "Quest objective marker",
+          desc = "Marks units identified as quest objectives by the client.", apply = ApplySettings },
         { type = "header", label = "Unit styles" },
         { type = "range", key = "friendlyScale", label = "Friendly size", min = 0.75, max = 1.5,
           step = 0.05, default = defaults.friendlyScale, apply = ApplyLayout,

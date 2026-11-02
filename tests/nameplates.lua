@@ -54,6 +54,48 @@ check(f.info and f.info.text:find("60 elite") and native.LevelFrame:GetAlpha() =
 EP.db.details.showLevel = false
 EP:ApplySettings()
 check(not f.info and native.LevelFrame:GetAlpha() == 0, "disabling level hides both level presentations")
+check(f.levelText:IsShown() and f.levelText.text == "60+" and f.name.points.BOTTOMRIGHT.relative == f.levelText,
+    "level badge restores Blizzard's level and elite art beside the name")
+check(f.quest.points.LEFT and f.quest.points.LEFT.relativePoint == "RIGHT"
+    and f.raidTarget.points.RIGHT.relativePoint == "LEFT", "quest and raid markers sit on opposite sides")
+local levelAPI, classAPI, healAbsorbAPI = UnitLevel, UnitClassification, UnitGetTotalHealAbsorbs
+UnitLevel = function() return -1 end
+__fire("UNIT_LEVEL", "target")
+check(f.levelText.text == "??" and f.levelText.textColor[2] < 0.5, "skull-level units show a red ?? badge")
+UnitLevel, UnitClassification = levelAPI, function() return "rare" end
+__fire("UNIT_CLASSIFICATION_CHANGED", "target")
+check(f.levelText.text:find("^60 ") and f.levelText.text:find("R"), "rares are marked")
+UnitLevel = function() return __secret end
+__fire("UNIT_LEVEL", "target")
+check(not f.levelText:IsShown() and f.name.points.BOTTOMRIGHT.relative == f,
+    "restricted levels hide the badge and give the name full width")
+UnitLevel, UnitClassification = levelAPI, classAPI
+settings("showLevelBadge", false)
+check(not f.levelText:IsShown(), "level badge can be disabled")
+settings("showLevelBadge", true)
+check(f.levelText:IsShown(), "level badge returns when re-enabled")
+
+UnitGetTotalHealAbsorbs = function() return 30 end
+__fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "target")
+check(f.health.clipsChildren and f.absorbBar:IsShown() and f.absorbBar.value == 125
+    and f.absorbBar.maximum == UnitHealthMax("target"), "absorb shields draw on the health bar")
+check(f.healPrediction:IsShown() and f.healPrediction.value == 200, "incoming heals draw on the health bar")
+check(f.healAbsorbBar:IsShown() and f.healAbsorbBar.value == 30 and f.healAbsorbBar.reverseFill,
+    "healing absorbs eat back into the health fill")
+check(f.healPrediction.points.TOPLEFT.relative == f.health:GetStatusBarTexture()
+    and f.absorbBar.points.TOPLEFT.relative == f.healPrediction:GetStatusBarTexture(),
+    "overlays continue from the current health edge")
+__absorb = __secret
+__fire("UNIT_ABSORB_AMOUNT_CHANGED", "target")
+check(f.absorbBar:IsShown() and f.absorbBar.value == __secret, "restricted absorbs pass straight to the bar")
+__absorb = nil
+UnitGetTotalHealAbsorbs = nil
+__fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "target")
+check(not f.healAbsorbBar:IsShown(), "a missing prediction API hides only its overlay")
+settings("showPrediction", false)
+check(not f.absorbBar:IsShown() and not f.healPrediction:IsShown(), "prediction overlays can be disabled")
+settings("showPrediction", true)
+UnitGetTotalHealAbsorbs = healAbsorbAPI
 check(widget:GetAlpha() == 1 and resource:GetAlpha() == 1, "native widgets and resources retained")
 check(f.EverEdges[1].color[1] == 1, "target has bright border")
 EP:ApplyLayout()

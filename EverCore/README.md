@@ -276,6 +276,11 @@ and **Grey tapped enemies** marks enemies that cannot reward you. **Name color**
 can follow class or reaction. **Execute marker** draws a static line at a chosen
 health percentage; it never reads restricted health values.
 
+Blizzard's level, elite, rare and boss art is replaced by a **level badge** beside
+the name (difficulty-colored level, `+` elite, `R` rare, `??` boss). **Absorbs and
+incoming heals** draw shields, incoming heals and healing absorbs on the health
+bar. Quest objectives are marked to the right of the bar; raid markers stay left.
+
 Widget-only plates and soft-interact objects stay Blizzard. Health, threat and
 status events update only what they affect; native regions are rediscovered on
 skinning, structural unit events and native `OnShow`. Target, marker, roster and

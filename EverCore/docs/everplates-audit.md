@@ -32,11 +32,27 @@ assets from the reference addons are bundled.
 | 8 | Colors | Tapped enemies used their reaction color | Grey when `UnitIsTapDenied` is true (option) |
 | 9 | Target | Only a border identified the target | Optional target enlargement (resized, not scaled, so borders stay one pixel), non-target fading while a target exists, and a mouseover highlight. Restricted target comparisons are treated as unknown: no highlight, no enlargement and no fading |
 | 10 | Coverage | Widget-only plates (objectives, vehicles) and soft-interact objects were skinned as units | They stay Blizzard |
-| 11 | Options | Cast and aura choices were appended after the status indicators | Options are grouped as Coloring, Target, Size, Casts and auras, then Text and indicators |
+| 11 | Options | Cast and aura choices were appended after the status indicators | Options are grouped as Coloring, Target, Indicators, Unit styles, Size, Casts and auras, then Text and indicators |
 | 12 | Unit styles | Friendly and hostile units shared one size; elites, bosses and controlled pets could not be emphasized independently | Separate friendly/enemy, elite, boss and controlled-pet size multipliers, plus optional friendly name-only plates |
 | 13 | Focus | Only the current target received a border highlight | Focus gets the suite accent border when it is not the target; restricted focus comparisons are ignored |
 | 14 | Auras | Boss and dispellable debuffs had no priority treatment | Optional accent border uses only non-secret `isBossAura` and `dispelName` metadata exposed by the aura record; no spell-ID lists are guessed |
 | 15 | Quest objectives | Quest targets had no marker | An optional marker appears only when `C_QuestLog.IsUnitOnQuest` or `UnitIsQuestBoss` is available and returns true; missing or restricted results stay unmarked |
+| 16 | Blizzard parity | Native level, elite dragon, rare and boss skull art was suppressed; Ever only offered opt-in detail text such as "60 elite" in a separate row | A level badge (on by default) sits beside the name: level colored by difficulty, `+` elite, grey `R` rare, red `??` boss. Restricted levels hide it and give the name full width |
+| 17 | Blizzard parity | Native absorb shields and heal prediction on the health bar were suppressed; Ever only offered them as numbers | Incoming heals, absorb shields and healing absorbs draw on the health bar from the fill edge (on by default). Values pass straight to the bars, so restricted amounts still display; a missing API hides only its overlay |
+| 18 | Clarity | The quest marker and the raid marker shared the left edge and overlapped | Raid marker stays left of the bar; quest marker moved to the right |
+
+## Blizzard plate parity
+
+| Blizzard element | EverPlates |
+| --- | --- |
+| Name, health bar, reaction/class color | Ever overlay |
+| Level, elite, rare, boss skull | Ever level badge |
+| Absorb shield, heal prediction, heal absorb | Ever bar overlays |
+| Raid target icon | Ever icon |
+| Selection highlight, aggro/threat state | Target border, focus border, role-aware threat colors |
+| Buffs and debuffs | Ever aura row or native (option) |
+| Cast bar, widgets, class resources | Native, retained |
+| Health text | Shared health text formats (off by default, as Blizzard) |
 
 ## Not adopted
 
@@ -53,13 +69,6 @@ assets from the reference addons are bundled.
 - **Hardcoded crowd-control and enrage spell lists.** Aura highlighting uses
   only metadata from the API; it does not guess IDs or label unrecognized
   effects as priority.
-- **Nameplate CVars.** Stacking, visibility distance and always-show settings
-  affect Blizzard's global nameplate system, not just EverPlates. EverPlates
-  leaves them to Blizzard's Interface settings rather than overriding another
-  addon's or the player's global choices.
-- **Native cast replacement.** The native bar remains because restricted
-  interruptibility data can make replacement incomplete. Existing native casts
-  remain optional via **Show native cast bars**.
 - **Custom per-NPC colors.** This would need a stable NPC identity and a usable
   color-picker option across both settings UIs. Threat colors remain fixed
   semantic colors; nameplates can use the suite's class/reaction colors.
@@ -84,4 +93,7 @@ Regression checks in `tests/nameplates.lua` cover:
 - focus highlight, restricted focus handling, and its option
 - metadata-based aura priority, including missing and restricted metadata
 - optional quest APIs, including restricted results
+- level badge for elite, rare, boss and restricted levels, and its option
+- heal, absorb and heal-absorb overlays, including restricted and missing APIs
+- quest and raid markers on opposite sides
 - widget-only plates staying native

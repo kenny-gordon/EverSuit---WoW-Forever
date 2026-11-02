@@ -148,12 +148,21 @@ local function ApplyNameOnly(f)
     for _, edge in ipairs(f.EverEdges or {}) do edge:SetShown(not nameOnly) end
     f.missing:SetShown(not nameOnly)
     f.name:ClearAllPoints()
+    local level = f.levelText
+    local showLevel = level and not nameOnly and f.levelLabel ~= nil and f.levelLabel ~= ""
+    if level then level:SetShown(showLevel) end
     if nameOnly then
         f.name:SetPoint("CENTER", f, "CENTER", 0, 0)
     else
         local inset = EC.Px(1, f)
         f.name:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, inset)
-        f.name:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -inset, inset)
+        if showLevel then
+            level:ClearAllPoints()
+            level:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -inset, inset)
+            f.name:SetPoint("BOTTOMRIGHT", level, "BOTTOMLEFT", -EC.Px(2, f), 0)
+        else
+            f.name:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -inset, inset)
+        end
     end
     if f.detailRow then f.detailRow:SetShown(not nameOnly) end
 end
@@ -184,9 +193,28 @@ local function ApplySize(f)
     scale = math.min(2, math.max(0.5, scale))
     local width, height = (cfg.width or 110) * scale, (cfg.height or 10) * scale
     f:SetSize(EC.Px(width), EC.Px(height))
+    local inner = math.max(0, width - 2)
+    local fill = f.health.GetStatusBarTexture and f.health:GetStatusBarTexture()
+    local heal, absorb, healAbsorb = f.healPrediction, f.absorbBar, f.healAbsorbBar
+    -- Overlays continue from the health fill edge; the health bar clips overflow.
+    if fill and heal and absorb and healAbsorb then
+        local barWidth = EC.Px(inner)
+        heal:ClearAllPoints()
+        heal:SetPoint("TOPLEFT", fill, "TOPRIGHT", 0, 0)
+        heal:SetPoint("BOTTOMLEFT", fill, "BOTTOMRIGHT", 0, 0)
+        heal:SetWidth(barWidth)
+        local healFill = heal:GetStatusBarTexture() or fill
+        absorb:ClearAllPoints()
+        absorb:SetPoint("TOPLEFT", healFill, "TOPRIGHT", 0, 0)
+        absorb:SetPoint("BOTTOMLEFT", healFill, "BOTTOMRIGHT", 0, 0)
+        absorb:SetWidth(barWidth)
+        healAbsorb:ClearAllPoints()
+        healAbsorb:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
+        healAbsorb:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
+        healAbsorb:SetWidth(barWidth)
+    end
     local marker, pct = f.execute, cfg.executePercent or 0
     if marker then
-        local inner = math.max(0, width - 2)
         marker:ClearAllPoints()
         marker:SetPoint("TOPLEFT", f.health, "TOPLEFT", EC.Px(inner * pct / 100), 0)
         marker:SetPoint("BOTTOMLEFT", f.health, "BOTTOMLEFT", EC.Px(inner * pct / 100), 0)
@@ -217,6 +245,66 @@ local function UpdateExecute(f)
     if not marker then return end
     local pct = f.layoutCfg.executePercent or 0
     marker:SetShown(pct > 0 and Call(UnitCanAttack, "player", f.unit) ~= false)
+end
+
+local classificationSuffix = {elite = "+", rare = " |cffc0c0c0R|r", rareelite = "+ |cffc0c0c0R|r"}
+
+-- Replaces Blizzard's suppressed level and classification art with compact text:
+-- difficulty-colored level, "+" for elite, "R" for rare and "??" for bosses.
+local function UpdateLevel(f)
+    local text = f.levelText
+    if not text then return end
+    local label, r, g, b = "", 1, 1, 1
+    local unit = f.unit
+    if f.layoutCfg.showLevelBadge and unit then
+        local level = Call(UnitLevel, unit)
+        local classification = Call(UnitClassification, unit)
+        if type(level) ~= "number" then level = nil end
+        if classification == "worldboss" or (level and level < 0) then
+            label, r, g, b = "??", 1, 0.2, 0.2
+        elseif level and level > 0 then
+            label = tostring(level) .. (classificationSuffix[classification] or "")
+            if Call(UnitCanAttack, "player", unit) == true then
+                local color = Call(GetCreatureDifficultyColor, level) or Call(GetQuestDifficultyColor, level)
+                if type(color) == "table" then
+                    local cr, cg, cb = Safe(color.r), Safe(color.g), Safe(color.b)
+                    if type(cr) == "number" and type(cg) == "number" and type(cb) == "number" then
+                        r, g, b = cr, cg, cb
+                    end
+                end
+            end
+        end
+    end
+    f.levelLabel = label
+    text:SetText(label)
+    text:SetTextColor(r, g, b)
+    ApplyNameOnly(f)
+end
+
+local predictionAPIs = {
+    {"healPrediction", "UnitGetIncomingHeals"},
+    {"absorbBar", "UnitGetTotalAbsorbs"},
+    {"healAbsorbBar", "UnitGetTotalHealAbsorbs"},
+}
+
+-- Values go straight to the status bars, which accept restricted numbers.
+local function UpdatePrediction(f)
+    local enabled = f.layoutCfg.showPrediction and not f.nameOnly
+    local maxHP = enabled and UnitHealthMax(f.unit)
+    for _, entry in ipairs(predictionAPIs) do
+        local bar, fn = f[entry[1]], _G[entry[2]]
+        if bar then
+            local shown = false
+            if enabled and type(fn) == "function" then
+                local ok, value = UF.Try(entry[2], fn, f.unit)
+                if ok and (EC.IsSecret(value) or type(value) == "number") then
+                    shown = UF.Try("prediction range", bar.SetMinMaxValues, bar, 0, maxHP)
+                        and UF.Try("prediction value", bar.SetValue, bar, value)
+                end
+            end
+            bar:SetShown(shown and true or false)
+        end
+    end
 end
 
 local function UpdateNameColor(f)
@@ -290,13 +378,18 @@ function EP:UpdatePlate(f, scope)
         if f.details and f.details.showThreat then RefreshStatus(f) end
     elseif scope == "health" then
         UF.UpdateHealth(f)
+        UpdatePrediction(f)
         RefreshStatus(f)
     elseif scope == "status" then
         RefreshStatus(f)
+    elseif scope == "level" then
+        UpdateLevel(f)
     else
         UF.UpdateName(f)
         UF.UpdateHealth(f)
         UpdateTarget(f)
+        UpdateLevel(f)
+        UpdatePrediction(f)
         RefreshStatus(f)
         self:UpdateQuest(f)
     end
@@ -390,6 +483,7 @@ local function ApplyPlateLayout(f)
     f.health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
     EC.Media:SetFont(f.name, fontSize, "OUTLINE")
     EC.Media:SetFont(f.missing, fontSize, "OUTLINE")
+    if f.levelText then EC.Media:SetFont(f.levelText, fontSize, "OUTLINE") end
     f.missing:SetWidth(EC.Px(cfg.width - 4))
     if f.detailRow and f.info then
         f.detailRow:ClearAllPoints()
@@ -512,9 +606,28 @@ local function CreateOverlay(plate, uf)
     local quest = f.textOverlay:CreateTexture(nil, "OVERLAY")
     quest:SetTexture("Interface\\GossipFrame\\AvailableQuestIcon")
     quest:SetSize(EC.Px(12), EC.Px(12))
-    quest:SetPoint("RIGHT", f, "LEFT", -EC.Px(2), 0)
+    -- Right of the bar so it never covers the raid marker on the left.
+    quest:SetPoint("LEFT", f, "RIGHT", EC.Px(2), 0)
     quest:Hide()
     f.quest = quest
+    local levelText = f.textOverlay:CreateFontString(nil, "OVERLAY")
+    levelText:SetJustifyH("RIGHT")
+    levelText:SetWordWrap(false)
+    levelText:Hide()
+    f.levelText = levelText
+    if health.SetClipsChildren then health:SetClipsChildren(true) end
+    local function PredictionBar(r, g, b, a, reverse)
+        local bar = EC.Media:CreateStatusBar(health)
+        bar:SetStatusBarColor(r, g, b, a)
+        bar:SetMinMaxValues(0, 1)
+        bar:SetValue(0)
+        if reverse and bar.SetReverseFill then bar:SetReverseFill(true) end
+        bar:Hide()
+        return bar
+    end
+    f.healPrediction = PredictionBar(0.35, 0.9, 0.4, 0.45)
+    f.absorbBar = PredictionBar(0.85, 0.95, 1, 0.45)
+    f.healAbsorbBar = PredictionBar(0.45, 0.05, 0.1, 0.7, true)
 
     f:SetScript("OnEvent", OnEvent)
     plate.EverFrame = f
