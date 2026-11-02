@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: EverChat
-## Notes: Flat, docked chat for EverUI with timestamps, class colours, keywords, history, short channels, links and copy.
+## Notes: Flat, docked chat for EverUI with timestamps, class colors, keywords, history, short channels, links and copy.
 ## Author: Ken Gordon
-## Version: 0.1.0
+## Version: 0.1.1
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Letter_15
 

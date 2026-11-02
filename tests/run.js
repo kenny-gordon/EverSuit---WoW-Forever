@@ -5,13 +5,15 @@ const { lua, lauxlib, lualib, to_luastring } = require('fengari');
 const root = path.resolve(__dirname, '..');
 const addons = ['EverCore', 'EverFrames', 'EverHeals', 'EverPlates', 'EverTips', 'EverBags', 'EverPanel', 'EverBars', 'EverMeter', 'EverMaps', 'EverChat'];
 const sources = new Map();
+// Every addon ships in lockstep with the suite version.
+const SUITE_VERSION = '0.1.1';
 const tocMeta = {};
 let count = 0;
 for (const addon of addons) {
   const toc = fs.readFileSync(path.join(root, addon, addon + '.toc'), 'utf8');
   tocMeta[addon] = {};
   for (const match of toc.matchAll(/^## ([^:]+):\s*(.*?)\s*$/gm)) tocMeta[addon][match[1]] = match[2];
-  if (tocMeta[addon].Version !== '0.1.0') throw new Error(`${addon}.toc must declare Version 0.1.0`);
+  if (tocMeta[addon].Version !== SUITE_VERSION) throw new Error(`${addon}.toc must declare Version ${SUITE_VERSION}`);
   if (!(tocMeta[addon].Notes || '').includes('EverUI')) {
     throw new Error(`${addon}.toc must identify the addon as part of EverUI`);
   }

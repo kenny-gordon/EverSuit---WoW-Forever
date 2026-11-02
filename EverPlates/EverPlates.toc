@@ -2,7 +2,7 @@
 ## Title: EverPlates
 ## Notes: Flat nameplates with role-aware threat coloring and target emphasis for EverUI.
 ## Author: Ken Gordon
-## Version: 0.1.0
+## Version: 0.1.1
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\Ability_Hunter_SniperShot
 

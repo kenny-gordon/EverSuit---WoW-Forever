@@ -1062,7 +1062,7 @@ Optional `aliases = { "oldCommand" }` entries retain older command names.
 From the repository root, run `npm --prefix tests ci`, then
 `npm --prefix tests test`. Development dependencies are not loaded by WoW.
 The runner parses all addon Lua as Lua 5.1, validates every TOC's `Version`
-(0.1.0) and `IconTexture` metadata, and checks module combinations,
+(0.1.1, the same in every addon) and `IconTexture` metadata, and checks module combinations,
 load order, migrations, ownership, aura rendering, preview layouts, text formats,
 status/casts, native fallbacks, settings navigation and panel updates/edge
 offsets in a mocked client.

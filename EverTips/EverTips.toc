@@ -2,7 +2,7 @@
 ## Title: EverTips
 ## Notes: Flat dark tooltips with class, reaction and quality borders, target and ID lines for EverUI.
 ## Author: Ken Gordon
-## Version: 0.1.0
+## Version: 0.1.1
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_Note_01
 

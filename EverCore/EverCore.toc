@@ -2,9 +2,9 @@
 ## Title: EverCore
 ## Notes: Shared engine for EverUI: database, media, pixel helpers, the Blizzard UI cleaner, and the EverUI settings window.
 ## Author: Ken Gordon
-## Version: 0.1.0
-## SavedVariables: EverUIDB
+## Version: 0.1.1
 ## OptionalDeps: LibSharedMedia-3.0
+## SavedVariables: EverUIDB
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 
 libs\LibStub\LibStub.lua

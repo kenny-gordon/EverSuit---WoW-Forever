@@ -2,7 +2,7 @@
 ## Title: EverBags
 ## Notes: EverUI flat one-window inventory: search, sort, protected junk selling, item levels and bag bar.
 ## Author: Ken Gordon
-## Version: 0.1.0
+## Version: 0.1.1
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_Bag_08
 
