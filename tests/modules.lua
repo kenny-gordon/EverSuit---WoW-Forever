@@ -263,7 +263,7 @@ if EverBags and EverBags.ready and EverBags.window then
     Bags:Rebuild()
     local ore = window.pool[0][1]
     check(ore.EverCount:GetText() == "5" and ore.EverJunk:IsShown(), "stack counts and junk markers show")
-    check(window.free:GetText() == "6/12 free", "free slots show in the footer: " .. window.free:GetText())
+    check(window.free:GetText() == "5/10 free", "free slots show in the footer: " .. window.free:GetText())
     check(window.money:GetText() == "12g 34s 56c", "money shows in the footer: " .. tostring(window.money:GetText()))
     window.search:SetText("ore")
     check(not ore.EverDim:IsShown() and window.pool[0][2].EverDim:IsShown(), "search dims items that do not match")
@@ -282,6 +282,97 @@ if EverBags and EverBags.ready and EverBags.window then
     window.sort.scripts.OnClick(window.sort, "LeftButton")
     check(__sorted, "the sort button sorts bags")
     Bags:SetSearch("")
+
+    -- Classic-era bag 5 is the first bank bag, never part of the inventory.
+    check(#Bags.BAGS == 5 and Bags.BAGS[1] == 0 and Bags.BAGS[5] == 4, "only the backpack and equipped bags are scanned")
+    window:Show()
+    Bags:Rebuild()
+    check(window.pool[5] == nil, "bank bag slots never leak into the bag window")
+
+    -- Special bags are tinted and left out of the general free count.
+    local freeSlots = C_Container.GetContainerNumFreeSlots
+    C_Container.GetContainerNumFreeSlots = function(bag) return 1, bag == 4 and 0x0020 or 0 end
+    Bags:Rebuild()
+    local herb = window.pool[4][1]
+    check(Bags:BagKind(4).kind == "herb" and herb.EverTint:IsShown(), "profession bags are recognized and tinted")
+    check(not window.pool[3][1].EverTint:IsShown(), "general bags are not tinted")
+    check(window.free:GetText() == "4/8 free", "special bags are excluded from free slots: " .. window.free:GetText())
+    C_Container.GetContainerNumFreeSlots = freeSlots
+
+    -- Collapsing empty slots keeps one droppable slot that shows the free count.
+    Bags.db.compact, Bags.db.collapseEmpty = true, true
+    Bags:ApplySettings()
+    check(#window.slots == 1 and window.slots[1].EverCount:GetText() == "10",
+        "collapsed empty slots show one slot with the free count")
+    Bags.db.compact, Bags.db.collapseEmpty = false, false
+    Bags:ApplySettings()
+    check(#window.slots == 10, "turning collapse off restores every slot")
+
+    -- Junk selling: the button appears at merchants and sells one item per step.
+    C_Container.GetContainerItemInfo = function(bag, s)
+        if bag == 0 then return {iconFileID = 1, itemID = 2770 + s, quality = 0, stackCount = 1} end
+    end
+    Bags:Rebuild()
+    check(not window.junk:IsShown(), "the junk button stays hidden away from merchants")
+    __fire("MERCHANT_SHOW")
+    check(window.junk:IsShown(), "the junk button appears at merchants when there is junk")
+    local sold = {}
+    C_Container.UseContainerItem = function(bag, s) sold[#sold + 1] = bag * 10 + s end
+    check(Bags:SellJunk() == 2 and #sold == 1, "junk sells one item at a time")
+    check(Bags:SellJunk() == 0, "a second sale cannot start while one runs")
+    __advance()
+    __advance()
+    check(#sold == 2 and Bags.selling == nil, "every junk item is sold, then selling ends")
+    sold = {}
+    Bags:SellJunk()
+    __fire("MERCHANT_CLOSED")
+    __advance()
+    check(#sold == 1 and Bags.selling == nil and not window.junk:IsShown(), "closing the merchant stops selling")
+    check(Bags:SellJunk() == 0, "junk is only sold at a merchant")
+    C_Container.UseContainerItem = use
+    C_Container.GetContainerItemInfo = info
+
+    -- Sorting moves items, so it waits for combat to end.
+    __sorted, __inCombat = nil, true
+    check(Bags:Sort() == false and not __sorted, "sorting is blocked in combat")
+    __inCombat = false
+
+    -- Cooldown and lock events update slots in place instead of rebuilding.
+    local rebuilds, rebuild = 0, Bags.Rebuild
+    Bags.Rebuild = function(...) rebuilds = rebuilds + 1; return rebuild(...) end
+    __fire("BAG_UPDATE_COOLDOWN")
+    __fire("ITEM_LOCK_CHANGED", 0, 1)
+    __fire("INVENTORY_SEARCH_UPDATE")
+    check(rebuilds == 0, "cooldown, lock and search events do not rebuild the window")
+    __fire("BAG_UPDATE_DELAYED")
+    check(rebuilds == 1, "bag content changes rebuild the window")
+    Bags.Rebuild = rebuild
+
+    -- Hovering a bag in the bag bar highlights its slots.
+    local bagButton = window.bagBar.buttons[3]
+    bagButton.scripts.OnEnter(bagButton)
+    check(Bags.focusBag == bagButton.bag and window.pool[0][1].EverDim:IsShown()
+        and not window.pool[bagButton.bag][1].EverDim:IsShown(), "bag bar hover dims every other bag")
+    bagButton.scripts.OnLeave(bagButton)
+    check(Bags.focusBag == nil and not window.pool[0][1].EverDim:IsShown(), "leaving the bag bar clears the highlight")
+    Bags.db.bagBar = false
+    Bags:ApplySettings()
+    check(not window.bagBar:IsShown(), "the bag bar can be hidden")
+    Bags.db.bagBar = true
+    Bags:ApplySettings()
+
+    -- The keyring is optional and only exists on clients that have one.
+    local keyring = Bags.KEYRING
+    Bags.KEYRING = -2
+    Bags.db.showKeyring = true
+    Bags:ApplySettings()
+    check(window.pool[-2] and window.pool[-2][1]:IsShown() and     window.free:GetText() == "5/10 free",
+        "the keyring shows when enabled and is not counted as free space")
+    Bags.db.showKeyring = false
+    Bags:ApplySettings()
+    check(not window.pool[-2][1]:IsShown(), "the keyring hides again")
+    Bags.KEYRING = keyring
+    window:Hide()
 end
 
 if EverBars then

@@ -2,6 +2,9 @@
 -- Only Blizzard's bag windows are hidden; the bag bar and micro menu stay.
 -- Combat: compact ordering is frozen during lockdown to prevent items
 -- jumping under the player's cursor mid-fight.
+-- Events do the least work that keeps the window right: only bag contents
+-- changing reorders slots; cooldowns, locks, search and quest changes redraw
+-- the existing slots in place. A hidden window does nothing until it opens.
 local ADDON, EB = ...
 local EC = _G.EverCore
 _G.EverBags = EB
@@ -10,6 +13,13 @@ local defaults = {
     enabled       = true,
     hideBlizzard  = true,
     compact       = true,
+    collapseEmpty = false,
+    showKeyring   = false,
+    itemLevel     = true,
+    qualityBorders = true,
+    bagBar        = true,
+    autoSellJunk  = false,
+    reverseSort   = false,
     slotSize      = 36,
     spacing       = 2,
     perRow        = 10,
@@ -80,20 +90,57 @@ end
 local function RefreshVisible()
     if not (EB.window and EB.window:IsShown()) then return end
     if InCombatLockdown() and EB.layoutCfg.compact then
-        for _, s in ipairs(EB.window.slots) do EB:UpdateSlot(s) end
+        EB:UpdateSlots()
         EB:UpdateFooter()
     else
         EB:Rebuild()
     end
 end
 
+local function Visible()
+    return EB.window ~= nil and EB.window:IsShown()
+end
+
+local function RedrawSlots()
+    if Visible() then EB:UpdateSlots() end
+end
+
 EC:On("BAG_UPDATE_DELAYED", RefreshVisible)
-EC:On("BAG_UPDATE_COOLDOWN", RefreshVisible)
-EC:On("ITEM_LOCK_CHANGED", RefreshVisible)
 EC:On("PLAYER_ENTERING_WORLD", RefreshVisible)
-EC:On("INVENTORY_SEARCH_UPDATE", RefreshVisible)
+EC:On("BAG_UPDATE_COOLDOWN", function()
+    if Visible() then EB:UpdateCooldowns() end
+end)
+EC:On("ITEM_LOCK_CHANGED", function(_, bag, slot)
+    if Visible() and bag and slot then EB:UpdateBagSlot(bag, slot) end
+end)
+EC:On("INVENTORY_SEARCH_UPDATE", RedrawSlots)
+EC:On("BAG_NEW_ITEMS_UPDATED", RedrawSlots)
+EC:On("QUEST_ACCEPTED", RedrawSlots)
+EC:On("QUEST_REMOVED", RedrawSlots)
 EC:On("PLAYER_MONEY", function()
-    if EB.window and EB.window:IsShown() then EB:UpdateFooter() end
+    if Visible() then EB:UpdateMoney() end
+end)
+
+-- Item levels need item data the client may still be loading; one redraw
+-- shortly after the data arrives covers every slot that was waiting.
+EC:On("GET_ITEM_INFO_RECEIVED", function()
+    if not EB.itemInfoPending or EB.itemInfoQueued or not Visible() then return end
+    EB.itemInfoQueued = true
+    C_Timer.After(0.25, function()
+        EB.itemInfoQueued, EB.itemInfoPending = nil, nil
+        RedrawSlots()
+    end)
+end)
+
+EC:On("MERCHANT_SHOW", function()
+    EB.atMerchant = true
+    if not EB.active then return end
+    if Visible() then EB:UpdateHeader(); EB:Layout() end
+    if EB.db.autoSellJunk then EB:SellJunk(true) end
+end)
+EC:On("MERCHANT_CLOSED", function()
+    EB.atMerchant = nil
+    if Visible() then EB:UpdateHeader(); EB:Layout() end
 end)
 
 -- Deferred full rebuild after combat ends, so combat-time loot settles cleanly.
@@ -196,16 +243,8 @@ local function ResetPosition()
     EC:PrintAs("EverBags", "Position reset.")
 end
 
-function EB:Sort()
-    if C_Container and C_Container.SortBags then
-        pcall(C_Container.SortBags)
-    elseif _G.SortBags then
-        pcall(_G.SortBags)
-    else
-        EC:PrintAs("EverBags", "No sort API on this client.")
-    end
-end
 local function SortBags() EB:Sort() end
+local function SellJunk() EB:SellJunk() end
 
 -- Goes through Blizzard's toggle so its open state stays in step.
 local function ToggleWindow()
@@ -240,29 +279,37 @@ end
 
 local function Diagnostics()
     EC:PrintAs("EverBags", "Diagnostics:")
-    for bag = 0, 5 do
-        local ok, n = pcall(C_Container.GetContainerNumSlots, bag)
-        print(string.format("  bag %d: %s", bag,
-            ok and tostring(n or 0) or "unavailable"))
+    local bags = EB:Containers({ showKeyring = true })
+    for _, bag in ipairs(bags) do
+        local kind = EB:BagKind(bag)
+        print(string.format("  bag %d: %d slots%s", bag, EB.SlotCount(bag), kind and (" (" .. kind.label .. ")") or ""))
     end
-    print("  C_Container.SortBags:                " .. tostring(C_Container.SortBags ~= nil))
+    local free, total = EB:FreeSlots()
+    print(string.format("  general free: %d/%d", free, total))
+    print("  keyring container:                   " .. tostring(EB.KEYRING))
+    print("  sort API:                            " .. tostring(EB:CanSort()))
+    print("  right-to-left sort API:              " .. tostring(EB:CanReverseSort()))
+    print("  C_Container.SetItemSearch:           " .. tostring(C_Container.SetItemSearch ~= nil))
     print("  GetContainerItemQuestInfo:           " .. tostring(C_Container.GetContainerItemQuestInfo ~= nil))
-    print("  GetContainerItemCooldown:            " .. tostring(C_Container.GetContainerItemCooldown ~= nil))
-    print("  SetContainerItemNewItemByID:         " .. tostring(C_Container.SetContainerItemNewItemByID ~= nil))
+    print("  C_NewItems:                          " .. tostring(C_NewItems ~= nil))
     print("  ITEM_QUALITY_COLORS:                 " .. tostring(ITEM_QUALITY_COLORS ~= nil))
 end
 
 -- Layout changes wait for combat to end so slots never move under the cursor.
 local function ApplySettings() EB:ApplySettings() end
 
+local function CompactOff() return not (EB.db and EB.db.compact) end
+local function NoKeyring() return EB.KEYRING == nil end
+local function NoReverseSort() return not EB:CanReverseSort() end
+
 EC:RegisterModule("EverBags", {
     title    = "Bags",
     setup    = Setup,
     secure   = true,
-    conflicts = { "ElvUI", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Baganator" },
+    conflicts = { "ElvUI", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Baganator", "Combuctor", "OneBag3" },
     command  = "bags",
     shortcut = "/eb",
-    desc     = "Bagnon-style bag window with search, sort, money and compact sorting.",
+    desc     = "One-window inventory with search, sort, junk selling, item levels, bag bar and compact sorting.",
     order    = 50,
     isReady  = function() return EB.db ~= nil end,
     notReady = "Not ready.",
@@ -276,6 +323,7 @@ EC:RegisterModule("EverBags", {
         { name = "lock",         desc = "end the move preview", run = function() SetUnlocked(false) end },
         { name = "reset",        desc = "reset position to default", run = ResetPosition },
         { name = "sort",         desc = "sort all bags", run = SortBags },
+        { name = "selljunk",     desc = "sell poor-quality items at the open merchant", run = SellJunk },
         { name = "compact",      desc = "toggle one-bag compression", run = ToggleCompact },
         { name = "hideblizzard", desc = "toggle hiding Blizzard bags", run = ToggleHideBlizzard },
         { name = "diag",         desc = "print bag slot counts and API availability", run = Diagnostics },
@@ -289,6 +337,12 @@ EC:RegisterModule("EverBags", {
         { type = "toggle", key = "compact", label = "One-bag compression",
           desc = "Shows items first and empty slots last, as one combined bag.",
           apply = ApplySettings },
+        { type = "toggle", key = "collapseEmpty", label = "Collapse empty slots",
+          desc = "Shows one empty slot per bag type with a free count. Dropping an item on it fills that slot.",
+          disabled = CompactOff, disabledReason = "Needs one-bag compression.", apply = ApplySettings },
+        { type = "toggle", key = "showKeyring", label = "Show keyring",
+          desc = "Adds the keyring's slots after your bags.",
+          hidden = NoKeyring, apply = ApplySettings },
         { type = "buttons", buttons = {
             { label = "Open bags", func = ToggleWindow },
             { label = "Sort", func = SortBags },
@@ -297,6 +351,28 @@ EC:RegisterModule("EverBags", {
             { label = "Reset position", width = 170, confirm = "Click again to reset position",
               desc = "Returns the bag window to its default position. Layout and other settings are unchanged.",
               func = ResetPosition },
+        } },
+        { type = "header", label = "Items" },
+        { type = "toggle", key = "itemLevel", label = "Item level on gear",
+          desc = "Shows the item level of weapons and armor in the slot corner, colored by quality.",
+          apply = ApplySettings },
+        { type = "toggle", key = "qualityBorders", label = "Quality borders",
+          desc = "Colors slot borders by item quality (uncommon and better, and junk). Quest items always use a gold border.",
+          apply = ApplySettings },
+        { type = "toggle", key = "bagBar", label = "Bag bar",
+          desc = "Shows your equipped bags in the footer. Hover a bag to highlight its slots; drag to swap bags outside combat.",
+          apply = ApplySettings },
+        { type = "subheader", label = "Merchants and sorting" },
+        { type = "toggle", key = "autoSellJunk", label = "Sell junk automatically",
+          desc = "Sells every poor-quality item when you open a merchant. A Junk button is always shown at merchants." },
+        { type = "toggle", key = "reverseSort", label = "Sort right to left",
+          desc = "Sorting fills the last bag first, leaving the backpack for new loot.",
+          hidden = NoReverseSort },
+        { type = "buttons", buttons = {
+            { label = "Sell junk", func = SellJunk,
+              desc = "Sells poor-quality items to the open merchant.",
+              disabled = function() return not EB.atMerchant end,
+              disabledReason = "Open a merchant first." },
         } },
         { type = "header", label = "Layout" },
         { type = "range", key = "perRow", label = "Slots per row", min = 4, max = 24,

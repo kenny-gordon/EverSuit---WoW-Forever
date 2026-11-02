@@ -1,9 +1,11 @@
 -- EverBags: the single merged bag window, Bagnon-style.
--- All player bags (0..5, including the reagent bag) flow into one grid,
--- perRow slots wide. When db.compact is on, filled slots pack to the front
--- and empty slots trail. Slots are pooled per (bag, slot) so each button
+-- Every equipped bag (and the keyring, when shown) flows into one grid,
+-- perRow slots wide. When compact is on, filled slots pack to the front and
+-- empty slots trail; collapseEmpty folds the empties into one slot per bag
+-- type with a free count. Slots are pooled per (bag, slot) so each button
 -- keeps its bag parent and ID; only its position changes.
--- Header: title, item search, sort and close. Footer: free slots and money.
+-- Header: title, item search, junk (at merchants), sort and close.
+-- Footer: bag bar (hover highlights a bag), free general slots and money.
 local ADDON, EB = ...
 local EC = _G.EverCore
 local Px = EC.Px
@@ -11,46 +13,205 @@ local UI = EC.UI
 
 local WINDOW_BG     = EC.Skin.colors.window
 local WINDOW_BORDER = EC.Skin.colors.border
+local EMPTY_BAG     = { 0.15, 0.15, 0.15, 1 }
 local HEADER, FOOTER, PAD = 26, 20, 6
-local MIN_WIDTH = 210
+local MIN_WIDTH, BAG_BUTTON = 210, 14
+local BACKPACK_ICON = "Interface\\Buttons\\Button-Backpack-Up"
+local EMPTY_BAG_ICON = "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag"
 
-EB.BAGS = { 0, 1, 2, 3, 4, 5 }
-
-local function Money()
-    local copper = GetMoney and GetMoney() or 0
+local function FormatMoney(copper)
     if GetMoneyString then
         local ok, text = pcall(GetMoneyString, copper, true)
         if ok and text then return text end
     end
     return string.format("%dg %ds %dc", math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100)
 end
+EB.FormatMoney = FormatMoney
+
+local function Money()
+    return FormatMoney(GetMoney and GetMoney() or 0)
+end
+
+-- Free and total slots in general-purpose bags; special bags are listed in the tooltip.
+function EB:FreeSlots()
+    local free, total = 0, 0
+    for _, bag in ipairs(EB.BAGS) do
+        local n = EB.SlotCount(bag)
+        if n > 0 and not EB:BagKind(bag) then
+            local ok, nf = pcall(C_Container.GetContainerNumFreeSlots, bag)
+            total = total + n
+            free = free + (ok and tonumber(nf) or 0)
+        end
+    end
+    return free, total
+end
+
+---------------------------------------------------------------------------
+-- Footer and header state
+---------------------------------------------------------------------------
+-- Widest content the header and footer need, so text never overlaps.
+local function MinWidth(f)
+    local header = f.title:GetStringWidth() + UI.Snap(70) + f.sort:GetWidth() + f.close:GetWidth() + Px(36)
+    if f.junk:IsShown() then header = header + f.junk:GetWidth() + Px(4) end
+    local footer = f.free:GetStringWidth() + f.money:GetStringWidth() + Px(32)
+    if f.bagBar:IsShown() then footer = footer + f.bagBar:GetWidth() + Px(6) end
+    return math.max(Px(MIN_WIDTH), header, footer)
+end
 
 function EB:UpdateFooter()
     local f = EB.window
     if not f then return end
-    local free, total = 0, 0
-    for _, bag in ipairs(EB.BAGS) do
-        local okN, n = pcall(C_Container.GetContainerNumSlots, bag)
-        if okN and n then total = total + n end
-        local okF, nf = pcall(C_Container.GetContainerNumFreeSlots, bag)
-        if okF and nf then free = free + nf end
-    end
+    local free, total = EB:FreeSlots()
     f.free:SetText(string.format("%d/%d free", free, total))
     f.money:SetText(Money())
+    if f:GetWidth() < MinWidth(f) then EB:Layout() end
 end
 
+function EB:UpdateMoney()
+    local f = EB.window
+    if not f then return end
+    f.money:SetText(Money())
+    if f:GetWidth() < MinWidth(f) then EB:Layout() end
+end
+
+local function FooterTooltip(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    GameTooltip:SetText("Bag space", 1, 1, 1)
+    for _, bag in ipairs(EB:Containers(EB.layoutCfg)) do
+        local n = EB.SlotCount(bag)
+        if n > 0 then
+            local ok, nf = pcall(C_Container.GetContainerNumFreeSlots, bag)
+            local kind = EB:BagKind(bag)
+            local name = EB:BagName(bag) .. (kind and (" (" .. kind.label .. ")") or "")
+            GameTooltip:AddDoubleLine(name, string.format("%d/%d free", ok and tonumber(nf) or 0, n),
+                0.8, 0.8, 0.8, 1, 1, 1)
+        end
+    end
+    GameTooltip:Show()
+end
+
+-- The junk button appears only at a merchant while there is something to sell.
+function EB:UpdateHeader()
+    local f = EB.window
+    if not f then return end
+    local junk = EB.atMerchant and EB:CountJunk() > 0
+    f.junk:SetShown(junk and true or false)
+    f.sort:SetEnabled(EB:CanSort())
+    f.search:ClearAllPoints()
+    f.search:SetPoint("LEFT", f.title, "RIGHT", Px(8), 0)
+    f.search:SetPoint("RIGHT", junk and f.junk or f.sort, "LEFT", -Px(6), 0)
+end
+
+---------------------------------------------------------------------------
+-- Search and bag focus
+---------------------------------------------------------------------------
 function EB:SetSearch(text)
     text = text or ""
     EB.searchText = text
     EB.nativeSearch = C_Container and C_Container.SetItemSearch ~= nil
     if EB.nativeSearch then pcall(C_Container.SetItemSearch, text) end
-    if EB.window and EB.window:IsShown() then
-        for _, s in ipairs(EB.window.slots) do
-            if s:IsShown() then EB:UpdateSlot(s) end
-        end
+    if EB.window and EB.window:IsShown() then EB:UpdateSlots() end
+end
+
+-- Highlights one bag's slots (bag bar hover); nil clears the highlight.
+function EB:FocusBag(bag)
+    EB.focusBag = bag
+    if not EB.window then return end
+    for _, s in ipairs(EB.window.slots) do EB:UpdateDim(s) end
+end
+
+---------------------------------------------------------------------------
+-- Bag bar
+---------------------------------------------------------------------------
+local function BagButtonClick(self)
+    if InCombatLockdown() then
+        EC:PrintAs("EverBags", "Bags can be swapped after combat.")
+        return
+    end
+    local inv = EB:InventorySlot(self.bag)
+    if not inv then return end
+    if CursorHasItem and CursorHasItem() then
+        if PutItemInBag then pcall(PutItemInBag, inv) end
+    elseif PickupBagFromSlot then
+        pcall(PickupBagFromSlot, inv)
     end
 end
 
+local function BagButtonEnter(self)
+    EB:FocusBag(self.bag)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    local n = EB.SlotCount(self.bag)
+    if n == 0 and self.bag ~= 0 then
+        GameTooltip:SetText(EQUIP_CONTAINER or "Empty bag slot", 1, 1, 1)
+        GameTooltip:AddLine("Drop a bag here to equip it.", 0.8, 0.8, 0.8, true)
+    else
+        local kind = EB:BagKind(self.bag)
+        GameTooltip:SetText(EB:BagName(self.bag), 1, 1, 1)
+        local ok, nf = pcall(C_Container.GetContainerNumFreeSlots, self.bag)
+        GameTooltip:AddLine(string.format("%d/%d free%s", ok and tonumber(nf) or 0, n,
+            kind and (" - " .. kind.label) or ""), 0.8, 0.8, 0.8)
+        if self.bag ~= 0 then
+            GameTooltip:AddLine("Drag to swap bags outside combat.", 0.6, 0.6, 0.6, true)
+        end
+    end
+    GameTooltip:Show()
+end
+
+local function BagButtonLeave()
+    EB:FocusBag(nil)
+    GameTooltip:Hide()
+end
+
+local function CreateBagBar(f)
+    local bar = CreateFrame("Frame", nil, f)
+    bar.buttons = {}
+    local size, gap = Px(BAG_BUTTON), Px(2)
+    for i, bag in ipairs(EB.BAGS) do
+        local b = CreateFrame("Button", nil, bar)
+        b.bag = bag
+        b:SetSize(size, size)
+        b:SetPoint("LEFT", bar, "LEFT", (i - 1) * (size + gap), 0)
+        EC.Skin.Flat(b, EC.Skin.colors.surface, EMPTY_BAG)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", Px(1), -Px(1))
+        b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -Px(1), Px(1))
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b:RegisterForClicks("LeftButtonUp")
+        b:RegisterForDrag("LeftButton")
+        b:SetScript("OnClick", BagButtonClick)
+        b:SetScript("OnDragStart", BagButtonClick)
+        b:SetScript("OnReceiveDrag", BagButtonClick)
+        b:SetScript("OnEnter", BagButtonEnter)
+        b:SetScript("OnLeave", BagButtonLeave)
+        bar.buttons[i] = b
+    end
+    bar:SetSize(#EB.BAGS * size + math.max(#EB.BAGS - 1, 0) * gap, size)
+    return bar
+end
+
+function EB:UpdateBagBar()
+    local f = EB.window
+    if not f then return end
+    f.bagBar:SetShown(EB.layoutCfg.bagBar ~= false)
+    for _, b in ipairs(f.bagBar.buttons) do
+        local texture
+        if b.bag == 0 then
+            texture = BACKPACK_ICON
+        else
+            local inv = EB:InventorySlot(b.bag)
+            if inv and GetInventoryItemTexture then texture = GetInventoryItemTexture("player", inv) end
+        end
+        b.icon:SetTexture(texture or EMPTY_BAG_ICON)
+        b.icon:SetDesaturated(texture == nil)
+        local kind = EB:BagKind(b.bag)
+        if kind and not kind.border then kind.border = { kind.color[1], kind.color[2], kind.color[3], 1 } end
+        EC.Skin.Flat(b, EC.Skin.colors.surface, kind and kind.border or EMPTY_BAG)
+    end
+end
+
+---------------------------------------------------------------------------
+-- Window
+---------------------------------------------------------------------------
 function EB:CreateWindow()
     local db = EB.layoutCfg
     local f = CreateFrame("Frame", "EverBagsFrame", UIParent)
@@ -82,11 +243,15 @@ function EB:CreateWindow()
             EC:PrintAs("EverBags", "Combat started; the dragged position was not saved.")
         end
     end)
-    f:SetScript("OnShow", function() EB:UpdateFooter() end)
+    f:SetScript("OnShow", function()
+        EB:UpdateHeader()
+        EB:UpdateFooter()
+    end)
     f:SetScript("OnHide", function(self)
         if self.dragging then self:GetScript("OnDragStop")(self) end
         if self.search:GetText() ~= "" then self.search:SetText("") end
         self.search:ClearFocus()
+        if EB.focusBag then EB:FocusBag(nil) end
         if EB.OnWindowHidden then EB:OnWindowHidden() end
     end)
 
@@ -106,28 +271,48 @@ function EB:CreateWindow()
 
     local sort = UI.Button(f, "Sort", 42, 18, function() EB:Sort() end)
     sort:SetPoint("RIGHT", close, "LEFT", -Px(4), 0)
-    UI.Tooltip(sort, "Sort bags", "Runs Blizzard's bag cleanup.")
+    UI.Tooltip(sort, "Sort bags", function()
+        if EB:CanSort() then return "Runs Blizzard's bag cleanup. Not available in combat." end
+        return "This client has no bag sorting."
+    end)
+
+    local junk = UI.Button(f, "Junk", 44, 18, function() EB:SellJunk() end)
+    junk:SetPoint("RIGHT", sort, "LEFT", -Px(4), 0)
+    junk:Hide()
+    UI.Tooltip(junk, "Sell junk", function()
+        return string.format("Sells %d poor-quality item%s to this merchant.",
+            EB:CountJunk(), EB:CountJunk() == 1 and "" or "s")
+    end)
 
     local search = UI.EditBox(f, 100, 18, "Search")
     search:SetPoint("LEFT", title, "RIGHT", Px(8), 0)
     search:SetPoint("RIGHT", sort, "LEFT", -Px(6), 0)
     search:HookScript("OnTextChanged", function(self) EB:SetSearch(self:GetText()) end)
     search:SetScript("OnEnterPressed", search.ClearFocus)
+    UI.Tooltip(search, "Search", "Type part of an item name. Matching items stay lit; the rest dim.")
 
     local grid = CreateFrame("Frame", nil, f)
     grid:SetPoint("TOPLEFT", f, "TOPLEFT", Px(PAD), -Px(HEADER))
 
+    f.bagBar = CreateBagBar(f)
+
     local free = UI.Text(f, "", 11, UI.colors.muted)
-    free:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", Px(8), Px(6))
     local money = UI.Text(f, "", 11)
     money:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -Px(8), Px(6))
     money:SetJustifyH("RIGHT")
 
+    -- Fontstrings take no mouse input; this covers the free count for its tooltip.
+    local freeHit = CreateFrame("Frame", nil, f)
+    freeHit:SetAllPoints(free)
+    freeHit:EnableMouse(true)
+    freeHit:SetScript("OnEnter", FooterTooltip)
+    freeHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
     f.grid = grid
     f.slots = {}
     f.pool = {}
-    f.title, f.close, f.sort, f.search = title, close, sort, search
-    f.free, f.money = free, money
+    f.title, f.close, f.sort, f.junk, f.search = title, close, sort, junk, search
+    f.free, f.freeHit, f.money = free, freeHit, money
     return f
 end
 
@@ -152,18 +337,29 @@ function EB:Layout()
     local f = EB.window
     local header = math.max(Px(HEADER), f.title:GetStringHeight() + Px(14),
         f.close:GetHeight() + Px(4), f.search:GetHeight() + Px(8))
-    local footer = math.max(Px(FOOTER), f.money:GetStringHeight() + Px(12))
-    local minWidth = math.max(Px(MIN_WIDTH), f.title:GetStringWidth() + UI.Snap(70)
-        + f.sort:GetWidth() + f.close:GetWidth() + Px(36))
+    local barShown = f.bagBar:IsShown()
+    local footer = math.max(Px(FOOTER), f.money:GetStringHeight() + Px(12),
+        barShown and f.bagBar:GetHeight() + Px(8) or 0)
+    local minWidth = MinWidth(f)
+
+    f.bagBar:ClearAllPoints()
+    f.bagBar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", Px(PAD), Px(4))
+    f.free:ClearAllPoints()
+    if barShown then
+        f.free:SetPoint("LEFT", f.bagBar, "RIGHT", Px(6), 0)
+    else
+        f.free:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", Px(8), Px(6))
+    end
+
     f.grid:ClearAllPoints()
     f.grid:SetPoint("TOPLEFT", f, "TOPLEFT", Px(PAD), -header)
     local perRow = db.perRow or 10
     local size = Px(db.slotSize or 36)
     local sp = Px(db.spacing or 2)
-    local slots = EB.window.slots
-    local n = EB.window.grid.slotCount or 0
+    local slots = f.slots
+    local n = f.grid.slotCount or 0
     if n == 0 then
-        EB.window:SetSize(minWidth, header + footer + Px(PAD))
+        f:SetSize(minWidth, header + footer + Px(PAD))
         return
     end
     local rows = math.ceil(n / perRow)
@@ -173,15 +369,13 @@ function EB:Layout()
         local col = (i - 1) % perRow
         local row = math.floor((i - 1) / perRow)
         s:ClearAllPoints()
-        s:SetPoint("TOPLEFT", EB.window.grid, "TOPLEFT",
-            col * (size + sp), -row * (size + sp))
+        s:SetPoint("TOPLEFT", f.grid, "TOPLEFT", col * (size + sp), -row * (size + sp))
     end
 
     local gridW = perRow * size + (perRow - 1) * sp
-    local gridH = rows   * size + (rows   - 1) * sp
-    EB.window.grid:SetSize(gridW, gridH)
-    EB.window:SetSize(math.max(gridW + Px(PAD * 2), minWidth),
-        gridH + header + footer + Px(PAD))
+    local gridH = rows * size + (rows - 1) * sp
+    f.grid:SetSize(gridW, gridH)
+    f:SetSize(math.max(gridW + Px(PAD * 2), minWidth), gridH + header + footer + Px(PAD))
 end
 
 function EB:Slot(bag, slot)
@@ -195,46 +389,81 @@ function EB:Slot(bag, slot)
     return s
 end
 
-function EB:Rebuild()
-    if not EB.window then return end
-    local db = EB.layoutCfg
-
-    local all, filled, empty = {}, {}, {}
-    for _, bag in ipairs(EB.BAGS) do
-        local ok, n = pcall(C_Container.GetContainerNumSlots, bag)
-        n = ok and n or 0
-        for slot = 1, n do
-            local s = EB:Slot(bag, slot)
-            all[#all + 1] = s
-            local info = C_Container.GetContainerItemInfo(bag, slot)
-            if info and info.iconFileID then
-                filled[#filled + 1] = s
+-- Places records in display order: bag order, or items first when compact.
+local function VisualOrder(records, cfg)
+    if not cfg.compact then return records end
+    local visual, empties = {}, {}
+    for _, r in ipairs(records) do
+        if r.info then visual[#visual + 1] = r else empties[#empties + 1] = r end
+    end
+    if cfg.collapseEmpty then
+        -- One empty slot per bag type; dropping an item on it fills that slot.
+        local first = {}
+        for _, r in ipairs(empties) do
+            local key = r.kind or false
+            local lead = first[key]
+            if lead then
+                lead.button.everCollapsed = lead.button.everCollapsed + 1
             else
-                empty[#empty + 1] = s
+                first[key] = r
+                r.button.everCollapsed = 1
+                visual[#visual + 1] = r
             end
         end
-        -- Bags that shrank or were removed leave stale buttons behind.
-        for slot, s in pairs(EB.window.pool[bag] or {}) do
-            if slot > n then s:Hide() end
-        end
+    else
+        for _, r in ipairs(empties) do visual[#visual + 1] = r end
     end
+    return visual
+end
 
-    local visual = all
-    if db.compact then
-        visual = {}
-        for _, s in ipairs(filled) do visual[#visual + 1] = s end
-        for _, s in ipairs(empty)  do visual[#visual + 1] = s end
+function EB:Rebuild()
+    local f = EB.window
+    if not f then return end
+    local cfg = EB.layoutCfg
+
+    local scan = EB:Scan(cfg)
+    for _, r in ipairs(scan.records) do
+        r.button = EB:Slot(r.bag, r.slot)
+        r.button.everCollapsed = nil
+        EB:SetSlotKind(r.button, r.kind)
     end
+    local visual = VisualOrder(scan.records, cfg)
 
-    local slots = EB.window.slots
+    local slots, shown = f.slots, {}
     for i = #slots, 1, -1 do slots[i] = nil end
-    for i, s in ipairs(visual) do
-        slots[i] = s
-        s:Show()
-        EB:UpdateSlot(s)
+    for i, r in ipairs(visual) do
+        slots[i] = r.button
+        shown[r.button] = true
+        r.button:Show()
+        EB:UpdateSlot(r.button, r.info, true)
     end
-    EB.window.grid.slotCount = #visual
+    -- Removed bags, shrunk bags, the hidden keyring and collapsed empties.
+    EB:EachPooled(function(s) if not shown[s] then s:Hide() end end)
+    f.grid.slotCount = #visual
 
+    EB:UpdateBagBar()
+    EB:UpdateHeader()
     EB:Layout()
     EB:UpdateFooter()
+end
+
+-- Redraws the displayed slots in place, without reordering them.
+function EB:UpdateSlots()
+    local f = EB.window
+    if not f then return end
+    for _, s in ipairs(f.slots) do EB:UpdateSlot(s) end
+    EB:UpdateHeader()
+end
+
+function EB:UpdateCooldowns()
+    local f = EB.window
+    if not f then return end
+    for _, s in ipairs(f.slots) do EB:UpdateCooldown(s) end
+end
+
+-- Refreshes the slot for one (bag, slot) after its lock state changes.
+function EB:UpdateBagSlot(bag, slot)
+    local f = EB.window
+    local s = f and f.pool[bag] and f.pool[bag][slot]
+    if s and s:IsShown() then EB:UpdateSlot(s) end
 end

@@ -377,7 +377,7 @@ EverBags is a one-window bag view in the style of
 [Bagnon](https://github.com/Jaliborc/BagBrother) and
 [AdiBags](https://github.com/AdiAddons/AdiBags). It opens near the top-left of
 the screen by default. A flat header holds the title, item search, a Sort button and Close.
-A footer shows free/total slots and your money.
+A footer shows the bag bar, free/total slots and your money.
 
 - **Always movable outside combat:** drag the title or window background;
   no unlock is needed. The saved position survives closing and reopening bags
@@ -400,9 +400,26 @@ A footer shows free/total slots and your money.
   item-type words work), otherwise matches item names. Non-matching slots are
   dimmed; the search clears when the window closes.
 - **Compression:** filled slots come first and empty slots last, frozen during
-  combat so items never move under the cursor.
-- **Only the bag windows are replaced.** The bag bar and micro menu stay native;
-  EverBars can fade them.
+  combat so items never move under the cursor. *Collapse empty slots* shrinks
+  the empties to one slot per bag type that shows the free count.
+- **Classic bag model:** only the backpack and equipped bags (0–4) are shown;
+  on classic-era clients ID 5 is the first bank bag. Quivers, ammo pouches, soul
+  bags and profession bags get a faint tint and are left out of the free count,
+  like Bagnon and AdiBags. The keyring can be added from the options.
+- **Item cues:** item level on weapons and armor, quality borders (optional),
+  gold borders on quest items, junk coins and new-item glows.
+- **Bag bar in the footer:** hover a bag to highlight its slots; click or drag to
+  swap bags outside combat. It can be hidden.
+- **Junk selling:** a Junk button appears at merchants when you carry
+  poor-quality items. It sells one item at a time and stops if the merchant
+  closes or combat starts. *Sell junk automatically* is off by default.
+- **Sorting:** uses Blizzard's cleanup, is blocked in combat, and can fill
+  bags right to left on clients that support it.
+- **Only the bag windows are replaced.** The native bag bar and micro menu stay;
+  EverBars can fade them. The bank still uses Blizzard's window.
+
+See [docs/everbags-audit.md](docs/everbags-audit.md) for the review and research
+behind these features.
 
 ## EverPanel
 EverPanel is an independent EverCore-dependent information bar, written for the

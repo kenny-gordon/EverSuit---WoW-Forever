@@ -1,11 +1,13 @@
 ## Interface: 16001
 ## Title: EverBags
-## Notes: Flat single-matrix bag replacement for the Ever Suite.
+## Notes: Flat one-window inventory for the Ever Suite: search, sort, junk selling, item levels and bag bar.
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_Bag_08
 
+Bags.lua
 Slot.lua
 Container.lua
+Actions.lua
 Core.lua

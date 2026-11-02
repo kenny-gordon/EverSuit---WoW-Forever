@@ -24,8 +24,14 @@ local DEFAULT_QUALITY = {
     [7] = { 0.00, 0.80, 1.00 }, -- heirloom
 }
 
-local EMPTY_BORDER = { 0.15, 0.15, 0.15, 1 }
-local SLOT_BG      = EC.Skin.colors.surface
+-- Border colors are stable tables so the skin keeps one binding per color.
+local EMPTY_BORDER  = { 0.15, 0.15, 0.15, 1 }
+local COMMON_BORDER = { 0.32, 0.32, 0.32, 1 }
+local QUEST_BORDER  = { 1.00, 0.82, 0.00, 1 }
+local SLOT_BG       = EC.Skin.colors.surface
+local TINT_ALPHA    = 0.22
+
+local qualityBorders = {}
 
 local function QualityColor(q)
     local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
@@ -34,6 +40,17 @@ local function QualityColor(q)
     if c then return c[1], c[2], c[3] end
     return 0.62, 0.62, 0.62
 end
+EB.QualityColor = QualityColor
+
+local function QualityBorder(q)
+    local border = qualityBorders[q]
+    if not border then
+        local r, g, b = QualityColor(q)
+        border = { r, g, b, 1 }
+        qualityBorders[q] = border
+    end
+    return border
+end
 
 local function FormatCount(n)
     if n >= 1e6 then return string.format("%.1fm", n / 1e6) end
@@ -41,7 +58,54 @@ local function FormatCount(n)
     return tostring(n)
 end
 
+local function SetBorder(s, border)
+    if s.everBorder == border then return end
+    s.everBorder = border
+    EC.Skin.Flat(s, SLOT_BG, border)
+end
+
+---------------------------------------------------------------------------
+-- Item level for equippable gear. Cached per link; a miss means the client
+-- has not loaded the item yet and GET_ITEM_INFO_RECEIVED will follow.
+---------------------------------------------------------------------------
+local ItemInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+local DetailedLevel = (C_Item and C_Item.GetDetailedItemLevelInfo) or _G.GetDetailedItemLevelInfo
+local ItemInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+local GEAR_CLASSES = { [2] = true, [4] = true } -- weapon, armor
+local NO_LEVEL_SLOTS = { INVTYPE_BODY = true, INVTYPE_TABARD = true, INVTYPE_BAG = true, INVTYPE_QUIVER = true }
+local levelCache = {}
+
+function EB:ItemLevel(info)
+    local link = info.hyperlink
+    if not link or not ItemInfoInstant then return nil end
+    local cached = levelCache[link]
+    if cached ~= nil then return cached or nil end
+    local ok, _, _, _, equipLoc, _, classID = pcall(ItemInfoInstant, info.itemID or link)
+    if not ok or not GEAR_CLASSES[classID] or not equipLoc or equipLoc == "" or NO_LEVEL_SLOTS[equipLoc] then
+        levelCache[link] = false
+        return nil
+    end
+    local level
+    if DetailedLevel then
+        local okLevel, value = pcall(DetailedLevel, link)
+        if okLevel then level = value end
+    end
+    if not level and ItemInfo then
+        local okInfo, _, _, _, value = pcall(ItemInfo, link)
+        if okInfo then level = value end
+    end
+    level = tonumber(level)
+    if not level then
+        EB.itemInfoPending = true
+        return nil
+    end
+    levelCache[link] = level > 1 and level or false
+    return levelCache[link] or nil
+end
+
+---------------------------------------------------------------------------
 -- Fallback handlers for clients without the item button template.
+---------------------------------------------------------------------------
 local function FallbackClick(self, button)
     if not self.everBag then return end
     if button == "LeftButton" then
@@ -67,9 +131,12 @@ local function FallbackEnter(self)
     GameTooltip:Show()
 end
 
--- Hovering clears Blizzard's "new" flag; mirror that on our glow.
+-- Hovering clears the "new" flag, as Blizzard's bags do.
 local function ClearNew(self)
     if self.EverNew then self.EverNew:Hide() end
+    if self.everBag and C_NewItems and C_NewItems.RemoveNewItem then
+        pcall(C_NewItems.RemoveNewItem, self.everBag, self.everSlot)
+    end
 end
 
 -- Hides the template's own art while leaving its handlers and children intact.
@@ -82,12 +149,13 @@ local function FadeTemplate(s)
     end
 end
 
--- Size and count font follow the saved settings; called again on live changes.
+-- Size and fonts follow the saved settings; called again on live changes.
 function EB:StyleSlot(s, cfg)
     local size = Px(cfg.slotSize or 36)
     s:SetSize(size, size)
     s.everCfg = cfg
     EC.Media:SetFont(s.EverCount, cfg.fontSize or 11, "OUTLINE")
+    EC.Media:SetFont(s.EverLevel, math.max(6, (cfg.fontSize or 11) - 1), "OUTLINE")
 end
 
 -- Each bag gets an ID-carrying parent so the template resolves its bag.
@@ -124,7 +192,12 @@ function EB:CreateSlot(grid, bag, slot, cfg)
         s:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
 
-    EC.Skin.Flat(s, SLOT_BG, EMPTY_BORDER)
+    SetBorder(s, EMPTY_BORDER)
+
+    -- Special bags (quiver, soul, herb...) tint the slot background.
+    s.EverTint = s:CreateTexture(nil, "BACKGROUND", nil, -7)
+    s.EverTint:SetAllPoints(s)
+    s.EverTint:Hide()
 
     s.EverIcon = s:CreateTexture(nil, "ARTWORK")
     s.EverIcon:SetPoint("TOPLEFT",     s, "TOPLEFT",     Px(1), -Px(1))
@@ -145,6 +218,10 @@ function EB:CreateSlot(grid, bag, slot, cfg)
     s.EverCount = top:CreateFontString(nil, "OVERLAY")
     s.EverCount:SetPoint("BOTTOMRIGHT", s, "BOTTOMRIGHT", -Px(3), Px(2))
     s.EverCount:SetJustifyH("RIGHT")
+
+    s.EverLevel = top:CreateFontString(nil, "OVERLAY")
+    s.EverLevel:SetPoint("BOTTOMLEFT", s, "BOTTOMLEFT", Px(3), Px(2))
+    s.EverLevel:SetJustifyH("LEFT")
 
     s.EverNew = top:CreateTexture(nil, "OVERLAY")
     s.EverNew:SetTexture("Interface\\Buttons\\UI-NewItemGlow")
@@ -177,29 +254,84 @@ function EB:CreateSlot(grid, bag, slot, cfg)
     return s
 end
 
+-- Applies the bag type tint; kind is nil for general-purpose bags.
+function EB:SetSlotKind(s, kind)
+    s.everKind = kind
+    if kind then
+        local c = kind.color
+        s.EverTint:SetColorTexture(c[1], c[2], c[3], TINT_ALPHA)
+        s.EverTint:Show()
+    else
+        s.EverTint:Hide()
+    end
+end
+
+local function Searching()
+    return EB.searchText ~= nil and EB.searchText ~= ""
+end
+
 local function MatchesSearch(info)
-    local text = EB.searchText
-    if not text or text == "" then return true end
+    if not Searching() then return true end
     -- Blizzard's own search (SetItemSearch) understands item types and slots.
     if EB.nativeSearch then return not info.isFiltered end
+    local text = EB.searchText
     local name = info.itemName or (info.hyperlink and info.hyperlink:match("%[(.-)%]"))
     return name ~= nil and name:lower():find(text:lower(), 1, true) ~= nil
 end
 
-function EB:UpdateSlot(s)
-    local bag, bagSlot = s.everBag, s.everSlot
+-- Dimmed when the search excludes it or another bag is highlighted in the bag bar.
+function EB:UpdateDim(s)
+    local info = s.everInfo
+    local dim = EB.focusBag ~= nil and s.everBag ~= EB.focusBag
+    if not dim then
+        if info then dim = not MatchesSearch(info) else dim = Searching() end
+    end
+    s.EverDim:SetShown(dim)
+end
 
-    local info = C_Container.GetContainerItemInfo(bag, bagSlot)
-    if not info or not info.iconFileID then
+function EB:UpdateCooldown(s)
+    local ok, start, duration = pcall(C_Container.GetContainerItemCooldown, s.everBag, s.everSlot)
+    if ok and s.everItemID and start and duration and start > 0 and duration > 0 then
+        s.EverCooldown:SetCooldown(start, duration)
+    else
+        s.EverCooldown:Clear()
+    end
+end
+
+local function UpdateQuest(s, bag, slot)
+    s.EverQuest:Hide()
+    if not C_Container.GetContainerItemQuestInfo then return false end
+    local ok, qi = pcall(C_Container.GetContainerItemQuestInfo, bag, slot)
+    if not ok or type(qi) ~= "table" or not (qi.isQuestItem or qi.questID) then return false end
+    if qi.questID and not qi.isActive then
+        s.EverQuest:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew")
+    else
+        s.EverQuest:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-Alert")
+    end
+    s.EverQuest:Show()
+    return true
+end
+
+-- Redraws one slot. Pass info from a fresh scan to skip the item lookup;
+-- known = true means a nil info is authoritative (the slot is empty).
+function EB:UpdateSlot(s, info, known)
+    local bag, bagSlot = s.everBag, s.everSlot
+    local cfg = EB.layoutCfg or s.everCfg or {}
+    if not known then info = EB:GetItemInfo(bag, bagSlot) end
+    s.everInfo = info
+
+    if not info then
+        s.everItemID = nil
         s.EverIcon:SetTexture(nil)
-        s.EverCount:SetText("")
+        s.EverIcon:SetDesaturated(false)
+        s.EverCount:SetText(s.everCollapsed and tostring(s.everCollapsed) or "")
+        s.EverLevel:SetText("")
         s.EverNew:Hide()
         s.EverQuest:Hide()
         s.EverJunk:Hide()
-        s.EverDim:SetShown(EB.searchText ~= nil and EB.searchText ~= "")
         s.EverCooldown:Clear()
-        s.everItemID = nil
-        EC.Skin.Flat(s, SLOT_BG, EMPTY_BORDER)
+        SetBorder(s, EMPTY_BORDER)
+        EB:UpdateDim(s)
         return
     end
 
@@ -213,35 +345,32 @@ function EB:UpdateSlot(s)
         s.EverCount:SetText("")
     end
 
+    local quality = info.quality or 1
+    local level = cfg.itemLevel ~= false and quality > 0 and EB:ItemLevel(info) or nil
+    if level then
+        s.EverLevel:SetText(tostring(level))
+        s.EverLevel:SetTextColor(QualityColor(quality))
+    else
+        s.EverLevel:SetText("")
+    end
+
     local isNew = info.isNewItem
     if C_NewItems and C_NewItems.IsNewItem then
         local ok, value = pcall(C_NewItems.IsNewItem, bag, bagSlot)
         if ok then isNew = value end
     end
     s.EverNew:SetShown(isNew and true or false)
-    s.EverJunk:SetShown(info.quality == 0 and not info.hasNoValue)
-    s.EverDim:SetShown(not MatchesSearch(info))
+    s.EverJunk:SetShown(quality == 0 and not info.hasNoValue)
 
-    local qr, qg, qb = QualityColor(info.quality or 1)
-    EC.Skin.Flat(s, SLOT_BG, { qr, qg, qb, 1 })
-
-    s.EverQuest:Hide()
-    if C_Container.GetContainerItemQuestInfo then
-        local qi = C_Container.GetContainerItemQuestInfo(bag, bagSlot)
-        if qi and (qi.isQuestItem or qi.questID) then
-            if qi.questID and not qi.isActive then
-                s.EverQuest:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew")
-            else
-                s.EverQuest:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-Alert")
-            end
-            s.EverQuest:Show()
-        end
-    end
-
-    local start, duration = C_Container.GetContainerItemCooldown(bag, bagSlot)
-    if start and duration and start > 0 and duration > 0 then
-        s.EverCooldown:SetCooldown(start, duration)
+    local quest = UpdateQuest(s, bag, bagSlot)
+    if quest then
+        SetBorder(s, QUEST_BORDER)
+    elseif cfg.qualityBorders == false or quality == 1 then
+        SetBorder(s, COMMON_BORDER)
     else
-        s.EverCooldown:Clear()
+        SetBorder(s, QualityBorder(quality))
     end
+
+    EB:UpdateDim(s)
+    EB:UpdateCooldown(s)
 end
