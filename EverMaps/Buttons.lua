@@ -47,7 +47,6 @@ local function IsOtherAddonButton(child, name)
         if lower:find(word:lower(), 1, true) then return false end
     end
     if not (lower:find("minimap", 1, true) or lower:find("button", 1, true)) then return false end
-    if child.IsProtected and child:IsProtected() then return false end
     local w, h = child:GetWidth(), child:GetHeight()
     if type(w) ~= "number" or type(h) ~= "number" or w < 16 or w > 40 or h < 16 or h > 40 then return false end
     return true
@@ -55,6 +54,7 @@ end
 
 function EM.IsCollectable(child)
     if type(child) ~= "table" or child.EverMapsCollected or not child.GetName then return false end
+    if child.IsProtected and child:IsProtected() then return false end
     local name = child:GetName()
     if type(name) ~= "string" then return false end
     if IsLibDBIcon(name) then return true end

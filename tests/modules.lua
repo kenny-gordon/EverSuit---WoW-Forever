@@ -472,6 +472,16 @@ if EverMaps then
         check(EM.zone.text:GetText() == "Stormwind City", "zone text is shown")
         check(MinimapZoomIn:IsShown() == false, "zoom buttons are hidden")
         check(#EM.collected == 1, "minimap addon buttons are collected")
+        MinimapZoomIn:SetShown(true)
+        check(not MinimapZoomIn:IsShown(), "native SetShown cannot bypass suppression")
+        EC.Options:SetOption("EverMaps", "hideZoom", false)
+        check(MinimapZoomIn:IsShown(), "native visibility requests are restored when suppression ends")
+        MinimapZoomIn:Hide()
+        EC.Options:SetOption("EverMaps", "hideZoom", true)
+        EC.Options:SetOption("EverMaps", "hideZoom", false)
+        check(not MinimapZoomIn:IsShown(), "native hidden state is preserved after suppression")
+        MinimapZoomIn:Show()
+        EC.Options:SetOption("EverMaps", "hideZoom", true)
         Minimap.scripts.OnMouseWheel(Minimap, 1)
         check(Minimap.zoom == 3, "the mouse wheel zooms the minimap")
         EC.Options:SetOption("EverMaps", "square", false)
@@ -555,6 +565,84 @@ if EverMaps then
         EC.Options:SetOption("EverMaps", "autoZoom", 10)
         Minimap:SetZoom(2)
         __advance()
+
+        local protectedIcon = CreateFrame("Button", "LibDBIcon10_Protected", Minimap)
+        function protectedIcon:IsProtected() return true end
+        check(not EM.IsCollectable(protectedIcon), "protected LibDBIcon buttons are never adopted")
+
+        local collectOther = EM.db.collectOther
+        local genericButton = CreateFrame("Button", "TestMinimapButton", Minimap)
+        genericButton:SetSize(24, 24)
+        local mapPin = CreateFrame("Button", "TomTomMinimapButton", Minimap)
+        mapPin:SetSize(24, 24)
+        EM.db.collectOther = false
+        check(not EM.IsCollectable(genericButton), "other addon buttons are opt-in")
+        EM.db.collectOther = true
+        check(EM.IsCollectable(genericButton) and not EM.IsCollectable(mapPin),
+            "opt-in collection skips map pins")
+        EM.db.collectOther = collectOther
+
+        local alpha = CreateFrame("Button", "LibDBIcon10_Alpha", Minimap)
+        alpha:SetSize(24, 24)
+        local zulu = CreateFrame("Button", "LibDBIcon10_Zulu", Minimap)
+        zulu:SetSize(24, 24)
+        EM:CollectButtons()
+        check(EM.collected[1] == alpha and EM.collected[#EM.collected] == zulu,
+            "collected buttons are sorted by frame name")
+        check(alpha:GetWidth() == 26 and EM.shownButtons == 3, "flat drawer buttons fit the grid")
+        alpha:Hide()
+        local _, _, relPoint, x = EM.collected[2]:GetPoint(1)
+        check(EM.shownButtons == 2 and relPoint == "TOPLEFT" and x > 0,
+            "hidden buttons leave no gaps in the drawer")
+        local listedDrawer = false
+        for _, name in ipairs(UISpecialFrames) do listedDrawer = listedDrawer or name == "EverMapsDrawer" end
+        check(listedDrawer, "Escape is registered to close the drawer")
+        EM.toggle.scripts.OnClick(EM.toggle)
+        check(EM.drawer:IsShown() and EM.toggle.text:GetText() == "-", "drawer toggle shows and updates its label")
+        EM.toggle.scripts.OnClick(EM.toggle)
+        check(not EM.drawer:IsShown() and EM.toggle.text:GetText() == "+", "drawer toggle hides and updates its label")
+
+        local nativeWidth, nativeHeight = Minimap:GetWidth(), Minimap:GetHeight()
+        EC.Options:SetOption("EverMaps", "customSize", true)
+        EC.Options:SetOption("EverMaps", "size", 200)
+        check(Minimap:GetWidth() == 200 and Minimap:GetHeight() == 200, "custom map size applies")
+        Minimap:SetSize(150, 160)
+        EM:Apply()
+        check(Minimap:GetWidth() == 200 and Minimap:GetHeight() == 200, "custom size is reapplied after a client resize")
+        EC.Options:SetOption("EverMaps", "customSize", false)
+        check(Minimap:GetWidth() == nativeWidth and Minimap:GetHeight() == nativeHeight,
+            "disabling custom size restores the prior map size")
+        local savedCustomSize, savedSize = EM.db.customSize, EM.db.size
+        EM.db.customSize, EM.db.size = nil, 0
+        EM.NormalizeSize(EM.db)
+        check(not EM.db.customSize and EM.db.size == EM.DEFAULT_SIZE, "legacy client-size setting migrates without enabling custom size")
+        EM.db.customSize, EM.db.size = nil, 220
+        EM.NormalizeSize(EM.db)
+        check(EM.db.customSize and EM.db.size == 220, "legacy custom size migrates as enabled")
+        EM.db.customSize, EM.db.size = savedCustomSize, savedSize
+
+        EC.Options:SetOption("EverMaps", "coords", true)
+        EC.Options:SetOption("EverMaps", "coordsPrecision", 0)
+        EM:UpdateCoords()
+        check(EM.coords.text:GetText() == "50, 25", "coordinates support zero decimals")
+        EC.Options:SetOption("EverMaps", "coordsPrecision", 2)
+        EM:UpdateCoords()
+        check(EM.coords.text:GetText() == "50.00, 25.00", "coordinates support two decimals")
+        EC.Options:SetOption("EverMaps", "coords", false)
+        EC.Options:SetOption("EverMaps", "coordsPrecision", 1)
+
+        local getInstanceInfo, getDifficultyInfo = GetInstanceInfo, GetDifficultyInfo
+        GetInstanceInfo = function() return "Test Raid", "raid", 15, "Heroic", 40, nil, nil, nil, 25 end
+        GetDifficultyInfo = function() return "Heroic", 2, false, false, true, false end
+        local difficultyText = EM.DifficultyInfo()
+        check(difficultyText == "25H", "difficulty badge uses instance size and heroic mode")
+        GetInstanceInfo, GetDifficultyInfo = getInstanceInfo, getDifficultyInfo
+
+        __timers = {}
+        local zoom = Minimap:GetZoom()
+        EM.RefreshRender()
+        check(Minimap:GetZoom() == zoom and #__timers == 0,
+            "internal render refresh preserves zoom without scheduling auto zoom-out")
     end
 end
 

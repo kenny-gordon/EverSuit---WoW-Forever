@@ -74,20 +74,27 @@ assets from the reference addons are bundled.
 
 ## Verification
 
-Regression checks in `tests/modules.lua` (EverMaps block) cover, besides the
-existing shape, clutter, text, click, mail, ping and zoom checks:
+The `EverMaps` block in `tests/modules.lua` verifies the square mask and shape
+provider restore, border and zone label, wheel zoom, clutter visibility,
+world-map and zone-tooltip actions, coordinate display/precision, click
+actions, mail anchoring/restoration, ping labels, clock visibility, and
+auto-zoom behavior. Additional regressions cover:
 
-- restore following native `Show`, `Hide` and `SetShown` calls made while hidden
-- the custom size switch, slider availability, client resets and legacy migration
-- auto zoom-out ignoring internal refreshes
-- coordinate precision, the native readout and pausing while hidden
-- the flat difficulty badge, heroic marking, restricted and missing data, and its option
-- restricted ping comparisons and combat-blocked click menus
-- the mail anchor surviving a native re-layout, and the day/night option
-- drawer order, gap-free layout, grid sizing, Escape and toggle state
-- opt-in collection of other buttons that skips map pins
-- yielding to HidingBar and resuming afterwards
+- native `SetShown` requests while a zoom control is suppressed, plus keeping
+  a native hidden state after suppression ends
+- protected LibDBIcon rejection; opt-in generic-button eligibility and
+  map-pin exclusion
+- deterministic drawer sorting, flat button sizing, gap-free layout for hidden
+  buttons, Escape registration, and toggle label/show state
+- custom size application, reapplication after a client resize, restoration
+  after disabling, and migration from the legacy size setting
+- coordinate precision at 0 and 2 decimals
+- heroic instance-size formatting (`25H`)
+- internal render refresh preserving zoom without starting the auto-zoom timer
 
-Not verifiable in the mocked client: the Forever frame names above, Hybrid
-minimap areas, LibDBIcon's creation callback and protected-frame behaviour in
-combat need an in-game check on the current Forever build.
+The mocked client does not yet cover the native coordinate-frame suppression
+and hidden-map polling, difficulty badge UI/secret-value cases, combat click
+guard, mail re-layout hook, HybridMinimap mask, day/night indicator, LibDBIcon
+creation callback, or yielding to another collector. Verify those behaviors
+in-game on the current Forever build; the exact Blizzard frame names and
+protected-frame rules are also client-version-dependent.
