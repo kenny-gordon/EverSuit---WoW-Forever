@@ -346,8 +346,13 @@ layout changes apply live (after combat for unit frames and healing grids).
 Grid spacing reserves the configured aura
 footprint; nameplate auras sit above the name rather than covering native casts.
 
-These are read-only icons with native aura tooltips. Blizzard's main player
-buff/debuff controls remain available, including buff cancellation. Private
+These are read-only icons with native aura tooltips. EverFrames replaces
+Blizzard's top-right BuffFrame/DebuffFrame with two secure aura headers
+(Options > EverFrames > Player auras): buffs (including weapon enchants) and
+debuffs, with right-click cancellation, icon size, icons per row, max rows,
+growth direction, sort and duration text. Both are movable ("EverFrames -
+buffs"/"EverFrames - debuffs"); header changes made in combat apply after
+combat. Turning the feature or EverFrames off restores Blizzard's frames. Private
 auras and information withheld by the client are not reconstructed. Restricted
 durations use native duration objects where available, never addon arithmetic.
 Missing aura APIs are reported and native nameplate auras are retained/restored

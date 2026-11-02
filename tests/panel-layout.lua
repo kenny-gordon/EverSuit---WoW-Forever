@@ -19,7 +19,8 @@ __advance()
 local inset = panel.frame:GetHeight() + 4
 near(layout.top, inset, "top reservation equals rendered panel height plus padding")
 near(y(MinimapCluster), -inset, "minimap clears top bar")
-near(y(BuffFrame), -8 - inset, "buffs clear top bar")
+-- A BuffFrame replaced by EverFrames sits under the cleaner's unscaled hidden parent.
+near(y(BuffFrame), -8 - inset * UIParent:GetEffectiveScale() / BuffFrame:GetEffectiveScale(), "buffs clear top bar")
 local tracker = CreateFrame("Frame", "ObjectiveTrackerFrame", UIParent)
 tracker:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -10, -80)
 __fire("ADDON_LOADED", "Blizzard_ObjectiveTracker")

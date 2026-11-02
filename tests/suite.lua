@@ -158,7 +158,12 @@ if EC.Auras:IsSupported() then
 else
     check(row == nil and EC.Auras:GetHeight(cfg) == 0, "missing aura API leaves original layout intact")
 end
-check(not BuffFrame.EverKilled and not DebuffFrame.EverKilled, "native player buff and debuff controls are retained")
+local auraHolder = EverFrames and EverFrames.playerAuras and EverFrames.playerAuras.holders.buffs
+if auraHolder and auraHolder:IsShown() then
+    check(BuffFrame.EverKilled and DebuffFrame.EverKilled, "EverFrames player auras replace native buff and debuff frames")
+else
+    check(not BuffFrame.EverKilled and not DebuffFrame.EverKilled, "native player buff and debuff controls are retained")
+end
 if EverPlates then
     local plate = CreateFrame("Frame", nil, UIParent)
     plate.UnitFrame = {

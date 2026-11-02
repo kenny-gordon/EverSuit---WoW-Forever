@@ -48,13 +48,16 @@ local unitNames = {}
 for group in pairs(unitGroups) do
     for _, name in ipairs(C.groups[group]) do unitNames[name] = true end
 end
+-- Player buff frames also keep UNIT_AURA so a restored BuffFrame is current.
+local keepEvents = {}
+for _, name in ipairs(C.groups.buffs) do keepEvents[name] = true end
 
 local function Kill(frame, name)
     if not frame or frame.EverKilled then return true end
     local ok, err = pcall(function()
         originals[frame] = { parent = frame:GetParent(), shown = frame:IsShown() }
         -- Unit events must remain registered so a native fallback still updates.
-        if not unitNames[name] and frame.UnregisterAllEvents then frame:UnregisterAllEvents() end
+        if not unitNames[name] and not keepEvents[name] and frame.UnregisterAllEvents then frame:UnregisterAllEvents() end
         frame:SetParent(hidden)
         if not unitNames[name] then frame:Hide() end
     end)

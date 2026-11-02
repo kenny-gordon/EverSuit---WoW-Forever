@@ -21,7 +21,13 @@ for (const addon of addons) {
   if (!/^Interface\\Icons\\\w+$/.test(tocMeta[addon].IconTexture || '')) {
     throw new Error(`${addon}.toc must declare an Interface\\Icons IconTexture`);
   }
-  const files = toc.split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#'));
+  const entries = toc.split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#'));
+  // XML templates are client-only; the mock simulates what they declare.
+  for (const file of entries.filter(f => /\.xml$/i.test(f))) {
+    const xml = fs.readFileSync(path.join(root, addon, ...file.split('\\')), 'utf8');
+    if (!/<Ui\b[\s\S]*<\/Ui>\s*$/.test(xml)) throw new Error(`${addon}\\${file} must be a complete <Ui> document`);
+  }
+  const files = entries.filter(f => !/\.xml$/i.test(f));
   sources.set(addon, files.map(file => {
     const text = fs.readFileSync(path.join(root, addon, ...file.split('\\')), 'utf8');
     parser.parse(text, { luaVersion: '5.1' });
@@ -73,6 +79,7 @@ const scenarios = [
       end
     ` },
   { name: 'Mover lifecycle', addons, ui: true, only: ['movers.lua'] },
+  { name: 'EverFrames player auras', addons, ui: true, only: ['player-auras.lua'] },
   { name: 'Full suite', addons },
   { name: 'EverPanel functionality regressions', addons: ['EverCore', 'EverPanel'], ui: true,
     only: ['interop.lua', 'panel.lua'] },

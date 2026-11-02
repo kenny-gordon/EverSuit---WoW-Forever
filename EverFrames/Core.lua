@@ -28,6 +28,11 @@ local defaults = {
     -- Blizzard's class resources (combo points, runes, holy power, chi,
     -- essence, soul shards, arcane charges) and totems follow the Ever player frame.
     classResources = { enabled = true, position = "above" },
+    -- Player buffs/debuffs (PlayerAuras.lua) left of the minimap; TOP anchors clear EverPanel's top bar.
+    playerAuras = { enabled = true, size = 32, perRow = 12, maxRows = 2, growth = "left", sort = "time",
+                    showDuration = true,
+                    buffs   = { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -230, y = -10 },
+                    debuffs = { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -230, y = -120 } },
 }
 
 local singles = { "player", "pet", "target", "targettarget", "focus", "focustarget" }
@@ -279,6 +284,7 @@ local function ApplyNow(scope)
         if not scope or scope == GROUPS[key].db then ApplyGroup(key) end
     end
     if not scope or scope == "extras" then EF:ApplyExtras() end
+    if not scope or scope == "playerAuras" then EF:ApplyPlayerAuras() end
     EF:ApplyBarClearance()
 end
 
@@ -385,6 +391,7 @@ local function ResetPositions()
         reset(EF.db[k], defaults[k], g and g.container)
     end
     reset(EF.db.castbar, defaults.castbar, EF.castOwner)
+    EF:ResetPlayerAuraPositions(defaults.playerAuras)
     EF:ApplyBarClearance()
     EC:PrintAs("EverFrames", "Positions reset.")
 end
@@ -486,6 +493,7 @@ local function BuildOptions()
         opt.apply = extras
         list[#list + 1] = opt
     end
+    EF:AppendPlayerAuraOptions(list, defaults.playerAuras)
     for _, unit in ipairs({ "player", "target", "targettarget", "pet", "focus", "focustarget" }) do
         SizeOptions(list, FRAME_LABELS[unit], "frames." .. unit, defaults.frames[unit])
     end

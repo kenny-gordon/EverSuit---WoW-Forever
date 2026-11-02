@@ -1,0 +1,18 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.blizzard.com/wow/ui/ ..\FrameXML\UI.xsd">
+    <!-- Child button for EverFrames' SecureAuraHeaderTemplate headers (PlayerAuras.lua).
+         Right-click runs the secure "cancelaura" action, which cancels the buff at the
+         header-assigned "index" or the weapon enchant in "target-slot". -->
+    <Button name="EverFramesAuraTemplate" inherits="SecureActionButtonTemplate" virtual="true">
+        <Size x="32" y="32"/>
+        <Attributes>
+            <Attribute name="type2" value="cancelaura"/>
+            <Attribute name="useparent-unit" type="boolean" value="true"/>
+        </Attributes>
+        <Scripts>
+            <OnLoad>
+                self:RegisterForClicks("RightButtonUp", "RightButtonDown")
+            </OnLoad>
+        </Scripts>
+    </Button>
+</Ui>

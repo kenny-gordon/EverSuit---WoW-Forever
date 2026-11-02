@@ -233,7 +233,72 @@ local function new(kind, name, parent, template)
 end
 local function protected(frame)
     if __secureVisibility then return end
-    assert(not (__inCombat and frame.template and frame.template:find("Secure")), "protected frame changed in combat")
+    assert(not (__inCombat and ((frame.template and frame.template:find("Secure")) or frame.secureChild)),
+        "protected frame changed in combat")
+end
+-- SecureAuraHeaderTemplate: the header (not addon code) creates, places and shows one
+-- child per aura on attribute changes, OnShow and UNIT_AURA, also during combat.
+local function asHeader(fn, ...)
+    local previous = __secureVisibility
+    __secureVisibility = true
+    fn(...)
+    __secureVisibility = previous
+end
+local function setChildAttribute(child, key, value)
+    child.attributes[key] = value
+    if child.scripts.OnAttributeChanged then child.scripts.OnAttributeChanged(child, key, value) end
+end
+local function headerChild(header, key, template)
+    local child = header.attributes[key]
+    if child then return child end
+    asHeader(function()
+        child = CreateFrame("Button", nil, header, template)
+        child.secureChild = true
+        child:SetSize(32, 32)
+    end)
+    setChildAttribute(header, key, child)
+    return child
+end
+function __updateAuraHeader(header)
+    local a = header.attributes
+    if header.updatingAuras or not header:IsVisible() or not a.unit or not a.filter or not a.template then return end
+    header.updatingAuras = true
+    __auraHeaderUpdates = (__auraHeaderUpdates or 0) + 1
+    local list = {}
+    if a.includeWeapons and __weaponEnchant then list[1] = {slot = 16} end
+    for index in ipairs(__auras[a.filter:match("^(%u+)")] or {}) do list[#list + 1] = {index = index} end
+    local wrap, max = a.wrapAfter or #list, (a.wrapAfter or #list) * (a.maxWraps or 1)
+    local used = {}
+    for i, entry in ipairs(list) do
+        if i > max then break end
+        local key = entry.slot and "tempEnchant1" or "child" .. (i - (a.includeWeapons and __weaponEnchant and 1 or 0))
+        local child = headerChild(header, key, entry.slot and (a.weaponTemplate or a.template) or a.template)
+        used[child] = true
+        local col, row = (i - 1) % wrap, math.floor((i - 1) / wrap)
+        asHeader(function()
+            child:SetID(entry.index or 0)
+            child:ClearAllPoints()
+            child:SetPoint(a.point or "TOPRIGHT", header, a.point or "TOPRIGHT",
+                col * (a.xOffset or 0) + row * (a.wrapXOffset or 0), col * (a.yOffset or 0) + row * (a.wrapYOffset or 0))
+            child:Show()
+        end)
+        if entry.slot then setChildAttribute(child, "target-slot", entry.slot)
+        else setChildAttribute(child, "filter", a.filter); setChildAttribute(child, "index", entry.index) end
+    end
+    for key, child in pairs(a) do
+        if type(key) == "string" and (key:find("^child%d") or key:find("^tempEnchant%d")) and not used[child] then
+            asHeader(child.Hide, child)
+        end
+    end
+    header.updatingAuras = nil
+end
+local function auraHeader(header)
+    header:RegisterUnitEvent("UNIT_AURA", "player")
+    header.scripts.OnEvent = function(self) __updateAuraHeader(self) end
+    header.scripts.OnShow = function(self) __updateAuraHeader(self) end
+    header.scripts.OnAttributeChanged = function(self, key)
+        if not (key:find("^child%d") or key:find("^tempEnchant%d")) then __updateAuraHeader(self) end
+    end
 end
 function CreateFrame(kind, name, parent, template)
     if template and template:find("Secure") then
@@ -242,6 +307,7 @@ function CreateFrame(kind, name, parent, template)
     end
     local f = new(kind, name, parent, template)
     __frames[#__frames + 1] = f
+    if template == "SecureAuraHeaderTemplate" then auraHeader(f) end
     if template and __templates and __templates[template] then __templates[template](f) end
     return f
 end
@@ -366,7 +432,11 @@ function M:Enable() self:SetEnabled(true) end
 function M:Disable() self:SetEnabled(false) end
 function M:SetAlpha(alpha) self.alpha = alpha end
 function M:GetAlpha() return self.alpha or 1 end
-function M:SetAttribute(key, value) protected(self); self.attributes[key] = value end
+function M:SetAttribute(key, value)
+    protected(self)
+    self.attributes[key] = value
+    if self.scripts.OnAttributeChanged then self.scripts.OnAttributeChanged(self, key, value) end
+end
 function M:GetAttribute(key) return self.attributes[key] end
 function M:RegisterEvent(event) self.events[event] = true end
 function M:RegisterUnitEvent(event, unit) self.events[event], self.unitEvents[event] = true, unit end
