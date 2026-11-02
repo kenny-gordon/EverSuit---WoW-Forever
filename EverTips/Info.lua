@@ -26,6 +26,13 @@ local function AddOnce(tt, key, text, r, g, b)
     return true
 end
 
+function ET:RestoreNameColor(tt)
+    local saved = tt and tt.EverTipsNameColor
+    if not saved then return end
+    if saved.line and saved.line.SetTextColor then saved.line:SetTextColor(unpack(saved.color)) end
+    tt.EverTipsNameColor = nil
+end
+
 local function AddID(tt, label, id)
     id = EC.SafeNumber(id)
     if not id or not ET.db.showIDs then return false end
@@ -64,6 +71,7 @@ end
 
 function ET:OnUnitTooltip(tt, data)
     if not Enabled(tt) then return end
+    self:RestoreNameColor(tt)
     local unit = self:GetTooltipUnit(tt)
     if self:HideForCombat(tt, unit) then return end
     local db, changed = self.db, false
@@ -73,14 +81,28 @@ function ET:OnUnitTooltip(tt, data)
         if r and isClass and db.classNames then
             local name = tt.GetName and tt:GetName()
             local line = name and _G[name .. "TextLeft1"]
-            if line then line:SetTextColor(r, g, b) end
+            if line then
+                local color = { 1, 1, 1, 1 }
+                if line.GetTextColor then
+                    local ok, cr, cg, cb, ca = pcall(line.GetTextColor, line)
+                    if ok then color = { cr, cg, cb, ca or 1 } end
+                end
+                tt.EverTipsNameColor = { line = line, color = color }
+                line:SetTextColor(r, g, b)
+            end
         end
         if db.showTarget and AddTarget(tt, unit) then changed = true end
     end
+
     local guid = data and data.guid
     if not EC.SafeString(guid) and unit and UnitGUID then guid = UnitGUID(unit) end
     if AddID(tt, "NPC ID", ET.NPCID(guid)) then changed = true end
     if changed then Relayout(tt) end
+end
+
+function ET:RestoreAllNameColors()
+    for _, name in ipairs(self.tooltipNames or {}) do self:RestoreNameColor(_G[name]) end
+    for tt in pairs(self.discovered or {}) do self:RestoreNameColor(tt) end
 end
 
 local function Quality(item)

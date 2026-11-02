@@ -34,6 +34,11 @@ ET.tooltipNames = {
 }
 local known = {}
 for _, name in ipairs(ET.tooltipNames) do known[name] = true end
+local addonOnly = {
+    LibDBIconTooltip = true,
+    AceGUITooltip = true,
+    AceConfigDialogTooltip = true,
+}
 
 -- Tooltips discovered through Blizzard's shared backdrop style (addon tooltips).
 ET.discovered = setmetatable({}, { __mode = "k" })
@@ -50,6 +55,11 @@ local ARROWS = { "TopArrow", "BottomArrow", "Arrow" }
 local function IsKnown(tt)
     local name = tt.GetName and tt:GetName()
     return name and known[name] and _G[name] == tt
+end
+
+local function IsBlizzardTooltip(tt)
+    local name = tt.GetName and tt:GetName()
+    return name and known[name] and not addonOnly[name] and _G[name] == tt
 end
 
 -- Records Blizzard's own look once so the skin can be removed live.
@@ -112,7 +122,7 @@ local function PaintBorder(tt)
 end
 
 local function ApplyScale(tt)
-    if not IsKnown(tt) or not tt.SetScale then return end
+    if not IsBlizzardTooltip(tt) or not tt.SetScale then return end
     local scale = ET.db and EC.SafeNumber(ET.db.scale, 1) or 1
     if tt:GetScale() ~= scale then tt:SetScale(scale) end
     tt.EverTipsScaled = true
@@ -165,11 +175,12 @@ end
 -- Content is rebuilt after a clear; drop its border and appended-line markers.
 local function Cleared(tt)
     if tt.EverTipsAdded then wipe(tt.EverTipsAdded) end
+    if ET.RestoreNameColor then ET:RestoreNameColor(tt) end
     ET:ResetBorder(tt)
 end
 
 function ET:SkinTooltip(tt)
-    if not tt or tt:IsForbidden() then return false end
+    if not tt or tt:IsForbidden() or tt.IsEmbedded then return false end
     EC.Appearance:SetOwner(tt, "EverTips")
     tt.EverTipsActive = true
     Refresh(tt)
@@ -199,6 +210,7 @@ end
 
 function ET:UnskinTooltip(tt)
     if not tt or not tt.EverTipsActive or tt:IsForbidden() then return false end
+    if self.RestoreNameColor then self:RestoreNameColor(tt) end
     tt.EverTipsActive = nil
     tt.EverTipsBorderColor = nil
     SetSkinShown(tt, false)
@@ -224,7 +236,13 @@ function ET:SkinAll()
     local n = 0
     for _, name in ipairs(self.tooltipNames) do
         local tt = _G[name]
-        if tt and self:SkinTooltip(tt) then n = n + 1 end
+        if tt then
+            if not addonOnly[name] or (self.db and self.db.skinAddonTooltips) then
+                if self:SkinTooltip(tt) then n = n + 1 end
+            else
+                self:UnskinTooltip(tt)
+            end
+        end
     end
     local addons = self.db and self.db.skinAddonTooltips
     for tt in pairs(self.discovered) do

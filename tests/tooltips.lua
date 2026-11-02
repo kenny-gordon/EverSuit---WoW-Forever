@@ -143,17 +143,27 @@ local embeddedChild = tooltip("SomeChildTooltip")
 embeddedChild.IsEmbedded = true
 SharedTooltip_SetBackdropStyle(embeddedChild, {})
 check(not embedded.EverTipsActive and not embeddedChild.EverTipsActive, "embedded tooltips stay native")
+local knownEmbedded = tooltip("EmbeddedItemTooltip")
+knownEmbedded.IsEmbedded = true
+check(not ET:SkinTooltip(knownEmbedded), "known embedded tooltips stay native")
 set("skinAddonTooltips", false)
 check(not addonTip.EverTipsActive and addonTip.NineSlice:IsShown(), "addon tooltip option releases discovered tooltips")
 SharedTooltip_SetBackdropStyle(addonTip, {})
 check(not addonTip.EverTipsActive, "addon tooltips are not rediscovered while the option is off")
 set("skinAddonTooltips", true)
 styled(addonTip, "addon tooltip option restyles discovered tooltips")
+local aceTip = tooltip("AceGUITooltip")
+set("skinAddonTooltips", false)
+check(not aceTip.EverTipsActive, "addon tooltip option skips known Ace tooltips")
+set("skinAddonTooltips", true)
+styled(aceTip, "known Ace tooltips are styled when enabled")
 
 -- Scale applies to Blizzard tooltips only and is restored.
 set("scale", 1.2)
 check(GameTooltip:GetScale() == 1.2 and tt:GetScale() == 1.2, "scale applies to Blizzard tooltips")
-check(addonTip:GetScale() == 1, "addon tooltips keep their own scale")
+check(addonTip:GetScale() == 1 and aceTip:GetScale() == 1, "addon tooltips keep their own scale")
+check(math.abs(tt.EverEdges[1].height * tt:GetEffectiveScale() - 768 / 1440) < 0.001,
+    "scaled tooltip borders stay one physical pixel wide")
 enabled(false)
 check(GameTooltip:GetScale() == 1 and tt:GetScale() == 1, "disabling restores native scale")
 enabled(true)
@@ -163,13 +173,45 @@ set("scale", 1)
 check(GameTooltipHeaderText.fontSize == ET.db.headerFontSize and GameTooltipText.fontSize == ET.db.fontSize
     and ET.db.headerFontSize > ET.db.fontSize, "tooltip titles have their own size")
 
+-- Older clients use tooltip scripts instead of TooltipDataProcessor.
+local realHasScript, realProcessor, realEnum = GameTooltip.HasScript, TooltipDataProcessor, Enum
+GameTooltip.HasScript = function(_, script)
+    return script == "OnTooltipSetUnit" or script == "OnTooltipSetItem" or script == "OnTooltipSetSpell"
+end
+TooltipDataProcessor, Enum = nil, nil
+ET.dataHooked, ET.scriptHooked = nil, nil
+ET:InstallInfoHooks()
+check(type(GameTooltip.scripts.OnTooltipSetUnit) == "function", "legacy unit tooltip hook is installed")
+GameTooltip.tooltipUnit = "player"
+cleared(GameTooltip)
+GameTooltip.scripts.OnTooltipSetUnit(GameTooltip)
+check(same(edgeColor(GameTooltip), RAID_CLASS_COLORS.MAGE.r, RAID_CLASS_COLORS.MAGE.g,
+    RAID_CLASS_COLORS.MAGE.b), "legacy unit hook styles the tooltip")
+GameTooltip.HasScript = realHasScript
+TooltipDataProcessor, Enum = realProcessor, realEnum
+
 -- Tooltip data post-calls.
 local posts = {}
 TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) posts[kind] = fn end }
 Enum.TooltipDataType = { Item = 0, Spell = 1, Unit = 2, UnitAura = 7 }
 ET:InstallInfoHooks()
 check(posts[0] and posts[1] and posts[2] and posts[7], "post-calls registered for units, items, spells and auras")
+local realIsSecretTable = _G.issecrettable
+local restrictedData = setmetatable({}, {
+    __index = function(_, key)
+        if key == "secret" then return false end
+        error("restricted tooltip data was indexed")
+    end,
+})
+_G.issecrettable = function(value) return value == restrictedData end
+GameTooltip.tooltipUnit = nil
+cleared(GameTooltip)
+posts[2](GameTooltip, restrictedData)
+check(#GameTooltip.lines == 0, "restricted tooltip tables are rejected before indexing")
+_G.issecrettable = realIsSecretTable
 local nameLine = GameTooltip:CreateFontString("GameTooltipTextLeft1")
+nameLine.textColor = { 1, 1, 1, 1 }
+function nameLine:GetTextColor() return unpack(self.textColor) end
 local mage = RAID_CLASS_COLORS.MAGE
 local border = EC.Skin:GetColors("EverTips").border
 
@@ -185,6 +227,11 @@ posts[2](GameTooltip, {})
 check(count(GameTooltip, "Target:") == 1, "repeated post-calls do not duplicate lines")
 cleared(GameTooltip)
 check(same(edgeColor(GameTooltip), border[1], border[2], border[3]), "clearing restores the neutral border")
+check(same(nameLine.textColor, 1, 1, 1), "clearing restores the native name color")
+posts[2](GameTooltip, {})
+set("classNames", false)
+check(same(nameLine.textColor, 1, 1, 1), "turning off class names restores the visible tooltip")
+set("classNames", true)
 
 set("showIDs", true)
 posts[2](GameTooltip, {guid = "Creature-0-1-2-3-448-0000"})

@@ -62,6 +62,7 @@ function ET:ApplySettings()
     local db = self.db
     if not db then return end
     self.active = db.enabled and true or false
+    if not db.classNames and self.RestoreAllNameColors then self:RestoreAllNameColors() end
     if self.active then
         self:InstallStyleHook()
         self:InstallInfoHooks()
@@ -140,7 +141,7 @@ EC:RegisterModule("EverTips", {
           desc = "Also styles tooltips that other addons create from Blizzard's tooltip template." },
         { type = "range", key = "scale", label = "Tooltip scale", min = 0.5, max = 1.5, step = 0.05,
           default = defaults.scale, apply = Apply, disabled = Inactive, disabledReason = INACTIVE,
-          desc = "Scales Blizzard's tooltips. Borders stay one pixel wide." },
+          desc = "Scales Blizzard's tooltips. Borders stay one physical pixel wide." },
         { type = "header", label = "Position and combat" },
         { type = "select", key = "anchor", label = "Anchor", apply = Apply,
           disabled = Inactive, disabledReason = INACTIVE,

@@ -93,10 +93,13 @@ Regression checks in `tests/tooltips.lua` cover:
   native padding
 - discovery of addon tooltips through the shared style, embedded tooltips
   staying native, and the addon-tooltip option
-- tooltip scale and its restoration, with addon tooltips unchanged
+- tooltip scale and its restoration, with addon tooltips unchanged and
+  one-physical-pixel borders
 - separate title size
-- post-call registration; class border, class-colored name and target line;
-  no duplicated lines; border reset on clear
+- post-call registration and the legacy script fallback; class border,
+  class-colored name and target line; no duplicated lines; border reset on
+  clear
+- restricted tooltip data tables rejected before indexing
 - NPC IDs from creature GUIDs only; restricted target names, GUIDs, units and
   item qualities
 - the `YOU` target line; each unit content option
@@ -109,8 +112,8 @@ Regression checks in `tests/tooltips.lua` cover:
 - each combat-hide mode, the modifier override, restricted modifier state, and
   tooltips returning after combat
 
-Live-client checks still needed on WoW: Forever: `TooltipDataProcessor` and
-`SharedTooltip_SetBackdropStyle` availability on the current build, restricted
+Live-client checks still needed on WoW: Forever: which tooltip APIs are present
+on the current build (the legacy content-hook fallback is tested), restricted
 unit data during an encounter, Edit Mode taint with cursor anchoring, and
 embedded reward tooltips (world quests are absent at level 60, so check quest
 and vendor tooltips with progress bars).
