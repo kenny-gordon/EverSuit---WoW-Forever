@@ -24,9 +24,10 @@ under the new names take precedence when both names are present.
 ## Commands
 | Command | What it does |
 | --- | --- |
-| `/ever`, `/ever config` | Open searchable, categorized Ace3 configuration |
-| `/ever options` | Open the themed settings window and specialized editors |
-| `/ever <module> config` | Open that addon's Ace3 configuration |
+| `/ever` | Open settings in your chosen menu style (EverUI by default) |
+| `/ever options` | Open the EverUI settings window: search, profiles and specialized editors |
+| `/ever config` | Open the Blizzard-style (Ace3) settings |
+| `/ever <module> options`, `/ever <module> config` | Open that addon in EverUI or the Blizzard-style menu |
 | `/ever unlock`, `/ever lock` | Move mode for every installed module at once |
 | `/ever <module> <cmd>` | Run a module command, e.g. `/ever heals bind shift-left spell Flash Heal` |
 | `/ever <module> help` | List a module's commands |
@@ -38,8 +39,27 @@ under the new names take precedence when both names are present.
 Module shortcuts still work: `/ef` (frames), `/eh` (heals), `/ep` (plates),
 `/et` (tips), `/eb` (bags), `/evp` (panel), `/ebar` (bars),
 `/emeter` (meter), `/emap` (minimap), `/ech` (chat). The older `/ever heal` and
-`/ever tip` commands remain aliases. The options window is also listed under
-**Options > AddOns > Ever Suite**.
+`/ever tip` commands remain aliases. Settings are also listed under
+**Options > AddOns > Ever Suite** and in the addon compartment, both following
+the chosen menu style.
+
+## Settings menus
+
+One settings model drives two interchangeable menu styles. Choose between them
+under **General > Settings menu style**; the choice is account-wide.
+
+- **EverUI** (default) is the suite's flat window: a sidebar with search,
+  **General**, **Profiles** and one entry per installed addon, each with the
+  icon from its TOC `IconTexture`. Search matches every word against setting
+  names, descriptions, categories and addon names; choosing a result opens the
+  page and highlights the control. Dense editors (click bindings, frame sections,
+  data feeds) render inline.
+- **Blizzard** uses the stock Ace3 dialog (AceConfigDialog) with the same tree,
+  icons, **Find settings** and profile actions. Specialized editors open in EverUI.
+
+Switching styles closes one menu and opens the other at the same addon.
+`/ever options` and `/ever config` always open EverUI and the Blizzard style
+respectively, regardless of the default.
 
 ## Configuration and independent appearance
 
@@ -51,11 +71,10 @@ Profile switching/copy/reset still requires a reload because active modules hold
 their configuration tables. An unsupported future schema stops initialization
 with a diagnostic rather than overwriting the saved version.
 
-The Ace3 menu separates **Suite defaults and tools** from each installed addon.
-Search finds settings by label, addon and setting path. Existing frame sections,
-display modes, aura settings and layout controls remain available. Click-binding
-and data-feed editors open the themed window rather than losing their specialized
-controls during migration.
+Both menus separate suite defaults (**General** in EverUI, **Suite defaults and
+tools** in the Blizzard style) and **Profiles** from each installed addon.
+Existing frame sections, display modes, aura settings and layout controls remain
+available in both.
 
 Every addon has an **Appearance** section:
 
@@ -73,7 +92,9 @@ Every addon has an **Appearance** section:
   **Restyle Blizzard shared fonts** remains an explicitly suite-wide option.
 
 See the [configuration design review](docs/configuration-design.md) for the
-per-addon menu review, inspiration and remaining visual-editor opportunities.
+per-addon menu review, inspiration and remaining visual-editor opportunities,
+the [design summary](docs/design-summary.md) for the EverUI style, icons and
+architecture, and the [0.1.0 baseline audit](docs/suite-audit.md).
 This is not a claim of feature parity with Z-Perl, SUF or Platynator.
 
 ## Shared ownership and group placement
@@ -133,7 +154,7 @@ and apply immediately". Frames, grids, nameplates, tooltips, bags, the panel
 and suite-wide font/texture choices are reconfigured in place. Optional surfaces
 are created on first use and reused on subsequent changes.
 
-EverCore's **Suite defaults and tools** page (or **General** in `/ever options`)
+EverCore's **General** page (**Suite defaults and tools** in the Blizzard style)
 includes Inter and Blizzard's built-in fonts, several
 Blizzard status-bar textures, and LibSharedMedia choices from any installed
 provider. The selected
@@ -187,8 +208,9 @@ using the active settings until then. Nameplates and tooltips update during comb
 
 Reloads are still needed for:
 - showing Blizzard's bag windows again after EverBags hid them (hiding is live);
-- **Reset profile** / `/ever reset`, and switching or copying profiles
-  (**Character profile**, **Shared profile**, `/ever profile`);
+- **Reset active profile** / `/ever reset`, and switching, creating or copying
+  profiles on the **Profiles** page (including **Character profile** and
+  **Shared profile**) or with `/ever profile`;
 - enabling, disabling or installing an addon in the AddOns list, and new addon
   files after an update.
 
@@ -310,8 +332,8 @@ independently; no code or assets from those reference addons are bundled.
 ## EverBags
 EverBags is a one-window bag view in the style of
 [Bagnon](https://github.com/Jaliborc/BagBrother) and
-[AdiBags](https://github.com/AdiAddons/AdiBags). It sits on the right edge by
-default. A flat header holds the title, item search, a Sort button and Close.
+[AdiBags](https://github.com/AdiAddons/AdiBags). It opens near the top-left of
+the screen by default. A flat header holds the title, item search, a Sort button and Close.
 A footer shows free/total slots and your money.
 
 - **Always movable outside combat:** drag the title or window background;
@@ -556,14 +578,15 @@ Missing legacy APIs or optional libraries are not automatically addon failures.
 From the AddOns folder, run `npm test` in `tests`. The simulator exercises
 standalone modules, module combinations, settings migrations, combat deferrals,
 Edit Mode, information display modes, selected missing-API cases, competing
-addons, and LibDataBroker and Masque integration. On 2 November 2026, the suite
-passed 59 scenarios and 383,666 checks, with Lua 5.1 syntax validation passing
+addons, and LibDataBroker and Masque integration. For the 0.1.0 baseline, the
+suite passed 61 scenarios and 384,203 checks, with Lua 5.1 syntax validation passing
 for 73 addon and embedded-library files. These are mocked regression results;
 they do not replace real-client testing for taint, rendering, persistence, or
 WoW: Forever API compatibility.
 
 First-run coverage also starts the entire suite with `EverSuiteDB` absent and
-opens the actual AceConfig dialog in the UI mock. Missing saved variables create
+opens both the EverUI window and the Blizzard-style AceConfig dialog in the UI
+mock. Missing saved variables create
 a new database; malformed saved values and invalid/future schema versions are
 rejected without overwriting existing data.
 
@@ -762,9 +785,11 @@ Optional `aliases = { "oldCommand" }` entries retain older command names.
 ## Development checks
 From the repository root, run `npm --prefix tests ci`, then
 `npm --prefix tests test`. Development dependencies are not loaded by WoW.
-The runner parses all addon Lua as Lua 5.1 and checks module combinations,
+The runner parses all addon Lua as Lua 5.1, validates every TOC's `Version`
+(0.1.0) and `IconTexture` metadata, and checks module combinations,
 load order, migrations, ownership, aura rendering, preview layouts, text formats,
-status/casts, native fallbacks and panel updates/edge offsets in a mocked client.
+status/casts, native fallbacks, both settings menu styles and panel updates/edge
+offsets in a mocked client.
 Simulator screenshots help with layout, but actual
 WoW testing is still required for protected actions and secret values.
 

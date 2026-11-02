@@ -66,9 +66,9 @@ cast/channel bars, and status/healing indicators. Native-only resources,
 private auras and empowered stages remain accessible through Blizzard/Both
 mode; API failures restore native frames outside combat. EverPanel reserves
 reversible edge space rather than covering existing UI. These behaviors have
-automated simulator regression coverage. On 2 November 2026, `cd tests` then
-`npm test` passed 46 scenarios and 158,204 checks (Lua 5.1 syntax passed for 38
-files). This does not replace real-client validation for taint, visual behavior,
+automated simulator regression coverage; current totals are maintained in the
+[README](../README.md#automated-regression-tests). Mocked checks do not replace
+real-client validation for taint, visual behavior,
 persistence, or compatibility with the current Forever build.
 Native Forever Edit Mode remains authoritative for Blizzard layouts: Ever
 suspends panel offsets and restores native unit frames during editing, without
