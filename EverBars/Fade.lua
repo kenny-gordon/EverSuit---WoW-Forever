@@ -1,10 +1,11 @@
--- Mouseover/combat fading for native bar groups, after Bartender4/Dominos fade
--- options. Only alpha changes: secure buttons stay clickable and bindable, and
+-- Mouseover/combat/target fading for native bar groups, after Bartender4/Dominos
+-- fade options. Only alpha changes: secure buttons stay clickable and bindable, and
 -- alpha is not protected, so fading continues during combat.
 local ADDON, EB = ...
 local EC = EverCore
 
 EB.FADE_GROUPS = {
+    { key = "mainBars", label = "Bottom action bars", frames = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight" } },
     { key = "sideBars", label = "Side bars", frames = { "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7" } },
     { key = "petBar", label = "Pet bar", frames = { "PetActionBar", "PetActionBarFrame" } },
     { key = "stanceBar", label = "Stance bar", frames = { "StanceBar", "StanceBarFrame" } },
@@ -12,9 +13,11 @@ EB.FADE_GROUPS = {
     { key = "bagBar", label = "Bag buttons", frames = { "BagsBar" } },
 }
 
-local tracked, driver, elapsed = {}, nil, 0
+-- Hover is polled while any group fades; alpha steps run every frame only while easing.
+local POLL = 0.05
+local tracked, groups, driver, polled = {}, {}, nil, 0
 
-local function Frames(group)
+local function Discover(group)
     local list = {}
     for _, name in ipairs(group.frames) do
         local frame = _G[name]
@@ -32,14 +35,19 @@ local function Hovered(frames)
     return false
 end
 
-local function SetFade(frame, alpha)
+local function Track(frame)
     local state = tracked[frame]
     if not state then
         state = { original = frame:GetAlpha() }
+        state.alpha = state.original
         tracked[frame] = state
     end
+    return state
+end
+
+local function SetAlpha(frame, state, alpha)
+    state.alpha, state.goal = alpha, nil
     if frame:GetAlpha() ~= alpha then frame:SetAlpha(alpha) end
-    state.alpha = alpha
 end
 
 local function Restore(frame)
@@ -49,33 +57,122 @@ local function Restore(frame)
     frame:SetAlpha(state.original or 1)
 end
 
+local function Seconds(key)
+    local value = EB.db and EB.db[key]
+    return type(value) == "number" and value > 0 and value or 0
+end
+
 function EB:GetFadeMode(key)
     local modes = self.db and self.db.fade
     return modes and modes[key] or "always"
 end
 
--- Returns the alpha a group should have right now.
+local function InCombat()
+    return InCombatLockdown() or (UnitAffectingCombat and UnitAffectingCombat("player")) and true or false
+end
+
+-- Returns the alpha a group should have right now, or nil when it is not faded.
 function EB:FadeTarget(group, frames)
     local mode = self:GetFadeMode(group.key)
     if not self.active or mode == "always" or EC.Layout.editMode then return nil end
-    if mode == "combat" and (InCombatLockdown() or UnitAffectingCombat and UnitAffectingCombat("player")) then return 1 end
+    if (mode == "combat" or mode == "target") and InCombat() then return 1 end
+    if mode == "target" and UnitExists and UnitExists("target") then return 1 end
     -- Dragging a spell or item shows every bar so it can be placed.
     if GetCursorInfo and GetCursorInfo() then return 1 end
     if Hovered(frames) then return 1 end
     return (self.db.fadeOpacity or 0) / 100
 end
 
-function EB:UpdateFade()
-    local any = false
-    for _, group in ipairs(self.FADE_GROUPS) do
-        local frames = Frames(group)
-        local alpha = self:FadeTarget(group, frames)
-        for _, frame in ipairs(frames) do
-            if alpha then SetFade(frame, alpha) else Restore(frame) end
+-- animate eases toward the target (with the mouse-out delay); otherwise alpha snaps,
+-- which settings, combat start and dragging use so bars are never late to appear.
+local function Evaluate(animate)
+    local now, delay, any = GetTime and GetTime() or 0, Seconds("fadeDelay"), false
+    local easing = animate and (Seconds("fadeIn") > 0 or Seconds("fadeOut") > 0)
+    for _, group in ipairs(EB.FADE_GROUPS) do
+        local state = groups[group.key]
+        if not state then
+            state = { frames = Discover(group) }
+            groups[group.key] = state
         end
-        if alpha then any = true end
+        local target = EB:FadeTarget(group, state.frames)
+        if not target then
+            for _, frame in ipairs(state.frames) do Restore(frame) end
+            state.goal, state.hideAt = nil, nil
+        else
+            any = true
+            local goal = target
+            -- Hold the brighter alpha until the mouse-out delay has passed.
+            if animate and delay > 0 and state.goal and target < state.goal then
+                state.hideAt = state.hideAt or now + delay
+                if now < state.hideAt then goal = state.goal end
+            end
+            if goal == target then state.hideAt = nil end
+            state.goal = goal
+            for _, frame in ipairs(state.frames) do
+                local alpha = Track(frame)
+                if not easing then
+                    SetAlpha(frame, alpha, goal)
+                elseif goal ~= alpha.alpha then
+                    alpha.goal = goal
+                else
+                    alpha.goal = nil
+                    if frame:GetAlpha() ~= goal then frame:SetAlpha(goal) end
+                end
+            end
+        end
     end
-    if driver then driver:SetShown(any) end
+    return any
+end
+
+local function Step(delta)
+    local easing = false
+    for frame, state in pairs(tracked) do
+        local goal = state.goal
+        if goal then
+            local duration = Seconds(goal > state.alpha and "fadeIn" or "fadeOut")
+            local alpha = goal
+            if duration > 0 then
+                local step = delta / duration
+                alpha = goal > state.alpha and math.min(goal, state.alpha + step) or math.max(goal, state.alpha - step)
+            end
+            if alpha == goal then SetAlpha(frame, state, goal)
+            else
+                state.alpha, easing = alpha, true
+                frame:SetAlpha(alpha)
+            end
+        end
+    end
+    return easing
+end
+
+local function OnUpdate(_, delta)
+    delta = delta or 0
+    polled = polled + delta
+    local fading = true
+    if polled >= POLL then
+        polled = 0
+        fading = Evaluate(true)
+    end
+    local easing = Step(delta)
+    if not fading and not easing then driver:Hide() end
+end
+
+-- Rediscovers frames (cheap, and only on settings or state changes), then applies.
+function EB:UpdateFade(animate)
+    for _, group in ipairs(self.FADE_GROUPS) do
+        local state = groups[group.key] or {}
+        groups[group.key] = state
+        local frames, keep = Discover(group), {}
+        for _, frame in ipairs(frames) do keep[frame] = true end
+        for _, frame in ipairs(state.frames or {}) do if not keep[frame] then Restore(frame) end end
+        state.frames = frames
+    end
+    local any = Evaluate(animate)
+    if driver then
+        local easing = false
+        for _, state in pairs(tracked) do if state.goal then easing = true; break end end
+        driver:SetShown(any or easing)
+    end
     return any
 end
 
@@ -83,16 +180,17 @@ function EB:ApplyFade()
     if not driver then
         driver = CreateFrame("Frame")
         driver:Hide()
-        driver:SetScript("OnUpdate", function(_, delta)
-            elapsed = elapsed + (delta or 0)
-            if elapsed < 0.1 then return end
-            elapsed = 0
-            EB:UpdateFade()
-        end)
+        driver:SetScript("OnUpdate", OnUpdate)
+        self.fadeDriver = driver
     end
     return self:UpdateFade()
 end
 
-for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "CURSOR_CHANGED" }) do
+-- Bars appear instantly when combat starts or a spell is picked up; leaving combat
+-- eases out after the mouse-out delay.
+for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "CURSOR_CHANGED" }) do
     EC:On(event, function() if EB.ready then EB:UpdateFade() end end)
+end
+for _, event in ipairs({ "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED" }) do
+    EC:On(event, function() if EB.ready then EB:UpdateFade(true) end end)
 end

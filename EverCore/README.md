@@ -530,15 +530,33 @@ disabling EverBars or entering Edit Mode restores native artwork and fill
 textures and label fonts. Changes to the shared texture apply outside combat; native progress
 values, colors, rested XP, labels and tooltips keep updating normally.
 
-**Fading** (Bartender4/Dominos style) sets side bars, pet bar, stance bar,
-micro menu and bag buttons to **Always shown**, **Show on mouseover** or
-**Show in combat or on mouseover**. The micro menu and bag buttons fade by
+**Fading** (Bartender4/Dominos style) sets the bottom action bars, side bars, pet
+bar, stance bar, micro menu and bag buttons to **Always shown**, **Show on
+mouseover**, **Show in combat or on mouseover** or **Show with a target, in
+combat or on mouseover**. The micro menu and bag buttons fade by
 default for a cleaner screen; EverPanel's bag readout still opens bags.
 Fading only changes opacity, so faded buttons stay clickable and bound, and it
 keeps working in combat. Dragging a spell or item and native Edit Mode show
-every bar. **Faded opacity** sets how visible faded groups remain.
+every bar. **Faded opacity** sets how visible faded groups remain. Advanced
+**Fade-in time**, **Fade-out time** and **Fade-out delay** (Dominos style) ease
+bars in and out; bars appear instantly when combat starts or a spell is picked
+up. Hover is polled every 0.05 seconds only while a group fades, and the alpha
+step only runs while a bar is easing.
 **Blue icons when out of power** tints abilities you cannot afford; the red
-range tint takes priority and both survive Blizzard's usable refreshes.
+range tint takes priority and both survive Blizzard's usable refreshes. Clients
+without Blizzard's global range callback use `ACTION_RANGE_CHECK_UPDATE`
+instead. Flat buttons show equipped items with a green 1px border (ElvUI
+style), Blizzard's dot on unbound buttons is hidden by default, and Blizzard's
+cooldown numbers use the suite font at a configurable size. **Show cooldown
+numbers** is a shortcut to the account-wide game option when the client has it.
+Short hotkeys use the client's localized key names and also cover numpad keys,
+mouse buttons 4–31, mouse wheel, navigation keys and stacked modifiers
+(`c-s-1` becomes `CS1`).
+
+XP, reputation, pet and form updates only move native frames; buttons are
+restyled only when bars, scale, media or settings change. Pet and stance bars
+shown after login (a summoned pet, a learned form) join the compact stack at
+once, and the stance bar is centered on the class's real form count.
 
 Native Edit Mode temporarily releases EverBars' geometry and optional-bar
 visibility, then resumes the configured Ever layout after the editor exits.

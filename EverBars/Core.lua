@@ -18,10 +18,17 @@ local defaults = {
     rangeColor = true,
     powerColor = true,
     fadeOpacity = 0,
-    fade = { sideBars = "always", petBar = "always", stanceBar = "always", microMenu = "mouseover", bagBar = "mouseover" },
+    fade = { mainBars = "always", sideBars = "always", petBar = "always", stanceBar = "always",
+             microMenu = "mouseover", bagBar = "mouseover" },
+    fadeIn = 0.15,
+    fadeOut = 0.3,
+    fadeDelay = 0.4,
     hotkeyFontSize = 10,
     countFontSize = 11,
     nameFontSize = 9,
+    cooldownFontSize = 14,
+    hideUnboundDot = true,
+    equippedBorder = true,
     cleanLayout = true,
     rows = 3,
     buttonSize = 32,
@@ -74,22 +81,107 @@ local function Part(button, key)
 end
 
 ---------------------------------------------------------------------------
--- Hotkeys
+-- Hotkeys. Abbreviations follow Bartender4/Dominos/ElvUI. Key names come from
+-- the client's localized KEY_* strings when present, with English fallbacks,
+-- and are replaced as plain text so names containing pattern characters are safe.
 ---------------------------------------------------------------------------
-local HOTKEY_REPLACEMENTS = {
-    { "SHIFT%-", "S" }, { "CTRL%-", "C" }, { "ALT%-", "A" }, { "META%-", "M" },
-    { "Mouse Button ", "M" }, { "Middle Mouse", "M3" }, { "Mouse Wheel Up", "WU" },
-    { "Mouse Wheel Down", "WD" }, { "Num Pad ", "N" }, { "Spacebar", "Spc" },
-    { "Page Up", "PU" }, { "Page Down", "PD" }, { "Insert", "Ins" }, { "Delete", "Del" },
-    { "Home", "Hm" }, { "Backspace", "BS" }, { "Capslock", "Cap" },
+local HOTKEY_KEYS = {
+    { "KEY_BUTTON3", "Middle Mouse", "M3" },
+    { "KEY_MOUSEWHEELUP", "Mouse Wheel Up", "WU" },
+    { "KEY_MOUSEWHEELDOWN", "Mouse Wheel Down", "WD" },
+    { "KEY_NUMPADPLUS", "Num Pad Plus", "N+" },
+    { "KEY_NUMPADMINUS", "Num Pad Minus", "N-" },
+    { "KEY_NUMPADMULTIPLY", "Num Pad Multiply", "N*" },
+    { "KEY_NUMPADDIVIDE", "Num Pad Divide", "N/" },
+    { "KEY_NUMPADDECIMAL", "Num Pad Decimal", "N." },
+    { "KEY_NUMLOCK", "Num Lock", "NL" },
+    { "KEY_PAGEUP", "Page Up", "PU" },
+    { "KEY_PAGEDOWN", "Page Down", "PD" },
+    { "KEY_SPACE", "Spacebar", "Spc" },
+    { "KEY_INSERT", "Insert", "Ins" },
+    { "KEY_DELETE", "Delete", "Del" },
+    { "KEY_HOME", "Home", "Hm" },
+    { "KEY_END", "End", "End" },
+    { "KEY_BACKSPACE", "Backspace", "BS" },
+    { "KEY_CAPSLOCK", "Capslock", "Cap" },
+    { "KEY_ESCAPE", "Escape", "Esc" },
+    { "KEY_ENTER", "Enter", "Ent" },
+    { "KEY_UP", "Up Arrow", "Up" },
+    { "KEY_DOWN", "Down Arrow", "Dn" },
+    { "KEY_LEFT", "Left Arrow", "Lt" },
+    { "KEY_RIGHT", "Right Arrow", "Rt" },
 }
+local HOTKEY_MODIFIERS = {
+    { "SHIFT_KEY_TEXT", "SHIFT", "S" }, { "CTRL_KEY_TEXT", "CTRL", "C" },
+    { "ALT_KEY_TEXT", "ALT", "A" }, { "META_KEY_TEXT", "META", "M" },
+}
+
+local hotkeyRules, hotkeyCache = nil, {}
+
+local function AddRule(rules, seen, find, short)
+    if type(find) == "string" and find ~= "" and not seen[find] then
+        seen[find] = true
+        rules[#rules + 1] = { find, short }
+    end
+end
+
+local function HotkeyRules()
+    if hotkeyRules then return hotkeyRules end
+    local rules, seen = {}, {}
+    for _, spec in ipairs(HOTKEY_KEYS) do
+        AddRule(rules, seen, _G[spec[1]], spec[3])
+        AddRule(rules, seen, spec[2], spec[3])
+    end
+    for i = 4, 31 do
+        AddRule(rules, seen, _G["KEY_BUTTON" .. i], "M" .. i)
+        AddRule(rules, seen, "Mouse Button " .. i, "M" .. i)
+    end
+    for i = 0, 9 do
+        AddRule(rules, seen, _G["KEY_NUMPAD" .. i], "N" .. i)
+        AddRule(rules, seen, "Num Pad " .. i, "N" .. i)
+    end
+    for _, spec in ipairs(HOTKEY_MODIFIERS) do
+        local localized = _G[spec[1]]
+        if type(localized) == "string" then AddRule(rules, seen, localized .. "-", spec[3]) end
+        AddRule(rules, seen, spec[2] .. "-", spec[3])
+    end
+    -- Longest first, so "Mouse Button 10" is replaced before "Mouse Button 1".
+    table.sort(rules, function(a, b)
+        if #a[1] ~= #b[1] then return #a[1] > #b[1] end
+        return a[1] < b[1]
+    end)
+    hotkeyRules = rules
+    return rules
+end
+
+local function ReplacePlain(text, find, short)
+    local start, finish = text:find(find, 1, true)
+    while start do
+        text = text:sub(1, start - 1) .. short .. text:sub(finish + 1)
+        start, finish = text:find(find, start + #short, true)
+    end
+    return text
+end
 
 function EB.ShortHotkey(text)
     if type(text) ~= "string" or EC.IsSecret(text) then return text end
-    for _, r in ipairs(HOTKEY_REPLACEMENTS) do text = text:gsub(r[1], r[2]) end
-    -- The client's abbreviated form ("s-1", "c-2") becomes "S1", "C2".
-    text = text:gsub("^([sca])%-", string.upper)
-    return text
+    local cached = hotkeyCache[text]
+    if cached then return cached end
+    local short = text
+    for _, rule in ipairs(HotkeyRules()) do short = ReplacePlain(short, rule[1], rule[2]) end
+    -- The client's abbreviated modifiers ("s-1", "c-s-2") become "S1", "CS2".
+    local previous
+    repeat
+        previous = short
+        short = short:gsub("^(%u*)([scam])%-", function(done, modifier) return done .. modifier:upper() end, 1)
+    until short == previous
+    hotkeyCache[text] = short
+    return short
+end
+
+-- Blizzard shows RANGE_INDICATOR (a dot) on unbound buttons that check range.
+local function IsUnbound(text)
+    return type(text) == "string" and (text == _G.RANGE_INDICATOR or text == "\226\151\143")
 end
 
 local function UpdateHotkey(hotkey)
@@ -100,8 +192,9 @@ local function UpdateHotkey(hotkey)
     if type(text) == "string" and not EC.IsSecret(text) then
         if text ~= hotkey.EverBarsRenderedText then hotkey.EverBarsOriginalText = text end
     end
-    hotkey:SetAlpha((not on or db.showHotkeys) and 1 or 0)
     local original = hotkey.EverBarsOriginalText
+    local visible = not on or (db.showHotkeys and not (db.hideUnboundDot and IsUnbound(original)))
+    hotkey:SetAlpha(visible and 1 or 0)
     if not original or type(text) ~= "string" or EC.IsSecret(text) then return end
     local display = on and db.shortHotkeys and EB.ShortHotkey(original) or original
     if display ~= text then
@@ -115,12 +208,19 @@ end
 ---------------------------------------------------------------------------
 -- Range tint: the whole icon turns red when the target is out of range.
 ---------------------------------------------------------------------------
+local RANGE_TINT, POWER_TINT = { 0.85, 0.2, 0.2 }, { 0.35, 0.45, 1 }
+
+local function ActionSlot(button)
+    local action = button.action or (button.GetAttribute and button:GetAttribute("action"))
+    if type(action) == "number" and not EC.IsSecret(action) then return action end
+end
+
 local function OnRange(button, checksRange, inRange)
     local icon = button and Part(button, "icon")
     if not icon or not button.EverBarsSkinned then return end
     if EC.IsSecret(checksRange) or EC.IsSecret(inRange) then return end
     if EB.active and EB.db.rangeColor and checksRange and not inRange then
-        icon:SetVertexColor(0.85, 0.2, 0.2)
+        icon:SetVertexColor(RANGE_TINT[1], RANGE_TINT[2], RANGE_TINT[3])
         button.EverBarsOutOfRange = true
     elseif button.EverBarsOutOfRange then
         button.EverBarsOutOfRange = nil
@@ -129,20 +229,54 @@ local function OnRange(button, checksRange, inRange)
     end
 end
 
+-- Clients without the global range callback report range per action slot.
+function EB.OnActionRange(_, slot, inRange, checksRange)
+    if type(slot) ~= "number" or EC.IsSecret(slot) then return end
+    for _, button in ipairs(EB.buttons) do
+        if ActionSlot(button) == slot then OnRange(button, checksRange, inRange) end
+    end
+end
+
+local function IsUsable(action)
+    local api = C_ActionBar and C_ActionBar.IsUsableAction or _G.IsUsableAction
+    if type(api) ~= "function" then return end
+    local ok, usable, noPower = pcall(api, action)
+    if ok then return usable, noPower end
+end
+
 -- Blizzard's usable refresh resets the icon color, so range and power tints
 -- are reapplied afterwards.
 function EB.UpdateUsable(button)
     local icon = button and Part(button, "icon")
     if not icon or not EB.active or not button.EverBarsSkinned then return end
     if button.EverBarsOutOfRange and EB.db.rangeColor then
-        icon:SetVertexColor(0.85, 0.2, 0.2)
+        icon:SetVertexColor(RANGE_TINT[1], RANGE_TINT[2], RANGE_TINT[3])
         return
     end
-    if not EB.db.powerColor or type(IsUsableAction) ~= "function" then return end
-    local action = button.action or (button.GetAttribute and button:GetAttribute("action"))
-    if type(action) ~= "number" then return end
-    local ok, _, noPower = pcall(IsUsableAction, action)
-    if ok and noPower and not EC.IsSecret(noPower) then icon:SetVertexColor(0.35, 0.45, 1) end
+    if not EB.db.powerColor then return end
+    local action = ActionSlot(button)
+    if not action then return end
+    local _, noPower = IsUsable(action)
+    if noPower and not EC.IsSecret(noPower) then
+        icon:SetVertexColor(POWER_TINT[1], POWER_TINT[2], POWER_TINT[3])
+    end
+end
+
+---------------------------------------------------------------------------
+-- Equipped items: Blizzard marks them with a green Border texture, which the
+-- flat skin hides, so the flat 1px border turns green instead (as in ElvUI).
+---------------------------------------------------------------------------
+local EQUIPPED_COLOR = { 0.3, 0.85, 0.3, 1 }
+
+function EB.UpdateEquipped(button)
+    local edges = button and button.EverEdges
+    if not edges or not button.EverBarsFlat then return end
+    local border = Part(button, "Border")
+    local equipped = EB.active and EB.db.equippedBorder and border and border.IsShown and border:IsShown()
+    local color = equipped and EQUIPPED_COLOR or UI.colors.border
+    if button.EverBarsEquipped == (equipped and true or false) then return end
+    button.EverBarsEquipped = equipped and true or false
+    for _, edge in ipairs(edges) do EC.Skin.ColorTexture(edge, color) end
 end
 
 ---------------------------------------------------------------------------
@@ -229,6 +363,15 @@ function EB:SkinButton(button)
             end
         end
         EC.Skin.Flat(button, UI.colors.panel, UI.colors.border)
+        button.EverBarsFlat = true
+        local border = Part(button, "Border")
+        if border then
+            for _, method in ipairs({ "Show", "Hide", "SetShown" }) do
+                if type(border[method]) == "function" then
+                    hooksecurefunc(border, method, function() EB.UpdateEquipped(button) end)
+                end
+            end
+        end
         if button.GetHighlightTexture then FlatState(button:GetHighlightTexture(), 1, 1, 1, 0.15) end
         if button.GetPushedTexture then FlatState(button:GetPushedTexture(), 1, 1, 1, 0.25) end
         if button.GetCheckedTexture then
@@ -248,6 +391,15 @@ function EB:SkinButton(button)
         if self.active then EC.Media:SetFont(name, db.nameFontSize, "OUTLINE") end
         name:SetAlpha((not self.active or db.showMacroNames) and 1 or 0)
     end
+    -- Blizzard's own countdown numbers (Game Menu > Options) follow the suite font.
+    local cooldown = Part(button, "cooldown") or Part(button, "Cooldown")
+    if self.active and cooldown and type(cooldown.GetCountdownFontString) == "function" then
+        local ok, countdown = pcall(cooldown.GetCountdownFontString, cooldown)
+        if ok and countdown and countdown.SetFont then
+            EC.Media:SetFont(countdown, db.cooldownFontSize, "OUTLINE")
+        end
+    end
+    self.UpdateEquipped(button)
 end
 
 local function ApplyArt()
@@ -285,9 +437,13 @@ local function ApplyNow()
     EB:ApplyFade()
 end
 
-function EB:Apply()
+local function ApplyLayoutNow() EB:ApplyLayout() end
+
+-- layoutOnly skips the button reskin for native refreshes that only move frames.
+function EB:Apply(layoutOnly)
     if not self.db then return end
     -- Action buttons are protected; their regions are only restyled out of combat.
+    if layoutOnly and self.ready then return EC:ApplyWhenSafe("EverBars:layout", ApplyLayoutNow) end
     return EC:ApplyWhenSafe("EverBars", ApplyNow)
 end
 
@@ -296,18 +452,21 @@ local function Setup()
     ApplyNow()
     if type(ActionButton_UpdateRangeIndicator) == "function" then
         hooksecurefunc("ActionButton_UpdateRangeIndicator", OnRange)
+    else
+        EC:On("ACTION_RANGE_CHECK_UPDATE", EB.OnActionRange)
     end
     EB.ready = true
 end
 
--- Bars that appear later (Edit Mode, vehicles) are picked up out of combat.
-EC:On("UPDATE_MULTI_ACTIONBAR", function() if EB.ready then EB:QueueLayout() end end)
-EC:On("GROUP_ROSTER_UPDATE", function() if EB.ready then EB:QueueLayout() end end)
-EC:On("PLAYER_REGEN_ENABLED", function() if EB.ready then EB:QueueLayout() end end)
-EC:On("ADDON_LOADED", function() if EB.ready then EB:QueueLayout() end end)
-EC:On("PLAYER_ENTERING_WORLD", function() if EB.ready then EB:QueueLayout() end end)
-EC:On("UI_SCALE_CHANGED", function() if EB.ready then EB:QueueLayout() end end)
-EC:On("DISPLAY_SIZE_CHANGED", function() if EB.ready then EB:QueueLayout() end end)
+-- Bars that appear later (Edit Mode, vehicles, load-on-demand) are picked up out of combat.
+local function Full() if EB.ready then EB:QueueLayout(true) end end
+local function Geometry() if EB.ready then EB:QueueLayout() end end
+for _, event in ipairs({ "UPDATE_MULTI_ACTIONBAR", "ADDON_LOADED", "PLAYER_ENTERING_WORLD",
+    "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do
+    EC:On(event, Full)
+end
+EC:On("GROUP_ROSTER_UPDATE", Geometry)
+EC:On("PLAYER_REGEN_ENABLED", Geometry)
 
 ---------------------------------------------------------------------------
 -- Commands and settings
@@ -317,13 +476,40 @@ local FADE_MODES = {
     { value = "always", label = "Always shown" },
     { value = "mouseover", label = "Show on mouseover" },
     { value = "combat", label = "Show in combat or on mouseover" },
+    { value = "target", label = "Show with a target, in combat or on mouseover" },
 }
-local function FadeSelect(key, label)
-    return { type = "select", key = "fade." .. key, label = label, values = FADE_MODES,
+EB.FADE_MODES = FADE_MODES
+local function FadeSelect(key, label, desc)
+    return { type = "select", key = "fade." .. key, label = label, values = FADE_MODES, desc = desc,
              apply = function() EB:UpdateFade() end }
 end
 local RESTORE_NOTE = "Blizzard's button art returns after a UI reload."
 local function NeedsReload(value) return not value and #EB.buttons > 0 end
+
+-- Blizzard's cooldown numbers are an account game option; EverBars only offers
+-- a shortcut to it and styles the numbers the client draws.
+local COUNTDOWN_CVAR = "countdownForCooldowns"
+local function CVarAPI()
+    local get = C_CVar and C_CVar.GetCVar or _G.GetCVar
+    local set = C_CVar and C_CVar.SetCVar or _G.SetCVar
+    if type(get) == "function" and type(set) == "function" then return get, set end
+end
+local function ReadCountdown()
+    local get = CVarAPI()
+    if not get then return nil end
+    local ok, value = pcall(get, COUNTDOWN_CVAR)
+    if ok then return value end
+end
+function EB:HasCooldownNumbersOption() return ReadCountdown() ~= nil end
+function EB:GetCooldownNumbers()
+    local value = ReadCountdown()
+    return value == "1" or value == true
+end
+function EB:SetCooldownNumbers(show)
+    local _, set = CVarAPI()
+    if not set or not self:HasCooldownNumbersOption() then return false end
+    return (pcall(set, COUNTDOWN_CVAR, show and "1" or "0"))
+end
 
 function EB:OpenKeybindMode()
     if InCombatLockdown() then
@@ -363,7 +549,7 @@ EC:RegisterModule("EverBars", {
         end },
         { name = "toggle", desc = "turn action bar styling on or off", run = function()
             EC.Options:SetOption("EverBars", "enabled", not EB.db.enabled)
-            EC:PrintAs("EverBars", "Action bar styling: " .. tostring(EB.db.enabled) .. ".")
+            EC:PrintAs("EverBars", "Action bar styling " .. (EB.db.enabled and "on" or "off") .. ".")
         end },
         { name = "bind", desc = "open Blizzard's Quick Keybind mode", run = function()
             EB:OpenKeybindMode()
@@ -389,6 +575,11 @@ EC:RegisterModule("EverBars", {
         { type = "toggle", key = "rangeColor", label = "Red icons when out of range", apply = Apply },
         { type = "toggle", key = "powerColor", label = "Blue icons when out of power", apply = Apply,
           desc = "Tints abilities you cannot afford, as Bartender4 does. Range tint takes priority." },
+        { type = "toggle", key = "equippedBorder", label = "Green border on equipped items", apply = Apply,
+          hidden = function() return EB:GetMasqueGroup() ~= nil end,
+          disabled = function() return not EB.db.flatButtons end,
+          disabledReason = "Requires flat square buttons.",
+          desc = "Flat buttons replace Blizzard's equipped-item frame with a green 1px border." },
         { type = "header", label = "Layout" },
         { type = "toggle", key = "cleanLayout", label = "Use compact centered layout", apply = Apply,
           desc = "Centers up to three 12-button rows, with visible pet/stance bars above them. Turn off to restore Blizzard positions and bar visibility. Side bars and secure paging keep their native behaviour." },
@@ -417,6 +608,8 @@ EC:RegisterModule("EverBars", {
           default = defaults.progressSpacing, apply = Apply },
         { type = "header", label = "Fading" },
         { type = "text", text = "Faded bars stay clickable and keep their keybinds. Dragging a spell or item shows every bar." },
+        FadeSelect("mainBars", "Bottom action bars",
+            "The main bar and the bottom-left/right bars. Keep these shown if you click abilities."),
         FadeSelect("sideBars", "Side bars"),
         FadeSelect("petBar", "Pet bar"),
         FadeSelect("stanceBar", "Stance bar"),
@@ -424,10 +617,19 @@ EC:RegisterModule("EverBars", {
         FadeSelect("bagBar", "Bag buttons"),
         { type = "range", key = "fadeOpacity", label = "Faded opacity (%)", min = 0, max = 100,
           default = defaults.fadeOpacity, apply = function() EB:UpdateFade() end },
+        { type = "range", key = "fadeIn", label = "Fade-in time (seconds)", min = 0, max = 2, step = 0.05,
+          default = defaults.fadeIn, advanced = true, desc = "0 shows bars instantly." },
+        { type = "range", key = "fadeOut", label = "Fade-out time (seconds)", min = 0, max = 2, step = 0.05,
+          default = defaults.fadeOut, advanced = true },
+        { type = "range", key = "fadeDelay", label = "Fade-out delay (seconds)", min = 0, max = 2, step = 0.05,
+          default = defaults.fadeDelay, advanced = true,
+          desc = "How long bars stay shown after the mouse leaves them." },
         { type = "header", label = "Text" },
         { type = "toggle", key = "showHotkeys", label = "Show hotkeys", apply = Apply },
         { type = "toggle", key = "shortHotkeys", label = "Short hotkeys",
-          desc = "SHIFT-1 becomes S1, Mouse Button 4 becomes M4.", apply = Apply },
+          desc = "SHIFT-1 becomes S1, Mouse Button 4 becomes M4, Num Pad 5 becomes N5.", apply = Apply },
+        { type = "toggle", key = "hideUnboundDot", label = "Hide dot on unbound buttons", apply = Apply,
+          desc = "Blizzard marks buttons without a keybind with a dot." },
         { type = "toggle", key = "showMacroNames", label = "Show macro names", apply = Apply },
         { type = "range", key = "hotkeyFontSize", label = "Hotkey size", min = 7, max = 16,
           default = defaults.hotkeyFontSize, apply = Apply },
@@ -435,5 +637,12 @@ EC:RegisterModule("EverBars", {
           default = defaults.countFontSize, apply = Apply },
         { type = "range", key = "nameFontSize", label = "Macro name size", min = 7, max = 14,
           default = defaults.nameFontSize, apply = Apply },
+        { type = "toggle", key = "cooldownNumbers", label = "Show cooldown numbers",
+          get = function() return EB:GetCooldownNumbers() end,
+          set = function(value) EB:SetCooldownNumbers(value) end,
+          hidden = function() return not EB:HasCooldownNumbersOption() end,
+          desc = "Blizzard's own countdown text (an account-wide game option)." },
+        { type = "range", key = "cooldownFontSize", label = "Cooldown number size", min = 8, max = 24,
+          default = defaults.cooldownFontSize, apply = Apply },
     },
 })

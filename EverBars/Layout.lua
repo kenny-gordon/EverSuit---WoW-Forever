@@ -13,8 +13,13 @@ local function Warn(key, message)
     EC:PrintAs("EverBars", message)
 end
 
-function EB:QueueLayout()
-    if self.layoutApplying or self.layoutQueued then return end
+-- Coalesces native refreshes into one pass on the next frame. Geometry-only
+-- triggers (progress, visibility, native re-anchoring) skip the button reskin;
+-- `full` is for events that can add buttons or change pixel scale.
+function EB:QueueLayout(full)
+    if self.layoutApplying then return end
+    if full then self.layoutFull = true end
+    if self.layoutQueued then return end
     if InCombatLockdown() then self.layoutPending = true; return end
     self.layoutQueued = true
     C_Timer.After(0, function()
@@ -22,7 +27,9 @@ function EB:QueueLayout()
         if not EB.ready then return end
         if InCombatLockdown() then EB.layoutPending = true; return end
         EB.layoutPending = nil
-        EB:Apply()
+        local fullApply = EB.layoutFull
+        EB.layoutFull = nil
+        EB:Apply(not fullApply)
     end)
 end
 
@@ -350,6 +357,35 @@ local function ApplyProgress(holder, width, y)
     return y
 end
 
+local UTILITY_BARS = {
+    {names = {"StanceBar", "StanceBarFrame"}, prefix = "StanceButton", forms = true},
+    {names = {"PetActionBar", "PetActionBarFrame"}, prefix = "PetActionButton"},
+}
+
+-- Pet and stance bars are usually hidden at login; watching them up front lets a
+-- later summon or form change join the compact stack without waiting for another event.
+local watched = {}
+local function WatchVisibility(bar)
+    if not bar or watched[bar] or not bar.HookScript then return end
+    watched[bar] = true
+    bar:HookScript("OnShow", function() if EB.ready then EB:QueueLayout() end end)
+    bar:HookScript("OnHide", function() if EB.ready then EB:QueueLayout() end end)
+end
+
+-- Native stance buttons beyond the class's form count stay hidden, so centering
+-- uses the real form count when the client reports one.
+local function UtilityCount(utility)
+    local count = 0
+    for i = 1, 10 do if _G[utility.prefix .. i] then count = i end end
+    if utility.forms and count > 0 and type(GetNumShapeshiftForms) == "function" then
+        local ok, forms = pcall(GetNumShapeshiftForms)
+        if ok and type(forms) == "number" and not EC.IsSecret(forms) and forms > 0 then
+            count = math.min(count, forms)
+        end
+    end
+    return count
+end
+
 local function ArrangeButtons(bar, prefix, count, holder, width, size, gap, x, y)
     if not Place(bar, "actions", width, size, holder, "BOTTOMLEFT", x, y) then return false end
     for i = 1, count do
@@ -405,15 +441,12 @@ function EB:ApplyLayout()
                 height = ApplyProgress(holder, width, height + EC.Px(db.progressSpacing))
             end
             if compact then
-                for _, utility in ipairs({
-                    {names = {"StanceBar", "StanceBarFrame"}, prefix = "StanceButton"},
-                    {names = {"PetActionBar", "PetActionBarFrame"}, prefix = "PetActionButton"},
-                }) do
+                for _, utility in ipairs(UTILITY_BARS) do
                     local bar
                     for _, name in ipairs(utility.names) do if _G[name] then bar = _G[name]; break end end
-                    if bar and bar:IsShown() and _G[utility.prefix .. "1"] then
-                        local count = 0
-                        for i = 1, 10 do if _G[utility.prefix .. i] then count = i end end
+                    WatchVisibility(bar)
+                    local count = bar and bar:IsShown() and UtilityCount(utility) or 0
+                    if count > 0 then
                         local utilityWidth = count * size + (count - 1) * gap
                         if ArrangeButtons(bar, utility.prefix, count, holder, utilityWidth, size, gap,
                             (width - utilityWidth) / 2, height) then height = height + size + rowGap end
@@ -459,11 +492,15 @@ end
 
 hooksecurefunc(L, "SetInsets", function() if EB.ready then EB:QueueLayout() end end)
 EC.RegisterCallback(EB, "EverCore_MediaChanged", function(_, _, _, _, _, owner)
-    if EB.ready and (not owner or owner == "EverBars") then EB:QueueLayout() end
+    if EB.ready and (not owner or owner == "EverBars") then EB:QueueLayout(true) end
 end)
 
+-- Progress data, pet and form changes only move native frames; they never add buttons.
 for _, event in ipairs({"PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "UPDATE_EXHAUSTION",
     "PLAYER_UPDATE_RESTING", "UPDATE_FACTION", "ENABLE_XP_GAIN", "DISABLE_XP_GAIN",
-    "MAJOR_FACTION_RENOWN_LEVEL_CHANGED"}) do
+    "MAJOR_FACTION_RENOWN_LEVEL_CHANGED", "UPDATE_SHAPESHIFT_FORMS"}) do
     EC:On(event, function() if EB.ready then EB:QueueLayout() end end)
 end
+EC:On("UNIT_PET", function(_, unit)
+    if EB.ready and (unit == nil or unit == "player") then EB:QueueLayout() end
+end)

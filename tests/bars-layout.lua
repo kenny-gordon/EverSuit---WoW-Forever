@@ -460,6 +460,135 @@ ActionButton_UpdateRangeIndicator(ActionButton2, true, true)
 check(ActionButton2.icon.vertex[3] == 1, "returning to range re-applies the power tint")
 __unusable = nil
 
+-- Hotkey abbreviations cover stacked client modifiers, numpad and extra mouse buttons.
+check(EB.ShortHotkey("c-s-1") == "CS1", "stacked abbreviated modifiers are shortened")
+check(EB.ShortHotkey("Mouse Button 10") == "M10", "two-digit mouse buttons are not cut short")
+check(EB.ShortHotkey("Num Pad 5") == "N5", "numpad keys are shortened")
+check(EB.ShortHotkey("ALT-Mouse Wheel Up") == "AWU", "mouse wheel keys are shortened")
+
+-- Blizzard's unbound-button dot is hidden unless the player wants it.
+local hotkey = ActionButton3.HotKey
+local dot = RANGE_INDICATOR or "\226\151\143"
+hotkey:SetText(dot)
+check(hotkey:GetAlpha() == 0, "the unbound-button dot is hidden")
+set("hideUnboundDot", false)
+check(hotkey:GetAlpha() == 1, "the unbound-button dot can be shown")
+set("hideUnboundDot", true)
+hotkey:SetText("SHIFT-3")
+check(hotkey:GetAlpha() == 1 and hotkey:GetText() == "S3", "bound keys reappear after the dot")
+
+-- Clients without the global range callback report range per action slot.
+EB.OnActionRange(nil, 4, false, true)
+check(ActionButton4.icon.vertex[1] > 0.8 and ActionButton4.icon.vertex[3] < 0.5, "range events tint the matching slot")
+check(ActionButton5.icon.vertex == nil or ActionButton5.icon.vertex[1] == 1, "range events leave other slots alone")
+EB.OnActionRange(nil, 4, true, true)
+check(ActionButton4.icon.vertex[1] == 1, "returning to range clears the event-driven tint")
+EB.OnActionRange(nil, "4", false, true)
+check(ActionButton4.icon.vertex[1] == 1, "malformed range events are ignored")
+
+-- Equipped items keep a visible marker on flat buttons.
+local flatSaved = db.flatButtons
+db.flatButtons = true
+local equipped = CreateFrame("CheckButton", "EverBarsEquippedTest", UIParent)
+equipped:SetSize(32, 32)
+equipped.icon = equipped:CreateTexture()
+equipped.Border = equipped:CreateTexture()
+equipped.Border:Hide()
+EB:SkinButton(equipped)
+local edge = equipped.EverEdges and equipped.EverEdges[1]
+check(edge and edge.color and edge.color[2] < 0.8, "unequipped flat buttons keep the normal border")
+equipped.Border:Show()
+check(edge.color[2] > 0.8 and edge.color[1] < 0.5, "equipped items turn the flat border green")
+db.equippedBorder = false
+EB.UpdateEquipped(equipped)
+check(edge.color[2] < 0.8, "the equipped border can be turned off")
+db.equippedBorder = true
+equipped.Border:Hide()
+check(edge.color[2] < 0.8, "unequipping restores the normal border")
+for i = #EB.buttons, 1, -1 do if EB.buttons[i] == equipped then table.remove(EB.buttons, i) end end
+db.flatButtons = flatSaved
+
+-- Progress updates only move frames; they never restyle every button.
+set("cleanLayout", true)
+local skinCalls, skin = 0, EB.SkinButton
+EB.SkinButton = function(...) skinCalls = skinCalls + 1; return skin(...) end
+__fire("PLAYER_XP_UPDATE")
+__advance()
+check(skinCalls == 0, "XP updates do not restyle action buttons")
+__fire("UPDATE_MULTI_ACTIONBAR")
+__advance()
+check(skinCalls > 0, "native bar changes still restyle buttons")
+EB.SkinButton = skin
+
+-- Pet and stance bars shown after login join the stack without another event.
+local oldForms = GetNumShapeshiftForms
+GetNumShapeshiftForms = function() return 3 end
+local size, gap = EC.Px(32), EC.Px(4)
+PetActionBar:Show()
+__advance()
+local _, petRelative = PetActionBar:GetPoint()
+check(petRelative == holder, "a pet summoned after login is laid out")
+StanceBar:Show()
+__advance()
+local stanceWidth = 3 * size + 2 * gap
+near(StanceBar:GetWidth(), stanceWidth, "the stance bar is sized to the class's forms")
+local _, _, _, stanceX = StanceBar:GetPoint()
+near(stanceX, (width - stanceWidth) / 2, "the stance bar is centered on its forms")
+GetNumShapeshiftForms = oldForms
+PetActionBar:Hide()
+StanceBar:Hide()
+__advance()
+
+-- Bottom bars and the target fade mode.
+db.fadeOpacity, db.fadeIn, db.fadeOut, db.fadeDelay = 0, 0, 0, 0
+MainActionBar:SetAlpha(1)
+set("fade.mainBars", "mouseover")
+check(MainActionBar:GetAlpha() == 0 and MultiBarBottomLeft:GetAlpha() == 0, "bottom bars can fade")
+set("fade.mainBars", "always")
+check(MainActionBar:GetAlpha() == 1, "bottom bars restore their alpha")
+local oldTarget = __units.target
+__units.target = nil
+set("fade.sideBars", "target")
+check(side:GetAlpha() == 0, "target fading hides side bars without a target")
+__units.target = {name = "Dummy"}
+EB:UpdateFade()
+check(side:GetAlpha() == 1, "a target shows target-faded bars")
+__units.target = nil
+__inCombat = true
+EB:UpdateFade()
+check(side:GetAlpha() == 1, "combat shows target-faded bars")
+__inCombat = false
+__units.target = oldTarget
+
+-- Animated fades ease in, wait for the mouse-out delay, then ease out.
+set("fade.sideBars", "mouseover")
+db.fadeIn, db.fadeOut, db.fadeDelay = 0.2, 0.4, 0.5
+EB:UpdateFade()
+local driver, run = EB.fadeDriver, EB.fadeDriver:GetScript("OnUpdate")
+check(driver:IsShown() and side:GetAlpha() == 0, "the fade driver runs while bars are faded")
+side.mouseOver = true
+run(driver, 0.05)
+near(side:GetAlpha(), 0.25, "hovering eases the bar in")
+for _ = 1, 3 do run(driver, 0.05) end
+near(side:GetAlpha(), 1, "the fade-in completes after its duration")
+side.mouseOver = nil
+local oldNow = __now
+__now = (__now or 0) + 1
+run(driver, 0.05)
+check(side:GetAlpha() == 1, "bars wait for the mouse-out delay")
+__now = __now + 0.6
+run(driver, 0.05)
+check(side:GetAlpha() < 1 and side:GetAlpha() > 0.8, "bars ease out after the delay")
+for _ = 1, 10 do run(driver, 0.05) end
+near(side:GetAlpha(), 0, "the fade-out completes")
+__now = oldNow
+set("fade.sideBars", "always")
+check(side:GetAlpha() == 1, "turning fading off restores the bar")
+for key in pairs(db.fade) do db.fade[key] = "always" end
+EB:UpdateFade()
+for _ = 1, 3 do run(driver, 0.05) end
+check(not driver:IsShown(), "the fade driver stops when nothing fades")
+
 for key in pairs(db) do db[key] = nil end
 for key, value in pairs(saved) do db[key] = value end
 EB:Apply()
