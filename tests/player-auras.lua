@@ -21,6 +21,8 @@ check(bh:GetAttribute("unit") == "player" and bh:GetAttribute("filter") == "HELP
 check(dh:GetAttribute("unit") == "player" and dh:GetAttribute("filter") == "HARMFUL"
     and dh:GetAttribute("template") == "EverFramesAuraTemplate" and dh:GetAttribute("includeWeapons") == nil,
     "debuff header shows player debuffs only")
+-- Fixed-size checks first; minimap matching is covered with the docking tests.
+set("playerAuras.matchMinimap", false)
 local iconSize, perRow, rows, gap, boxWidth, boxHeight = PA.Grid(db)
 check(perRow == db.perRow and rows >= 2 and math.abs(boxWidth - db.width) < 1 and math.abs(boxHeight - db.height) < 1,
     "icons fill the box: rows follow from the height")
@@ -102,6 +104,28 @@ PA.FollowMinimap()
 check(math.abs(buffs.points.TOPRIGHT.x - (300 - db.spacing)) < 0.001, "docked boxes follow the minimap")
 Minimap.GetLeft = mapLeft
 PA.FollowMinimap()
+-- Matching the minimap: same width, and the stacked pair spans its height
+local mapW, mapH = Minimap.width, Minimap.height
+Minimap:SetSize(160, 150)
+set("playerAuras.matchMinimap", true)
+local function spans(w, h, message)
+    local bt, dt = buffs.points.TOPRIGHT, debuffs.points.TOPRIGHT
+    check(math.abs(buffs:GetWidth() - w) < 1 and math.abs(debuffs:GetWidth() - w) < 1
+        and math.abs(buffs:GetHeight() - debuffs:GetHeight()) < 0.001, message .. ": equal boxes as wide as the minimap")
+    check(math.abs(bt.y - 600) < 0.001 and math.abs((dt.y - debuffs:GetHeight()) - (600 - h)) < 1
+        and math.abs(buffs:GetHeight() * 2 + db.spacing - h) < 1, message .. ": stacked boxes span the minimap's height")
+    check(bh:GetAttribute("wrapAfter") == db.perRow and bh:GetAttribute("minWidth") == PA.Grid(db),
+        message .. ": icons fill the matched box")
+end
+spans(160, 150, "matched")
+Minimap:SetSize(200, 180)
+PA.FollowMinimap()
+spans(200, 180, "resized minimap")
+Minimap:SetSize(10, 10)
+check(select(5, PA.Grid(db)) == db.width, "an unsized minimap falls back to the saved box size")
+Minimap.width, Minimap.height = mapW, mapH
+set("playerAuras.matchMinimap", false)
+check(math.abs(buffs:GetWidth() - boxWidth) < 0.001, "turning matching off restores the saved box size")
 -- Dragging undocks; reset docks again
 buffs:ClearAllPoints()
 buffs:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -400, -50)
@@ -161,7 +185,8 @@ check(not buffs:IsShown() and not debuffs:IsShown() and not L.owned[buffs], "dis
 set("playerAuras.enabled", true)
 check(BuffFrame.EverKilled and buffs:IsShown() and L.owned[buffs] == PA.dock.buffs, "re-enabling replaces Blizzard buffs again")
 
-for key, value in pairs({perRow = 7, width = 150, height = 72, spacing = 6, growth = "left", sort = "time", showDuration = true}) do
+for key, value in pairs({perRow = 7, width = 150, height = 72, spacing = 6, growth = "left", sort = "time", showDuration = true,
+        matchMinimap = true}) do
     set("playerAuras." .. key, value)
 end
 check(bh:GetAttribute("wrapAfter") == 7 and bh:GetAttribute("point") == "TOPRIGHT", "defaults restore")

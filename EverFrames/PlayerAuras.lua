@@ -7,7 +7,8 @@ local EC = _G.EverCore
 local Px = EC.Px
 
 -- Buffs and debuffs fill two equal boxes stacked to the left of the minimap
--- by default. Icon size follows from the box width and icons per row.
+-- by default, sized from the minimap (width, and stacked height) unless
+-- "Match minimap size" is off. Icon size follows from box width and icons per row.
 local TEMPLATE = "EverFramesAuraTemplate"
 local GAP = 2
 local SORT = { time = "TIME", name = "NAME", index = "INDEX" }
@@ -116,11 +117,30 @@ local function Tooltip(button)
     if ok then GameTooltip:Show() else GameTooltip:Hide() end
 end
 
--- Icon edge and rows that fit the configured box, in whole physical pixels.
+-- Box size in UIParent units. With matchMinimap the pair takes the minimap's width
+-- and, stacked with the spacing between them, its height; otherwise the saved size.
+local MIN_MAP = 40
+function PA.BoxSize(cfg)
+    local map = _G.Minimap
+    if cfg.matchMinimap and map and map.GetWidth and map.GetHeight and map.GetEffectiveScale then
+        local okW, w = pcall(map.GetWidth, map)
+        local okH, h = pcall(map.GetHeight, map)
+        w, h = okW and EC.SafeNumber(w), okH and EC.SafeNumber(h)
+        if w and h and w >= MIN_MAP and h >= MIN_MAP then
+            local scale = map:GetEffectiveScale() / UIParent:GetEffectiveScale()
+            local spacing = cfg.spacing or 0
+            return w * scale, math.max(10, (h * scale - spacing) / 2)
+        end
+    end
+    return cfg.width, cfg.height
+end
+
+-- Icon edge and rows that fit the box, in whole physical pixels.
 function PA.Grid(cfg)
     local px = EC.GetPixelScale()
     local perRow = math.max(1, math.floor(cfg.perRow))
-    local width, height = math.floor(cfg.width / px + 0.5), math.floor(cfg.height / px + 0.5)
+    local boxW, boxH = PA.BoxSize(cfg)
+    local width, height = math.floor(boxW / px + 0.5), math.floor(boxH / px + 0.5)
     local edge = math.max(8, math.floor((width - (perRow - 1) * GAP) / perRow))
     local rows = math.max(1, math.floor((height + GAP) / (edge + GAP)))
     return edge * px, perRow, rows, GAP * px, width * px, height * px
@@ -307,6 +327,14 @@ local function FollowMinimap()
     local cfg = EF.db and EF.db.playerAuras
     if not cfg or not cfg.enabled or InCombatLockdown() then return end
     for key, holder in pairs(PA.holders) do
+        if holder:IsShown() and cfg.matchMinimap then
+            -- The minimap was resized or rescaled: resize both boxes to match.
+            local _, _, _, _, width, height = PA.Grid(cfg)
+            if math.abs(holder:GetWidth() - width) > 0.01 or math.abs(holder:GetHeight() - height) > 0.01 then
+                Configure(holder, cfg)
+                if not cfg[key].docked then EC.Layout:Place(holder, cfg[key], true) end
+            end
+        end
         if cfg[key].docked and holder:IsShown() and not EC.Layout.moving[holder] then
             local x, y = DockSpot(key, cfg)
             local spot = PA.dock[key]
@@ -364,14 +392,17 @@ end)
 function EF:AppendPlayerAuraOptions(list, d)
     local function apply() EF:ApplySettings("playerAuras") end
     local function hidden() return EF.db and not EF.db.playerAuras.enabled end
+    local function manualSize() return hidden() or (EF.db and EF.db.playerAuras.matchMinimap) end
     list[#list + 1] = { type = "header", label = "Player auras" }
     for _, opt in ipairs({
         { type = "toggle", key = "playerAuras.enabled", label = "Player buffs and debuffs",
           desc = "Replaces Blizzard's buff and debuff icons with two boxes beside the minimap. Right-click a buff to cancel it." },
+        { type = "toggle", key = "playerAuras.matchMinimap", label = "Match minimap size", hidden = hidden,
+          desc = "Each box is as wide as the minimap, and the two stacked boxes are as tall as it. Turn off to set the size yourself." },
         { type = "range", key = "playerAuras.width", label = "Box width", min = 80, max = 400, step = 1,
-          default = d.width, hidden = hidden, desc = "Width of the buff box and the debuff box." },
+          default = d.width, hidden = manualSize, desc = "Width of the buff box and the debuff box." },
         { type = "range", key = "playerAuras.height", label = "Box height", min = 20, max = 300, step = 1,
-          default = d.height, hidden = hidden,
+          default = d.height, hidden = manualSize,
           desc = "Height of each box. Rows of icons fill it; the two boxes stack with the spacing between them." },
         { type = "range", key = "playerAuras.spacing", label = "Box spacing", min = 0, max = 40, step = 1,
           default = d.spacing, hidden = hidden, desc = "Gap between the two boxes and between the boxes and the minimap." },
