@@ -227,6 +227,37 @@ chat:CopyChat(cf)
 check(chat.popup.box:GetText() == "First [Item]  \nSECOND 50% literal\nthird",
     "copy removes native colours, links, textures and atlases and excludes private lines")
 check(contains(chat.popup.title:GetText(), "2 restricted"), "copy reports omitted restricted lines")
+local popup = chat.popup
+popup.search:SetText("second")
+check(popup.box:GetText() == "SECOND 50% literal" and contains(popup.title:GetText(), "(1/3 lines)"),
+    "popup search filters copied lines literally and reports the match count")
+popup.search:SetText("% literal")
+check(popup.box:GetText() == "SECOND 50% literal", "popup search treats punctuation literally")
+popup.search:SetText("no match")
+check(popup.box:GetText() == "" and contains(popup.title:GetText(), "(0/3 lines)"),
+    "popup search reports empty results without inventing copyable text")
+popup.search:GetScript("OnEscapePressed")(popup.search)
+check(popup.box:GetText() == "First [Item]  \nSECOND 50% literal\nthird"
+    and popup.title:GetText() == "Copy chat (2 restricted line(s) omitted)",
+    "Escape clears the popup filter and restores all readable lines")
+local largeCopy = {}
+for i = 1, 1000 do largeCopy[i] = "line " .. i end
+chat:ShowCopy("Large copy", table.concat(largeCopy, "\n"), true)
+check(popup.box:GetHeight() > popup:GetHeight() - EC.UI.Snap(76),
+    "large copy expands the scroll child instead of clipping the later lines")
+popup.search:SetText("line 1000")
+check(popup.box:GetText() == "line 1000", "popup search filters the full 1000-line snapshot")
+popup:SetSize(640, 420)
+check(popup.chatWidth == 640 and popup.chatHeight == 420 and popup.box:GetWidth() == 624,
+    "resizing updates the readable content area and remembers the chat popup size")
+chat:ShowCopy("Copy link", "https://example.invalid", false)
+check(popup:GetHeight() == 64 and not popup.search:IsShown() and not popup.resizeGrip:IsShown(),
+    "URL copy stays compact and hides chat-only search and resize controls")
+check(popup.scroll.points.TOPLEFT.relative == popup,
+    "switching from chat copy to a URL restores the compact scroll layout")
+chat:ShowCopy("Copy chat", "first\nsecond", true)
+check(popup:GetWidth() == 640 and popup:GetHeight() == 420 and popup.search:IsShown()
+    and popup.resizeGrip:IsShown(), "chat copy restores its resized layout and controls")
 chat:CopyChat(cf, "second 50%")
 check(chat.popup.box:GetText() == "SECOND 50% literal", "copy search is case-insensitive and literal")
 EC:RunModuleCommand("EverChat", "copy second 50%")

@@ -14,7 +14,11 @@ All implementation is original; other addons inform product decisions only.
   the buffer or search older SavedVariables. No match produces a chat notice.
 - Links open the same copy popup. Sentence punctuation stays outside the URL;
   balanced parentheses in paths and percent-encoded addresses remain intact.
-  The popup resets its scroll position each time it opens.
+  Chat copy can be filtered case-insensitively and literally in the popup
+  without rereading the chat buffer; results show a match count. Escape clears
+  a filter, then closes the popup. Resize chat-copy windows with the bottom-
+  right grip; the size is remembered for the session. The scroll position
+  resets whenever the popup opens, and URL copy remains compact.
 - `/ech keywords boss, world boss, 50%` sets literal whole-word/phrase matches.
   Matching ignores ASCII case, preserves the message's spelling and colours,
   and prefers the longest phrase when matches start together. Underscores and
@@ -119,10 +123,13 @@ new/forbidden windows, link delegation, conflict handling and failure reporting.
 Run the complete suite with `npm test --prefix tests` when the shared workspace
 is stable.
 
-Recorded result: **66 scenarios, 398,569 passing checks**, plus **74 addon/library
-files passing Lua 5.1 syntax validation**. The four dedicated chat scenarios
-contribute 335 checks, including late loading and conflict-resumed setup.
-Validation used an isolated snapshot of baseline `52bb9ce` plus this chat patch.
+The original refactor recorded **66 scenarios, 398,569 passing checks**, plus
+**74 addon/library files passing Lua 5.1 syntax validation**. Its four dedicated
+chat scenarios contributed 335 checks, including late loading and conflict-
+resumed setup. Follow-up popup verification passed **8 targeted scenarios,
+15,484 checks**, and Lua 5.1 syntax validation for **77 files** in an isolated
+checkout with the popup changes overlaid. These mock runs are not the complete
+suite or an in-game sign-off.
 Concurrent database/branding and inventory edits caused unrelated failures in
 the live workspace during this review; they are excluded from these results
 and from the chat commit. No in-game testing was possible here.
@@ -131,7 +138,8 @@ and from the chat commit. No in-game testing was possible here.
 
 1. Enable script errors on the actual Forever build. Verify normal/restricted
    chat, numbered/localized guild/group channels and combat-log output.
-2. Click new and restored URL links; Ctrl+C and Escape in the popup. Click
+2. Click new and restored URL links; Ctrl+C, popup search, resize and Escape.
+   Check long lines and 1000-line copies at supported UI scales. Click
    player, item, achievement and channel links and confirm native actions.
 3. Open and close permanent and temporary whisper windows after login; confirm
    skins, native send/reply keys, mouseover controls and no duplicate hooks.
@@ -153,6 +161,5 @@ and from the chat commit. No in-game testing was possible here.
 |---|---|---|
 | P1 | Real-client lifecycle, restricted-data and taint sign-off | Record client build/locale, reproduce the checklist above and capture zero addon errors/blocked actions. |
 | P2 | Decide whether history should be opt-in or player-chat-only | Explicit product decision and an event-level migration design; retain the current default until then. Present storage may include readable system/addon lines and ordinary non-Battle.net whispers. |
-| P2 | Copy/search window resizing and very large-line usability | Visual tests for long unbroken URLs, 1000 multiline entries, keyboard selection and clipping at supported scales. |
 | P2 | Reconcile Edit Mode and external addon anchor changes during ownership | Client evidence and tests that preserve externally changed native anchors without saving Ever's own geometry as native. |
-| P3 | Optional input recall, in-popup search and per-window persistence | Separate opt-in scope, bounded retention, localized UX and restricted-data fixtures; no implicit buffer or routing changes. |
+| P3 | Optional input recall and per-window persistence | Confirm Blizzard's native input-history behavior before adding anything; define bounded retention, localized UX and restricted-data fixtures without implicit buffer or routing changes. |
