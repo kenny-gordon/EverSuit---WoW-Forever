@@ -814,6 +814,189 @@ if EverMeter then
         check(EM.empty:GetText() == "The damage meter is disabled.", "unavailability is explained")
         check(not rows[1]:IsShown(), "rows hide when the meter is unavailable")
         __meterUnavailable = nil
+
+        local api, savedRows = C_DamageMeter, EM.db.rows
+        local savedSessions, savedSource = api.GetAvailableCombatSessions, api.GetCombatSessionSourceFromType
+        local savedFromID, savedDuration = api.GetCombatSessionFromID, api.GetSessionDurationSeconds
+        local fromID
+        api.GetAvailableCombatSessions = function()
+            return { { sessionID = 4, name = "Hogger", durationSeconds = 65 }, { sessionID = 7, name = "Ragnaros" } }
+        end
+        api.GetCombatSessionFromID = function(id, meterType)
+            fromID = { id, meterType }
+            return { maxAmount = 50, totalAmount = 50, durationSeconds = 125,
+                combatSources = { { name = "Past-Realm", classFilename = "ROGUE", totalAmount = 50 } } }
+        end
+        api.GetSessionDurationSeconds = function() return 75 end
+        EM:SetSegment("current")
+        check(EM.segment.text:GetText() == "Current  1:15", "segment label shows the fight duration")
+        EM:StepSegment(1)
+        check(EM.db.segment == "overall" and not EM.history, "segment browsing moves from current to overall")
+        EM:StepSegment(1)
+        check(EM.history and EM.history.id == 7 and fromID and fromID[1] == 7,
+            "past fights follow overall, newest first")
+        check(EM.segment.text:GetText() == "Ragnaros  2:05" and rows[1].left:GetText():find("Past", 1, true),
+            "a past fight is read by id and labelled by name")
+        EM:StepSegment(1)
+        check(EM.history.id == 4, "older fights are reached in order")
+        EM:StepSegment(1)
+        check(not EM.history and EM.db.segment == "current", "segment browsing wraps back to current")
+        EM:StepSegment(-1)
+        check(EM.history and EM.history.id == 4, "browsing backwards reaches the oldest fight")
+        EM:ToggleSegment()
+        check(not EM.history and EM.db.segment == "overall", "toggling leaves history for the overall segment")
+        EM:SetSegment("current")
+        api.GetAvailableCombatSessions, api.GetCombatSessionFromID = savedSessions, savedFromID
+        api.GetSessionDurationSeconds = savedDuration
+
+        if not __meterSecret then
+            EM.db.rows = 1
+            EM.db.pinPlayer = false
+            EM:Apply()
+            check(rows[1].left:GetText():find("Player", 1, true), "one row shows the top source")
+            EM:Scroll(1)
+            check(EM.offset == 1 and rows[1].left:GetText():find("Other", 1, true), "the wheel scrolls the bars")
+            EM:Scroll(5)
+            check(EM.offset == 1, "scrolling stops at the last source")
+            EM:Scroll(-5)
+            check(EM.offset == 0, "scrolling stops at the top")
+            EM.db.rows = 2
+            EM:Apply()
+            EM:Scroll(1)
+            check(EM.offset == 0, "nothing scrolls when every source fits")
+
+            local savedRead = EM.ReadMeter
+            EM.ReadMeter = function(self, mode)
+                local list = {}
+                for i = 1, 5 do list[i] = { name = "Source" .. i, value = 60 - i, rank = i, isPlayer = i == 5 } end
+                return list, nil, { max = 59, total = 250 }
+            end
+            EM.db.pinPlayer = true
+            EM:Refresh()
+            check(rows[1].left:GetText():find("Source1", 1, true) and rows[2].left:GetText():find("Source5", 1, true),
+                "pin player keeps the local player on the last bar")
+            check(rows[2].left:GetText():find("5.", 1, true), "a pinned player keeps their real rank")
+            EM.db.pinPlayer = false
+            EM:Refresh()
+            check(rows[2].left:GetText():find("Source2", 1, true), "pinning can be turned off")
+            EM.ReadMeter = savedRead
+            EM.db.pinPlayer = true
+            EM:Refresh()
+
+            local spellCall, savedSpell = nil, C_Spell
+            C_Spell = { GetSpellName = function(id) return id == 116 and "Frostbolt" or "Fireball" end }
+            api.GetCombatSessionSourceFromType = function(sessionType, meterType, guid, creatureID)
+                spellCall = { sessionType, meterType, guid, creatureID }
+                return { totalAmount = 300, combatSpells = {
+                    { spellID = 133, totalAmount = 60 }, { spellID = 116, totalAmount = 240 } } }
+            end
+            local tip = { lines = {} }
+            function tip:SetText(text) self.title = text end
+            function tip:AddLine(text) self.lines[#self.lines + 1] = text end
+            function tip:AddDoubleLine(left, right) self.lines[#self.lines + 1] = left .. "\t" .. right end
+            EM:FillTooltip(tip, { name = "Player-Realm", value = 300, perSecond = 30, rank = 1,
+                class = "MAGE", guid = "Player-1-1" })
+            local text = table.concat(tip.lines, "\n")
+            check(tip.title == "Player", "tooltips strip the realm from the name")
+            check(text:find("Share\t75.0%", 1, true), "tooltips show the share of the total")
+            check(spellCall and spellCall[3] == "Player-1-1", "the spell breakdown is read for the hovered source")
+            check(text:find("Frostbolt\t240 (80%)", 1, true) and text:find("Fireball\t60 (20%)", 1, true)
+                and text:find("Frostbolt", 1, true) < text:find("Fireball", 1, true),
+                "tooltips list the largest spells first with their share")
+            tip.lines = {}
+            spellCall = nil
+            EM:FillTooltip(tip, { name = __secret, value = __secret, rank = 1 })
+            check(table.concat(tip.lines, "\n"):find("restricted during combat", 1, true) and not spellCall,
+                "restricted rows explain the limit instead of reading spells")
+            api.GetCombatSessionSourceFromType = savedSource
+            C_Spell = savedSpell
+
+            local messages, oldPrint = {}, EC.PrintAs
+            EC.PrintAs = function(_, _, message) messages[#messages + 1] = message end
+            EC:RunModuleCommand("EverMeter", "mode heal")
+            check(EM.db.mode == "healing", "display names can be abbreviated")
+            EC:RunModuleCommand("EverMeter", "mode nonsense")
+            check(EM.db.mode == "healing" and messages[#messages]:find("Unknown display", 1, true),
+                "unknown displays are reported instead of switching to damage")
+            EC:RunModuleCommand("EverMeter", "segment sideways")
+            check(messages[#messages]:find("Unknown segment", 1, true), "unknown segments are reported")
+            EC.PrintAs = oldPrint
+
+            local savedThreat, savedAttack, savedTarget, savedTT = UnitDetailedThreatSituation, UnitCanAttack,
+                __units.target, __units.targettarget
+            local savedPet = __units.pet
+            __units.target = { name = "Friend" }
+            __units.targettarget = { name = "Boss" }
+            __units.pet = { name = "Wolf" }
+            UnitCanAttack = function(_, unit) return unit == "targettarget" end
+            UnitDetailedThreatSituation = function(unit, mob)
+                if mob ~= "targettarget" then return nil end
+                if unit == "pet" then return true, 3, 100, 100, 50000 end
+                if unit == "player" then return false, 1, 95, 95, 47500 end
+            end
+            EM.db.threatWarning = 90
+            EM:SetMode("threat")
+            check(EM.segment.text:GetText() == "Boss", "threat follows the target's target when a friend is selected")
+            check(rows[1].left:GetText():find("Wolf", 1, true), "pets are part of the threat list")
+            check(rows[1].mark:IsShown(), "the tanking unit is marked")
+            local color = rows[2].right.textColor
+            check(rows[2].left:GetText():find("Player", 1, true) and color and color[1] == 1 and color[2] == 0.2,
+                "the player is warned when close to pulling aggro")
+            EM.db.threatWarning = 0
+            EM:Refresh()
+            color = rows[2].right.textColor
+            check(color and color[2] == 1, "the warning can be turned off, leaving the status color")
+            EM.db.threatWarning = 90
+            UnitDetailedThreatSituation, UnitCanAttack = savedThreat, savedAttack
+            __units.target, __units.targettarget, __units.pet = savedTarget, savedTT, savedPet
+            EM:SetMode("damage")
+        end
+
+        local savedVisibility, savedGroup, savedInstance = EM.db.visibility, IsInGroup, IsInInstance
+        EM.db.visibility = "group"
+        EM:UpdateVisibility()
+        check(not EM.frame:IsShown(), "group visibility hides the meter while solo")
+        IsInGroup = function() return true end
+        __fire("GROUP_ROSTER_UPDATE")
+        check(EM.frame:IsShown(), "joining a group shows the meter")
+        IsInGroup = savedGroup
+        EM.db.visibility = "instance"
+        IsInInstance = function() return false, "none" end
+        EM:UpdateVisibility()
+        check(not EM.frame:IsShown(), "instance visibility hides the meter in the open world")
+        IsInInstance = function() return true, "party" end
+        __fire("ZONE_CHANGED_NEW_AREA")
+        check(EM.frame:IsShown(), "entering an instance shows the meter")
+        IsInInstance = savedInstance
+        if not InCombatLockdown() then
+            EM.db.visibility = "combat"
+            EM.inCombat = nil
+            EM:UpdateVisibility()
+            check(not EM.frame:IsShown(), "combat visibility hides the meter out of combat")
+            __fire("PLAYER_REGEN_DISABLED")
+            check(EM.frame:IsShown(), "entering combat shows the meter")
+            __fire("PLAYER_REGEN_ENABLED")
+            check(EM.frame:IsShown(), "the meter lingers briefly after combat")
+            __advance()
+            check(not EM.frame:IsShown(), "the meter hides once the linger ends")
+            EM.db.visibility = "always"
+            EM:UpdateVisibility()
+            check(EM.frame:IsShown(), "always visibility shows the meter")
+        end
+        EM.db.visibility = savedVisibility
+        EM:UpdateVisibility()
+
+        local savedWidth, getWidth, getHeight = EM.db.width, EM.frame.GetWidth, EM.frame.GetHeight
+        EM.sizing = true
+        EM.frame.GetWidth = function() return 251.4 end
+        EM.frame.GetHeight = function() return 400 end
+        EM.FinishSizing()
+        EM.frame.GetWidth, EM.frame.GetHeight = getWidth, getHeight
+        check(EM.db.width == 251 and EM.db.rows > savedRows and EM.db.rows <= 25,
+            "resizing saves the width and the number of bars that fit")
+        check(not EM.sizing, "resizing finishes once")
+        EM.db.width, EM.db.rows = savedWidth, savedRows
+        EM:Apply()
     else
         EM:Refresh()
         check(EM.empty == nil or EM.empty:GetText() ~= nil, "the meter copes without a client meter")

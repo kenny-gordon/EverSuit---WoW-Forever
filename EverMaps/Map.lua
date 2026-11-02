@@ -1,0 +1,184 @@
+-- EverMaps map: square mask, flat border, size, wheel zoom and native clutter.
+local ADDON, EM = ...
+local EC = _G.EverCore
+local UI = EC.UI
+local Try = EM.Try
+
+local SQUARE_MASK = EC.Media.texture.Solid
+local ROUND_MASK = "Textures\\MinimapMask"
+local function SquareShape() return "SQUARE" end
+
+-- Names are best-effort; anything missing on this client is skipped.
+-- Classic-era names come first, Mainline/Forever (MinimapCluster.*) after.
+EM.CLUTTER = {
+    zoom = { "MinimapZoomIn", "MinimapZoomOut", "Minimap.ZoomIn", "Minimap.ZoomOut", "Minimap.ZoomHitArea" },
+    art = { "MinimapBorder", "MinimapBorderTop", "MinimapCompassTexture", "MinimapBackdrop",
+        "MinimapCluster.BorderTop", "MinimapNorthTag" },
+    worldMap = { "MiniMapWorldMapButton" },
+}
+
+---------------------------------------------------------------------------
+-- Rendering helpers
+---------------------------------------------------------------------------
+-- The minimap only re-renders its mask/size on a zoom change. Auto zoom-out
+-- ignores these internal nudges.
+function EM.RefreshRender()
+    local ok, zoom = Try(Minimap, "GetZoom")
+    if not ok or type(zoom) ~= "number" then return end
+    EM.refreshing = true
+    Try(Minimap, "SetZoom", zoom > 0 and zoom - 1 or zoom + 1)
+    Try(Minimap, "SetZoom", zoom)
+    EM.refreshing = nil
+end
+
+-- Square maps draw quest/archaeology blob rings past the corners; the native
+-- values are captured once so a round map gets them back.
+local RINGS = { "ArchBlobRingScalar", "ArchBlobRingAlpha", "QuestBlobRingScalar", "QuestBlobRingAlpha",
+    "TaskBlobRingScalar", "TaskBlobRingAlpha" }
+local function ApplyRings(square)
+    EM.nativeRings = EM.nativeRings or {}
+    for _, name in ipairs(RINGS) do
+        if type(Minimap["Set" .. name]) == "function" and type(Minimap["Get" .. name]) == "function" then
+            if square then
+                if EM.nativeRings[name] == nil then
+                    local ok, value = Try(Minimap, "Get" .. name)
+                    if ok and type(value) == "number" then EM.nativeRings[name] = value end
+                end
+                if EM.nativeRings[name] ~= nil then Try(Minimap, "Set" .. name, 0) end
+            elseif EM.nativeRings[name] ~= nil then
+                Try(Minimap, "Set" .. name, EM.nativeRings[name])
+                EM.nativeRings[name] = nil
+            end
+        end
+    end
+end
+
+-- Blizzard_HybridMinimap draws some areas on a separate canvas with its own mask.
+local function ApplyHybrid(square)
+    local hybrid = _G.HybridMinimap
+    local mask = type(hybrid) == "table" and hybrid.CircleMask
+    if type(mask) ~= "table" or type(hybrid.MapCanvas) ~= "table" then return end
+    if square and EM.hybridMask == nil then
+        local ok, texture = Try(mask, "GetTexture")
+        EM.hybridMask = ok and texture or false
+    end
+    if not square and not EM.hybridMask then return end
+    Try(hybrid.MapCanvas, "SetUseMaskTexture", false)
+    Try(mask, "SetTexture", square and SQUARE_MASK or EM.hybridMask)
+    Try(hybrid.MapCanvas, "SetUseMaskTexture", true)
+    if not square then EM.hybridMask = nil end
+end
+
+---------------------------------------------------------------------------
+-- Shape, border and size
+---------------------------------------------------------------------------
+function EM:ApplyShape(db)
+    local square = self.active and db.square and true or false
+    local changed = false
+    -- Only touch what EverMaps changed, so turning it off leaves native state alone.
+    if square or self.squared then
+        Try(Minimap, "SetMaskTexture", square and SQUARE_MASK or ROUND_MASK)
+        changed = square ~= (self.squared or false)
+        self.squared = square or nil
+        ApplyRings(square)
+    end
+    ApplyHybrid(square)
+    -- LibDBIcon and similar libraries read this global to place buttons.
+    if square then
+        if not self.ownsShape then self.nativeShape = _G.GetMinimapShape end
+        _G.GetMinimapShape = SquareShape
+    elseif self.ownsShape then
+        if _G.GetMinimapShape == SquareShape then _G.GetMinimapShape = self.nativeShape end
+        self.nativeShape = nil
+    end
+    self.ownsShape = square or nil
+
+    local size = self.active and db.customSize and db.size or 0
+    if size > 0 then
+        if not self.nativeSize then self.nativeSize = { Minimap:GetWidth(), Minimap:GetHeight() } end
+        local snapped = UI.Snap(size)
+        if math.abs(Minimap:GetWidth() - snapped) > 0.01 or math.abs(Minimap:GetHeight() - snapped) > 0.01 then
+            Try(Minimap, "SetSize", snapped, snapped)
+            changed = true
+        end
+    elseif self.nativeSize then
+        Try(Minimap, "SetSize", self.nativeSize[1], self.nativeSize[2])
+        self.nativeSize = nil
+        changed = true
+    end
+
+    self:LayoutBorder()
+    self.border:SetShown(square and db.border and true or false)
+    if changed then EM.RefreshRender() end
+end
+
+-- Edit Mode can rescale the cluster, so the 1px offset follows the map's own scale.
+function EM:LayoutBorder()
+    local border = self.border
+    if not border then return end
+    local px = EC.Px(1, Minimap)
+    border:ClearAllPoints()
+    border:SetPoint("TOPLEFT", Minimap, "TOPLEFT", -px, px)
+    border:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", px, -px)
+    EC.Skin.Flat(border, UI.colors.window, UI.colors.border)
+end
+
+---------------------------------------------------------------------------
+-- Mouse-wheel zoom. Mainline's minimap has no wheel handler of its own, so
+-- one is added unless the client or another addon already provides it.
+---------------------------------------------------------------------------
+local function OnWheel(self, delta)
+    if not (EM.active and EM.db.wheelZoom) then return end
+    local ok, zoom = Try(self, "GetZoom")
+    local _, levels = Try(self, "GetZoomLevels")
+    if not ok or type(zoom) ~= "number" then return end
+    levels = type(levels) == "number" and levels or 6
+    local nextZoom = math.max(0, math.min(levels - 1, zoom + (delta > 0 and 1 or -1)))
+    if nextZoom ~= zoom then Try(self, "SetZoom", nextZoom) end
+end
+
+local function SetupWheel()
+    if EM.wheelHooked or not Minimap.GetScript then return end
+    if Minimap:GetScript("OnMouseWheel") then return end
+    EM.wheelHooked = true
+    Try(Minimap, "EnableMouseWheel", true)
+    Minimap:SetScript("OnMouseWheel", OnWheel)
+end
+
+-- Native controls are hidden only while something else does their job, so
+-- nothing Blizzard offers is lost (zoom by wheel, world map by zone text).
+function EM.CanWheelZoom()
+    if EM.wheelHooked then return EM.db.wheelZoom and true or false end
+    return Minimap.GetScript and Minimap:GetScript("OnMouseWheel") ~= nil or false
+end
+
+function EM.WorldMapOpener()
+    if not (EM.active and EM.db.zoneText) then return nil end
+    if type(ToggleWorldMap) == "function" then return ToggleWorldMap end
+end
+
+---------------------------------------------------------------------------
+-- Setup and apply
+---------------------------------------------------------------------------
+function EM:SetupMap()
+    local parent = Minimap:GetParent() or UIParent
+    local border = CreateFrame("Frame", nil, parent)
+    EC.Appearance:SetOwner(border, "EverMaps")
+    border:SetFrameLevel(math.max(0, Minimap:GetFrameLevel() - 1))
+    self.border = border
+    SetupWheel()
+    local function Relayout() if EM.ready then EM:LayoutBorder() end end
+    EC:On("UI_SCALE_CHANGED", Relayout)
+    EC:On("DISPLAY_SIZE_CHANGED", Relayout)
+    if MinimapCluster and type(MinimapCluster.SetEditModeScale) == "function" then
+        hooksecurefunc(MinimapCluster, "SetEditModeScale", Relayout)
+    end
+end
+
+function EM:ApplyMap(db)
+    local on = self.active
+    self:ApplyShape(db)
+    EM.SetAllHidden(EM.CLUTTER.zoom, on and db.hideZoom and EM.CanWheelZoom())
+    EM.SetAllHidden(EM.CLUTTER.art, on and db.hideClutter)
+    EM.SetAllHidden(EM.CLUTTER.worldMap, on and db.hideWorldMap and EM.WorldMapOpener() ~= nil)
+end
