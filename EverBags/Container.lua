@@ -64,16 +64,26 @@ function EB:CreateWindow()
     EC.Skin.Flat(f, WINDOW_BG, WINDOW_BORDER)
 
     f:SetScript("OnDragStart", function(self)
-        if EB.unlocked and not InCombatLockdown() then self:StartMoving() end
+        if InCombatLockdown() then
+            EC:PrintAs("EverBags", "Bags can be moved after combat.")
+            return
+        end
+        self.dragging = true
+        self:StartMoving()
     end)
     f:SetScript("OnDragStop", function(self)
-        if EB.unlocked and not InCombatLockdown() then
-            self:StopMovingOrSizing()
+        if not self.dragging then return end
+        self.dragging = nil
+        self:StopMovingOrSizing()
+        if not InCombatLockdown() then
             EB:SavePosition()
+        else
+            EC:PrintAs("EverBags", "Combat started; the dragged position was not saved.")
         end
     end)
     f:SetScript("OnShow", function() EB:UpdateFooter() end)
     f:SetScript("OnHide", function(self)
+        if self.dragging then self:GetScript("OnDragStop")(self) end
         if self.search:GetText() ~= "" then self.search:SetText("") end
         self.search:ClearFocus()
         if EB.OnWindowHidden then EB:OnWindowHidden() end
@@ -88,11 +98,10 @@ function EB:CreateWindow()
     EC.Media:SetFont(title, db.fontSize or 12, "OUTLINE")
     title:SetPoint("TOPLEFT", f, "TOPLEFT", Px(8), -Px(7))
     title:SetText("Bags")
+    UI.Tooltip(f, "Bags", "Drag the title or window background to move it outside combat. No unlock needed.")
 
-    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    close:SetSize(Px(20), Px(20))
+    local close = UI.CloseButton(f, 20)
     close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -Px(2), -Px(2))
-    close:SetScript("OnClick", function() f:Hide() end)
 
     local sort = UI.Button(f, "Sort", 42, 18, function() EB:Sort() end)
     sort:SetPoint("RIGHT", close, "LEFT", -Px(4), 0)
@@ -139,13 +148,21 @@ end
 
 function EB:Layout()
     local db = EB.layoutCfg
+    local f = EB.window
+    local header = math.max(Px(HEADER), f.title:GetStringHeight() + Px(14),
+        f.close:GetHeight() + Px(4), f.search:GetHeight() + Px(8))
+    local footer = math.max(Px(FOOTER), f.money:GetStringHeight() + Px(12))
+    local minWidth = math.max(Px(MIN_WIDTH), f.title:GetStringWidth() + UI.Snap(70)
+        + f.sort:GetWidth() + f.close:GetWidth() + Px(36))
+    f.grid:ClearAllPoints()
+    f.grid:SetPoint("TOPLEFT", f, "TOPLEFT", Px(PAD), -header)
     local perRow = db.perRow or 10
     local size = Px(db.slotSize or 36)
     local sp = Px(db.spacing or 2)
     local slots = EB.window.slots
     local n = EB.window.grid.slotCount or 0
     if n == 0 then
-        EB.window:SetSize(Px(MIN_WIDTH), Px(HEADER + FOOTER + PAD))
+        EB.window:SetSize(minWidth, header + footer + Px(PAD))
         return
     end
     local rows = math.ceil(n / perRow)
@@ -162,8 +179,8 @@ function EB:Layout()
     local gridW = perRow * size + (perRow - 1) * sp
     local gridH = rows   * size + (rows   - 1) * sp
     EB.window.grid:SetSize(gridW, gridH)
-    EB.window:SetSize(math.max(gridW + Px(PAD * 2), Px(MIN_WIDTH)),
-        gridH + Px(HEADER) + Px(FOOTER) + Px(PAD))
+    EB.window:SetSize(math.max(gridW + Px(PAD * 2), minWidth),
+        gridH + header + footer + Px(PAD))
 end
 
 function EB:Slot(bag, slot)

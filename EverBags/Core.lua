@@ -179,7 +179,8 @@ local function SetUnlocked(state, quiet)
         if EB.window then EB.window:Hide() end
     end
     if not quiet then
-        EC:PrintAs("EverBags", state and "Unlocked: drag the window, then /eb lock." or "Locked.")
+        EC:PrintAs("EverBags", state and "Move preview opened. Bags can always be dragged outside combat."
+            or "Move preview ended. Bags can still be dragged outside combat.")
     end
 end
 
@@ -270,8 +271,8 @@ EC:RegisterModule("EverBags", {
     end,
     commands = {
         { name = "toggle",       desc = "open or close the bag window", run = ToggleWindow },
-        { name = "unlock",       desc = "allow dragging the window", run = function() SetUnlocked(true) end },
-        { name = "lock",         desc = "lock the window", run = function() SetUnlocked(false) end },
+        { name = "unlock",       desc = "open a move preview (bags always draggable outside combat)", run = function() SetUnlocked(true) end },
+        { name = "lock",         desc = "end the move preview", run = function() SetUnlocked(false) end },
         { name = "reset",        desc = "reset position to default", run = ResetPosition },
         { name = "sort",         desc = "sort all bags", run = SortBags },
         { name = "compact",      desc = "toggle one-bag compression", run = ToggleCompact },
@@ -290,8 +291,6 @@ EC:RegisterModule("EverBags", {
         { type = "buttons", buttons = {
             { label = "Open bags", func = ToggleWindow },
             { label = "Sort", func = SortBags },
-            { label = "Unlock", func = function() SetUnlocked(true) end },
-            { label = "Lock", func = function() SetUnlocked(false) end },
         } },
         { type = "buttons", buttons = {
             { label = "Reset position", width = 150, confirm = "Click again to reset",

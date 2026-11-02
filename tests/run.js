@@ -74,6 +74,7 @@ const scenarios = [
       __createEditMode(true):Show()
     ` },
   { name: 'Styled client UI', addons, ui: true },
+  { name: 'UI polish', addons, ui: true, only: ['ui-polish.lua'] },
   { name: 'Audit regressions', addons, ui: true, audit: true },
   { name: 'Standalone frame layout regressions',
     addons: ['EverCore', 'EverFrames', 'EverPanel', 'EverBars', 'EverMeter', 'EverChat'],

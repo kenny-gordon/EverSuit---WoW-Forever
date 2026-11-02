@@ -339,10 +339,15 @@ function M:IsShown() return self.shown end
 function M:IsMouseOver() return self.mouseOver or false end
 function M:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
 function M:SetShown(state) if state then self:Show() else self:Hide() end end
-function M:SetEnabled(state) self.enabled = state end
+function M:SetEnabled(state)
+    if self.enabled == state then return end
+    self.enabled = state
+    local event = state and "OnEnable" or "OnDisable"
+    if self.scripts[event] then self.scripts[event](self) end
+end
 function M:IsEnabled() return self.enabled end
-function M:Enable() self.enabled = true end
-function M:Disable() self.enabled = false end
+function M:Enable() self:SetEnabled(true) end
+function M:Disable() self:SetEnabled(false) end
 function M:SetAlpha(alpha) self.alpha = alpha end
 function M:GetAlpha() return self.alpha or 1 end
 function M:SetAttribute(key, value) protected(self); self.attributes[key] = value end

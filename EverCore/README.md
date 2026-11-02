@@ -125,7 +125,18 @@ without changing text or gameplay colors. Under **General > Move mode**, enable
 rounds saved anchor offsets and moves each dropped frame onto that position;
 snapping is off by default. It applies to movable addon surfaces that save
 positions through EverCore, including unit frames, healing grids, bags, the
-meter and cast bar. Dragging still requires the relevant module to be unlocked.
+meter and cast bar. HUD elements require the relevant module to be unlocked.
+Bags are always draggable outside combat; options, chat-copy and diagnostic
+windows can be dragged without entering move mode.
+
+Settings, bags, chat-copy and diagnostic windows share flat close buttons.
+Checkbox labels and action rows expand or wrap to fit; selector tooltips show
+the full current choice and explain left/right cycling. Empty catalogues show
+**No choices available** without changing the saved selection. Destructive
+buttons require a second click within three seconds; hiding or disabling the
+button cancels confirmation. Visible settings reflow when shared media changes.
+Bag headers reserve space for search/sort controls at different UI scales, and
+meter headings reserve room for the segment switch.
 
 WoW does not allow secure unit frames and healing grids to be resized, moved,
 shown or hidden by addon code during combat. These changes save immediately,
@@ -263,6 +274,11 @@ EverBags is a one-window bag view in the style of
 default. A flat header holds the title, item search, a Sort button and Close.
 A footer shows free/total slots and your money.
 
+- **Always movable outside combat:** drag the title or window background;
+  no unlock is needed. The saved position survives closing and reopening bags
+  and UI reloads. Item slots retain their native item-drag behavior. Suite lock
+  mode does not lock this utility window; `/eb unlock` and `/eb lock` remain
+  available to open/end a move preview.
 - **Native item buttons:** like Bagnon and AdiBags, each slot is built on
   Blizzard's `ContainerFrameItemButtonTemplate`, and Blizzard's click, drag and
   tooltip handlers are left untouched. Everything the default bags do still

@@ -184,15 +184,23 @@ local function ShowWindow(text)
             f:SetSize(580, 380)
             f:SetPoint("CENTER")
             f:SetFrameStrata("DIALOG")
-            EC.Skin.Flat(f, { 0.05, 0.05, 0.05, 0.96 }, { 0, 0, 0, 1 })
+            f:SetClampedToScreen(true)
+            f:SetToplevel(true)
+            EC.Skin.Flat(f, EC.Skin.colors.window, EC.Skin.colors.border)
             f:EnableMouse(true)
             f:SetMovable(true)
             f:RegisterForDrag("LeftButton")
             f:SetScript("OnDragStart", f.StartMoving)
             f:SetScript("OnDragStop", f.StopMovingOrSizing)
+            local close = EC.UI.CloseButton(f, 24)
+            close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -4)
+            local title = EC.UI.Text(f, "Ever Suite diagnostics", 13, EC.Skin.colors.accent)
+            title:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -8)
+            title:SetPoint("RIGHT", close, "LEFT", -8, 0)
+            title:SetWordWrap(false)
 
             local scroll = CreateFrame("ScrollFrame", "EverCoreProbeScroll", f, "UIPanelScrollFrameTemplate")
-            scroll:SetPoint("TOPLEFT", 8, -8)
+            scroll:SetPoint("TOPLEFT", 8, -32)
             scroll:SetPoint("BOTTOMRIGHT", -28, 8)
 
             local edit = CreateFrame("EditBox", nil, scroll)
@@ -204,6 +212,7 @@ local function ShowWindow(text)
             scroll:SetScrollChild(edit)
 
             f.edit = edit
+            f:SetScript("OnHide", function() edit:ClearFocus() end)
             if UISpecialFrames then table.insert(UISpecialFrames, "EverCoreProbeWindow") end
             P.window = f
         end

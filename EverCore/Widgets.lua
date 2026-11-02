@@ -38,8 +38,10 @@ function UI.Tooltip(frame, title, desc)
     if not desc or desc == "" then return end
     frame:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(title or "", 1, 1, 1)
-        GameTooltip:AddLine(desc, 0.8, 0.8, 0.8, true)
+        local heading = type(title) == "function" and title() or title
+        local detail = type(desc) == "function" and desc() or desc
+        GameTooltip:SetText(heading or "", C.accent[1], C.accent[2], C.accent[3])
+        GameTooltip:AddLine(detail or "", C.text[1], C.text[2], C.text[3], true)
         GameTooltip:Show()
     end)
     frame:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -88,28 +90,37 @@ function UI.Button(parent, text, width, height, onClick)
         EC.Skin.Flat(self, C.control, C.border)
     end)
     b:SetScript("OnClick", function(self, button)
-        if self.onClick then self.onClick(self, button) end
+        if self:IsEnabled() and self.onClick then self.onClick(self, button) end
     end)
+    return b
+end
+
+function UI.CloseButton(parent, size, onClick)
+    local b = UI.Button(parent, "x", size or 24, size or 24, onClick or function() parent:Hide() end)
+    UI.Tooltip(b, "Close", "Close this window. Escape also closes it.")
     return b
 end
 
 -- Two-step button for destructive actions: first click arms, second confirms.
 function UI.ConfirmButton(parent, text, confirmText, width, height, onConfirm)
     local b = UI.Button(parent, text, width, height)
+    local function Reset(self)
+        self.armed = nil
+        self.label:SetText(text)
+    end
+    b:HookScript("OnHide", Reset)
+    b:HookScript("OnDisable", Reset)
     b.onClick = function(self)
         if self.armed then
-            self.armed = nil
-            self.label:SetText(text)
+            Reset(self)
             onConfirm(self)
             return
         end
-        self.armed = true
+        local token = {}
+        self.armed = token
         self.label:SetText(confirmText or "Click again to confirm")
         C_Timer.After(3, function()
-            if self.armed then
-                self.armed = nil
-                self.label:SetText(text)
-            end
+            if self.armed == token then Reset(self) end
         end)
     end
     return b
@@ -156,11 +167,13 @@ function UI.Cycle(parent, width, height, values, get, set)
 
     b.Refresh = function(self)
         local list = List()
+        self:SetEnabled(#list > 0)
         local i = IndexOf(list, get())
-        self.label:SetText(i and list[i].label or tostring(get() or ""))
+        self.label:SetText(#list == 0 and "No choices available" or (i and list[i].label or tostring(get() or "")))
     end
     b.onClick = function(self, button)
         local list = List()
+        if #list == 0 then self:Refresh(); return end
         local i = IndexOf(list, get()) or 0
         i = (button == "RightButton") and (i - 1) or (i + 1)
         if i < 1 then i = #list elseif i > #list then i = 1 end
@@ -191,15 +204,28 @@ function UI.Toggle(parent, label, width, get, set)
     row.text = UI.Text(row, label, 12)
     row.text:SetPoint("LEFT", box, "RIGHT", S(8), 0)
     row.text:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-    row.text:SetWordWrap(false)
+    row.text:SetWordWrap(true)
 
-    row.Refresh = function() mark:SetShown(get() and true or false) end
+    row.Refresh = function(self)
+        mark:SetShown(get() and true or false)
+        SetColor(self.text, self:IsEnabled() and C.text or C.muted)
+        UI.SetTextureColor(mark, self:IsEnabled() and C.accent or C.muted)
+        self:SetHeight(math.max(S(24), row.text:GetStringHeight() + S(4)))
+    end
     row:SetScript("OnClick", function(self)
+        if not self:IsEnabled() then return end
         set(not get())
         self:Refresh()
     end)
-    row:SetScript("OnEnter", function() EC.Skin.Flat(box, C.hover, C.accent) end)
+    row:SetScript("OnEnter", function(self)
+        if self:IsEnabled() then EC.Skin.Flat(box, C.hover, C.accent) end
+    end)
     row:SetScript("OnLeave", function() EC.Skin.Flat(box, C.control, C.border) end)
+    row:SetScript("OnEnable", row.Refresh)
+    row:SetScript("OnDisable", function(self)
+        EC.Skin.Flat(box, C.control, C.border)
+        self:Refresh()
+    end)
     row:Refresh()
     return row
 end
@@ -259,7 +285,7 @@ function UI.Slider(parent, label, width, minV, maxV, step, get, set)
     if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
 
     slider:SetScript("OnValueChanged", function(_, v)
-        v = Round(v, step)
+        v = math.max(minV, math.min(maxV, Round(v - minV, step) + minV))
         row.value:SetText(FormatValue(v, step))
         if row.updating then return end
         if v ~= get() then set(v) end
@@ -311,6 +337,8 @@ function UI.EditBox(parent, width, height, placeholder)
     if placeholder then
         e.placeholder = UI.Text(e, placeholder, 12, C.muted)
         e.placeholder:SetPoint("LEFT", e, "LEFT", S(6), 0)
+        e.placeholder:SetPoint("RIGHT", e, "RIGHT", -S(6), 0)
+        e.placeholder:SetWordWrap(false)
     end
     local function UpdatePlaceholder(self)
         if self.placeholder then

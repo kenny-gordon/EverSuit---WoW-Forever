@@ -127,7 +127,7 @@ end
 local function CreateButtonRow(parent, opt, width)
     local w = CreateFrame("Frame", nil, parent)
     w:SetSize(width, S(24))
-    local x = 0
+    w.buttons = {}
     for _, spec in ipairs(opt.buttons) do
         local run = function()
             Safe(spec.func)
@@ -139,10 +139,41 @@ local function CreateButtonRow(parent, opt, width)
         else
             b = UI.Button(w, spec.label, spec.width or 130, 24, run)
         end
-        b:SetPoint("TOPLEFT", w, "TOPLEFT", x, 0)
-        x = x + b:GetWidth() + S(8)
+        w.buttons[#w.buttons + 1] = b
         UI.Tooltip(b, spec.label, spec.desc)
     end
+    w.Refresh = function(self)
+        local x, y, rowHeight = 0, 0, S(24)
+        for i, b in ipairs(self.buttons) do
+            local spec, displayed = opt.buttons[i], b.label:GetText()
+            b.label:SetWordWrap(false)
+            b.label:SetText(spec.label)
+            local labelWidth = b.label:GetStringWidth()
+            if spec.confirm then
+                b.label:SetText(spec.confirm)
+                labelWidth = math.max(labelWidth, b.label:GetStringWidth())
+            end
+            b:SetWidth(math.min(width, math.max(S(spec.width or 130), labelWidth + S(16))))
+            b.label:SetWordWrap(true)
+            b.label:SetText(spec.label)
+            local labelHeight = b.label:GetStringHeight()
+            if spec.confirm then
+                b.label:SetText(spec.confirm)
+                labelHeight = math.max(labelHeight, b.label:GetStringHeight())
+            end
+            b.label:SetText(displayed)
+            b:SetHeight(math.max(S(24), labelHeight + S(8)))
+            if x > 0 and x + b:GetWidth() > width then
+                x, y, rowHeight = 0, y + rowHeight + S(8), 0
+            end
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", self, "TOPLEFT", x, -y)
+            x = x + b:GetWidth() + S(8)
+            rowHeight = math.max(rowHeight, b:GetHeight())
+        end
+        self:SetHeight(y + rowHeight)
+    end
+    w:Refresh()
     return w
 end
 
@@ -169,7 +200,17 @@ local function CreateWidget(parent, info, opt, colW, fullW)
         elseif t == "select" then
             w = UI.Select(parent, opt.label, colW, opt.values, get, set)
         end
-        if w then UI.Tooltip(w.hoverTarget or w, opt.label, TooltipText(opt)) end
+        if w then
+            local description = TooltipText(opt)
+            if t == "select" then
+                UI.Tooltip(w.button, opt.label, function()
+                    return w.button.label:GetText() .. "\nLeft-click: next choice. Right-click: previous choice."
+                        .. (description and ("\n" .. description) or "")
+                end)
+            else
+                UI.Tooltip(w.hoverTarget or w, opt.label, description)
+            end
+        end
     end
     if w then w.opt = opt end
     return w
@@ -418,40 +459,6 @@ local function Fill(frame, color, layer)
     return t
 end
 
-local function BuildCloseButton(parent, size)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(size, size)
-    b.bg = Fill(b, { 0, 0, 0, 0 })
-    b.lines = {}
-    if b.CreateLine then
-        local r = S(5)
-        for i, d in ipairs({ { -r, r, r, -r }, { -r, -r, r, r } }) do
-            local line = b:CreateLine(nil, "ARTWORK")
-            line:SetThickness(S(2))
-            line:SetStartPoint("CENTER", b, d[1], d[2])
-            line:SetEndPoint("CENTER", b, d[3], d[4])
-            b.lines[i] = line
-        end
-    else
-        b.text = UI.Text(b, "x", 14)
-        b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
-    end
-    local function Paint(c)
-        for _, line in ipairs(b.lines) do UI.SetTextureColor(line, c) end
-        if b.text then UI.SetColor(b.text, c) end
-    end
-    Paint(C.muted)
-    b:SetScript("OnEnter", function(self)
-        UI.SetTextureColor(self.bg, C.hover)
-        Paint(C.text)
-    end)
-    b:SetScript("OnLeave", function(self)
-        UI.SetTextureColor(self.bg, { 0, 0, 0, 0 })
-        Paint(C.muted)
-    end)
-    return b
-end
-
 function O:Build()
     if self.frame then return self.frame end
     local px = EC.Px(1)
@@ -494,9 +501,8 @@ function O:Build()
     local version = UI.Text(bar, "v" .. tostring(EC.version), 12, C.muted)
     version:SetPoint("LEFT", title, "RIGHT", S(8), 0)
 
-    local close = BuildCloseButton(bar, S(TITLE_H) - px)
+    local close = UI.CloseButton(bar, TITLE_H - 4, function() f:Hide() end)
     close:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
-    close:SetScript("OnClick", function() f:Hide() end)
 
     -- Sidebar
     local side = CreateFrame("Frame", nil, f)
@@ -525,6 +531,8 @@ function O:Build()
     footer.text:SetPoint("LEFT", footer, "LEFT", S(PAD), 0)
     footer.reload = UI.Button(footer, "Reload UI", 100, 22, function() ReloadUI() end)
     footer.reload:SetPoint("RIGHT", footer, "RIGHT", -S(10), 0)
+    footer.text:SetPoint("RIGHT", footer.reload, "LEFT", -S(8), 0)
+    footer.text:SetWordWrap(true)
     self.footer = footer
 
     -- Scrolling page area
@@ -821,3 +829,4 @@ function O:RegisterBlizzardPanel()
 end
 
 EC:On("PLAYER_LOGIN", function() O:RegisterBlizzardPanel() end)
+EC.RegisterCallback(O, "EverCore_MediaChanged", function() O:Refresh() end)
