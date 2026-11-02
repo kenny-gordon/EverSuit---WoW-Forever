@@ -181,6 +181,7 @@ end
 local function SetUnlocked(state, quiet)
     if not EM.frame then return end
     if state and not EC:CanEnterMoveMode() then return false end
+    if not state then EC.Layout:CancelMoves("EverMeter") end
     EM.unlocked = state and true or nil
     if not EM.unlocked then
         if EM.sizing then EM.FinishSizing() end

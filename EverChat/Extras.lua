@@ -112,7 +112,7 @@ function ECh:ApplyDock()
         WatchDock(cf)
     elseif not want and self.docked then
         self.docked = false
-        L.owned[cf] = nil
+        L:Forget(cf)
         local state = L.native[cf]
         if state and self.nativePoints then state.points = self.nativePoints end
         if self.nativeSize then cf:SetSize(self.nativeSize[1], self.nativeSize[2]) end

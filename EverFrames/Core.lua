@@ -85,7 +85,7 @@ function EF:ApplyBarClearance()
             ApplyPosition(frame, position)
         end
     end
-    if self.castOwner and StockPosition(self.db.castbar, defaults.castbar) then
+    if self.castOwner and EC.Layout.owned[self.castOwner] and StockPosition(self.db.castbar, defaults.castbar) then
         local position = EC.DeepCopy(self.db.castbar)
         position.y = position.y + lift
         ApplyPosition(self.castOwner, position)
@@ -164,6 +164,7 @@ local function ApplySingle(unit)
         end
         ApplyPosition(f, cfg)
     elseif f then
+        EC.Layout:Forget(f)
         EF:DeactivateUnitFrame(f)
         EF.frames[unit] = nil
     end
@@ -226,6 +227,7 @@ local function ShowGroup(g)
 end
 
 local function HideGroup(g)
+    EC.Layout:Forget(g.container)
     if g.driver then UnregisterStateDriver(g.container, "visibility") end
     for _, f in ipairs(g.frames) do EF:DeactivateUnitFrame(f) end
     g.container:Hide()
@@ -310,6 +312,7 @@ local function SetUnlocked(state, quiet, group)
         EC:PrintAs("EverFrames", "Another module owns those group frames; use its options page.")
         return false
     end
+    if not state then EC.Layout:CancelMoves("EverFrames") end
     EF.unlocked = state
     EF.previewGroup = state and previewGroup or nil
     for _, unit in ipairs(singles) do

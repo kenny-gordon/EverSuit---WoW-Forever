@@ -847,6 +847,31 @@ offsets. This does not resize `UIParent` or the game world, or forcibly move
 unregistered third-party addon frames. A native UI element anchored to another
 moved element follows that anchor rather than receiving a second offset.
 
+### EverUI mover lifecycle
+EverUI's `/ever unlock` previews and module-specific unlock commands use the same
+drag lifecycle. Only a completed drop saves a position. Locking a mover, disabling
+its surface or entering native Edit Mode cancels an unfinished drag and restores
+the last configured anchor. Layout refreshes do not interrupt a drag in progress.
+Combat cancels active drags without saving them: unprotected windows stop
+immediately, while protected frames stop and restore their anchors after combat.
+Closing bags still completes a normal out-of-combat drag before hiding the window.
+
+Deactivated unit/group frames, cast bars, bags and meter windows release layout
+ownership, so later refreshes cannot reposition inactive pooled frames.
+Re-enabling a surface reuses its frame and registers its current settings again.
+This does not add LibEditMode or store EverUI positions in Blizzard layouts.
+
+Modules with movable roots use `EC.Layout:Place(frame, cfg, independent)` to claim
+ownership, `BeginMove(frame)` on drag start, and `FinishMove(frame)` on drag stop.
+Save with `Layout:Save(frame, cfg)` only if `FinishMove` returns true. Use
+`CancelMoves(moduleName)` when locking a module and `Forget(frame)` when retiring
+a surface. The shared lifecycle handles hide/combat cancellation; protected
+configuration changes must still use `EC:ApplyWhenSafe`.
+
+`node tests\run.js 'Mover lifecycle'` covers completed/cancelled drops, late
+drag-stop callbacks, combat deferral, native Edit Mode handoff and pooled
+ownership release/reacquisition.
+
 ### WoW Forever native Edit Mode
 Ever detects native `EditMode.Enter`/`EditMode.Exit` callbacks when available and
 also supports `EditModeManagerFrame` visibility/state hooks, including late-loaded

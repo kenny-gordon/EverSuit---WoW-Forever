@@ -328,6 +328,7 @@ end
 function M:GetName() return self.objectName end
 function M:GetObjectType() return self.kind end
 function M:IsForbidden() return self.forbidden or false end
+function M:IsProtected() return self.template ~= nil and self.template:find("Secure") ~= nil end
 function M:SetScript(event, fn) self.scripts[event] = fn end
 function M:SetID(id) self.id = id end
 function M:GetID() return self.id or 0 end

@@ -428,6 +428,7 @@ function EC:SetMoveMode(state, quiet)
         return false
     end
     if state and not self:CanEnterMoveMode() then return false end
+    if not state and self.Layout then self.Layout:CancelMoves() end
     local count = 0
     for _, info in ipairs(self:GetModules()) do
         if info.setMoveMode and self:IsModuleReady(info) then

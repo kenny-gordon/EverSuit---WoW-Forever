@@ -143,13 +143,12 @@ function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self)
         if EF.unlocked and not InCombatLockdown() then
-            (self.container or self):StartMoving()
+            EC.Layout:BeginMove(self.container or self)
         end
     end)
     f:SetScript("OnDragStop", function(self)
         local target = self.container or self
-        target:StopMovingOrSizing()
-        if target.OnMoved then target:OnMoved() end
+        if EC.Layout:FinishMove(target) and target.OnMoved then target:OnMoved() end
     end)
 
     EF:ConfigureUnitFrame(f, cfg)

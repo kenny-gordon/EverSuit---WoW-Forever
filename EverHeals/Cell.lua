@@ -129,12 +129,11 @@ function EH:CreateCell(unit, index, parent, cfg, cellName)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self)
         if EH.unlocked and not InCombatLockdown() and self.container then
-            self.container:StartMoving()
+            EC.Layout:BeginMove(self.container)
         end
     end)
     f:SetScript("OnDragStop", function(self)
-        if EH.unlocked and self.container then
-            self.container:StopMovingOrSizing()
+        if EH.unlocked and self.container and EC.Layout:FinishMove(self.container) then
             EH:SavePosition()
         end
     end)

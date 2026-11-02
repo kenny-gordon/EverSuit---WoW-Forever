@@ -27,10 +27,10 @@ local function BuildCastOwner()
     owner:SetClampedToScreen(true)
     owner:RegisterForDrag("LeftButton")
     owner:SetScript("OnDragStart", function(self)
-        if EF.unlocked and not InCombatLockdown() then self:StartMoving() end
+        if EF.unlocked and not InCombatLockdown() then EC.Layout:BeginMove(self) end
     end)
     owner:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
+        if not EC.Layout:FinishMove(self) then return end
         EC.Layout:Save(self, EF.db.castbar)
         EC.Layout:Place(self, EF.db.castbar, true)
         EF:ApplyBarClearance()
@@ -44,6 +44,7 @@ function EF:ApplyCastBar()
     local owner = self.castOwner
     if not cfg.enabled or not EC.CastBar:IsSupported() then
         if owner then
+            EC.Layout:Forget(owner)
             EC.CastBar:Configure(owner, { width = cfg.width, cast = { enabled = false } })
             owner:Hide()
         end

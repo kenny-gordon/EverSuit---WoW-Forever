@@ -1,6 +1,7 @@
 -- Reserve edge space without resizing UIParent or the rendered world.
 local ADDON, EC = ...
-local L = {top = 0, bottom = 0, owned = {}, independent = {}, native = {}}
+local L = {top = 0, bottom = 0, owned = {}, independent = {}, native = {},
+    moving = {}, moveHooks = {}, pendingStops = {}}
 EC.Layout = L
 local layoutDefaults = { snapToGrid = false, gridSize = 16 }
 
@@ -40,6 +41,7 @@ local function Offset(point, independent)
 end
 
 local function Anchor(frame, cfg)
+    if L.moving[frame] or L.pendingStops[frame] then return end
     frame:ClearAllPoints()
     frame:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x,
         cfg.y + Offset(cfg.relPoint or cfg.point, L.independent[frame]))
@@ -50,6 +52,69 @@ function L:Place(frame, cfg, independent)
     self.independent[frame] = independent and true or nil
     if InCombatLockdown() then self.pending, self.pendingOwned = true, true; return end
     Anchor(frame, cfg)
+end
+
+function L:BeginMove(frame)
+    if InCombatLockdown() then
+        EC:Print("Frames can be moved after combat.")
+        return false
+    end
+    if not EC:CanEnterMoveMode() then return false end
+    if not self.owned[frame] then
+        EC:Print("This frame is no longer managed by EverUI.")
+        return false
+    end
+    if not self.moveHooks[frame] then
+        self.moveHooks[frame] = true
+        frame:HookScript("OnHide", function() L:CancelMove(frame) end)
+    end
+    self.moving[frame], frame.dragging = true, true
+    frame:StartMoving()
+    return true
+end
+
+function L:CancelMove(frame)
+    if not self.moving[frame] then return false end
+    self.moving[frame], frame.dragging = nil, nil
+    if InCombatLockdown() and frame:IsProtected() then
+        self.pendingStops[frame] = true
+    else
+        frame:StopMovingOrSizing()
+    end
+    if InCombatLockdown() then
+        self.pending, self.pendingOwned = true, true
+    elseif self.owned[frame] then
+        Anchor(frame, self.owned[frame])
+    end
+    return true
+end
+
+function L:CancelMoves(owner)
+    local count = 0
+    for frame in pairs(self.moving) do
+        local name = frame:GetName() or ""
+        if not owner or EC.Appearance:GetOwner(frame) == owner or name:sub(1, #owner) == owner then
+            if self:CancelMove(frame) then count = count + 1 end
+        end
+    end
+    return count
+end
+
+function L:FinishMove(frame)
+    if not self.moving[frame] then return false end
+    if InCombatLockdown() then
+        self:CancelMove(frame)
+        EC:Print("Combat started; the dragged position was not saved.")
+        return false
+    end
+    self.moving[frame], frame.dragging = nil, nil
+    frame:StopMovingOrSizing()
+    return true
+end
+
+function L:Forget(frame)
+    self:CancelMove(frame)
+    self.owned[frame], self.independent[frame] = nil, nil
 end
 
 function L:Save(frame, cfg)
@@ -301,7 +366,15 @@ function L:HookEditMode()
     sync()
 end
 
+EC:On("PLAYER_REGEN_DISABLED", function()
+    if L:CancelMoves() > 0 then EC:Print("Combat started; unfinished frame moves were cancelled.") end
+end)
 EC:On("PLAYER_REGEN_ENABLED", function()
+    for frame in pairs(L.pendingStops) do
+        frame:StopMovingOrSizing()
+        L.pendingStops[frame] = nil
+        L.pending, L.pendingOwned = true, true
+    end
     if L.pendingEditLock then L.pendingEditLock = nil; EC:SetMoveMode(false, true) end
     if L.pendingNativeRestore then
         L.pendingNativeRestore = nil

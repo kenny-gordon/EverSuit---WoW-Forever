@@ -46,6 +46,7 @@ const masqueSetup = `
   end
 `;
 const scenarios = [
+  { name: 'Mover lifecycle', addons, ui: true, only: ['movers.lua'] },
   { name: 'Full suite', addons },
   { name: 'EverPanel functionality regressions', addons: ['EverCore', 'EverPanel'], ui: true,
     only: ['interop.lua', 'panel.lua'] },

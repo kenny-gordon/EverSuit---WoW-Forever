@@ -266,17 +266,12 @@ function EB:CreateWindow()
             EC:PrintAs("EverBags", "Bags can be moved after combat.")
             return
         end
-        self.dragging = true
-        self:StartMoving()
+        EC.Layout:BeginMove(self)
     end)
     f:SetScript("OnDragStop", function(self)
         if not self.dragging then return end
-        self.dragging = nil
-        self:StopMovingOrSizing()
-        if not InCombatLockdown() then
+        if EC.Layout:FinishMove(self) then
             EB:SavePosition()
-        else
-            EC:PrintAs("EverBags", "Combat started; the dragged position was not saved.")
         end
     end)
     f:SetScript("OnShow", function()

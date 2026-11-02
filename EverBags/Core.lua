@@ -59,7 +59,9 @@ local function ApplyNow()
     if EB.window then
         if EB.active then
             EB:Restyle()
+            ApplyPosition(EB.window, db)
         else
+            EC.Layout:Forget(EB.window)
             EB.unlocked, EB.shownForMove = nil, nil
             EB.window:Hide()
         end
@@ -216,6 +218,7 @@ local function SetUnlocked(state, quiet)
         return
     end
     if state and not EC:CanEnterMoveMode() then return false end
+    if not state then EC.Layout:CancelMoves("EverBags") end
     EB.unlocked = state
     -- The window has to be visible to be dragged; close it again on lock
     -- only if unlocking is what opened it.

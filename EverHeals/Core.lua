@@ -185,6 +185,7 @@ local function ApplyGrid(key)
         ApplyVisibility(container)
         ApplyPosition(container, cfg)
     elseif container then
+        EC.Layout:Forget(container)
         UnregisterStateDriver(container, "visibility")
         for _, cell in ipairs(container.cells) do EH:DeactivateCell(cell) end
         container:Hide()
@@ -274,6 +275,7 @@ local function SetUnlocked(state, quiet, group)
         end
         previewGroup = EH.partyContainer and "Party" or "Raid"
     end
+    if not state then EC.Layout:CancelMoves("EverHeals") end
     EH.unlocked = state
     EH.previewGroup = state and previewGroup or nil
 

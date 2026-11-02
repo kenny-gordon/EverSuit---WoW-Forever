@@ -31,6 +31,7 @@ end
 
 function EM:Place()
     if not self.frame or not self.db then return end
+    if not self.db.enabled then EC.Layout:Forget(self.frame); return end
     local db, cfg, defaults = self.db, self.db, self.defaults
     local width = UI.Snap(db.width)
     local chat = _G.ChatFrame1
@@ -456,10 +457,9 @@ function EM:CreateWindow()
         EM:CycleMode(button == "RightButton" and -1 or 1)
     end)
     header:SetScript("OnMouseWheel", function(_, delta) EM:CycleMode(delta > 0 and -1 or 1) end)
-    header:SetScript("OnDragStart", function() if EM.unlocked then f:StartMoving() end end)
+    header:SetScript("OnDragStart", function() if EM.unlocked then EC.Layout:BeginMove(f) end end)
     header:SetScript("OnDragStop", function()
-        f:StopMovingOrSizing()
-        if EM.unlocked then
+        if EC.Layout:FinishMove(f) and EM.unlocked then
             EC.Layout:Save(f, EM.db)
             EM:Place()
         end
