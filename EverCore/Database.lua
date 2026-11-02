@@ -268,6 +268,18 @@ function DB:ResetProfile()
     return true
 end
 
+-- Clears one module's settings in the active profile; other modules and profiles are untouched.
+-- Running frames still hold the old table, so editing stays locked until /reload.
+function DB:ResetModule(name)
+    if not self:Init() then return false end
+    name = moduleNames[name] or name
+    if type(self.ace.profile[name]) ~= "table" then return false end
+    self.ace.profile[name] = nil
+    self.pendingReload = true
+    EC:Print(tostring(name) .. " settings cleared in profile '" .. self.profile .. "'. Type /reload to apply.")
+    return true
+end
+
 -- Number of characters assigned to a profile.
 function DB:CountUsers(name)
     if not self:Init() then return 0 end

@@ -21,6 +21,10 @@ local SetColor = EC.Skin.TextColor
 UI.SetColor = SetColor
 UI.SetTextureColor = EC.Skin.ColorTexture
 
+-- Settings controls use a slightly larger size than HUD text for comfortable reading.
+local LABEL = 13
+UI.LABEL_SIZE = LABEL
+
 ---------------------------------------------------------------------------
 -- Text
 ---------------------------------------------------------------------------
@@ -52,12 +56,26 @@ end
 ---------------------------------------------------------------------------
 function UI.Header(parent, text, width)
     local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(S(width or 300), S(34))
-    f.text = UI.Text(f, text, 13, C.accent)
+    f:SetSize(S(width or 300), S(36))
+    f.text = UI.Text(f, text, 15, C.accent)
     f.text:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, S(7))
     local line = f:CreateTexture(nil, "ARTWORK")
     line:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
     line:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    line:SetHeight(EC.Px(1))
+    UI.SetTextureColor(line, C.line)
+    return f
+end
+
+-- Subheader: names a group of related controls inside one category.
+function UI.Subheader(parent, text, width)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(S(width or 300), S(28))
+    f.text = UI.Text(f, text, LABEL, C.text)
+    f.text:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, S(4))
+    local line = f:CreateTexture(nil, "ARTWORK")
+    line:SetPoint("LEFT", f.text, "RIGHT", S(10), 0)
+    line:SetPoint("RIGHT", f, "RIGHT", 0, 0)
     line:SetHeight(EC.Px(1))
     UI.SetTextureColor(line, C.line)
     return f
@@ -159,6 +177,7 @@ function UI.Cycle(parent, width, height, values, get, set)
     b.label:ClearAllPoints()
     b.label:SetPoint("LEFT", b, "LEFT", S(18), 0)
     b.label:SetPoint("RIGHT", b, "RIGHT", -S(18), 0)
+    EC.Media:SetFont(b.label, LABEL, "")
 
     local prev = UI.Text(b, "<", 12, C.muted)
     prev:SetPoint("LEFT", b, "LEFT", S(6), 0)
@@ -202,7 +221,7 @@ function UI.Toggle(parent, label, width, get, set)
     mark:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -S(3), S(3))
     UI.SetTextureColor(mark, C.accent)
 
-    row.text = UI.Text(row, label, 12)
+    row.text = UI.Text(row, label, LABEL)
     row.text:SetPoint("LEFT", box, "RIGHT", S(8), 0)
     row.text:SetPoint("RIGHT", row, "RIGHT", 0, 0)
     row.text:SetWordWrap(true)
@@ -246,12 +265,12 @@ end
 function UI.Slider(parent, label, width, minV, maxV, step, get, set)
     step = step or 1
     local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(S(width or 200), S(40))
+    row:SetSize(S(width or 200), S(44))
 
-    row.value = UI.Text(row, "", 12, C.accent)
+    row.value = UI.Text(row, "", LABEL, C.accent)
     row.value:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
     row.value:SetJustifyH("RIGHT")
-    row.text = UI.Text(row, label, 12)
+    row.text = UI.Text(row, label, LABEL)
     row.text:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
     row.text:SetPoint("RIGHT", row.value, "LEFT", -S(8), 0)
     row.text:SetWordWrap(false)
@@ -320,10 +339,10 @@ end
 ---------------------------------------------------------------------------
 function UI.Select(parent, label, width, values, get, set)
     local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(S(width or 200), S(40))
-    row.text = UI.Text(row, label, 12)
+    row:SetSize(S(width or 200), S(46))
+    row.text = UI.Text(row, label, LABEL)
     row.text:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
-    row.button = UI.Cycle(row, width or 200, 20, values, get, set)
+    row.button = UI.Cycle(row, width or 200, 24, values, get, set)
     row.button:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
     row.Refresh = function(self) self.button:Refresh() end
     row.SetEnabled = function(self, enabled)

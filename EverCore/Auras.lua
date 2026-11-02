@@ -262,15 +262,16 @@ function A:AppendOptions(list, path, hidden, apply)
         if apply then opt.apply = function(value) apply(value, key) end else opt.reload = true end
         list[#list + 1] = opt
     end
+    list[#list + 1] = { type = "subheader", label = "Auras", hidden = hidden }
     add({ type = "range", key = "buffCount", label = "Buff icons", min = 0, max = 40,
         default = self.defaults.buffCount, desc = "Maximum helpful auras. 0 hides this row's buffs." })
     add({ type = "range", key = "debuffCount", label = "Debuff icons", min = 0, max = 40,
         default = self.defaults.debuffCount, desc = "Maximum harmful auras. 0 hides this row's debuffs." })
     add({ type = "range", key = "iconSize", label = "Aura icon size", min = 8, max = 24, default = self.defaults.iconSize })
-    add({ type = "toggle", key = "showCooldown", label = "Aura cooldown sweep" })
-    add({ type = "toggle", key = "showDurationText", label = "Aura time text",
+    add({ type = "toggle", key = "showCooldown", label = "Aura cooldown sweep", advanced = true })
+    add({ type = "toggle", key = "showDurationText", label = "Aura time text", advanced = true,
         desc = "Native countdown text; requires aura cooldowns to be enabled." })
-    add({ type = "toggle", key = "showStacks", label = "Aura stack counts" })
+    add({ type = "toggle", key = "showStacks", label = "Aura stack counts", advanced = true })
     add({ type = "toggle", key = "playerDebuffs", label = "Only my debuffs",
         desc = "Shows only debuffs you applied, as ElvUI does on target frames." })
     add({ type = "toggle", key = "playerBuffs", label = "Only my buffs",

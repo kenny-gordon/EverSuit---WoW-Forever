@@ -124,7 +124,7 @@ function Skin:Apply(owner)
     local palette, accent = palettes[settings.palette], accents[settings.accent]
     local opacity = settings.surfaceOpacity
     if not palette or not accent or type(opacity) ~= "number" or opacity < 0.35 or opacity > 1 then
-        EC:Print("Invalid skin settings. Select an available palette, accent and surface opacity in /ever > General (Suite defaults and tools).")
+        EC:Print("Invalid skin settings. Select an available palette, accent and surface opacity in /ever > Suite defaults > Colors and surfaces.")
         return false
     end
     local resolved = {}

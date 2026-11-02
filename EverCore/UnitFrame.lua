@@ -598,10 +598,11 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
     }
     if not plate then displays[#displays + 1] = {value = "both", label = "Both"} end
     displays[#displays + 1] = {value = "hidden", label = "Hidden"}
+    list[#list + 1] = {type = "subheader", label = "Display and text", hidden = hidden}
     add({type = "select", key = "display", label = "Display", default = "ever", values = displays,
         desc = "Blizzard retains all native detail. Hidden intentionally suppresses this surface."})
     if not plate then
-        add({type = "toggle", key = "nativeFallback", label = "Retain native UI on API failure",
+        add({type = "toggle", key = "nativeFallback", label = "Retain native UI on API failure", advanced = true,
             desc = "Protected native frames can only be restored after combat."})
     end
     add({type = "toggle", key = "details.showName", label = "Show unit name"})
@@ -611,22 +612,23 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
         local powerFormats = EC.DeepCopy(formats)
         table.remove(powerFormats, 2)
         add({type = "select", key = "details.powerFormat", label = "Power text", values = powerFormats})
-        add({type = "toggle", key = "details.stackText", label = "Names above health text"})
+        add({type = "toggle", key = "details.stackText", label = "Names above health text", advanced = true})
     end
-    add({type = "select", key = "details.numberStyle", label = "Numbers", values = {
+    add({type = "select", key = "details.numberStyle", label = "Numbers", advanced = true, values = {
         {value = "short", label = "Abbreviated"}, {value = "full", label = "Full"},
     }, desc = "Restricted numbers use native full-number formatting when abbreviation is unavailable."})
-    add({type = "toggle", key = "details.stackDetails", label = "Stack detail fields",
+    add({type = "toggle", key = "details.stackDetails", label = "Stack detail fields", advanced = true,
         desc = "Reserves a separate line for each enabled field. For long full numbers, increase frame width or reduce font size."})
+    list[#list + 1] = {type = "subheader", label = "Status indicators", hidden = hidden}
     for _, entry in ipairs({
         {"showStatus", "Offline / dead / AFK / resurrection status"},
         {"showLevel", "Level and classification"}, {"showRole", "Group role"},
         {"showLeader", "Leader / assistant"}, {"showPvP", "PvP flag"},
         {"showRaidTarget", "Raid target marker"}, {"showThreat", "Threat status"},
         {"showAbsorbs", "Absorb amount"}, {"showIncomingHeals", "Incoming healing"},
-        {"showHealAbsorbs", "Healing absorb amount"},
-        {"showReadyCheck", "Ready checks"}, {"showSummon", "Summon status"}, {"showPhase", "Other-phase status"},
-    }) do add({type = "toggle", key = "details." .. entry[1], label = entry[2]}) end
+        {"showHealAbsorbs", "Healing absorb amount", true},
+        {"showReadyCheck", "Ready checks"}, {"showSummon", "Summon status", true}, {"showPhase", "Other-phase status", true},
+    }) do add({type = "toggle", key = "details." .. entry[1], label = entry[2], advanced = entry[3]}) end
 end
 
 function UF.BindAuras(frame)

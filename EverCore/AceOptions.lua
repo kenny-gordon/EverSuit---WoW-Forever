@@ -17,10 +17,26 @@ local function Disabled(info, opt)
     return opt.disabled == true or (type(opt.disabled) == "function" and opt.disabled()) or false
 end
 
-local function Description(opt)
+local function Description(opt, info, section)
     local desc = type(opt.desc) == "function" and opt.desc() or opt.desc or ""
     if opt.reload then desc = desc .. "\n" .. (opt.reloadNote or "Applies after a UI reload.") end
+    if opt.advanced then desc = desc .. "\nAdvanced setting." end
+    local reason
+    if ProfilePending() then
+        reason = "reload the UI first; saved settings were replaced."
+    elseif info and not EC:IsModuleReady(info) then
+        reason = info.notReady or "this module has not finished loading."
+    elseif section and Disabled(info, section) then
+        reason = O.DisabledReason(section) or "this section is unavailable right now."
+    elseif Disabled(info, opt) then
+        reason = O.DisabledReason(opt) or "unavailable right now."
+    end
+    if reason then desc = "Unavailable: " .. reason .. (desc ~= "" and ("\n\n" .. desc) or "") end
     return desc
+end
+
+local function AdvancedHidden(opt)
+    return opt.advanced and not O:ShowAdvanced() or false
 end
 
 function O:RefreshAceOptions()
@@ -52,7 +68,8 @@ local function State(info)
     else
         text = text .. "\nSettings save immediately; changes apply live unless a control says otherwise."
     end
-    if O.deferredPending then text = text .. "\nProtected frame changes are waiting for combat to end." end
+    if O.deferredPending then text = text .. "\nFrame changes are queued and apply when combat ends." end
+    if O.notice then text = text .. "\n" .. O.notice end
     if info and info.paused then
         text = text .. "\nModule paused to avoid conflict with " .. info.paused .. "."
     elseif info and not EC:IsModuleReady(info) then
@@ -83,53 +100,61 @@ local function SearchTokens()
     return tokens
 end
 
-local function AddResult(context, entry, info, category, label, key, desc)
+-- Results copy the control itself, so changing a result changes the real setting.
+local function AddResult(context, entry, info, category, label, key, desc, baseHidden)
     if #context.tokens == 0 then return end
-    local module = info and info.name or "Suite"
-    local path = module .. " > " .. category .. " > " .. label
+    local module = info and EC:GetModuleTitle(info) or context.page or "Suite defaults"
+    local path = module .. (category and (" > " .. category) or "") .. " > " .. label
     desc = type(desc) == "function" and desc() or desc
-    local haystack = (path .. " " .. (key or "") .. " " .. (desc or "")):lower()
+    local keywords = info and (info.name .. " " .. (info.command or "")) or ""
+    local haystack = (path .. " " .. keywords .. " " .. (key or "") .. " " .. (desc or "")):lower()
     for _, token in ipairs(context.tokens) do
         if not haystack:find(token, 1, true) then return end
     end
     local found = {}
     for field, value in pairs(entry) do found[field] = value end
     found.name = path
+    -- Advanced settings stay findable even while hidden on their page.
+    if baseHidden then found.hidden = baseHidden end
     context.count = context.count + 1
     found.order = context.count
     context.results.args["result" .. context.count] = found
 end
 
-local function EditorName(info, category)
-    if not info then return "Open module overview in EverUI" end
-    return "Open " .. category:lower() .. " editor"
+local function EditorName(category)
+    return "Open " .. (category or "settings"):lower() .. " editor"
 end
 
-local function AddOptions(group, options, info, context)
-    local current = group
+-- pageKey is the EverUI page that hosts specialized editors for these options.
+local function AddOptions(group, options, info, context, pageKey)
+    local current, category = group, nil
     local header
     for i, opt in ipairs(options) do
         local id = "setting" .. i
         local section = header
-        local function hidden() return Hidden(opt) or (section and Hidden(section)) or false end
+        local function baseHidden() return Hidden(opt) or (section and Hidden(section)) or false end
+        local function hidden() return baseHidden() or AdvancedHidden(opt) end
         local function optionDisabled()
             return Disabled(info, opt) or (section and Disabled(info, section)) or false
         end
         if opt.type == "header" then
-            header = opt
+            header, category = opt, opt.label
             current = {
                 type = "group", name = opt.label, order = i, args = {},
                 hidden = function() return Hidden(opt) end,
             }
             AddState(current, info)
             group.args[id] = current
+        elseif opt.type == "subheader" then
+            current.args[id] = { type = "header", name = opt.label, order = i, hidden = hidden }
         elseif opt.type == "buttons" then
             for n, spec in ipairs(opt.buttons) do
                 local function disabled()
                     return optionDisabled() or Disabled(info, spec)
                 end
                 local entry = {
-                    type = "execute", name = spec.label, desc = spec.desc,
+                    type = "execute", name = spec.label,
+                    desc = function() return Description(spec, info, section) end,
                     order = i + n / 100,
                     confirm = spec.confirm and function()
                         return (spec.desc and Description(spec) or spec.label) .. "\nContinue?"
@@ -139,26 +164,30 @@ local function AddOptions(group, options, info, context)
                     func = function()
                         if hidden() or Hidden(spec) or disabled() then return end
                         Run(spec.func)
+                        O:NoteChange(spec.label)
                     end,
                 }
                 current.args[id .. "action" .. n] = entry
-                AddResult(context, entry, info, current.name, spec.label, nil, spec.desc)
+                AddResult(context, entry, info, category, spec.label, nil, spec.desc,
+                    function() return baseHidden() or Hidden(spec) end)
             end
         elseif opt.type == "custom" then
-            local label = opt.label or EditorName(info, current.name)
+            local label = opt.label or EditorName(category)
             local entry = {
                 type = "execute", name = label, order = i,
-                desc = "Open this specialized editor in the EverUI window. /ever config returns to this menu.",
+                desc = "Opens this specialized editor in the EverUI window. Its changes apply to "
+                    .. (info and EC:GetModuleTitle(info) or "the suite") .. " only. Use Back to Blizzard "
+                    .. "settings in that window's title bar to return here.",
                 disabled = optionDisabled,
                 hidden = hidden,
                 func = function()
                     if hidden() or optionDisabled() then return end
                     LibStub("AceConfigDialog-3.0"):Close(APP)
-                    O:OpenEditor(info and info.name or "General", opt)
+                    O:OpenEditor(info and info.name or pageKey, opt, nil, "blizzard")
                 end,
             }
             current.args[id] = entry
-            AddResult(context, entry, info, current.name, label, nil, entry.desc)
+            AddResult(context, entry, info, category, label, nil, entry.desc, baseHidden)
         elseif opt.type == "text" then
             current.args[id] = {
                 type = "description", order = i, width = "full",
@@ -169,7 +198,7 @@ local function AddOptions(group, options, info, context)
             local get, set = O.Accessors(info, opt)
             local entry = {
                 type = opt.type, name = opt.label, order = i,
-                desc = function() return Description(opt) end,
+                desc = function() return Description(opt, info, section) end,
                 get = function() return get() end,
                 set = function(_, value)
                     if hidden() or optionDisabled() then return end
@@ -203,7 +232,7 @@ local function AddOptions(group, options, info, context)
             end
             current.args[id] = entry
             if #context.tokens > 0 then
-                AddResult(context, entry, info, current.name, opt.label, opt.key, Description(opt))
+                AddResult(context, entry, info, category, opt.label, opt.key, Description(opt), baseHidden)
             end
         end
     end
@@ -211,7 +240,7 @@ end
 
 local function Profiles()
     local DB, P = EC.Database, O.ProfileTools
-    local group = {type = "group", name = "Profiles", order = 3, args = {}, icon = O.PROFILE_ICON,
+    local group = {type = "group", name = "Profiles", order = 4, args = {}, icon = O.PROFILE_ICON,
         iconCoords = O.ICON_COORDS}
     AddState(group)
     local blocked = P.Blocked
@@ -224,7 +253,8 @@ local function Profiles()
         type = "description", order = 0, width = "full",
         name = "Profiles contain all Ever module settings, including appearance and layout. Characters assigned "
             .. "to the same profile share edits. Switches, copies and resets apply after /reload; logout also saves them. "
-            .. "Appearance inheritance is separate: each addon follows suite defaults unless its Appearance override is enabled.",
+            .. "Appearance inheritance is separate: each module uses the suite appearance unless its Appearance "
+            .. "source is set to Custom for this module.",
     }
     group.args.use = {
         type = "select", name = "Use an existing profile", order = 1, width = "full",
@@ -318,23 +348,29 @@ local function Profiles()
     return group
 end
 
+local function SuiteGroup(name, order, desc, icon)
+    local group = {type = "group", name = name, order = order, args = {}, icon = icon, iconCoords = O.ICON_COORDS}
+    AddState(group)
+    group.args.pageDesc = {type = "description", order = -15, width = "full", name = desc}
+    return group
+end
+
 function O:BuildAceOptions()
     local root = {type = "group", name = "Ever Suite", childGroups = "tree", args = {}}
     AddState(root)
     root.args.overview = {
         type = "description", order = 0, width = "full",
-        name = "Blizzard-style view of the Ever Suite settings. Choose a module and category on the left, or "
-            .. "Find settings to search installed modules. Suite defaults provide the shared skin and media; each "
-            .. "module's Appearance category explains whether it inherits them or uses its own override. "
-            .. "Specialized editors open in the EverUI window. Change the default menu style under Suite defaults "
-            .. "and tools > General; /ever options always opens EverUI and /ever config this view.",
+        name = "Blizzard-style view of the same Ever Suite settings as the EverUI window. Find settings searches "
+            .. "every page. Suite defaults hold the shared look; each module's Appearance section says whether it "
+            .. "uses the suite appearance or a custom one. Specialized editors open in the EverUI window with a "
+            .. "button to come back. Switch styles under Suite defaults > Settings window.",
     }
     local results = {type = "group", name = "Find settings", order = 1, args = {}}
     AddState(results)
     local context = {results = results, count = 0, tokens = SearchTokens()}
     results.args.query = {
         type = "input", name = "Search installed settings", order = -10, width = "full",
-        desc = "Match all words in labels, descriptions, categories, setting paths and addon names. Press Enter to search.",
+        desc = "Match all words in labels, descriptions, categories and module names. Press Enter to search.",
         get = function() return search end,
         set = function(_, value)
             search = value:lower():match("^%s*(.-)%s*$")
@@ -342,32 +378,49 @@ function O:BuildAceOptions()
         end,
     }
     root.args.search = results
-    local suite = {type = "group", name = "Suite defaults and tools", order = 2, args = {},
-        icon = EC:GetModuleIcon(ADDON), iconCoords = O.ICON_COORDS}
-    AddState(suite)
-    root.args.suite = suite
-    AddOptions(suite, O.GeneralOptions(), nil, context)
+
+    local pages = {
+        {id = "suite", key = "General", name = "Suite defaults", order = 2, icon = EC:GetModuleIcon(ADDON),
+         options = O.GeneralOptions(),
+         desc = "Shared look for every module that uses the suite appearance, plus the settings window style."},
+        {id = "layout", key = "Layout", name = "Layout and movement", order = 3,
+         icon = "Interface\\Icons\\INV_Misc_Map_01", options = O.LayoutOptions(),
+         desc = "Unlock, move and snap the frames of every installed module at once."},
+    }
+    for _, page in ipairs(pages) do
+        local group = SuiteGroup(page.name, page.order, page.desc, page.icon)
+        root.args[page.id] = group
+        context.page = page.name
+        AddOptions(group, page.options, nil, context, page.key)
+    end
+    context.page = nil
     root.args.profiles = Profiles()
     for _, key in ipairs({"use", "newName", "copyCurrent", "create", "source", "copy", "reset"}) do
         local entry = root.args.profiles.args[key]
-        AddResult(context, entry, nil, "Profiles", entry.name, nil, entry.desc)
+        context.page = "Profiles"
+        AddResult(context, entry, nil, nil, entry.name, nil, entry.desc)
     end
+    context.page = nil
     for index, info in ipairs(EC:GetModules()) do
-        local group = {type = "group", name = info.name, order = index + 3, args = {},
+        local group = {type = "group", name = EC:GetModuleTitle(info), order = index + 10, args = {},
             icon = EC:GetModuleIcon(info), iconCoords = O.ICON_COORDS}
         AddState(group, info)
         root.args[info.name] = group
         group.args.status = {
-            type = "description", order = 0, width = "full",
+            type = "description", order = -15, width = "full",
             name = function()
-                if info.paused then return "Paused to avoid conflict with " .. info.paused .. "." end
-                if not EC:IsModuleReady(info) then return info.notReady or "Waiting for safe initialization." end
-                return info.desc or ""
+                local text = (info.desc or "") .. "\nAddon: " .. info.name .. ". Command: /ever "
+                    .. (info.command or info.name:lower()) .. "."
+                if info.paused then return text .. "\nPaused to avoid conflict with " .. info.paused .. "." end
+                if not EC:IsModuleReady(info) then
+                    return text .. "\n" .. (info.notReady or "Waiting for safe initialization.")
+                end
+                return text
             end,
         }
         if info.paused then
             group.args.allow = {
-                type = "execute", name = "Run alongside " .. info.paused, order = 0.1,
+                type = "execute", name = "Run alongside " .. info.paused, order = -14,
                 desc = "Allow this module to initialize alongside the detected addon. Both may manage the same frames.",
                 confirm = true, disabled = function() return ProfilePending() or InCombatLockdown() end,
                 func = function()
@@ -376,13 +429,21 @@ function O:BuildAceOptions()
                 end,
             }
         end
-        AddOptions(group, O:GetModuleOptions(info), info, context)
+        AddOptions(group, O:GetModuleOptions(info), info, context, info.name)
     end
+    local advanced = SuiteGroup("Advanced tools", 100,
+        "Module status, conflicts and diagnostics. Not needed for everyday settings.", O.GEAR_ICON)
+    root.args.advanced = advanced
+    context.page = "Advanced tools"
+    AddOptions(advanced, O.AdvancedOptions(), nil, context, "Advanced")
+    context.page = nil
     results.args.summary = {
         type = "description", order = -9, width = "full",
-        name = search == "" and "Enter words to find controls and module tools across installed addons."
-            or (context.count == 0 and "No matching settings. Try fewer words or another category."
-                or context.count .. " matching controls. Unavailable settings remain disabled or hidden."),
+        name = search == "" and "Type words such as font, scale, position, texture or a module name like bags, "
+                .. "then press Enter."
+            or (context.count == 0 and ("No settings match '" .. search .. "'. Try fewer or more general words.")
+                or context.count .. " matching controls. Each shows its page and section; changes here apply "
+                    .. "to the real setting."),
     }
     return root
 end

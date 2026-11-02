@@ -188,6 +188,7 @@ end
 
 -- apply(value, key) refreshes live frames. Without it, the options fall back to a reload.
 function C:AppendOptions(list, path, hidden, apply)
+    list[#list + 1] = {type = "subheader", label = "Cast bar", hidden = hidden}
     for _, opt in ipairs({
         {type = "toggle", key = "enabled", label = "Show casts / channels"},
         {type = "toggle", key = "showIcon", label = "Cast spell icon"},

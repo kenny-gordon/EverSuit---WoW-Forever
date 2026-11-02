@@ -107,15 +107,30 @@ end
 
 function A:GetOptions(moduleName)
     local function inherited() return not A:GetSettings(moduleName).overrideSuite end
+    local function title() return EC:GetModuleTitle(moduleName) end
+    local locked = function()
+        return "Showing the suite values " .. title() .. " uses now. Set Appearance source to "
+            .. "'Custom for this module' to edit them."
+    end
     local options = {
         {type = "header", label = "Appearance"},
         {type = "text", text = function()
-            return inherited() and "Inheriting the suite appearance. Layout and behavior remain independent."
-                or "Using this addon's appearance. Gameplay colors and native artwork ownership are preserved."
+            if inherited() then
+                return "Using suite appearance. " .. title() .. " follows Suite defaults, so a change there "
+                    .. "restyles it too. Choose 'Custom for this module' to give it its own look."
+            end
+            return "Custom appearance. These choices affect only " .. title() .. "; Suite defaults and other "
+                .. "modules are unchanged. Class, threat, item-quality and debuff colors are always preserved."
         end},
-        {type = "toggle", key = "appearance.overrideSuite", label = "Override suite appearance",
-            get = function() return A:GetSettings(moduleName).overrideSuite end,
-            set = function(value) A:SetOverride(moduleName, value) end},
+        {type = "select", key = "appearance.overrideSuite", label = "Appearance source",
+            values = {
+                {value = "suite", label = "Use suite appearance"},
+                {value = "custom", label = "Custom for this module"},
+            },
+            get = function() return A:GetSettings(moduleName).overrideSuite and "custom" or "suite" end,
+            set = function(value) A:SetOverride(moduleName, value == "custom") end,
+            desc = "Switching back to the suite keeps your custom choices, so you can return to them later. "
+                .. "Use Reset custom appearance to erase them."},
     }
     local specs = {
         {"palette", "Palette", function() return EC.Skin:GetChoices("palette") end},
@@ -129,15 +144,23 @@ function A:GetOptions(moduleName)
         options[#options + 1] = {
             type = key == "surfaceOpacity" and "range" or "select",
             key = "appearance." .. key, label = spec[2], values = spec[3],
-            min = 0.35, max = 1, step = 0.05, disabled = inherited,
+            min = 0.35, max = 1, step = 0.05, disabled = inherited, disabledReason = locked,
             get = function() return EC:GetModuleVisual(moduleName, key) end,
             set = function(value) A:Set(moduleName, key, value) end,
         }
     end
     options[#options + 1] = {
         type = "buttons", buttons = {{
-            label = "Reset local appearance", confirm = "Reset appearance?", width = 190,
-            desc = "Erase only this addon's saved visual overrides and inherit the suite. Layout and behavior are unchanged.",
+            label = "Reset custom appearance", confirm = "Click again to reset appearance", width = 210,
+            desc = function()
+                return "Erases only " .. title() .. "'s custom palette, accent, font, texture and opacity and "
+                    .. "returns it to the suite appearance. Positions, layout and behavior are unchanged."
+            end,
+            disabled = function()
+                local settings = A:GetSettings(moduleName)
+                return not (settings.overrideSuite or settings.initialized)
+            end,
+            disabledReason = "This module has no custom appearance to reset.",
             func = function() A:Reset(moduleName) end,
         }},
     }

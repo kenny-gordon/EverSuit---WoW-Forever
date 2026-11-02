@@ -197,6 +197,12 @@ function EC:GetModule(name)
     return self.modules[name] or self.modules[commandIndex[name:lower()]]
 end
 
+-- Friendly, task-based name shown in settings; the addon name stays visible as a subtitle.
+function EC:GetModuleTitle(name)
+    local info = type(name) == "table" and name or (type(name) == "string" and self:GetModule(name))
+    return info and (info.title or info.name) or tostring(name)
+end
+
 -- Resolve registered providers, not setup order: every addon registers before login.
 function EC:GetProvider(capability)
     local winner, best
