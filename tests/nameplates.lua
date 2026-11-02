@@ -273,6 +273,77 @@ EP:SkinPlate(plate2, "target")
 check(g:IsShown() and native2.healthBar:GetAlpha() == 0, "regular plates return to Ever")
 __fire("NAME_PLATE_UNIT_REMOVED", "target")
 check(not g:IsShown() and not g.unit, "released plate clears its unit")
+
+local canAttackAPI, isFriendAPI = UnitCanAttack, UnitIsFriend
+local controlledAPI, classificationAPI = UnitPlayerControlled, UnitClassification
+local unitRelation, unitClass, isControlledPet = "friendly", "normal", false
+UnitCanAttack = function()
+    if unitRelation == "unknown" then return __secret end
+    return unitRelation == "enemy"
+end
+UnitIsFriend = function()
+    if unitRelation == "unknown" then return __secret end
+    return unitRelation == "friendly"
+end
+UnitClassification = function() return unitClass end
+UnitPlayerControlled = function() return isControlledPet end
+EP.db.friendlyScale, EP.db.enemyScale = 0.8, 1.2
+EP.db.eliteScale, EP.db.bossScale, EP.db.petScale = 1.1, 1.3, 1.25
+EP.db.friendlyNameOnly = false
+EP:ApplySettings()
+EP:SkinPlate(plate2, "target")
+check(g:GetWidth() == EC.Px(EP.db.width * 0.8), "friendly plates use their separate size")
+EP.db.friendlyNameOnly = true
+EP:ApplySettings()
+check(g.health:GetAlpha() == 0 and not g.EverBG:IsShown() and not g.EverEdges[1]:IsShown()
+    and g.name:IsShown() and not g.missing:IsShown(), "friendly name-only mode hides bars and indicators")
+unitRelation = "enemy"
+unitClass = "elite"
+__fire("UNIT_FACTION", "target")
+check(g:GetWidth() == EC.Px(EP.db.width * 1.2 * 1.1) and g.health:GetAlpha() == 1,
+    "faction changes restore the bar and compose enemy and elite sizes")
+unitRelation = "friendly"
+__fire("UNIT_FACTION", "target")
+check(g.health:GetAlpha() == 0 and not g.EverEdges[1]:IsShown(),
+    "friendly name-only presentation follows faction changes")
+unitRelation = "enemy"
+unitClass = "worldboss"
+EP:ApplySettings()
+check(g:GetWidth() == EC.Px(EP.db.width * 1.2 * 1.3), "bosses use a distinct size multiplier")
+unitClass, isControlledPet = "normal", true
+EP:ApplySettings()
+check(g:GetWidth() == EC.Px(EP.db.width * 1.2 * 1.25), "controlled pets use a distinct size multiplier")
+unitRelation, isControlledPet = "unknown", false
+EP:ApplySettings()
+check(g:GetWidth() == EC.Px(EP.db.width), "restricted friendliness uses the neutral base size")
+EP.db.friendlyScale = 9
+EP:ApplySettings()
+check(EP.db.friendlyScale == 1.5, "invalid style sizes normalize to a safe maximum")
+
+local focusUnit = UnitIsUnit
+UnitIsUnit = function(a, b)
+    if b == "target" then return false end
+    if b == "focus" then return a == "target" end
+    return focusUnit(a, b)
+end
+__fire("PLAYER_FOCUS_CHANGED")
+check(g.isFocus and g.EverEdges[1].color[2] == EC.Skin.colors.accent[2],
+    "focus receives the suite accent border when it is not the target")
+UnitIsUnit = function(a, b)
+    if b == "target" or b == "focus" then return __secret end
+    return focusUnit(a, b)
+end
+__fire("PLAYER_FOCUS_CHANGED")
+check(not g.isFocus and g.EverEdges[1].color[1] == EC.Skin.colors.border[1],
+    "restricted focus comparisons do not highlight")
+EP.db.focusHighlight = false
+EP:ApplySettings()
+check(not g.isFocus, "focus highlight can be disabled")
+UnitIsUnit = focusUnit
+UnitCanAttack, UnitIsFriend = canAttackAPI, isFriendAPI
+UnitPlayerControlled, UnitClassification = controlledAPI, classificationAPI
+__fire("NAME_PLATE_UNIT_REMOVED", "target")
+
 UnitDetailedThreatSituation, UnitGroupRolesAssigned = threatAPI, rolesAPI
 EP:RefreshRole()
 EP.db = saved

@@ -15,8 +15,15 @@ local defaults = {
     nameColor    = "white",
     showTarget   = true,
     targetScale  = 1,
+    focusHighlight = true,
     nonTargetAlpha = 1,
     mouseoverHighlight = true,
+    friendlyScale = 1,
+    enemyScale = 1,
+    eliteScale = 1,
+    bossScale = 1,
+    petScale = 1,
+    friendlyNameOnly = false,
     executePercent = 0,
     auras = EC.DeepCopy(EC.Auras.defaults),
     details = EC.DeepCopy(EC.UnitFrame.defaults),
@@ -36,6 +43,9 @@ function EP:NormalizeSettings()
     db.targetScale = math.min(1.5, math.max(1, tonumber(db.targetScale) or 1))
     db.nonTargetAlpha = math.min(1, math.max(0.2, tonumber(db.nonTargetAlpha) or 1))
     db.executePercent = math.min(50, math.max(0, tonumber(db.executePercent) or 0))
+    for _, key in ipairs({"friendlyScale", "enemyScale", "eliteScale", "bossScale", "petScale"}) do
+        db[key] = math.min(1.5, math.max(0.75, tonumber(db[key]) or 1))
+    end
 end
 
 local function RefreshAll()
@@ -54,6 +64,7 @@ end
 -- Group and player state changes are handled once here instead of per plate.
 local function RegisterGlobalEvents()
     EC:On("PLAYER_TARGET_CHANGED", function() EP:UpdateTargets() end)
+    EC:On("PLAYER_FOCUS_CHANGED", function() EP:UpdateTargets() end)
     EC:On("UPDATE_MOUSEOVER_UNIT", function() EP:UpdateMouseover() end)
     for _, event in ipairs({"RAID_TARGET_UPDATE", "PARTY_LEADER_CHANGED", "PLAYER_FLAGS_CHANGED"}) do
         EC:On(event, function() EP:UpdateAll("status") end)
@@ -182,6 +193,8 @@ EC:RegisterModule("EverPlates", {
         { type = "header", label = "Target" },
         { type = "toggle", key = "showTarget", label = "Highlight current target",
           desc = "A bright border identifies your selected unit.", apply = ApplySettings },
+        { type = "toggle", key = "focusHighlight", label = "Highlight focus",
+          desc = "Uses the suite accent border for your focus when it is not your target.", apply = ApplySettings },
         { type = "range", key = "targetScale", label = "Target size", min = 1, max = 1.5, step = 0.05,
           default = defaults.targetScale, apply = ApplyLayout,
           desc = "Enlarges the highlighted target's plate. Borders stay one pixel wide." },
@@ -190,6 +203,23 @@ EC:RegisterModule("EverPlates", {
           desc = "Fades plates that are not your target, only while you have a target." },
         { type = "toggle", key = "mouseoverHighlight", label = "Mouseover highlight", apply = ApplySettings,
           desc = "Brightens the plate under your cursor." },
+        { type = "header", label = "Unit styles" },
+        { type = "range", key = "friendlyScale", label = "Friendly size", min = 0.75, max = 1.5,
+          step = 0.05, default = defaults.friendlyScale, apply = ApplyLayout,
+          desc = "Size multiplier for units confirmed friendly by the client." },
+        { type = "range", key = "enemyScale", label = "Enemy size", min = 0.75, max = 1.5,
+          step = 0.05, default = defaults.enemyScale, apply = ApplyLayout,
+          desc = "Size multiplier for units you can attack." },
+        { type = "range", key = "eliteScale", label = "Elite size", min = 0.75, max = 1.5,
+          step = 0.05, default = defaults.eliteScale, apply = ApplyLayout },
+        { type = "range", key = "bossScale", label = "Boss size", min = 0.75, max = 1.5,
+          step = 0.05, default = defaults.bossScale, apply = ApplyLayout },
+        { type = "range", key = "petScale", label = "Controlled pet size", min = 0.75, max = 1.5,
+          step = 0.05, default = defaults.petScale, apply = ApplyLayout,
+          desc = "Applies to player-controlled non-player units." },
+        { type = "toggle", key = "friendlyNameOnly", label = "Friendly name-only plates",
+          apply = ApplySettings,
+          desc = "Hides friendly health bars, borders and detail text while keeping the unit name and aura row." },
         { type = "header", label = "Size" },
         { type = "range", key = "width", label = "Width", min = 40, max = 300, default = defaults.width,
           apply = ApplyLayout },

@@ -134,10 +134,47 @@ end
 ---------------------------------------------------------------------------
 -- Target emphasis, mouseover and execute marker
 ---------------------------------------------------------------------------
+local function ApplyNameOnly(f)
+    local nameOnly = f.nameOnly
+    f.health:SetAlpha(nameOnly and 0 or 1)
+    if f.EverBG then f.EverBG:SetShown(not nameOnly) end
+    for _, edge in ipairs(f.EverEdges or {}) do edge:SetShown(not nameOnly) end
+    f.missing:SetShown(not nameOnly)
+    f.name:ClearAllPoints()
+    if nameOnly then
+        f.name:SetPoint("CENTER", f, "CENTER", 0, 0)
+    else
+        local inset = EC.Px(1, f)
+        f.name:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, inset)
+        f.name:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -inset, inset)
+    end
+    if f.detailRow then f.detailRow:SetShown(not nameOnly) end
+end
+
 -- Resizes rather than scales so 1px borders stay pixel-perfect.
 local function ApplySize(f)
     local cfg = f.layoutCfg
-    local scale = f.isTarget and cfg.showTarget and (cfg.targetScale or 1) or 1
+    local scale = 1
+    local unit = f.unit
+    local attackable = unit and Call(UnitCanAttack, "player", unit)
+    local friendly = unit and Call(UnitIsFriend, "player", unit)
+    f.nameOnly = friendly == true and cfg.friendlyNameOnly == true
+    if attackable == true then
+        scale = scale * cfg.enemyScale
+    elseif friendly == true then
+        scale = scale * cfg.friendlyScale
+    end
+    local classification = unit and Call(UnitClassification, unit)
+    if classification == "worldboss" then
+        scale = scale * cfg.bossScale
+    elseif classification == "elite" or classification == "rare" or classification == "rareelite" then
+        scale = scale * cfg.eliteScale
+    end
+    local controlled = unit and Call(UnitPlayerControlled, unit)
+    local isPlayer = unit and Call(UnitIsPlayer, unit)
+    if controlled == true and isPlayer ~= true then scale = scale * cfg.petScale end
+    if f.isTarget and cfg.showTarget then scale = scale * (cfg.targetScale or 1) end
+    scale = math.min(2, math.max(0.5, scale))
     local width, height = (cfg.width or 110) * scale, (cfg.height or 10) * scale
     f:SetSize(EC.Px(width), EC.Px(height))
     local marker, pct = f.execute, cfg.executePercent or 0
@@ -153,13 +190,19 @@ end
 -- isTarget is true, false or nil when the comparison is restricted.
 local function UpdateTarget(f)
     local cfg = f.layoutCfg
-    local isTarget = f.unit and Safe(UnitIsUnit(f.unit, "target"))
+    local isTarget = f.unit and Call(UnitIsUnit, f.unit, "target")
+    local isFocus = cfg.focusHighlight and f.unit and Call(UnitIsUnit, f.unit, "focus")
     f.isTarget = isTarget == true
-    local color = cfg.showTarget and f.isTarget and EC.Skin.colors.text or EC.Skin.colors.border
+    f.isFocus = isFocus == true
+    local color
+    if cfg.showTarget and f.isTarget then color = EC.Skin.colors.text
+    elseif f.isFocus then color = EC.Skin.colors.accent
+    else color = EC.Skin.colors.border end
     for _, edge in ipairs(f.EverEdges or {}) do EC.Skin.ColorTexture(edge, color) end
     local faded = isTarget == false and (cfg.nonTargetAlpha or 1) < 1 and Call(UnitExists, "target") == true
     f.baseAlpha = faded and cfg.nonTargetAlpha or 1
     ApplySize(f)
+    ApplyNameOnly(f)
 end
 
 local function UpdateExecute(f)
@@ -315,9 +358,6 @@ local function ApplyPlateLayout(f)
     EC.Media:SetFont(f.name, fontSize, "OUTLINE")
     EC.Media:SetFont(f.missing, fontSize, "OUTLINE")
     f.missing:SetWidth(EC.Px(cfg.width - 4))
-    f.name:ClearAllPoints()
-    f.name:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, inset)
-    f.name:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -inset, inset)
     if f.detailRow and f.info then
         f.detailRow:ClearAllPoints()
         f.detailRow:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, fontSize + EC.Px(1))
@@ -333,7 +373,8 @@ end
 -- settings snapshot so dragging a slider stays cheap.
 function EP:ApplyLayout()
     if not self.db then return end
-    local keys = {"width", "height", "nameFontSize", "targetScale", "executePercent"}
+    local keys = {"width", "height", "nameFontSize", "targetScale", "executePercent",
+        "friendlyScale", "enemyScale", "eliteScale", "bossScale", "petScale"}
     for _, key in ipairs(keys) do
         if self.layoutCfg then self.layoutCfg[key] = self.db[key] end
     end
