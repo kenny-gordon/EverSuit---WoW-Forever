@@ -178,6 +178,46 @@ end
 local function RowHeight() return UI.Snap(EM.db.barHeight) end
 local HEADER = 20
 
+function EM:Place()
+    if not self.frame or not self.db then return end
+    local db, cfg = self.db, self.db
+    local chat = _G.ChatFrame1
+    if db.point == defaults.point and (db.relPoint or db.point) == defaults.relPoint
+        and db.x == defaults.x and db.y == defaults.y and chat
+        and not (chat.IsForbidden and chat:IsForbidden()) and chat:IsShown()
+        and chat.GetTop and chat.GetLeft and chat.GetRight then
+        local top, left, right = chat:GetTop(), chat:GetLeft(), chat:GetRight()
+        if top and left and right then
+            local scale = chat:GetEffectiveScale() / UIParent:GetEffectiveScale()
+            local meterLeft, meterRight = db.x, db.x + self.frame:GetWidth()
+            if meterLeft < right * scale and meterRight > left * scale then
+                local clearanceTop = top * scale + EC.Px(60)
+                for _, surface in pairs({tab = _G.ChatFrame1Tab, input = chat.editBox or _G.ChatFrame1EditBox}) do
+                    if surface and surface.GetTop and not (surface.IsForbidden and surface:IsForbidden()) then
+                        local surfaceTop = surface:GetTop()
+                        if surfaceTop then
+                            clearanceTop = math.max(clearanceTop,
+                                surfaceTop * surface:GetEffectiveScale() / UIParent:GetEffectiveScale() + EC.Px(8))
+                        end
+                    end
+                end
+                cfg = EC.DeepCopy(db)
+                cfg.y = math.max(db.y, clearanceTop - EC.Layout.bottom)
+            end
+        end
+    end
+    EC.Layout:Place(self.frame, cfg)
+end
+
+function EM:QueuePosition()
+    if self.positionQueued then return end
+    self.positionQueued = true
+    C_Timer.After(0, function()
+        EM.positionQueued = nil
+        if EM.frame and not EM.unlocked then EM:Place() end
+    end)
+end
+
 local function CreateRow(parent)
     local row = EC.Media:CreateStatusBar(parent)
     row:SetMinMaxValues(0, 1)
@@ -311,7 +351,7 @@ local function CreateWindow()
         f:StopMovingOrSizing()
         if EM.unlocked then
             EC.Layout:Save(f, EM.db)
-            EC.Layout:Place(f, EM.db)
+            EM:Place()
         end
     end)
     UI.Tooltip(header, "EverMeter", "Left-click: next display. Right-click: previous display.")
@@ -342,25 +382,35 @@ function EM:Apply()
     if not self.db then return end
     self.frame = self.frame or CreateWindow()
     self:Layout()
-    EC.Layout:Place(self.frame, self.db)
+    self:Place()
     self.frame:SetShown(self.db.enabled and (not self.hidden or self.unlocked) and true or false)
     self:Refresh()
 end
 
 local function Setup()
-    if EM.ready then return end
     EM.db = EC:GetModuleDB("EverMeter", defaults)
     EM:Apply()
+    local chat = _G.ChatFrame1
+    if chat then
+        for _, method in ipairs({"SetPoint", "SetSize", "SetWidth", "SetHeight", "SetScale"}) do
+            hooksecurefunc(chat, method, function() EM:QueuePosition() end)
+        end
+        chat:HookScript("OnShow", function() EM:QueuePosition() end)
+        chat:HookScript("OnHide", function() EM:QueuePosition() end)
+    end
     EM.ready = true
 end
 
-EC:On("PLAYER_LOGIN", Setup)
 for _, event in ipairs({ "DAMAGE_METER_COMBAT_SESSION_UPDATED", "DAMAGE_METER_CURRENT_SESSION_UPDATED",
     "DAMAGE_METER_RESET", "PLAYER_TARGET_CHANGED", "UNIT_THREAT_LIST_UPDATE", "GROUP_ROSTER_UPDATE",
     "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do
     EC:On(event, function() EM:QueueRefresh() end)
 end
 EC:On("PLAYER_REGEN_DISABLED", function() EM:Tick() end)
+hooksecurefunc(EC.Layout, "SetInsets", function() EM:QueuePosition() end)
+for _, event in ipairs({"PLAYER_ENTERING_WORLD", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED"}) do
+    EC:On(event, function() EM:QueuePosition() end)
+end
 
 ---------------------------------------------------------------------------
 -- Commands and settings
@@ -424,6 +474,7 @@ local function SetUnlocked(state, quiet)
     if not EM.frame then return end
     if state and not EC:CanEnterMoveMode() then return false end
     EM.unlocked = state and true or nil
+    if not EM.unlocked then EM:Place() end
     EM.frame:SetShown(EM.db.enabled and (not EM.hidden or EM.unlocked) and true or false)
     if not quiet then
         EC:PrintAs("EverMeter", state and "Unlocked: drag the header, then /emeter lock." or "Locked.")
@@ -441,6 +492,8 @@ local modeValues = {}
 for _, mode in ipairs(EM.modes) do modeValues[#modeValues + 1] = { value = mode.id, label = mode.label } end
 
 EC:RegisterModule("EverMeter", {
+    setup    = Setup,
+    conflicts = { "Details", "Skada", "Recount" },
     command  = "meter",
     shortcut = "/emeter",
     desc     = "Flat damage, healing and threat meter built on the client's damage meter.",

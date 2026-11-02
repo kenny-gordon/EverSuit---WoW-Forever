@@ -28,6 +28,7 @@ local defaults = {
     highlightName = true,
     keywords = "",
     keywordSound = false,
+    keywordSoundName = "Default",
     classColors = true,
     fade = true,
     fadeTime = 60,
@@ -200,11 +201,11 @@ function ECh.Transform(text, frame)
     if #words > 0 then
         local hit
         text, hit = Highlight(text, words)
-        if hit and frame and db.keywordSound and type(PlaySound) == "function" then
+        if hit and frame and db.keywordSound then
             local now = GetTime()
             if not ECh.lastSound or now - ECh.lastSound > 3 then
                 ECh.lastSound = now
-                pcall(PlaySound, (SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 3081)
+                EC.Media:PlaySound(db.keywordSoundName)
             end
         end
     end
@@ -496,7 +497,6 @@ function ECh:Apply()
 end
 
 local function Setup()
-    if ECh.ready then return end
     ECh.db = EC:GetModuleDB("EverChat", defaults)
     ECh:Apply()
     if ECh.ReplayHistory then ECh:ReplayHistory() end
@@ -513,8 +513,6 @@ local function Setup()
     ECh.ready = true
 end
 
-EC:On("PLAYER_LOGIN", Setup)
-
 ---------------------------------------------------------------------------
 -- Commands and settings
 ---------------------------------------------------------------------------
@@ -523,6 +521,8 @@ local MOVE_NOTE = "The edit box returns to its native position after a UI reload
 local function EditReload(value) return not value and ECh.movedEditBox end
 
 EC:RegisterModule("EverChat", {
+    setup    = Setup,
+    conflicts = { "ElvUI", "Prat-3.0", "Chatter", "Glass" },
     command  = "chat",
     shortcut = "/ech",
     desc     = "Flat chat windows with short channels, clickable links and chat copy.",
@@ -592,6 +592,13 @@ EC:RegisterModule("EverChat", {
         { type = "toggle", key = "highlightName", label = "Highlight my name", apply = Apply },
         { type = "text", text = "Extra keywords: /ech keywords word, other words (blank clears)." },
         { type = "toggle", key = "keywordSound", label = "Play a sound on keywords", apply = Apply },
+        { type = "select", key = "keywordSoundName", label = "Keyword sound", default = defaults.keywordSoundName,
+          desc = "Default is the whisper alert. LibSharedMedia providers add more sounds.",
+          values = function()
+              local choices = { { value = "Default", label = "Default (whisper)" } }
+              for _, choice in ipairs(EC.Media:GetChoices("sound")) do choices[#choices + 1] = choice end
+              return choices
+          end },
         { type = "header", label = "Layout and history" },
         { type = "toggle", key = "dock", label = "Dock the main chat bottom-left", apply = Apply,
           desc = "Keeps the main chat window at the Ever layout position. Dragging it with the chat tab saves the new spot." },

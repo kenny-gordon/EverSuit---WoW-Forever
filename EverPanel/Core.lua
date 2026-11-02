@@ -10,6 +10,7 @@ local defaults = {
     gold = true, bags = true, durability = true, performance = true, clock = true,
     showLabels = true, valueColor = "accent", clockSource = "local", clock24 = true,
     reserveSpace = true, edgePadding = 4,
+    brokers = {},
 }
 
 local items = EP.items
@@ -60,7 +61,10 @@ function EP:Supported(spec)
 end
 
 function EP:Shown(spec)
-    return self.active[spec.id] and self:Supported(spec)
+    local on
+    if spec.broker then on = self.active.brokers and self.active.brokers[spec.broker]
+    else on = self.active[spec.id] end
+    return on and self:Supported(spec)
 end
 
 -- Plain text of a readout, without color codes; handy for tests and the probe.
@@ -83,16 +87,20 @@ function EP:Refresh(id, periodicOnly)
             end
             color = ValueColor(color)
             local value = color and ("|cff" .. Hex(color) .. text .. "|r") or text
-            local label = self.active.showLabels and ("|cff" .. Hex(UI.colors.muted) .. spec.label .. ":|r ") or ""
+            local label = (self.active.showLabels and not spec.bare)
+                and ("|cff" .. Hex(UI.colors.muted) .. spec.label .. ":|r ") or ""
             self.widgets[spec.id].text:SetText(label .. value)
         end
     end
 end
 
+function EP:TooltipAnchor()
+    return self.active.position == "TOP" and "ANCHOR_BOTTOM" or "ANCHOR_TOP"
+end
+
 function EP:ShowTooltip(widget, spec)
     if spec.onEnter then pcall(spec.onEnter) end
-    local top = self.active.position == "TOP"
-    GameTooltip:SetOwner(widget, top and "ANCHOR_BOTTOM" or "ANCHOR_TOP")
+    GameTooltip:SetOwner(widget, self:TooltipAnchor())
     GameTooltip:SetText(spec.label, UI.colors.accent[1], UI.colors.accent[2], UI.colors.accent[3])
     GameTooltip:AddLine(spec.desc, 0.8, 0.8, 0.8, true)
     if spec.tooltip then
@@ -168,39 +176,53 @@ function EP:Apply()
     self:Schedule()
 end
 
+local function CreateWidget(spec)
+    local widget = CreateFrame("Button", nil, EP.frame)
+    widget.text = UI.Text(widget, "", EP.db.fontSize)
+    widget.text:SetPoint("LEFT", widget, "LEFT", UI.Snap(8), 0)
+    widget.text:SetPoint("RIGHT", widget, "RIGHT", -UI.Snap(8), 0)
+    widget.text:SetWordWrap(false)
+    widget.text:SetJustifyH("CENTER")
+    widget:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    widget:SetScript("OnEnter", function(self)
+        if spec.enter then spec.enter(self) else EP:ShowTooltip(self, spec) end
+    end)
+    widget:SetScript("OnLeave", function(self)
+        if spec.leave then spec.leave(self) end
+        GameTooltip:Hide()
+    end)
+    widget:SetScript("OnClick", function(self, button)
+        local action = button == "RightButton" and spec.rightClick or spec.click
+        if action then action(self, button) end
+    end)
+    widget:Hide()
+    EP.widgets[spec.id] = widget
+    for _, event in ipairs(spec.events or {}) do
+        EC:On(event, function() EP:Refresh(spec.id) end)
+    end
+end
+
+-- Adds a readout after load, such as another addon's data feed (Broker.lua).
+function EP:AddItem(spec)
+    items[#items + 1] = spec
+    if not self.frame then return end
+    CreateWidget(spec)
+    if self:Shown(spec) then self:Apply() end
+end
+
 local function Setup()
-    if EP.frame then return end
     EP.db = EC:GetModuleDB("EverPanel", defaults)
     local f = CreateFrame("Frame", "EverPanelBar", UIParent)
     EP.frame = f
     f:Hide()
     f:SetFrameStrata("LOW")
     EC.Skin.Flat(f, UI.colors.window, UI.colors.border)
-    for _, spec in ipairs(items) do
-        local widget = CreateFrame("Button", nil, f)
-        widget.text = UI.Text(widget, "", EP.db.fontSize)
-        widget.text:SetPoint("LEFT", widget, "LEFT", UI.Snap(8), 0)
-        widget.text:SetPoint("RIGHT", widget, "RIGHT", -UI.Snap(8), 0)
-        widget.text:SetWordWrap(false)
-        widget.text:SetJustifyH("CENTER")
-        widget:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        widget:SetScript("OnEnter", function(self) EP:ShowTooltip(self, spec) end)
-        widget:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        widget:SetScript("OnClick", function(self, button)
-            local action = button == "RightButton" and spec.rightClick or spec.click
-            if action then action(self, button) end
-        end)
-        EP.widgets[spec.id] = widget
-        for _, event in ipairs(spec.events or {}) do
-            EC:On(event, function() EP:Refresh(spec.id) end)
-        end
-    end
+    for _, spec in ipairs(items) do CreateWidget(spec) end
     f:SetScript("OnSizeChanged", function() if not EP.applying and EP.active then EP:Layout() end end)
     WatchNative()
     EP:Apply()
 end
 
-EC:On("PLAYER_LOGIN", Setup)
 EC:On("ADDON_LOADED", WatchNative)
 EC:On("PLAYER_REGEN_ENABLED", function() if EP.pendingApply then EP:Apply() end end)
 EC:On("PLAYER_ENTERING_WORLD", function() EP:Refresh() end)
@@ -231,8 +253,10 @@ for _, spec in ipairs(items) do
 end
 
 EC:RegisterModule("EverPanel", {
+    setup = Setup,
+    conflicts = { "ElvUI", "Titan", "ChocolateBar" },
     command = "panel", shortcut = "/evp", order = 60,
-    desc = "Titan Panel / ElvUI-style information bar: zone, friends, guild, gold, bags, durability, performance and time.",
+    desc = "Titan Panel / ElvUI-style information bar: zone, friends, guild, gold, bags, durability, performance, time and other addons' data feeds.",
     db = function() return EP.db end,
     isReady = function() return EP.frame ~= nil end,
     onEditModeChanged = function(active)

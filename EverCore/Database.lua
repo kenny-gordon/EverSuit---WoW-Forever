@@ -5,7 +5,7 @@ local ADDON, EC = ...
 local DB = {}
 EC.Database = DB
 
-local SCHEMA = 6
+local SCHEMA = 7
 local moduleNames = { EverHeal = "EverHeals", EverTip = "EverTips" }
 
 -- Add migrations here as the schema changes: [n] = function(db) ... end
@@ -138,6 +138,32 @@ migrations[6] = function(db, context)
         end
         MoveStock(profile.EverBags, { "RIGHT", -30, 0 }, { "TOPLEFT", 240, -20 })
         MoveStock(profile.EverMeter, { "BOTTOMRIGHT", -20, 240 }, { "BOTTOMLEFT", 12, 240 })
+    end
+end
+
+migrations[7] = function(db)
+    for _, profile in pairs(db.profiles) do
+        local frames = type(profile.EverFrames) == "table" and profile.EverFrames
+        if frames then
+            for unit, move in pairs({
+                player = { {"BOTTOM", -260, 305}, {"BOTTOM", -260, 385} },
+                target = { {"BOTTOM", 260, 305}, {"BOTTOM", 260, 385} },
+                pet = { {"BOTTOM", -400, 270}, {"BOTTOM", -260, 330} },
+                targettarget = { {"BOTTOM", 400, 270}, {"BOTTOM", 260, 330} },
+                focus = { {"BOTTOM", 0, 275}, {"BOTTOM", 0, 285} },
+                focustarget = { {"BOTTOM", 0, 328}, {"BOTTOM", 0, 232} },
+            }) do
+                if type(frames.frames) == "table" then MoveStock(frames.frames[unit], move[1], move[2]) end
+            end
+            MoveStock(frames.castbar, {"BOTTOM", 0, 360}, {"BOTTOM", 0, 440})
+            MoveStock(frames.party, {"RIGHT", -30, 45}, {"RIGHT", -30, 0})
+            MoveStock(frames.raid, {"RIGHT", -30, 45}, {"RIGHT", -30, 0})
+        end
+        local heals = type(profile.EverHeals) == "table" and profile.EverHeals
+        if heals then
+            MoveStock(heals.partyGrid, {"RIGHT", -30, 45}, {"RIGHT", -30, 0})
+            MoveStock(heals.grid, {"RIGHT", -30, 45}, {"RIGHT", -30, 0})
+        end
     end
 end
 

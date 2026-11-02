@@ -142,6 +142,10 @@ for _, spec in ipairs({
     {name = "MultiBarBottomRight", prefix = "MultiBarBottomRightButton"},
 }) do
     local bar = _G[spec.name] or CreateFrame("Frame", spec.name, UIParent)
+    bar.systemInfo = {isInDefaultPosition = true}
+    bar.savedSystemInfo = bar.systemInfo
+    function bar:IsInDefaultPosition() return self.systemInfo.isInDefaultPosition end
+    function bar:UpdateSystem(info) self.systemInfo, self.savedSystemInfo = info, info end
     bar:SetSize(572, 45)
     bar.template = "SecureHandlerStateTemplate"
     if spec.name ~= "MainActionBar" then
@@ -149,6 +153,18 @@ for _, spec in ipairs({
         bar:Hide()
     end
     for i = 1, 12 do actionButton(bar, spec.prefix, i) end
+end
+-- Native Edit Mode repositions default bars on visibility/grid updates, including combat.
+function __nativeActionBarLayout()
+    local combat = __inCombat
+    __inCombat = false
+    for i, bar in ipairs({MainActionBar, MultiBarBottomLeft, MultiBarBottomRight}) do
+        if bar:IsInDefaultPosition() then
+            bar:ClearAllPoints()
+            bar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOM", (i - 2) * 300, 10)
+        end
+    end
+    __inCombat = combat
 end
 __barSettings = {PROXY_SHOW_ACTIONBAR_2 = false, PROXY_SHOW_ACTIONBAR_3 = false}
 function Settings.GetSetting(key) return __barSettings[key] ~= nil and {variable = key} end
@@ -179,10 +195,13 @@ function __nativeProgressBar(parent, kind)
     bar.StatusBar:SetMinMaxValues(0, 1000)
     bar.StatusBar:SetValue(250)
     bar.StatusBar.fill = texture(bar.StatusBar)
+    bar.StatusBar.fill:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    function bar.StatusBar:SetStatusBarTexture(path) self.fill:SetTexture(path) end
     function bar.StatusBar:GetStatusBarTexture() return self.fill end
     bar.StatusBar:SetStatusBarColor(kind == "xp" and 0.6 or 0.2, 0.5, 0.8)
     bar.OverlayFrame = CreateFrame("Frame", nil, bar)
     bar.OverlayFrame.Text = bar.OverlayFrame:CreateFontString()
+    bar.OverlayFrame.Text:SetFont("Fonts\\FRIZQT__.TTF", 11, "")
     bar.OverlayFrame.Text:SetText(kind == "xp" and "XP: 250 / 1000" or "Stormwind: 250 / 1000")
     bar.ExhaustionLevelFillBar = texture(bar)
     bar.Background = texture(bar)

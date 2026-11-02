@@ -8,18 +8,18 @@ local EC = _G.EverCore
 local defaults = {
     hideBlizzard = true,
     frames = {
-        player       = { point = "BOTTOM", relPoint = "BOTTOM", x = -260, y = 305, width = 280, height = 36, powerHeight = 4 },
-        target       = { point = "BOTTOM", relPoint = "BOTTOM", x = 260,  y = 305, width = 280, height = 36, powerHeight = 4 },
-        targettarget = { point = "BOTTOM", relPoint = "BOTTOM", x = 400,  y = 270, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
-        pet          = { point = "BOTTOM", relPoint = "BOTTOM", x = -400, y = 270, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
-        focus        = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 275, width = 220, height = 30, powerHeight = 4 },
-        focustarget  = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 328, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        player       = { point = "BOTTOM", relPoint = "BOTTOM", x = -260, y = 385, width = 280, height = 36, powerHeight = 4 },
+        target       = { point = "BOTTOM", relPoint = "BOTTOM", x = 260,  y = 385, width = 280, height = 36, powerHeight = 4 },
+        targettarget = { point = "BOTTOM", relPoint = "BOTTOM", x = 260,  y = 330, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        pet          = { point = "BOTTOM", relPoint = "BOTTOM", x = -260, y = 330, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        focus        = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 285, width = 220, height = 30, powerHeight = 4 },
+        focustarget  = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 232, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
     },
-    party = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 45,  width = 170, height = 40, powerHeight = 3, spacing = 2, fontSize = 11 },
-    raid  = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 45,  width = 96,  height = 38, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 10 },
+    party = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,  width = 170, height = 40, powerHeight = 3, spacing = 2, fontSize = 11 },
+    raid  = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,  width = 96,  height = 38, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 10 },
     boss  = { point = "LEFT",  relPoint = "LEFT",  x = 30,  y = 150, width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
     -- ElvUI-style standalone player cast bar above the action bar block.
-    castbar = { enabled = true, point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 360, width = 220, height = 18,
+    castbar = { enabled = true, point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 440, width = 220, height = 18,
                 showIcon = true, showTime = true },
     indicators = { combat = true, resting = true },
     fader = { enabled = false, alpha = 30 },
@@ -54,7 +54,46 @@ end
 
 local function SavePosition(f, cfg)
     EC.Layout:Save(f, cfg)
+    ApplyPosition(f, cfg)
+    EF:ApplyBarClearance()
 end
+
+local function StockPosition(cfg, stock)
+    return cfg.point == stock.point and (cfg.relPoint or cfg.point) == stock.relPoint
+        and cfg.x == stock.x and cfg.y == stock.y
+end
+
+function EF:ApplyBarClearance()
+    if not self.db then return end
+    local bars = _G.EverBars
+    local top = bars and bars.layoutTop or 0
+    local lift = 0
+    for unit, stock in pairs(defaults.frames) do
+        local cfg = self.db.frames[unit]
+        if self.frames[unit] and StockPosition(cfg, stock) then
+            local below = EC.UnitFrame.DetailHeight(cfg) + EC.Auras:GetHeight(cfg)
+                + (cfg.cast.above and 0 or EC.CastBar:GetHeight(cfg)) + 1
+            lift = math.max(lift, top + EC.Px(below + 16) - cfg.y)
+        end
+    end
+    for unit, stock in pairs(defaults.frames) do
+        local cfg, frame = self.db.frames[unit], self.frames[unit]
+        if frame and StockPosition(cfg, stock) then
+            local position = EC.DeepCopy(cfg)
+            position.y = cfg.y + lift
+            ApplyPosition(frame, position)
+        end
+    end
+    if self.castOwner and StockPosition(self.db.castbar, defaults.castbar) then
+        local position = EC.DeepCopy(self.db.castbar)
+        position.y = position.y + lift
+        ApplyPosition(self.castOwner, position)
+    end
+end
+
+EC.RegisterCallback(EF, "EverBars_LayoutChanged", function()
+    if EF.ready then EC:ApplyWhenSafe("EverFrames:bar-clearance", function() EF:ApplyBarClearance() end) end
+end)
 
 local function MakeUnits(prefix, count)
     local t = {}
@@ -233,6 +272,7 @@ local function ApplyNow(scope)
         if not scope or scope == GROUPS[key].db then ApplyGroup(key) end
     end
     if not scope or scope == "extras" then EF:ApplyExtras() end
+    EF:ApplyBarClearance()
 end
 
 -- Applies saved settings to live frames. scope: "frames.<unit>", "party", "raid", "boss" or nil (all).
@@ -246,14 +286,12 @@ end
 -- Setup
 ---------------------------------------------------------------------------
 local function Setup()
-    if EF.ready or InCombatLockdown() then return end
     EF.db = EC:GetModuleDB("EverFrames", defaults)
     ApplyNow()
     EF.ready = true
 end
 
-EC:On("PLAYER_LOGIN", Setup)
-EC:On("PLAYER_REGEN_ENABLED", Setup) -- if we logged in during combat---------------------------------------------------------------------------
+---------------------------------------------------------------------------
 -- Unlock / lock (preview mode)
 ---------------------------------------------------------------------------
 local function SetUnlocked(state, quiet, group)
@@ -339,6 +377,7 @@ local function ResetPositions()
         reset(EF.db[k], defaults[k], g and g.container)
     end
     reset(EF.db.castbar, defaults.castbar, EF.castOwner)
+    EF:ApplyBarClearance()
     EC:PrintAs("EverFrames", "Positions reset.")
 end
 
@@ -448,6 +487,9 @@ local function BuildOptions()
 end
 
 EC:RegisterModule("EverFrames", {
+    setup    = Setup,
+    secure   = true,
+    conflicts = { "ElvUI", "ShadowedUnitFrames", "PitBull4", "ZPerl" },
     command  = "frames",
     shortcut = "/ef",
     desc     = "Player, target, focus, pet and boss frames.",

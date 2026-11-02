@@ -14,7 +14,7 @@ local function set(key, value)
     EC.Options:SetOption("EverBars", key, value)
     __advance()
 end
-db.enabled, db.cleanLayout, db.manageProgress = true, true, true
+db.enabled, db.cleanLayout, db.manageProgress, db.styleProgress = true, true, true, true
 db.rows, db.buttonSize, db.buttonSpacing, db.rowSpacing, db.bottomOffset = 3, 32, 4, 6, 40
 db.progressHeight, db.progressSpacing, db.showXP, db.showRep = 12, 4, true, true
 EB:Apply()
@@ -24,6 +24,39 @@ check(EB.found >= 36, "all 36 centered native action buttons are styled")
 near(EB.layoutWidth, width, "default row width includes exactly 12 buttons and 11 gaps")
 near(EB.actionHeight, EC.Px(3 * 32 + 2 * 6), "three rows have correct total height")
 local holder = EB.layoutAnchor
+for _, prefix in ipairs({"ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton"}) do
+    for i = 1, 12 do
+        local button = _G[prefix .. i]
+        for _, text in ipairs({button.HotKey, button.Count, button.Name}) do
+            local _, relative = text:GetPoint()
+            check(relative == button, "button labels remain anchored to their own compact buttons")
+        end
+    end
+end
+for _, group in ipairs({"solo", "party", "raid"}) do
+    __setGroup(group)
+    __advance()
+    __inCombat = true
+    __fire("PLAYER_REGEN_DISABLED")
+    __nativeActionBarLayout()
+    for _, bar in ipairs({MainActionBar, MultiBarBottomLeft, MultiBarBottomRight}) do
+        local _, relative = bar:GetPoint()
+        check(relative == holder, "native combat layout does not split compact rows in " .. group)
+        check(bar.savedSystemInfo.isInDefaultPosition, "compact ownership never edits the saved native layout")
+    end
+    __inCombat = false
+    __fire("PLAYER_REGEN_ENABLED")
+    __advance()
+end
+__setGroup("solo")
+__advance()
+local nativeInfo = {isInDefaultPosition = true, layoutIndex = 99}
+MultiBarBottomRight:UpdateSystem(nativeInfo)
+__advance()
+check(not MultiBarBottomRight:IsInDefaultPosition() and MultiBarBottomRight.systemInfo.layoutIndex == 99,
+    "native layout updates are reacquired without losing their other settings")
+check(nativeInfo.isInDefaultPosition and MultiBarBottomRight.savedSystemInfo == nativeInfo,
+    "reacquiring native layouts leaves the supplied preset untouched")
 near(y(holder), EC.Px(40) + L.bottom, "holder respects bottom panel reservation exactly once")
 check(MainActionBar:GetParent() == UIParent and ActionButton1:GetParent() == ActionButton1.container,
     "native button and bar parents are retained")
@@ -44,6 +77,24 @@ for i, spec in ipairs({
         check(button:GetAttribute("action") == j, "native action attributes and paging are untouched")
     end
 end
+-- Group changes can replace native button containers without moving a tracked bar.
+local originalContainer = ActionButton1.container
+local replacement = CreateFrame("Frame", nil, MainActionBar)
+replacement:SetSize(45, 45)
+replacement:SetPoint("BOTTOMLEFT", MainActionBar, "BOTTOMLEFT", 500, 0)
+ActionButton1.container = replacement
+for _, group in ipairs({"party", "raid", "solo"}) do
+    replacement:ClearAllPoints()
+    replacement:SetPoint("BOTTOMLEFT", MainActionBar, "BOTTOMLEFT", 500, 0)
+    __setGroup(group)
+    __advance()
+    local _, relative, _, x = replacement:GetPoint()
+    check(relative == MainActionBar and x == 0, "group transition reacquires replaced native button containers")
+    near(replacement:GetWidth(), EC.Px(db.buttonSize), "group transitions retain compact native geometry")
+end
+ActionButton1.container = originalContainer
+__setGroup("solo")
+__advance()
 local manager = StatusTrackingBarManager
 local xpContainer, repContainer = manager.barContainers[1], manager.barContainers[2]
 local xp, rep = xpContainer:GetShownBar(), repContainer:GetShownBar()
@@ -56,6 +107,13 @@ check(xp.events.PLAYER_XP_UPDATE and rep.events.UPDATE_FACTION and not manager.E
     "native progress events and ownership remain active")
 check(xp.StatusBar.value == 250 and rep.OverlayFrame.Text.text:find("Stormwind"),
     "native progress values and watched faction text are retained")
+check(xp.StatusBar:GetStatusBarTexture():GetTexture() == EC.Media:GetTexture()
+    and rep.StatusBar:GetStatusBarTexture():GetTexture() == EC.Media:GetTexture(),
+    "native XP and reputation fills use the suite texture")
+check(xp.OverlayFrame.Text.font == EC.Media:GetFont() and rep.OverlayFrame.Text.font == EC.Media:GetFont(),
+    "native XP and reputation labels use the suite font")
+check(xp.OverlayFrame.Text.fontSize == 11 and xp.OverlayFrame.Text.fontFlags == "",
+    "native progress label sizes and flags are preserved")
 xp:GetScript("OnEnter")(xp)
 check(__progressTooltip == "xp", "native XP tooltip remains available")
 rep:GetScript("OnEnter")(rep)
@@ -112,7 +170,62 @@ local originalXPWidth = 810
 set("manageProgress", false)
 near(xpContainer:GetWidth(), originalXPWidth, "disabling tracking management restores native container size")
 near(xp.StatusBar:GetWidth(), 804, "native progress fill size is restored")
+check(xp.Background:GetAlpha() == 0 and xp.EverBG:IsShown(), "progress styling is independent of arranged geometry")
+set("styleProgress", false)
+check(xp.OverlayFrame.Text.font == "Fonts\\FRIZQT__.TTF" and xp.OverlayFrame.Text.fontSize == 11,
+    "disabling progress styling restores native label fonts")
+EC.Media:Refresh()
+check(xp.OverlayFrame.Text.font == "Fonts\\FRIZQT__.TTF", "released labels leave shared media tracking")
 check(xp.Background:GetAlpha() == 1 and not xp.EverBG:IsShown(), "native progress art is restored")
+check(xp.StatusBar:GetStatusBarTexture():GetTexture() == "Interface\\TargetingFrame\\UI-StatusBar",
+    "disabling progress styling restores the native fill texture")
+xp.StatusBar:SetStatusBarTexture("Interface\\RaidFrame\\Raid-Bar-Hp-Fill")
+set("styleProgress", true)
+local nativeParent = MainActionBar:GetParent()
+local nativeHolder = CreateFrame("Frame", nil, UIParent)
+MainActionBar:SetParent(nativeHolder)
+__advance()
+check(MainActionBar:GetParent() == nativeHolder, "native parent changes are retained")
+local _, reanchored = MainActionBar:GetPoint()
+check(reanchored == EB.layoutAnchor, "native reparenting reacquires compact layout")
+MainActionBar:SetParent(nativeParent)
+__advance()
+
+__inCombat = true
+local messages = #__out
+__setGroup("raid")
+__advance()
+check(EB.layoutPending, "combat group transitions defer protected layout work")
+for i = messages + 1, #__out do
+    check(not __out[i]:find("EverBars", 1, true), "automatic combat refreshes do not announce saved settings")
+end
+__inCombat = false
+__fire("PLAYER_REGEN_ENABLED")
+__advance()
+local _, postCombat = MultiBarBottomRight:GetPoint()
+check(postCombat == EB.layoutAnchor, "raid layout is reconciled after combat")
+check(not EB.layoutPending, "post-combat reconciliation drains the queued layout")
+__setGroup("solo")
+__advance()
+xp.StatusBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+__advance()
+check(xp.StatusBar:GetStatusBarTexture():GetTexture() == EC.Media:GetTexture(),
+    "native texture refreshes regain the configured progress style")
+set("styleProgress", false)
+check(xp.StatusBar:GetStatusBarTexture():GetTexture() == "Interface\\TargetingFrame\\UI-StatusBar",
+    "style removal restores the latest native texture")
+set("styleProgress", true)
+local media = EC.Media:GetSettings()
+local nativeTexture = media.texture
+media.texture = "Fine Stripes"
+EC.Media:Refresh()
+__advance()
+check(xp.StatusBar:GetStatusBarTexture():GetTexture() == EC.Media:GetTexture()
+    and rep.StatusBar:GetStatusBarTexture():GetTexture() == EC.Media:GetTexture(),
+    "media selection refreshes already styled native progress fills")
+media.texture = nativeTexture
+EC.Media:Refresh()
+__advance()
 set("manageProgress", true)
 
 set("rows", 2)
@@ -124,8 +237,13 @@ check(MultiBarBottomRight:IsShown(), "third row can be restored")
 local edit = EditModeManagerFrame
 edit:Show()
 __advance()
+check(xp.StatusBar:GetStatusBarTexture():GetTexture() == "Interface\\TargetingFrame\\UI-StatusBar"
+    and not xp.EverBG:IsShown(), "Edit Mode restores native progress styling")
 near(ActionButton1:GetWidth(), 45, "Edit Mode restores native button geometry")
 check(not L.native[MainActionBar].owner, "Edit Mode releases native layout ownership")
+check(MainActionBar:IsInDefaultPosition() and not MainActionBar.ignoreFramePositionManager,
+    "Edit Mode restores native default-position management")
+check(MultiBarBottomRight.systemInfo == nativeInfo, "Edit Mode restores the latest native system record")
 check(not Settings.GetValue("PROXY_SHOW_ACTIONBAR_2") and not Settings.GetValue("PROXY_SHOW_ACTIONBAR_3"),
     "Edit Mode restores native optional-row visibility")
 MainActionBar:ClearAllPoints()
@@ -135,10 +253,16 @@ Settings.SetValue("PROXY_SHOW_ACTIONBAR_3", true)
 edit:Hide()
 __advance()
 near(ActionButton1:GetWidth(), EC.Px(32), "compact layout resumes after Edit Mode")
+check(xp.StatusBar:GetStatusBarTexture():GetTexture() == EC.Media:GetTexture(),
+    "progress styling resumes after Edit Mode")
 set("cleanLayout", false)
+check(MainActionBar:IsInDefaultPosition() and not MainActionBar.ignoreFramePositionManager,
+    "compact layout opt-out restores native position management")
 near(y(MainActionBar), 60 + L.bottom, "turning off layout restores the user's latest native edit")
 near(ActionButton1:GetWidth(), 47, "native sizes edited in Edit Mode are retained")
 check(Settings.GetValue("PROXY_SHOW_ACTIONBAR_3"), "native visibility edited in Edit Mode is retained")
+check(EB.layoutTop >= y(holder) + y(repContainer) + repContainer:GetHeight(),
+    "progress-only layout publishes its occupied height without compact action rows")
 set("cleanLayout", true)
 
 local parent = ActionButton1:GetParent()
@@ -188,6 +312,56 @@ check(y(StanceBar) >= y(repContainer) + repContainer:GetHeight(), "stance bar cl
 check(y(PetActionBar) >= y(StanceBar) + StanceBar:GetHeight(), "pet bar clears the stance bar")
 local _, _, _, utilityX = PetActionBar:GetPoint()
 near(utilityX, (width - PetActionBar:GetWidth()) / 2, "utility bar is centered over the action rows")
+if EverFrames and EverFrames.ready then
+    local EF = EverFrames
+    local oldScreenSize = GetPhysicalScreenSize
+    local oldScale = UIParent:GetScale()
+    local function clearOfBars()
+        for _, unit in ipairs({"focus", "focustarget"}) do
+            local cfg, frame = EF.db.frames[unit], EF.frames[unit]
+            local bottom = y(frame)
+            if frame.detailRow and frame.detailRow:IsShown() then
+                bottom = math.min(bottom, y(frame) - frame.detailRow:GetHeight())
+            end
+            if frame.auras then
+                local _, _, _, _, auraY = frame.auras:GetPoint()
+                bottom = math.min(bottom, y(frame) + auraY - frame.auras:GetHeight())
+            end
+            if frame.castBar and not cfg.cast.above then
+                bottom = math.min(bottom, y(frame) + y(frame.castBar) - frame.castBar:GetHeight())
+            end
+            check(bottom >= EB.layoutTop + EC.Px(16) - 0.000001,
+                unit .. " including auras and details clears the entire bar stack")
+        end
+        check(y(EF.frames.focustarget) < y(EF.frames.focus), "clearance preserves the V vertex order")
+    end
+    for _, screenHeight in ipairs({720, 1080, 1440, 2160}) do
+        GetPhysicalScreenSize = function() return screenHeight * 16 / 9, screenHeight end
+        UIParent:SetScale(0.8)
+        EB:Apply()
+        EF:ApplySettings()
+        clearOfBars()
+    end
+    local stockY = EF.db.frames.focus.y
+    set("bottomOffset", 250)
+    set("buttonSize", 48)
+    set("progressHeight", 24)
+    clearOfBars()
+    check(EF.db.frames.focus.y == stockY, "automatic clearance never rewrites saved stock anchors")
+    local customY = 123
+    EF.db.frames.focus.y = customY
+    EF:ApplySettings("frames.focus")
+    set("bottomOffset", 240)
+    near(y(EF.frames.focus), customY, "a manually positioned focus is not moved by bar clearance")
+    EF.db.frames.focus.y = stockY
+    GetPhysicalScreenSize = oldScreenSize
+    UIParent:SetScale(oldScale)
+    set("bottomOffset", 40)
+    set("buttonSize", 32)
+    set("progressHeight", 12)
+    EF:ApplySettings()
+    clearOfBars()
+end
 set("cleanLayout", false)
 near(PetActionButton1:GetWidth(), 45, "utility buttons restore native size when layout is disabled")
 set("cleanLayout", true)

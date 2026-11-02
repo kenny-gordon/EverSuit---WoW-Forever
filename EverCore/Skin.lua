@@ -88,6 +88,7 @@ function Skin:Apply()
         local ok, err = pcall(Paint, region, entry)
         if not ok then applied = false; geterrorhandler()(err) end
     end
+    EC:Fire("EverCore_SkinChanged", settings.palette, settings.accent, opacity)
     return applied
 end
 

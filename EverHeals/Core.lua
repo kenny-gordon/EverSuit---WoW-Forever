@@ -20,13 +20,13 @@ local defaults = {
     hideBlizzard = true,
     partyGrid = {
         width = 120, height = 36, spacing = 2, perColumn = 5, fontSize = 10,
-        point = "RIGHT", relPoint = "RIGHT", x = -30, y = 45,
+        point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,
         orientation = "vertical", growth = "down",
         showSolo = false,
     },
     grid = {
         width = 80, height = 34, spacing = 2, perColumn = 5, fontSize = 10,
-        point = "RIGHT", relPoint = "RIGHT", x = -30, y = 45,
+        point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,
         orientation = "vertical", growth = "down",
     },
     bindings = {},
@@ -225,15 +225,11 @@ end
 -- Setup
 ---------------------------------------------------------------------------
 local function Setup()
-    if EH.ready or InCombatLockdown() then return end
     EH.db = EC:GetModuleDB("EverHeals", defaults)
     EH.ClickCast:Normalize()
     ApplyNow()
     EH.ready = true
 end
-
-EC:On("PLAYER_LOGIN", Setup)
-EC:On("PLAYER_REGEN_ENABLED", Setup) -- if we logged in during combat
 
 -- Retry any click-cast bindings that were blocked by combat lockdown.
 EC:On("PLAYER_REGEN_ENABLED", function()
@@ -423,6 +419,9 @@ local function BuildOptions()
 end
 
 EC:RegisterModule("EverHeals", {
+    setup    = Setup,
+    secure   = true,
+    conflicts = { "ElvUI", "Grid2", "VuhDo", "Cell", "HealBot" },
     command  = "heals",
     aliases  = { "heal", "EverHeal" },
     shortcut = "/eh",

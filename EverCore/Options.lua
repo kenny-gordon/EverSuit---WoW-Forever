@@ -8,6 +8,8 @@
 --   { type = "toggle",  key = "a.b", label = "...", desc = "..." }
 --   { type = "range",   key = "a.b", label = "...", min = 1, max = 10, step = 1, default = 5 }
 --   { type = "select",  key = "a.b", label = "...", values = { { value = x, label = "..." } } }
+--     `values` may also be a function returning that list (re-read on refresh, so
+--     late LibSharedMedia providers appear without reopening the window).
 --   { type = "buttons", buttons = { { label = "...", func = fn, desc = "...", confirm = "..." } } }
 --   { type = "custom",  build = function(parent, width) return frame end }
 -- `key` is a dotted path into the module's db(); entries may use get/set instead.
@@ -284,7 +286,13 @@ local function BuildModuleList(parent, width)
             local ready = EC:IsModuleReady(info)
             row.name:SetText(info.name)
             row.cmd:SetText(ModuleCommands(info))
-            row.desc:SetText((info.desc or "") .. (ready and "" or "  (not active yet)"))
+            local state = ""
+            if info.paused then
+                state = "  (paused: " .. info.paused .. ")"
+            elseif not ready then
+                state = "  (not active yet)"
+            end
+            row.desc:SetText((info.desc or "") .. state)
             row.open.onClick = function() O:Select(info.name) end
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -y)
@@ -325,7 +333,7 @@ local function GeneralOptions()
         { type = "header", label = "Shared media" },
         { type = "text", text = "The shared font applies to every Ever module. You can also opt in to "
             .. "restyling Blizzard's shared UI fonts. Blizzard's built-in fonts and bar textures are included; "
-            .. "a LibSharedMedia provider adds third-party choices." },
+            .. "LibSharedMedia (bundled) carries in third-party choices from other addons." },
     }
     for _, option in ipairs(EC.Media:GetOptions()) do
         options[#options + 1] = option
@@ -689,6 +697,25 @@ function O:GetPage(key)
         return self.pages[key] or BuildPage(key, info.name, info.desc, info.options, info)
     end
 
+    if info.paused then
+        local pausedKey = key .. ":paused"
+        return self.pages[pausedKey] or BuildPage(pausedKey, info.name, info.desc, {
+            { type = "text", text = function()
+                return "Paused because " .. (info.paused or "another addon") .. " is loaded and "
+                    .. "replaces the same part of the UI. Running both can make them fight over it."
+            end },
+            { type = "buttons", buttons = {
+                { label = "Run alongside " .. info.paused, width = 200,
+                  confirm = "Run " .. info.name .. " alongside " .. info.paused .. "?",
+                  desc = "Starts this module now and on every login, even with "
+                      .. info.paused .. " loaded.",
+                  func = function()
+                      if EC:AllowConflict(key) then O:Select(key) end
+                  end },
+            } },
+        })
+    end
+
     local pendingKey = key .. ":pending"
     return self.pages[pendingKey] or BuildPage(pendingKey, info.name, info.desc, {
         { type = "text", text = function()
@@ -735,6 +762,11 @@ function O:Toggle()
     else
         self:Open()
     end
+end
+
+-- Named in EverCore.toc for clients with an addon compartment (minimap addon list).
+function EverCore_OnAddonCompartmentClick()
+    O:Toggle()
 end
 
 -- Re-reads every value on the visible page (after commands or resets).

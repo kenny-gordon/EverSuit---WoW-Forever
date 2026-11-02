@@ -106,8 +106,8 @@ local function SaveDock(frame)
     local cfg = ECh.db.layout
     L:Save(frame, cfg)
     if frame.GetWidth then
-        cfg.width = math.floor(frame:GetWidth() + 0.5)
-        cfg.height = math.floor(frame:GetHeight() + 0.5)
+        cfg.width = math.floor(frame:GetWidth() / EC.Px(1) + 0.5)
+        cfg.height = math.floor(frame:GetHeight() / EC.Px(1) + 0.5)
     end
 end
 

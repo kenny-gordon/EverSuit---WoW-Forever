@@ -35,12 +35,8 @@ local function RefreshAll()
 end
 
 local function Setup()
-    if EP.ready or InCombatLockdown() then return end
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then
-        if not EP.warned then
-            EP.warned = true
-            EC:PrintAs("EverPlates", "C_NamePlate is not available on this client.")
-        end
+        EC:PrintAs("EverPlates", "C_NamePlate is not available on this client.")
         return
     end
     EP.db = EC:GetModuleDB("EverPlates", defaults)
@@ -68,9 +64,6 @@ local function Setup()
     RefreshAll()
 end
 
-EC:On("PLAYER_LOGIN", Setup)
-EC:On("PLAYER_REGEN_ENABLED", Setup)
-
 ---------------------------------------------------------------------------
 -- Commands (/ever plates, /ep) and settings
 ---------------------------------------------------------------------------
@@ -84,6 +77,9 @@ local function ToggleThreat()
 end
 
 EC:RegisterModule("EverPlates", {
+    setup    = Setup,
+    secure   = true,
+    conflicts = { "ElvUI", "Plater", "Kui_Nameplates", "TidyPlates_ThreatPlates" },
     command  = "plates",
     shortcut = "/ep",
     desc     = "Flat nameplates with threat coloring.",

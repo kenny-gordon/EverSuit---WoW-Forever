@@ -31,7 +31,7 @@ local defaults = {
     autoZoom = 10,
 }
 
-local SQUARE_MASK = "Interface\\Buttons\\WHITE8X8"
+local SQUARE_MASK = EC.Media.texture.Solid
 local ROUND_MASK = "Textures\\MinimapMask"
 local function SquareShape() return "SQUARE" end
 
@@ -380,7 +380,6 @@ function EM:Apply()
 end
 
 local function Setup()
-    if EM.ready or InCombatLockdown() then return end
     EM.db = EC:GetModuleDB("EverMaps", defaults)
     if not Minimap then
         EC:PrintAs("EverMaps", "The minimap frame is unavailable on this client.")
@@ -397,8 +396,6 @@ local function Setup()
     C_Timer.After(2, function() if EM.active then EM:CollectButtons() end end)
 end
 
-EC:On("PLAYER_LOGIN", Setup)
-EC:On("PLAYER_REGEN_ENABLED", Setup)
 for _, event in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
     EC:On(event, function() EM:UpdateZone() end)
 end
@@ -422,6 +419,9 @@ local function Collect()
 end
 
 EC:RegisterModule("EverMaps", {
+    setup    = Setup,
+    secure   = true,
+    conflicts = { "ElvUI", "SexyMap", "BasicMinimap" },
     command  = "maps",
     aliases  = { "map", "minimap" },
     shortcut = "/emap",

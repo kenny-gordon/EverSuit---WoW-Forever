@@ -11,6 +11,21 @@ __secret = setmetatable({secret = true}, {
 function issecretvalue(v) return type(v) == "table" and v.secret == true end
 function print(...) __out[#__out + 1] = table.concat({...}, " ") end
 function geterrorhandler() return function(err) __errors[#__errors + 1] = err end end
+-- Shims for embedded libraries (LibStub, CallbackHandler-1.0, LibSharedMedia-3.0).
+strmatch = string.match
+function getfenv() return _G end
+bit = { band = function(a, b) return a & b end }
+function GetLocale() return "enUS" end
+C_UIFileAsset = { IsKnownFile = function() return true end }
+-- Like the client: errors go to the error handler instead of the caller.
+function securecallfunction(func, ...)
+    local result = table.pack(pcall(func, ...))
+    if not result[1] then geterrorhandler()(result[2]) return end
+    return table.unpack(result, 2, result.n)
+end
+__sounds = {}
+function PlaySound(id) __sounds[#__sounds + 1] = id end
+function PlaySoundFile(file) __sounds[#__sounds + 1] = file end
 function InCombatLockdown() return __inCombat end
 function GetPhysicalScreenSize() return 2560, 1440 end
 function GetScreenHeight() return 1440 end
@@ -147,7 +162,11 @@ RAID_CLASS_COLORS = { MAGE = {r = 0.25, g = 0.78, b = 0.92} }
 FACTION_BAR_COLORS = { [2] = {r = 1, g = 0.1, b = 0.1} }
 PowerBarColor = { MANA = {r = 0.1, g = 0.3, b = 1} }
 EverSuiteDB = {schema = 1, probe = {sessions = 1}}
-C_AddOns = { GetAddOnMetadata = function() return "0.1.0" end }
+__loadedAddons = {}
+C_AddOns = {
+    GetAddOnMetadata = function() return "0.1.0" end,
+    IsAddOnLoaded = function(name) return __loadedAddons[name] == true end,
+}
 C_NamePlate = { GetNamePlates = function() return {} end, GetNamePlateForUnit = function() return nil end }
 C_Spell = { GetSpellInfo = function() return {name = "Heal"} end }
 C_Container = {
@@ -359,6 +378,7 @@ function M:HasFocus() return self.focused or false end
 function M:ClearFocus() self.focused = false end
 function M:SetColorTexture(...) self.color = {...} end
 function M:SetTexture(value) self.texture = value; return true end
+function M:GetTexture() return self.texture end
 function M:SetStatusBarColor(...) self.barColor = {...} end
 function M:SetStatusBarTexture(value) self.barTexture = self.barTexture or self:CreateTexture(); self.barTexture.texture = value end
 function M:GetStatusBarTexture() return self.barTexture end
@@ -390,8 +410,14 @@ for name in ([[SetFrameStrata SetToplevel SetClampedToScreen SetMovable EnableMo
     RegisterForDrag RegisterForClicks StartMoving StopMovingOrSizing SetTextInsets SetAutoFocus
     SetMaxLetters HighlightText SetMultiLine AddLine SetUnit SetHyperlink
     SetOrientation SetThumbTexture SetValueStep SetObeyStepOnDrag SetDrawEdge
-    SetTexCoord SetBlendMode SetDesaturated SetSnapToPixelGrid SetTexelSnappingBias
+    SetBlendMode SetDesaturated
     SetThickness SetStartPoint SetEndPoint SetVertexColor SetJustifyV]]):gmatch("%S+") do M[name] = function() end end
+function M:SetTexCoord(...) self.texCoords = {...} end
+function M:GetTexCoord() return unpack(self.texCoords or {0, 1, 0, 1}) end
+function M:SetSnapToPixelGrid(value) self.snapToPixelGrid = value end
+function M:GetSnapToPixelGrid() return self.snapToPixelGrid end
+function M:SetTexelSnappingBias(value) self.texelSnappingBias = value end
+function M:GetTexelSnappingBias() return self.texelSnappingBias end
 function hooksecurefunc(target, method, hook)
     if type(target) == "string" then hook, method, target = method, target, _G end
     local previous = target[method]

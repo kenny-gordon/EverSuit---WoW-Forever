@@ -9,6 +9,21 @@ EC.version = (GetMeta and GetMeta(ADDON, "Version")) or "dev"
 EC.modules = {}
 
 ---------------------------------------------------------------------------
+-- Notifications for other addons, through the bundled CallbackHandler-1.0:
+--   EverCore.RegisterCallback(myAddon, "EverCore_MediaChanged", function(event, ...) end)
+--   EverCore_MediaChanged  (fontName, fontPath, textureName, texturePath)
+--   EverCore_SkinChanged   (palette, accent, surfaceOpacity)
+--   EverCore_ModuleReady   (moduleName)
+--   EverCore_ModulePaused  (moduleName, competingAddon)
+---------------------------------------------------------------------------
+local CallbackHandler = LibStub and LibStub("CallbackHandler-1.0", true)
+if CallbackHandler then EC.callbacks = CallbackHandler:New(EC) end
+
+function EC:Fire(event, ...)
+    if self.callbacks then self.callbacks:Fire(event, ...) end
+end
+
+---------------------------------------------------------------------------
 -- Printing
 ---------------------------------------------------------------------------
 -- EC:PrintAs("EverFrames", "Positions reset.") -> "EverFrames Positions reset."
@@ -59,6 +74,19 @@ function EC:On(event, fn)
     end
     table.insert(handlers[event], fn)
     return true
+end
+
+-- Removes a handler added with EC:On. The list is replaced rather than edited so
+-- a dispatch already in progress still reaches every handler it started with.
+function EC:Off(event, fn)
+    local list = handlers[event]
+    if not list then return false end
+    local kept, removed = {}, false
+    for i = 1, #list do
+        if not removed and list[i] == fn then removed = true else kept[#kept + 1] = list[i] end
+    end
+    handlers[event] = kept
+    return removed
 end
 
 ---------------------------------------------------------------------------
@@ -120,6 +148,9 @@ end)
 --     db       = function() return EF.db end,  -- root for option keys
 --     setMoveMode = function(state, quiet) end,
 --     onEditModeChanged = function(active) end,
+--     setup    = function() end,    -- runs once after login (see Module lifecycle)
+--     secure   = true,              -- setup builds protected frames: wait for combat to end
+--     conflicts = { "Plater" },     -- addons that replace the same UI; the module pauses
 --     commands = { { name = "unlock", desc = "...", run = function(rest) end,
 --                    usage = "<arg>", anytime = true } },
 --     options  = { ... },           -- see EverCore/Options.lua
@@ -143,6 +174,7 @@ function EC:RegisterModule(name, info)
         _G["SLASH_" .. key .. "1"] = info.shortcut
         SlashCmdList[key] = function(msg) EC:RunModuleCommand(name, msg) end
     end
+    if info.setup then EC:QueueSetup(info) end
     return info
 end
 
@@ -180,11 +212,104 @@ end
 
 function EC:IsModuleReady(info)
     if type(info) == "string" then info = self.modules[info] end
-    if not info then return false end
+    if not info or info.paused then return false end
     if not info.isReady then return true end
     local ok, ready = pcall(info.isReady)
     return ok and ready and true or false
 end
+
+---------------------------------------------------------------------------
+-- Module lifecycle. EverCore runs each module's setup once after login, when
+-- every addon has loaded. Secure setups wait until combat ends. A module whose
+-- `conflicts` list names a loaded addon pauses instead, so two addons never
+-- restyle the same UI; the player can let both run from the options window.
+---------------------------------------------------------------------------
+local pendingSetups, loggedIn, retryArmed = {}, false, false
+local IsAddOnLoadedAPI = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+local RunSetups
+
+local function CompatSettings()
+    return EC:GetModuleDB("EverCore", { compat = { allow = {} } }).compat
+end
+
+function EC:IsConflictAllowed(name)
+    return CompatSettings().allow[name] == true
+end
+
+-- Returns the first loaded addon that replaces this module's UI, or nil.
+function EC:GetConflict(info)
+    if type(info) == "string" then info = self.modules[info] end
+    if not (info and info.conflicts and IsAddOnLoadedAPI) then return nil end
+    if self:IsConflictAllowed(info.name) then return nil end
+    for _, addon in ipairs(info.conflicts) do
+        local ok, loaded = pcall(IsAddOnLoadedAPI, addon)
+        if ok and loaded then return addon end
+    end
+end
+
+local function ArmRetry()
+    if not retryArmed then
+        retryArmed = true
+        EC:On("PLAYER_REGEN_ENABLED", RunSetups)
+    end
+end
+
+RunSetups = function()
+    local waiting, paused = {}, {}
+    for _, info in ipairs(pendingSetups) do
+        local conflict = not info.allowRun and EC:GetConflict(info)
+        if conflict then
+            info.paused = conflict
+            paused[#paused + 1] = info.name .. " (" .. conflict .. ")"
+            EC:Fire("EverCore_ModulePaused", info.name, conflict)
+        elseif info.secure and InCombatLockdown() then
+            waiting[#waiting + 1] = info
+        else
+            local ok, err = pcall(info.setup)
+            if not ok then geterrorhandler()(err) end
+            if ok and EC:IsModuleReady(info) then EC:Fire("EverCore_ModuleReady", info.name) end
+        end
+    end
+    pendingSetups = waiting
+    if #paused > 0 then
+        EC:Print("Paused to avoid conflicts: " .. table.concat(paused, ", ")
+            .. ". Open /ever to run them anyway.")
+    end
+    if #waiting > 0 then
+        ArmRetry()
+    elseif retryArmed then
+        retryArmed = false
+        EC:Off("PLAYER_REGEN_ENABLED", RunSetups)
+    end
+end
+
+function EC:QueueSetup(info)
+    pendingSetups[#pendingSetups + 1] = info
+    -- Modules that load on demand after login start straight away.
+    if loggedIn then RunSetups() end
+end
+
+-- Lets a paused module run alongside the addon it conflicts with.
+function EC:AllowConflict(name)
+    local info = self.modules[name]
+    if not (info and info.paused) then return false end
+    CompatSettings().allow[name] = true
+    info.paused = nil
+    info.allowRun = true
+    self:QueueSetup(info)
+    return true
+end
+
+-- Registered once EverCore has loaded, so module setups follow EverCore's own
+-- login work and still run in addon load order.
+EC:On("ADDON_LOADED", function(_, name)
+    if name ~= ADDON or EC.lifecycleArmed then return end
+    EC.lifecycleArmed = true
+    EC:On("PLAYER_LOGIN", function()
+        loggedIn = true
+        RunSetups()
+    end)
+end)
 
 ---------------------------------------------------------------------------
 -- Module commands: /ever <module> <cmd> and the module's own shortcut
@@ -237,6 +362,11 @@ function EC:RunModuleCommand(name, msg)
     if not command then
         self:PrintAs(name, "Unknown command '" .. cmd .. "'.")
         self:PrintModuleHelp(info)
+        return
+    end
+    if not command.anytime and info.paused then
+        self:PrintAs(name, "Paused because " .. info.paused .. " is loaded. "
+            .. "Use /ever " .. (info.command or name:lower()) .. " options to run it anyway.")
         return
     end
     if not command.anytime and not self:IsModuleReady(info) then

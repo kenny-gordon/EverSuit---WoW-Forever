@@ -68,14 +68,10 @@ function EB:ApplySettings()
 end
 
 local function Setup()
-    if EB.ready or InCombatLockdown() then return end
     EB.db = EC:GetModuleDB("EverBags", defaults)
     ApplyNow()
     EB.ready = true
 end
-
-EC:On("PLAYER_LOGIN", Setup)
-EC:On("PLAYER_REGEN_ENABLED", Setup)
 
 ---------------------------------------------------------------------------
 -- Refresh. Out of combat: full rebuild. In combat with compact on: refresh
@@ -259,6 +255,9 @@ end
 local function ApplySettings() EB:ApplySettings() end
 
 EC:RegisterModule("EverBags", {
+    setup    = Setup,
+    secure   = true,
+    conflicts = { "ElvUI", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Baganator" },
     command  = "bags",
     shortcut = "/eb",
     desc     = "Bagnon-style bag window with search, sort, money and compact sorting.",

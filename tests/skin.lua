@@ -190,3 +190,33 @@ check(reset.palette == "charcoal" and reset.accent == "amber" and reset.surfaceO
 EverSuiteDB.profiles.__SkinReset = nil
 EC.Database.profile = profile
 check(#__errors == 0, table.concat(__errors, "\n"))
+
+-- Other addons follow Ever's look through CallbackHandler notifications.
+local listener, seen = {}, {}
+EC.RegisterCallback(listener, "EverCore_SkinChanged", function(_, palette, accent, opacity)
+    seen.skin = {palette, accent, opacity}
+end)
+EC.RegisterCallback(listener, "EverCore_MediaChanged", function(_, fontName, fontPath, textureName, texturePath)
+    seen.media = {fontName, fontPath, textureName, texturePath}
+end)
+Skin:Apply()
+local current = Skin:GetSettings()
+check(seen.skin and seen.skin[1] == current.palette and seen.skin[2] == current.accent
+    and seen.skin[3] == current.surfaceOpacity, "skin changes notify other addons")
+EC.Media:Refresh()
+local media = EC.Media:GetSettings()
+check(seen.media and seen.media[1] == media.font and seen.media[2] == EC.Media:GetFont()
+    and seen.media[3] == media.texture and seen.media[4] == EC.Media:GetTexture(),
+    "media changes notify other addons with names and paths")
+EC.UnregisterAllCallbacks(listener)
+seen.skin = nil
+Skin:Apply()
+check(seen.skin == nil, "unregistered listeners stop receiving notifications")
+local errorsBefore = #__errors
+EC.RegisterCallback(listener, "EverCore_SkinChanged", function() error("listener failure") end)
+check(Skin:Apply(), "a failing listener cannot break Ever's own skin update")
+EC.UnregisterAllCallbacks(listener)
+check(#__errors == errorsBefore + 1 and tostring(__errors[#__errors]):find("listener failure", 1, true),
+    "listener errors are reported, not hidden")
+for i = #__errors, errorsBefore + 1, -1 do table.remove(__errors, i) end
+check(#__errors == 0, table.concat(__errors, "\n"))

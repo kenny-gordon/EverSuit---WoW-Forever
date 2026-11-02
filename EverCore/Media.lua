@@ -59,6 +59,31 @@ function M:GetFont(name)
     return self.font[name] or SharedPath("font", name) or self.font[self.defaultFont]
 end
 
+function M:GetSound(name)
+    return SharedPath("sound", name)
+end
+
+function M:PlaySound(name, channel)
+    if name == "None" then return true end
+    local fn, value
+    if not name or name == "Default" then
+        fn, value = _G.PlaySound, (SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 3081
+    else
+        fn, value = _G.PlaySoundFile, self:GetSound(name)
+    end
+    if type(fn) ~= "function" or value == nil then
+        EC:Print("Media: sound unavailable: " .. tostring(name or "Default"))
+        return false
+    end
+    local ok, played = pcall(fn, value, channel or "Master")
+    if not ok or played == false then
+        EC:Print("Media: could not play sound " .. tostring(name or "Default")
+            .. (ok and "" or (": " .. EC.SafeString(played, "restricted error"))))
+        return false
+    end
+    return true
+end
+
 function M:GetChoices(mediaType)
     local choices, seen = {}, {}
     local lsm = SharedMedia()
@@ -71,10 +96,12 @@ function M:GetChoices(mediaType)
         end
     end
 
-    local localMedia = mediaType == "font" and self.font or self.texture
-    for name in pairs(localMedia) do
-        if not seen[name] then
-            choices[#choices + 1] = { value = name, label = name }
+    local localMedia = mediaType == "font" and self.font or mediaType == "statusbar" and self.texture
+    if localMedia then
+        for name in pairs(localMedia) do
+            if not seen[name] then
+                choices[#choices + 1] = { value = name, label = name }
+            end
         end
     end
     table.sort(choices, function(a, b) return a.label < b.label end)
@@ -89,7 +116,7 @@ function M:GetOptions()
             key = "media.font",
             label = "Font",
             desc = "Choose a shared font for every Ever module.",
-            values = self:GetChoices("font"),
+            values = function() return M:GetChoices("font") end,
             get = function() return settings.font end,
             set = function(value) settings.font = value end,
             apply = function() M:Refresh() end,
@@ -109,7 +136,7 @@ function M:GetOptions()
             key = "media.texture",
             label = "Status bar texture",
             desc = "Choose a shared status bar texture. Other LibSharedMedia providers add more choices.",
-            values = self:GetChoices("statusbar"),
+            values = function() return M:GetChoices("statusbar") end,
             get = function() return settings.texture end,
             set = function(value) settings.texture = value end,
             apply = function() M:Refresh() end,
@@ -122,6 +149,8 @@ local fonts = setmetatable({}, { __mode = "k" })
 local bars = setmetatable({}, { __mode = "k" })
 local nativeFonts = setmetatable({}, { __mode = "k" })
 local nativeFontsActive = false
+local nativeOverrides = setmetatable({}, { __mode = "k" })
+local nativeBars = setmetatable({}, { __mode = "k" })
 
 local function SameFont(font, size, flags, otherFont, otherSize, otherFlags)
     return font == otherFont and size == otherSize and flags == otherFlags
@@ -190,6 +219,16 @@ local function ApplyNativeFonts()
 end
 
 local function ApplyFont(fontString, entry)
+    local native = nativeOverrides[fontString]
+    if native and native.appliedFont then
+        local font, size, flags = fontString:GetFont()
+        if not SameFont(font, size, flags, native.appliedFont, native.appliedSize, native.appliedFlags) then
+            native.font, native.size, native.flags = font, size, flags
+            entry.size, entry.flags = size, flags or ""
+            native.shadowColor = fontString.GetShadowColor and {fontString:GetShadowColor()}
+            native.shadowOffset = fontString.GetShadowOffset and {fontString:GetShadowOffset()}
+        end
+    end
     local ok = fontString:SetFont(M:GetFont(entry.name), entry.size, entry.flags)
     if not ok then
         fontString:SetFont(STANDARD_TEXT_FONT, entry.size, entry.flags)
@@ -197,16 +236,93 @@ local function ApplyFont(fontString, entry)
     local shadow = entry.flags:find("OUTLINE", 1, true) and 0 or EC.Px(1)
     fontString:SetShadowColor(0, 0, 0, 1)
     fontString:SetShadowOffset(shadow, -shadow)
+    if native then native.appliedFont, native.appliedSize, native.appliedFlags = fontString:GetFont() end
 end
 
 local function ApplyTexture(bar)
+    local native = nativeBars[bar]
+    if native then native.applying = true end
     local r, g, b, a
     if bar.GetStatusBarColor then r, g, b, a = bar:GetStatusBarColor() end
     bar:SetStatusBarTexture(M:GetTexture())
     if r then bar:SetStatusBarColor(r, g, b, a) end
     local tex = bar:GetStatusBarTexture()
+    if native and tex then tex:SetTexCoord(0, 1, 0, 1) end
     if tex and tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
     if tex and tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
+    if native then native.applying = nil end
+end
+
+-- For native text/bar surfaces explicitly styled by a module; release on opt-out.
+function M:SetNativeFont(object)
+    if not nativeOverrides[object] then
+        local font, nativeSize, nativeFlags = object:GetFont()
+        if not font then
+            EC:Print("Media: native text has no font to preserve.")
+            return false
+        end
+        nativeOverrides[object] = {
+            font = font, size = nativeSize, flags = nativeFlags,
+            shadowColor = object.GetShadowColor and {object:GetShadowColor()},
+            shadowOffset = object.GetShadowOffset and {object:GetShadowOffset()},
+        }
+    end
+    local saved = nativeOverrides[object]
+    self:SetFont(object, saved.size, saved.flags)
+end
+
+function M:RestoreNativeFont(object)
+    local saved = nativeOverrides[object]
+    if not saved then return end
+    self:Untrack(object)
+    local font, size, flags = object:GetFont()
+    if saved.font and SameFont(font, size, flags, saved.appliedFont, saved.appliedSize, saved.appliedFlags) then
+        object:SetFont(saved.font, saved.size, saved.flags)
+        if saved.shadowColor then object:SetShadowColor(unpack(saved.shadowColor)) end
+        if saved.shadowOffset then object:SetShadowOffset(unpack(saved.shadowOffset)) end
+    end
+    nativeOverrides[object] = nil
+end
+
+local function RememberBar(bar, entry)
+    local texture = bar:GetStatusBarTexture()
+    entry.texture = texture and texture:GetTexture()
+    entry.atlas = texture and texture.GetAtlas and texture:GetAtlas()
+    entry.coords = texture and texture.GetTexCoord and {texture:GetTexCoord()}
+    entry.snap = texture and texture.GetSnapToPixelGrid and texture:GetSnapToPixelGrid()
+    entry.bias = texture and texture.GetTexelSnappingBias and texture:GetTexelSnappingBias()
+end
+
+function M:StyleNativeStatusBar(bar)
+    local entry = nativeBars[bar]
+    if not entry then
+        entry = {}
+        nativeBars[bar] = entry
+        hooksecurefunc(bar, "SetStatusBarTexture", function()
+            if entry.applying then return end
+            RememberBar(bar, entry)
+            if entry.active then ApplyTexture(bar) end
+        end)
+    end
+    if not entry.active then RememberBar(bar, entry) end
+    entry.active, bars[bar] = true, true
+    ApplyTexture(bar)
+end
+
+function M:RestoreNativeStatusBar(bar)
+    local entry = nativeBars[bar]
+    if not entry or not entry.active then return end
+    entry.active, entry.applying = nil, true
+    self:Untrack(bar)
+    local r, g, b, a = bar:GetStatusBarColor()
+    bar:SetStatusBarTexture(entry.texture)
+    bar:SetStatusBarColor(r, g, b, a)
+    local texture = bar:GetStatusBarTexture()
+    if texture and entry.atlas then texture:SetAtlas(entry.atlas)
+    elseif texture and entry.coords then texture:SetTexCoord(unpack(entry.coords)) end
+    if texture and entry.snap ~= nil then texture:SetSnapToPixelGrid(entry.snap) end
+    if texture and entry.bias ~= nil then texture:SetTexelSnappingBias(entry.bias) end
+    entry.applying = nil
 end
 
 -- Safe SetFont: falls back to the client's default font if the path is rejected.
@@ -240,6 +356,8 @@ function M:Refresh()
     end
     local ok, err = pcall(ApplyNativeFonts)
     if not ok then geterrorhandler()(err) end
+    local settings = self:GetSettings()
+    EC:Fire("EverCore_MediaChanged", settings.font, self:GetFont(), settings.texture, self:GetTexture())
 end
 
 function M:RegisterAll()

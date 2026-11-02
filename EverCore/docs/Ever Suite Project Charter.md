@@ -82,12 +82,12 @@ is hidden solo by default, with an explicit opt-in for solo self-healing.
 | EverCore | Master database (`EverSuiteDB`), shared media registration, hiding default Blizzard UI, one options window (`/ever`), one command namespace and suite-wide move mode | n/a |
 | EverFrames | Player, Target, Focus and Boss unit frames | Shadow Unit Frames |
 | EverHeals | 40-man secure click-casting raid grid | HealBot |
-| EverBars | Flat restyle of the native action bars: square cropped icons, short hotkeys, range tint, hidden bar art and a shortcut to Blizzard's native Quick Keybind mode. Edit Mode still owns layout and paging | Masque, ElvUI, Bartender4 and Dominos |
+| EverBars | Flat restyle of the native action bars: square cropped icons, short hotkeys, range tint, hidden bar art and a shortcut to Blizzard's native Quick Keybind mode. Masque draws the skin when installed. Edit Mode still owns layout and paging | Masque, ElvUI, Bartender4 and Dominos |
 | EverPlates | Threat-colored nameplates | Plater, Threat Plates and Platynator |
 | EverBags | Single flat inventory matrix | Bagnon |
 | EverMeter | Flat damage, healing and threat meter built on `C_DamageMeter` | Details! |
 | EverTips | Flat dark tooltips with 1px borders | TipTac |
-| EverPanel | Optional flat information bar: gold, bags, durability, performance and clock | Titan Panel |
+| EverPanel | Optional flat information bar: gold, bags, durability, performance, clock and opt-in LibDataBroker feeds from other addons | Titan Panel |
 | EverMaps | Square, flat minimap with wheel zoom, zone text, optional coordinates and an addon-button drawer | BasicMinimap and HidingBar |
 | EverChat | Flat chat windows: short channel names, clickable URLs, chat copy, sticky channels and a shared font | Glass and Prat |
 

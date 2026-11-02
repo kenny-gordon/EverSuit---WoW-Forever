@@ -29,6 +29,7 @@ local defaults = {
     rowSpacing = 6,
     bottomOffset = 40,
     manageProgress = true,
+    styleProgress = true,
     showXP = true,
     showRep = true,
     progressHeight = 12,
@@ -145,7 +146,8 @@ function EB.UpdateUsable(button)
 end
 
 ---------------------------------------------------------------------------
--- Button skin
+-- Button skin. With Masque installed, Masque draws the skin and EverBars
+-- keeps hotkeys, fonts, tints, layout and fading.
 ---------------------------------------------------------------------------
 local function FlatState(texture, r, g, b, a)
     if texture and texture.SetColorTexture then
@@ -155,15 +157,40 @@ local function FlatState(texture, r, g, b, a)
     end
 end
 
+function EB:GetMasqueGroup()
+    if self.masqueGroup == nil then
+        local masque = LibStub and LibStub("Masque", true)
+        local ok, group = false, nil
+        if masque then ok, group = pcall(masque.Group, masque, "Ever Suite", "Action Bars") end
+        self.masqueGroup = ok and group or false
+    end
+    return self.masqueGroup or nil
+end
+
+local function HookButton(button, hotkey)
+    button.EverBarsSkinned = true
+    EB.buttons[#EB.buttons + 1] = button
+    if type(button.UpdateUsable) == "function" then hooksecurefunc(button, "UpdateUsable", EB.UpdateUsable) end
+    if hotkey and not hotkey.EverBarsHooked then
+        hotkey.EverBarsHooked = true
+        hooksecurefunc(hotkey, "SetText", UpdateHotkey)
+    end
+end
+
 function EB:SkinButton(button)
     if not button or (button.IsForbidden and button:IsForbidden()) then return end
     local db, flat = self.db, self.active and self.db.flatButtons
     local icon = Part(button, "icon") or Part(button, "Icon")
     local hotkey, count, name = Part(button, "HotKey"), Part(button, "Count"), Part(button, "Name")
+    local masque = self.active and self:GetMasqueGroup()
 
-    if flat and not button.EverBarsSkinned then
-        button.EverBarsSkinned = true
-        self.buttons[#self.buttons + 1] = button
+    if masque and not button.EverBarsSkinned then
+        HookButton(button, hotkey)
+        button.EverBarsMasque = true
+        local ok, err = pcall(masque.AddButton, masque, button)
+        if not ok then geterrorhandler()(err) end
+    elseif flat and not button.EverBarsSkinned then
+        HookButton(button, hotkey)
         local px = EC.Px(1)
         for _, key in ipairs(HIDDEN_LAYERS) do
             local layer = Part(button, key)
@@ -189,6 +216,17 @@ function EB:SkinButton(button)
             cooldown:SetPoint("TOPLEFT", button, "TOPLEFT", px, -px)
             cooldown:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -px, px)
         end
+        for _, spec in ipairs({
+            {hotkey, "TOPRIGHT", -px, -px},
+            {count, "BOTTOMRIGHT", -px, px},
+            {name, "BOTTOM", 0, px},
+        }) do
+            local text = spec[1]
+            if text then
+                text:ClearAllPoints()
+                text:SetPoint(spec[2], button, spec[2], spec[3], spec[4])
+            end
+        end
         EC.Skin.Flat(button, UI.colors.panel, UI.colors.border)
         if button.GetHighlightTexture then FlatState(button:GetHighlightTexture(), 1, 1, 1, 0.15) end
         if button.GetPushedTexture then FlatState(button:GetPushedTexture(), 1, 1, 1, 0.25) end
@@ -197,11 +235,6 @@ function EB:SkinButton(button)
             local checked = button:GetCheckedTexture()
             FlatState(checked, c[1], c[2], c[3], 0.35)
             if checked then EC.Skin.ColorTexture(checked, UI.colors.accent, 0.35) end
-        end
-        if type(button.UpdateUsable) == "function" then hooksecurefunc(button, "UpdateUsable", EB.UpdateUsable) end
-        if hotkey and not hotkey.EverBarsHooked then
-            hotkey.EverBarsHooked = true
-            hooksecurefunc(hotkey, "SetText", UpdateHotkey)
         end
     end
 
@@ -258,7 +291,6 @@ function EB:Apply()
 end
 
 local function Setup()
-    if EB.ready or InCombatLockdown() then return end
     EB.db = EC:GetModuleDB("EverBars", defaults)
     ApplyNow()
     if type(ActionButton_UpdateRangeIndicator) == "function" then
@@ -267,10 +299,10 @@ local function Setup()
     EB.ready = true
 end
 
-EC:On("PLAYER_LOGIN", Setup)
-EC:On("PLAYER_REGEN_ENABLED", Setup)
 -- Bars that appear later (Edit Mode, vehicles) are picked up out of combat.
 EC:On("UPDATE_MULTI_ACTIONBAR", function() if EB.ready then EB:QueueLayout() end end)
+EC:On("GROUP_ROSTER_UPDATE", function() if EB.ready then EB:QueueLayout() end end)
+EC:On("PLAYER_REGEN_ENABLED", function() if EB.ready then EB:QueueLayout() end end)
 EC:On("ADDON_LOADED", function() if EB.ready then EB:QueueLayout() end end)
 EC:On("PLAYER_ENTERING_WORLD", function() if EB.ready then EB:QueueLayout() end end)
 EC:On("UI_SCALE_CHANGED", function() if EB.ready then EB:QueueLayout() end end)
@@ -311,6 +343,9 @@ function EB:OpenKeybindMode()
 end
 
 EC:RegisterModule("EverBars", {
+    setup    = Setup,
+    secure   = true,
+    conflicts = { "ElvUI", "Bartender4", "Dominos" },
     command  = "bars",
     shortcut = "/ebar",
     desc     = "Compact native action bars with XP/reputation tracking, short hotkeys and range tint.",
@@ -343,7 +378,10 @@ EC:RegisterModule("EverBars", {
           reload = NeedsReload, reloadNote = RESTORE_NOTE },
         { type = "toggle", key = "flatButtons", label = "Flat square buttons", apply = Apply,
           reload = NeedsReload, reloadNote = RESTORE_NOTE,
+          hidden = function() return EB:GetMasqueGroup() ~= nil end,
           desc = "Cropped icons, a 1px border and flat highlight states." },
+        { type = "text", hidden = function() return EB:GetMasqueGroup() == nil end,
+          text = "Masque is installed, so it draws the button skin. Choose a skin in Masque's settings under Ever Suite > Action Bars." },
         { type = "toggle", key = "hideArt", label = "Hide bar art", apply = Apply,
           desc = "Hides the end caps and decorative bar backgrounds." },
         { type = "toggle", key = "rangeColor", label = "Red icons when out of range", apply = Apply },
@@ -363,6 +401,8 @@ EC:RegisterModule("EverBars", {
         { type = "range", key = "bottomOffset", label = "Distance from bottom edge", min = 0, max = 250,
           default = defaults.bottomOffset, apply = Apply },
         { type = "header", label = "XP and reputation" },
+        { type = "toggle", key = "styleProgress", label = "Style XP and reputation bars", apply = Apply,
+          desc = "Flat borders and the suite's selected status bar texture. Native progress colors, rested XP, text and tooltips are preserved. Works without arranging the bars." },
         { type = "toggle", key = "manageProgress", label = "Arrange progress bars", apply = Apply,
           desc = "Slim separate native tracking strips above the centered rows, retaining rested XP, faction details, hover text and tooltips. Without compact layout, strips use the configured bottom offset." },
         { type = "toggle", key = "showXP", label = "Show XP bar", apply = Apply,

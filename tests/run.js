@@ -10,7 +10,7 @@ for (const addon of addons) {
   const toc = fs.readFileSync(path.join(root, addon, addon + '.toc'), 'utf8');
   const files = toc.split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#'));
   sources.set(addon, files.map(file => {
-    const text = fs.readFileSync(path.join(root, addon, file), 'utf8');
+    const text = fs.readFileSync(path.join(root, addon, ...file.split('\\')), 'utf8');
     parser.parse(text, { luaVersion: '5.1' });
     count++;
     return { file, text };
@@ -94,6 +94,25 @@ const scenarios = [
           Styled = {EverCore = {skin = {palette = "charcoal", accent = "cyan"}}},
       }}
     ` },
+  { name: 'Competing addons pause modules', addons, only: ['conflicts.lua'],
+    setup: '__loadedAddons.ElvUI, __loadedAddons.Details = true, true',
+    beforeLogin: `
+      __notified = {paused = {}, ready = {}}
+      EverCore.RegisterCallback(__notified, "EverCore_ModulePaused", function(_, name, addon) __notified.paused[name] = addon end)
+      EverCore.RegisterCallback(__notified, "EverCore_ModuleReady", function(_, name) __notified.ready[name] = true end)
+    ` },
+  { name: 'Competing addon allowed in saved settings', addons, only: ['conflicts.lua'], setup: `
+      __loadedAddons.Plater, __conflictAllowed = true, true
+      EverSuiteDB = {schema = 2, profiles = {Default = {EverCore = {compat = {allow = {EverPlates = true}}}}}}
+    ` },
+  { name: 'Masque skins action buttons', addons, ui: true, only: ['interop.lua'], beforeLogin: `
+      __masque = {buttons = {}}
+      local masque = LibStub:NewLibrary("Masque", 1)
+      function masque:Group(addon, group)
+          __masque.addon, __masque.group = addon, group
+          return {AddButton = function(_, button) __masque.buttons[#__masque.buttons + 1] = button end}
+      end
+    ` },
 ];
 let total = 0;
 const selected = process.argv.length > 2
@@ -116,19 +135,13 @@ for (const scenario of selected) {
     }
     if (scenario.beforeLogin) execute(L, scenario.beforeLogin, 'provider setup');
     execute(L, '__fire("PLAYER_LOGIN"); __advance(); __fire("PLAYER_ENTERING_WORLD")', 'login');
-    if (!scenario.compatOnly) {
-      if (!scenario.detailsOnly) execute(L, fs.readFileSync(path.join(__dirname, 'suite.lua'), 'utf8'), 'suite.lua');
-      execute(L, fs.readFileSync(path.join(__dirname, 'details.lua'), 'utf8'), 'details.lua');
-      execute(L, fs.readFileSync(path.join(__dirname, 'panel-layout.lua'), 'utf8'), 'panel-layout.lua');
-    }
-    execute(L, fs.readFileSync(path.join(__dirname, 'edit-mode.lua'), 'utf8'), 'edit-mode.lua');
-    execute(L, fs.readFileSync(path.join(__dirname, 'solo-visibility.lua'), 'utf8'), 'solo-visibility.lua');
-    execute(L, fs.readFileSync(path.join(__dirname, 'live-settings.lua'), 'utf8'), 'live-settings.lua');
-    execute(L, fs.readFileSync(path.join(__dirname, 'skin.lua'), 'utf8'), 'skin.lua');
-    execute(L, fs.readFileSync(path.join(__dirname, 'nameplates.lua'), 'utf8'), 'nameplates.lua');
-    execute(L, fs.readFileSync(path.join(__dirname, 'modules.lua'), 'utf8'), 'modules.lua');
-    execute(L, fs.readFileSync(path.join(__dirname, 'bars-layout.lua'), 'utf8'), 'bars-layout.lua');
-    if (scenario.audit) execute(L, fs.readFileSync(path.join(__dirname, 'audit-regressions.lua'), 'utf8'), 'audit-regressions.lua');
+    const files = scenario.only || [
+      ...(scenario.compatOnly ? [] : [
+        ...(scenario.detailsOnly ? [] : ['suite.lua']), 'details.lua', 'panel-layout.lua']),
+      'edit-mode.lua', 'solo-visibility.lua', 'live-settings.lua', 'skin.lua', 'nameplates.lua',
+      'modules.lua', 'bars-layout.lua', 'interop.lua', ...(scenario.audit ? ['audit-regressions.lua'] : []),
+    ];
+    for (const file of files) execute(L, fs.readFileSync(path.join(__dirname, file), 'utf8'), file);
     lua.lua_getglobal(L, to_luastring('__checks'));
     const checks = lua.lua_tointeger(L, -1);
     total += checks;

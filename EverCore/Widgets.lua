@@ -132,7 +132,8 @@ function UI.ToggleButton(parent, text, width, height, get, set)
     return b
 end
 
--- Button that cycles through a list of { value, label } choices.
+-- Button that cycles through a list of { value, label } choices, or a function
+-- returning one (re-evaluated on refresh so late media providers appear).
 -- Left-click moves forward, right-click moves back.
 local function IndexOf(values, value)
     for i, v in ipairs(values) do
@@ -141,6 +142,7 @@ local function IndexOf(values, value)
 end
 
 function UI.Cycle(parent, width, height, values, get, set)
+    local function List() return type(values) == "function" and values() or values end
     local b = UI.Button(parent, "", width, height)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b.label:ClearAllPoints()
@@ -153,14 +155,16 @@ function UI.Cycle(parent, width, height, values, get, set)
     nxt:SetPoint("RIGHT", b, "RIGHT", -S(6), 0)
 
     b.Refresh = function(self)
-        local i = IndexOf(values, get())
-        self.label:SetText(i and values[i].label or tostring(get() or ""))
+        local list = List()
+        local i = IndexOf(list, get())
+        self.label:SetText(i and list[i].label or tostring(get() or ""))
     end
     b.onClick = function(self, button)
-        local i = IndexOf(values, get()) or 0
+        local list = List()
+        local i = IndexOf(list, get()) or 0
         i = (button == "RightButton") and (i - 1) or (i + 1)
-        if i < 1 then i = #values elseif i > #values then i = 1 end
-        set(values[i].value)
+        if i < 1 then i = #list elseif i > #list then i = 1 end
+        set(list[i].value)
         self:Refresh()
     end
     b:Refresh()

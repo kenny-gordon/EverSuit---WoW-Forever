@@ -31,6 +31,8 @@ local function BuildCastOwner()
     owner:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         EC.Layout:Save(self, EF.db.castbar)
+        EC.Layout:Place(self, EF.db.castbar, true)
+        EF:ApplyBarClearance()
     end)
     EF.castOwner = owner
     return owner

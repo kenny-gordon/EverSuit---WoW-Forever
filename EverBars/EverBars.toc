@@ -4,6 +4,7 @@
 ## Author: Ken Gordon
 ## Version: 0.1.0
 ## Dependencies: EverCore
+## OptionalDeps: Masque
 
 Core.lua
 Layout.lua

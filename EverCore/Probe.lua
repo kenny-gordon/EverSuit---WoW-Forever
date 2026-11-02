@@ -40,7 +40,7 @@ local APIS = {
     "UnitGetTotalAbsorbs", "UnitGetIncomingHeals", "UnitGetTotalHealAbsorbs",
     "UnitPhaseReason", "GetReadyCheckStatus", "C_IncomingSummon.IncomingSummonStatus",
     "EditModeManagerFrame", "EditModeManagerFrame.IsEditModeActive", "EventRegistry.RegisterCallback",
-    "C_EditMode.GetLayouts",
+    "C_EditMode.GetLayouts", "AddonCompartmentFrame",
 
     -- Container / bags (added for EverBags)
     "C_Container",
@@ -197,7 +197,7 @@ local function ShowWindow(text)
 
             local edit = CreateFrame("EditBox", nil, scroll)
             edit:SetMultiLine(true)
-            edit:SetFontObject(ChatFontNormal)
+            EC.Media:SetFont(edit, 12, "")
             edit:SetWidth(540)
             edit:SetAutoFocus(false)
             edit:SetScript("OnEscapePressed", function() f:Hide() end)

@@ -101,7 +101,7 @@ if EverHeals and EverHeals.ready and EverHeals.cells[1] then
         EverBags = grid("RIGHT", "RIGHT", -30, 0),
         EverMeter = grid("BOTTOMRIGHT", "BOTTOMRIGHT", -20, 240),
     })
-    check(migrated.EverFrames.frames.player.x == -260 and migrated.EverFrames.frames.player.y == 305,
+    check(migrated.EverFrames.frames.player.x == -260 and migrated.EverFrames.frames.player.y == 385,
         "stock player position adopts the symmetric layout")
     check(migrated.EverFrames.frames.target.point == "CENTER" and migrated.EverFrames.frames.target.x == 123,
         "custom unit position survives layout migration")
@@ -115,7 +115,33 @@ if EverHeals and EverHeals.ready and EverHeals.cells[1] then
     check(migrated.EverBags.point == "TOPLEFT" and migrated.EverBags.x == 240,
         "stock bags move away from right-side grids")
     check(migrated.EverMeter.point == "BOTTOMLEFT", "stock meter moves away from right-side grids")
-    check(EverSuiteDB.schema == 6, "layout migration advances the schema")
+    check(EverSuiteDB.schema == 7, "layout migration advances the schema")
+    local vShape = migrate(6, {EverFrames = {
+        frames = {
+            pet = grid("BOTTOM", "BOTTOM", -400, 270),
+            targettarget = grid("BOTTOM", "BOTTOM", 400, 270),
+            focus = grid("BOTTOM", "BOTTOM", 0, 275),
+            focustarget = grid("BOTTOM", "BOTTOM", 0, 328),
+            target = grid("BOTTOM", "BOTTOM", 262, 305),
+        },
+        castbar = grid("BOTTOM", "BOTTOM", 0, 360),
+        party = grid("RIGHT", "RIGHT", -30, 45),
+        raid = grid("RIGHT", "RIGHT", -30, 12),
+    }, EverHeals = {
+        partyGrid = grid("RIGHT", "RIGHT", -30, 45),
+        grid = grid("RIGHT", "RIGHT", -30, 12),
+    }})
+    local anchors = vShape.EverFrames.frames
+    check(anchors.pet.x == -260 and anchors.targettarget.x == 260 and anchors.pet.y == 330,
+        "schema 7 aligns stock secondary frames beneath the main frames")
+    check(anchors.focus.y == 285 and anchors.focustarget.y == 232 and vShape.EverFrames.castbar.y == 440,
+        "schema 7 puts focus target below focus and keeps the cast bar above the V")
+    check(anchors.target.x == 262 and anchors.target.y == 305, "schema 7 preserves custom anchors")
+    check(vShape.EverFrames.party.y == 0 and vShape.EverHeals.partyGrid.y == 0,
+        "schema 7 centers the stock right-side grids vertically")
+    check(vShape.EverFrames.raid.y == 12 and vShape.EverHeals.grid.y == 12,
+        "schema 7 leaves custom right-side grid positions alone")
+    EverSuiteDB.profiles.Default = migrated
     EverSuiteDB.profiles.Other = {
         EverBags = grid("RIGHT", "RIGHT", -44, 0),
         EverMeter = grid("BOTTOMRIGHT", "BOTTOMRIGHT", -20, 200),
@@ -244,8 +270,11 @@ if EverFrames and EverFrames.ready then
     local d = EF.db.frames
     check(d.player.x == -d.target.x and d.player.y == d.target.y, "main frames are mirrored")
     check(d.pet.x == -d.targettarget.x and d.pet.y == d.targettarget.y, "secondary frames are mirrored")
+    check(d.pet.x == d.player.x and d.targettarget.x == d.target.x, "secondary frames sit directly under their main frames")
     check(d.focus.x == 0 and d.focus.y < d.player.y, "center focus completes the V layout")
+    check(d.focustarget.x == 0 and d.focustarget.y < d.focus.y, "focus target sits below the focus vertex")
     check(EF.db.party.point == "RIGHT" and EF.db.raid.point == "RIGHT", "fallback groups default to the right")
+    check(EF.db.party.y == 0 and EF.db.raid.y == 0, "fallback groups are vertically centered")
     local frames = {
         EF.frames.player, EF.frames.target, EF.frames.pet, EF.frames.targettarget,
         EF.frames.focus, EF.frames.focustarget, EF.castOwner, EF.groups.Boss.container,
@@ -253,6 +282,7 @@ if EverFrames and EverFrames.ready then
     if EverHeals then
         check(EverHeals.db.partyGrid.point == "RIGHT" and EverHeals.db.grid.point == "RIGHT",
             "healing groups default to the right")
+        check(EverHeals.db.partyGrid.y == 0 and EverHeals.db.grid.y == 0, "healing groups are vertically centered")
         frames[#frames + 1], frames[#frames + 2] = EverHeals.partyContainer, EverHeals.raidContainer
     else
         frames[#frames + 1], frames[#frames + 2] = EF.groups.Party.container, EF.groups.Raid.container

@@ -55,7 +55,97 @@ do
     EC.Media:Refresh()
     EC.Media.font["Live Test"] = nil
     EC.Media:Untrack(text); EC.Media:Untrack(bar)
+    text.mediaReleased, bar.mediaReleased = true, true
     noReload("media")
+end
+
+do
+    local native = UIParent:CreateFontString()
+    native:SetFont("Fonts\\Native.ttf", 17, "THICKOUTLINE")
+    native:SetShadowColor(0.1, 0.2, 0.3, 0.4)
+    native:SetShadowOffset(2, -3)
+    EC.Media:SetNativeFont(native)
+    check(native.font == EC.Media:GetFont() and native.fontSize == 17 and native.fontFlags == "THICKOUTLINE",
+        "native media styling changes the font without changing its size or outline")
+    EC.Media:RestoreNativeFont(native)
+    check(native.font == "Fonts\\Native.ttf" and native.shadowX == 2 and native.shadowY == -3
+        and native.shadowColor[3] == 0.3, "native font and shadow restore together")
+    EC.Media:SetNativeFont(native)
+    native:SetFont("Fonts\\Replacement.ttf", 15, "")
+    EC.Media:Refresh()
+    check(native.font == EC.Media:GetFont() and native.fontSize == 15 and native.fontFlags == "",
+        "native sizing changes are retained on shared refresh")
+    EC.Media:RestoreNativeFont(native)
+    check(native.font == "Fonts\\Replacement.ttf", "release preserves intervening native font changes")
+    local nativeBar = CreateFrame("StatusBar", nil, UIParent)
+    nativeBar:SetStatusBarTexture("Interface\\NativeBar")
+    nativeBar:SetStatusBarColor(0.2, 0.3, 0.4, 0.5)
+    nativeBar:GetStatusBarTexture():SetTexCoord(0.1, 0.9, 0.2, 0.8)
+    nativeBar:GetStatusBarTexture():SetSnapToPixelGrid(true)
+    nativeBar:GetStatusBarTexture():SetTexelSnappingBias(0.5)
+    EC.Media:StyleNativeStatusBar(nativeBar)
+    check(nativeBar:GetStatusBarTexture():GetTexture() == EC.Media:GetTexture(), "native health styling uses shared media")
+    EC.Media:Refresh()
+    EC.Media:RestoreNativeStatusBar(nativeBar)
+    check(nativeBar:GetStatusBarTexture():GetTexture() == "Interface\\NativeBar"
+        and ({nativeBar:GetStatusBarColor()})[4] == 0.5
+        and ({nativeBar:GetStatusBarTexture():GetTexCoord()})[1] == 0.1
+        and nativeBar:GetStatusBarTexture():GetSnapToPixelGrid()
+        and nativeBar:GetStatusBarTexture():GetTexelSnappingBias() == 0.5,
+        "native bar restoration retains its texture, UV coordinates and gameplay color")
+end
+
+-- All loaded module surfaces use provider media without losing their own sizing.
+do
+    local media, lsm = EC.Media, LibStub("LibSharedMedia-3.0")
+    local settings = media:GetSettings()
+    local savedFont, savedTexture = settings.font, settings.texture
+    local fontPath, texturePath = media:GetFont(), media:GetTexture()
+    local texts, fills = {}, {}
+    local function collect(object)
+        if object.mediaReleased then return end
+        if object.GetFont and object:GetFont() == fontPath then
+            texts[#texts + 1] = {object = object, size = object.fontSize, flags = object.fontFlags}
+        end
+        if object.kind == "StatusBar" and object:GetStatusBarTexture()
+            and object:GetStatusBarTexture():GetTexture() == texturePath then
+            fills[#fills + 1] = object
+        end
+        for _, region in ipairs(object.regions or {}) do collect(region) end
+    end
+    for _, object in ipairs(__frames) do
+        collect(object)
+    end
+    lsm:Register("font", "Suite Catalogue Font", "Fonts\\SuiteCatalogue.ttf")
+    lsm:Register("statusbar", "Suite Catalogue Bar", "Interface\\AddOns\\Provider\\SuiteBar")
+    settings.font, settings.texture = "Suite Catalogue Font", "Suite Catalogue Bar"
+    media:Refresh()
+    __advance()
+    for _, text in ipairs(texts) do
+        check(text.object.font == "Fonts\\SuiteCatalogue.ttf", "existing suite text follows an LSM provider font")
+        check(text.object.fontSize == text.size and text.object.fontFlags == text.flags,
+            "shared font selection preserves module size and outline settings")
+    end
+    for _, fill in ipairs(fills) do
+        check(fill:GetStatusBarTexture():GetTexture() == "Interface\\AddOns\\Provider\\SuiteBar",
+            "existing suite fills follow an LSM provider texture")
+    end
+    settings.font, settings.texture = "Late Suite Font", "Late Suite Bar"
+    media:Refresh()
+    __advance()
+    lsm:Register("font", "Late Suite Font", "Fonts\\LateSuite.ttf")
+    lsm:Register("statusbar", "Late Suite Bar", "Interface\\AddOns\\Provider\\LateSuiteBar")
+    __advance()
+    for _, text in ipairs(texts) do
+        check(text.object.font == "Fonts\\LateSuite.ttf", "late media registration repaints existing suite text")
+    end
+    for _, fill in ipairs(fills) do
+        check(fill:GetStatusBarTexture():GetTexture() == "Interface\\AddOns\\Provider\\LateSuiteBar",
+            "late media registration repaints existing suite fills")
+    end
+    settings.font, settings.texture = savedFont, savedTexture
+    media:Refresh()
+    __advance()
 end
 
 -- Shared layout snapping affects every frame saved through EverCore's position API.
@@ -302,6 +392,11 @@ if EverTips and EverTips.ready then
     set("EverTips", "replaceFont", true)
     check(GameTooltip.EverBG:IsShown() and not GameTooltip.NineSlice:IsShown(), "tooltip skin is active")
     check(GameTooltipText.font == EC.Media:GetFont(), "tooltip font uses the suite font")
+    check(GameTooltipStatusBar:GetStatusBarTexture():GetTexture() == EC.Media:GetTexture(),
+        "tooltip health fill uses shared media")
+    GameTooltipStatusBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    check(GameTooltipStatusBar:GetStatusBarTexture():GetTexture() == EC.Media:GetTexture(),
+        "native tooltip refresh retains the shared health fill")
     set("EverTips", "fontSize", 15)
     check(GameTooltipText.fontSize == 15, "tooltip font size applies live")
     set("EverTips", "replaceFont", false)
@@ -315,6 +410,8 @@ if EverTips and EverTips.ready then
     ET:UpdateHealth()
     check(ET.healthText.text == "80 / 100" and GameTooltipStatusBar:GetAlpha() == ET.healthAlpha, "tooltip health format applies live")
     set("EverTips", "enabled", false)
+    check(GameTooltipStatusBar:GetStatusBarTexture():GetTexture() == "Interface\\TargetingFrame\\UI-StatusBar",
+        "disabling tooltip styling restores the latest native health texture")
     check(not GameTooltip.EverBG:IsShown() and GameTooltip.NineSlice:IsShown(), "tooltip skin can be removed live")
     local p = GameTooltip.padding
     check(p[1] == 1 and p[2] == 2 and p[3] == 3 and p[4] == 4 and not GameTooltip.TopArrow:IsShown(), "native tooltip padding and arrows return")
@@ -323,6 +420,38 @@ if EverTips and EverTips.ready then
     check(not GameTooltip.EverBG:IsShown(), "inactive skin is not re-applied on show")
     set("EverTips", "enabled", true)
     check(GameTooltip.EverBG:IsShown() and not GameTooltip.NineSlice:IsShown(), "tooltip skin can be re-applied live")
+    local media = EC.Media:GetSettings()
+    local savedFont, savedStyle = media.font, media.styleBlizzardFonts
+    local numericFont, numericSize, numericFlags = NumberFontNormal:GetFont()
+    local function numericUnchanged(font, message)
+        local actualFont, actualSize, actualFlags = NumberFontNormal:GetFont()
+        check(actualFont == font and actualSize == numericSize and actualFlags == numericFlags, message)
+    end
+    for _, restyle in ipairs({false, true}) do
+        media.styleBlizzardFonts = restyle
+        media.font = "Blizzard Arial Narrow"
+        EC.Media:Refresh()
+        local expectedFont = restyle and EC.Media:GetFont() or numericFont
+        numericUnchanged(expectedFont, "shared font controller owns numeric fonts")
+        for _, change in ipairs({
+            {"replaceFont", false}, {"fontSize", 16}, {"replaceFont", true},
+            {"smallFontSize", 11}, {"enabled", false}, {"fontSize", 14}, {"enabled", true},
+        }) do
+            set("EverTips", change[1], change[2])
+            numericUnchanged(expectedFont, "tooltip " .. change[1] .. " leaves global numeric fonts unchanged")
+        end
+        media.font = "Blizzard Morpheus"
+        EC.Media:Refresh()
+        expectedFont = restyle and EC.Media:GetFont() or numericFont
+        numericUnchanged(expectedFont, "shared media refresh retains ownership of numeric fonts")
+        ET:ApplySettings()
+        numericUnchanged(expectedFont, "tooltip reapply respects the current shared numeric font")
+        media.styleBlizzardFonts = false
+        EC.Media:Refresh()
+        numericUnchanged(numericFont, "disabling shared font restyling restores the original numeric font")
+    end
+    media.font, media.styleBlizzardFonts = savedFont, savedStyle
+    EC.Media:Refresh()
     for key, value in pairs(saved) do ET.db[key] = value end
     ET:ApplySettings()
     noReload("EverTips")

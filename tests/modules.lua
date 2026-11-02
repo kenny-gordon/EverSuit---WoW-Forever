@@ -475,6 +475,51 @@ if EverChat then
         check(T("bossy") == "bossy", "keywords match whole words only")
         ECh.db.keywords = ""
 
+        -- Keyword sounds resolve through EC.Media and LibSharedMedia.
+        LibStub("LibSharedMedia-3.0"):Register("sound", "Test Chime", "Interface\\AddOns\\Test\\chime.ogg")
+        local soundChoices = {}
+        for _, choice in ipairs(EC.Media:GetChoices("sound")) do soundChoices[choice.value] = true end
+        check(soundChoices["None"] and soundChoices["Test Chime"], "sound choices come from LibSharedMedia")
+        check(not soundChoices["Fine Dots"], "sound choices never include local textures")
+        check(EC.Media:GetSound("Test Chime") == "Interface\\AddOns\\Test\\chime.ogg",
+            "sounds resolve through LibSharedMedia")
+        local baseline = #__sounds
+        EC.Options:SetOption("EverChat", "keywordSound", true)
+        EC.Options:SetOption("EverChat", "keywordSoundName", "Test Chime")
+        __now = __now + 10
+        T("hello Player", ChatFrame1)
+        check(__sounds[#__sounds] == "Interface\\AddOns\\Test\\chime.ogg" and #__sounds == baseline + 1,
+            "keyword hits play the selected shared sound")
+        T("hello again Player", ChatFrame1)
+        check(#__sounds == baseline + 1, "keyword sounds are throttled")
+        __now = __now + 10
+        EC.Options:SetOption("EverChat", "keywordSoundName", "Default")
+        T("hello Player", ChatFrame1)
+        check(__sounds[#__sounds] == 3081, "the default choice keeps the whisper alert")
+        baseline = #__sounds
+        __now = __now + 10
+        EC.Options:SetOption("EverChat", "keywordSoundName", "None")
+        T("hello Player", ChatFrame1)
+        check(#__sounds == baseline, "the shared None sound selection is silent")
+        __now = __now + 10
+        EC.Options:SetOption("EverChat", "keywordSoundName", "Missing Provider")
+        local messages = #__out
+        T("hello Player", ChatFrame1)
+        check(#__sounds == baseline and #__out == messages + 1,
+            "a missing selected sound reports the error without an unrelated whisper fallback")
+        local play = PlaySoundFile
+        PlaySoundFile = function() error("sound unavailable") end
+        messages = #__out
+        check(not EC.Media:PlaySound("Test Chime") and #__out == messages + 1,
+            "sound playback exceptions are reported")
+        PlaySoundFile = function() return false end
+        messages = #__out
+        check(not EC.Media:PlaySound("Test Chime") and #__out == messages + 1,
+            "sound playback rejection is reported")
+        PlaySoundFile = play
+        EC.Options:SetOption("EverChat", "keywordSoundName", "Default")
+        EC.Options:SetOption("EverChat", "keywordSound", false)
+
         -- Class colours, fading and docking.
         check(ChatTypeInfo.SAY.colorNameByClass == true, "names are class coloured")
         check(ChatFrame1.fading == true and ChatFrame1.timeVisible == 60, "chat fades after the configured time")
@@ -488,6 +533,22 @@ if EverChat then
         p, _, rp, x = ChatFrame1:GetPoint()
         check(x == 20, "undocking restores the native position")
         EC.Options:SetOption("EverChat", "dock", true)
+        local savedPhysicalScreen = GetPhysicalScreenSize
+        local savedScale = UIParent:GetScale()
+        for _, screen in ipairs({{1280,720,0.64}, {2560,1440,0.64}, {3840,2160,0.8}}) do
+            GetPhysicalScreenSize = function() return screen[1], screen[2] end
+            UIParent:SetScale(screen[3])
+            ECh:PlaceDock()
+            FCF_SavePositionAndDimensions(ChatFrame1)
+            check(ECh.db.layout.width == 420 and ECh.db.layout.height == 180,
+                "saving chat dimensions keeps physical-pixel units across resolutions")
+            ECh:PlaceDock()
+            check(math.abs(ChatFrame1:GetWidth() - EC.Px(420)) < 0.000001,
+                "reapplying saved chat geometry does not accumulate scaling")
+        end
+        GetPhysicalScreenSize = savedPhysicalScreen
+        UIParent:SetScale(savedScale)
+        ECh:PlaceDock()
 
         -- History: recorded, trimmed, replayed and never stores restricted text.
         ECh:ClearHistory()
@@ -549,6 +610,60 @@ if EverMeter then
     check(EC:IsModuleReady("EverMeter"), "EverMeter is ready")
     check(EM.Short(1500) == "1.5K" and EM.Short(2500000) == "2.5M", "meter numbers are abbreviated")
     if ui then
+        local savedDB = EC.DeepCopy(EM.db)
+        local chat = ChatFrame1
+        local top, left, right = chat.GetTop, chat.GetLeft, chat.GetRight
+        local savedPhysicalScreen, savedScale = GetPhysicalScreenSize, UIParent:GetScale()
+        local savedBottom = EC.Layout.bottom
+        EM.db.point, EM.db.relPoint, EM.db.x, EM.db.y = "BOTTOMLEFT", "BOTTOMLEFT", 12, 240
+        chat.GetLeft = function() return 12 end
+        chat.GetRight = function() return 500 end
+        for _, screen in ipairs({{1280,720,0.64}, {2560,1440,0.64}, {3840,2160,0.8}}) do
+            GetPhysicalScreenSize = function() return screen[1], screen[2] end
+            UIParent:SetScale(screen[3])
+            for _, inset in ipairs({0, 30}) do
+                EC.Layout.bottom = inset
+                local chatTop = inset + 12 + EC.Px(400)
+                chat.GetTop = function() return chatTop end
+                EM:Apply()
+                local _, _, _, _, bottom = EM.frame:GetPoint()
+                check(bottom >= chatTop + EC.Px(60), "stock meter clears chat and its input area at every tested scale")
+                check(EM.db.y == 240, "automatic meter clearance does not modify saved positions")
+                chatTop = chatTop + 40
+                chat:SetHeight(chat:GetHeight())
+                __advance()
+                local _, _, _, _, moved = EM.frame:GetPoint()
+                check(moved >= chatTop + EC.Px(60), "chat geometry changes refresh meter clearance")
+            end
+        end
+        EM.db.x, EM.db.y = 80, 90
+        EM:Place()
+        local _, _, _, x, y = EM.frame:GetPoint()
+        check(x == 80 and y == 90 + EC.Layout.bottom, "custom meter anchors are preserved even beside chat")
+        EM.db.x, EM.db.y = 12, 240
+        local editTop = chat.editBox.GetTop
+        chat.editBox.GetTop = function() return 1600 end
+        EM:Place()
+        local _, _, _, _, inputClearance = EM.frame:GetPoint()
+        check(inputClearance >= 1600 + EC.Px(8), "meter clears the actual input top when it exceeds the minimum gap")
+        chat.editBox.GetTop = editTop
+        chat.GetLeft, chat.GetRight = function() return 2000 end, function() return 2500 end
+        EM:Place()
+        local _, _, _, _, separated = EM.frame:GetPoint()
+        check(separated == 240 + EC.Layout.bottom, "chat placed elsewhere does not lift the stock meter")
+        chat.GetLeft, chat.GetRight = function() return 12 end, function() return 500 end
+        chat:Hide()
+        __advance()
+        local _, _, _, _, hidden = EM.frame:GetPoint()
+        check(hidden == 240 + EC.Layout.bottom, "hidden chat does not reserve meter clearance")
+        chat:Show()
+        __advance()
+        for key, value in pairs(savedDB) do EM.db[key] = value end
+        chat.GetTop, chat.GetLeft, chat.GetRight = top, left, right
+        GetPhysicalScreenSize = savedPhysicalScreen
+        UIParent:SetScale(savedScale)
+        EC.Layout.bottom = savedBottom
+        EM:Apply()
         EM:Refresh()
         local rows = EM.rows
         check(rows[1]:IsShown() and rows[2]:IsShown(), "meter rows are shown")

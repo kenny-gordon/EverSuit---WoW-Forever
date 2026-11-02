@@ -22,7 +22,6 @@ local FONT_OBJECTS = {
     { name = "GameTooltipText",       sizeKey = "fontSize" },
     { name = "GameTooltipHeaderText", sizeKey = "fontSize" },
     { name = "GameTooltipTextSmall",  sizeKey = "smallFontSize" },
-    { name = "NumberFontNormal",      sizeKey = "smallFontSize" },
 }
 
 local nativeFonts = {}
@@ -128,6 +127,10 @@ function ET:ApplySettings()
     if self.active then SkinAll() else UnskinAll() end
     ApplyFonts(db)
     SetupHealth()
+    if self.healthBar then
+        if self.active then EC.Media:StyleNativeStatusBar(self.healthBar)
+        else EC.Media:RestoreNativeStatusBar(self.healthBar) end
+    end
     if self.healthText then EC.Media:SetFont(self.healthText, db.smallFontSize, db.fontFlags) end
     self:UpdateHealth()
 end
@@ -136,16 +139,10 @@ local function Setup()
     ET.db = EC:GetModuleDB("EverTips", defaults)
     ET:ApplySettings()
     ET.ready = true
+    -- Rescan next frame, in case any tooltips were created late in login.
+    C_Timer.After(0, function() if ET.active then ET:ApplySettings() end end)
 end
 
--- Skin at file load; EverCore's ADDON_LOADED (and its DB:Init) has already
--- fired by the time our dependency-ordered files execute.
-Setup()
-
--- Rescan once login finishes, in case any tooltips were created late.
-EC:On("PLAYER_LOGIN", function()
-    C_Timer.After(0, function() if ET.active then ET:ApplySettings() end end)
-end)
 ---------------------------------------------------------------------------
 -- Commands (/ever tips, /et) and settings
 ---------------------------------------------------------------------------
@@ -167,6 +164,8 @@ local function Reskin()
 end
 
 EC:RegisterModule("EverTips", {
+    setup    = Setup,
+    conflicts = { "ElvUI", "TipTac", "TinyTooltip" },
     command  = "tips",
     aliases  = { "tip", "EverTip" },
     shortcut = "/et",
