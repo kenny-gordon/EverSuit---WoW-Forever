@@ -10,7 +10,7 @@ local defaults = {
     location = true, xp = false, friends = true, guild = true,
     gold = true, bags = true, durability = true, performance = true, clock = true,
     showLabels = true, valueColor = "accent", clockSource = "local", clock24 = true,
-    reserveSpace = true, edgePadding = 4,
+    reserveSpace = true, edgePadding = 4, sizing = "equal",
     brokers = {},
 }
 
@@ -61,6 +61,19 @@ function EP:Supported(spec)
     return not spec.supported or spec.supported()
 end
 
+function EP:Report(spec, phase, err)
+    local key = spec.id .. ":" .. phase
+    if self.errors[key] then return end
+    self.errors[key] = true
+    EC:PrintAs("EverPanel", spec.label .. " (" .. phase .. "): " .. EC.SafeString(err, "restricted error detail"))
+end
+
+function EP:Run(spec, phase, fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then self:Report(spec, phase, err) end
+    return ok
+end
+
 function EP:Shown(spec)
     local on
     if spec.broker then on = self.active.brokers and self.active.brokers[spec.broker]
@@ -76,31 +89,42 @@ end
 
 function EP:Refresh(id, periodicOnly)
     if not self.frame or not self.frame:IsShown() then return end
+    local changed = false
     for _, spec in ipairs(items) do
         if self:Shown(spec) and (not id or id == spec.id) and (not periodicOnly or spec.periodic) then
             local ok, text, color = pcall(spec.get)
+            if ok then
+                text = EC.SafeString(text, nil)
+                if not text then ok, text = false, "Readout did not return readable text." end
+            end
             if not ok then
-                if not self.errors[spec.id] then
-                    self.errors[spec.id] = true
-                    EC:PrintAs("EverPanel", spec.label .. ": " .. EC.SafeString(text, "restricted error detail"))
-                end
+                self:Report(spec, "value", text)
                 text, color = "Unavailable", nil
             end
             color = ValueColor(color)
             local value = color and ("|cff" .. Hex(color) .. text .. "|r") or text
             local label = (self.active.showLabels and not spec.bare)
                 and ("|cff" .. Hex(Colors().muted) .. spec.label .. ":|r ") or ""
-            self.widgets[spec.id].text:SetText(label .. value)
+            local fontString = self.widgets[spec.id].text
+            local rendered = label .. value
+            if fontString:GetText() ~= rendered then
+                fontString:SetText(rendered)
+                changed = true
+            end
+            if self.hovered == spec and (not spec.enter) and GameTooltip:GetOwner() == self.widgets[spec.id] then
+                self:ShowTooltip(self.widgets[spec.id], spec, true)
+            end
         end
     end
+    if changed and self.active.sizing == "content" then self:Layout() end
 end
 
 function EP:TooltipAnchor()
     return self.active.position == "TOP" and "ANCHOR_BOTTOM" or "ANCHOR_TOP"
 end
 
-function EP:ShowTooltip(widget, spec)
-    if spec.onEnter then pcall(spec.onEnter) end
+function EP:ShowTooltip(widget, spec, refreshing)
+    if spec.onEnter and not refreshing then self:Run(spec, "request", spec.onEnter) end
     local colors = Colors()
     GameTooltip:SetOwner(widget, self:TooltipAnchor())
     GameTooltip:SetText(spec.label, colors.accent[1], colors.accent[2], colors.accent[3])
@@ -113,7 +137,7 @@ function EP:ShowTooltip(widget, spec)
             else GameTooltip:AddLine(left, r, g, b, true) end
         end
         GameTooltip:AddLine(" ")
-        local ok = pcall(spec.tooltip, add)
+        local ok = self:Run(spec, "tooltip", spec.tooltip, add)
         if not ok then GameTooltip:AddLine("Details unavailable.", 0.6, 0.6, 0.6) end
     end
     if spec.hint then
@@ -124,7 +148,12 @@ function EP:ShowTooltip(widget, spec)
 end
 
 function EP:Schedule()
-    if self.tickPending or not self.frame:IsShown() or not (self.active.clock or self.active.performance) then return end
+    if self.tickPending or not self.frame:IsShown() then return end
+    local periodic = false
+    for _, spec in ipairs(items) do
+        if spec.periodic and self:Shown(spec) then periodic = true; break end
+    end
+    if not periodic then return end
     self.tickPending = true
     C_Timer.After(1, function()
         EP.tickPending = nil
@@ -139,20 +168,52 @@ function EP:Layout()
     for _, spec in ipairs(items) do if self:Shown(spec) then count = count + 1 end end
     self.frame:SetShown(db.enabled and count > 0 and not self.editModeSuspended)
     self:ReserveSpace()
-    if count == 0 then return end
-    local px, column = EC.Px(1), 0
-    local width = (self.frame:GetWidth() - 2 * px) / count
+    if count == 0 then
+        for _, widget in pairs(self.widgets) do widget:Hide() end
+        return
+    end
+    local px = EC.Px(1)
+    local available = math.max(0, self.frame:GetWidth() - 2 * px)
+    local width = available / count
+    local widths, remaining, pending = {}, available, {}
+    if db.sizing == "content" then
+        for _, spec in ipairs(items) do
+            if self:Shown(spec) then
+                local widget = self.widgets[spec.id]
+                EC.Media:SetFont(widget.text, db.fontSize, "")
+                widths[spec.id] = widget.text:GetStringWidth() + UI.Snap(16)
+                pending[#pending + 1] = spec
+            end
+        end
+        -- Short readouts keep their natural width; long ones share the remainder.
+        local changed = true
+        while changed and #pending > 0 do
+            changed = false
+            local share = remaining / #pending
+            for i = #pending, 1, -1 do
+                local spec = pending[i]
+                if widths[spec.id] <= share then
+                    remaining = remaining - widths[spec.id]
+                    table.remove(pending, i)
+                    changed = true
+                end
+            end
+        end
+        for _, spec in ipairs(pending) do widths[spec.id] = remaining / #pending end
+    end
+    local offset = px
     for _, spec in ipairs(items) do
         local widget = self.widgets[spec.id]
         local shown = self:Shown(spec)
         widget:SetShown(shown)
         if shown then
             widget:ClearAllPoints()
-            widget:SetPoint("TOPLEFT", self.frame, "TOPLEFT", px + width * column, -px)
-            widget:SetPoint("BOTTOMLEFT", self.frame, "BOTTOMLEFT", px + width * column, px)
-            widget:SetWidth(width)
+            local itemWidth = widths[spec.id] or width
+            widget:SetPoint("TOPLEFT", self.frame, "TOPLEFT", offset, -px)
+            widget:SetPoint("BOTTOMLEFT", self.frame, "BOTTOMLEFT", offset, px)
+            widget:SetWidth(itemWidth)
             EC.Media:SetFont(widget.text, db.fontSize, "")
-            column = column + 1
+            offset = offset + itemWidth
         end
     end
 end
@@ -187,15 +248,23 @@ local function CreateWidget(spec)
     widget.text:SetJustifyH("CENTER")
     widget:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     widget:SetScript("OnEnter", function(self)
-        if spec.enter then spec.enter(self) else EP:ShowTooltip(self, spec) end
+        EP.hovered = spec
+        if spec.enter then EP:Run(spec, "enter", spec.enter, self) else EP:ShowTooltip(self, spec) end
     end)
     widget:SetScript("OnLeave", function(self)
-        if spec.leave then spec.leave(self) end
-        GameTooltip:Hide()
+        if EP.hovered == spec then EP.hovered = nil end
+        if spec.leave then EP:Run(spec, "leave", spec.leave, self) end
+        if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+    end)
+    widget:SetScript("OnHide", function(self)
+        if EP.hovered == spec then
+            local leave = self:GetScript("OnLeave")
+            leave(self)
+        end
     end)
     widget:SetScript("OnClick", function(self, button)
         local action = button == "RightButton" and spec.rightClick or spec.click
-        if action then action(self, button) end
+        if action then EP:Run(spec, "click", action, self, button) end
     end)
     widget:Hide()
     EP.widgets[spec.id] = widget
@@ -218,10 +287,17 @@ local function Setup()
     EC.Appearance:SetOwner(f, "EverPanel")
     EP.frame = f
     f:Hide()
+    f:SetScript("OnHide", function()
+        if EP.hovered then
+            local widget = EP.widgets[EP.hovered.id]
+            widget:GetScript("OnLeave")(widget)
+        end
+    end)
     f:SetFrameStrata("LOW")
     local colors = Colors()
     EC.Skin.Flat(f, colors.window, colors.border)
     for _, spec in ipairs(items) do CreateWidget(spec) end
+    EP:UpdateGold()
     f:SetScript("OnSizeChanged", function() if not EP.applying and EP.active then EP:Layout() end end)
     WatchNative()
     EP:Apply()
@@ -229,7 +305,11 @@ end
 
 EC:On("ADDON_LOADED", WatchNative)
 EC:On("PLAYER_REGEN_ENABLED", function() if EP.pendingApply then EP:Apply() end end)
-EC:On("PLAYER_ENTERING_WORLD", function() EP:Refresh() end)
+EC:On("PLAYER_ENTERING_WORLD", function()
+    if EP.db then EP:UpdateGold() end
+    EP:Refresh()
+end)
+EC:On("PLAYER_MONEY", function() if EP.db then EP:UpdateGold() end end)
 EC.RegisterCallback(EP, "EverCore_SkinChanged", function() EP:Refresh() end)
 EC.RegisterCallback(EP, "EverCore_GeometryChanged", function(_, moduleName)
     if moduleName and moduleName ~= "EverPanel" then return end
@@ -248,6 +328,9 @@ local options = {
       desc = "Offsets supported windows and native UI anchors; unit and healing frames stay fixed. Changes wait until combat ends." },
     { type = "range", key = "edgePadding", label = "Space below / above the bar", min = 0, max = 20, apply = Apply },
     { type = "toggle", key = "showLabels", label = "Show labels", apply = Apply },
+    { type = "select", key = "sizing", label = "Readout widths", apply = Apply,
+      desc = "Content widths give long readouts more room. Equal widths preserve evenly spaced columns.",
+      values = { { value = "equal", label = "Equal" }, { value = "content", label = "Fit content" } } },
     { type = "select", key = "valueColor", label = "Value color", apply = Apply,
       desc = "Warnings such as low durability or high latency always use green, yellow and red.",
       values = { { value = "accent", label = "Accent" }, { value = "class", label = "Class" },

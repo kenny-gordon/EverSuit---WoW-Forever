@@ -435,6 +435,8 @@ It follows their conventions: a full-width bar on the top edge, short readouts,
 a detail tooltip on hover and a click action on each readout. Choose the edge,
 height, font size, labels, value color (accent, class or white) and clock
 (local or realm, 24- or 12-hour) under `/ever panel options`.
+Equal-width columns remain the default; **Readout widths > Fit content** gives
+longer values more room without overflowing the bar.
 
 | Readout | Tooltip | Click |
 |---|---|---|
@@ -443,7 +445,7 @@ height, font size, labels, value color (accent, class or white) and clock
 | Friends online | online friends, class colored, with area | friends list |
 | Guild online | guild name, message of the day, online members | guild window |
 | Gold | this session's change, every character's gold, total | — |
-| Bags | free slots per bag | open bags |
+| Bags | general-purpose capacity and free slots per bag, with specialty bags marked | open bags |
 | Durability (green/yellow/red) | every equipped slot | character window |
 | Performance (green/yellow/red) | home and world latency, frame rate, addon memory | free addon memory |
 | Time | local and realm time | calendar; right-click stopwatch and alarm |
@@ -452,15 +454,30 @@ Gold per character is kept account-wide in `EverSuiteDB.global.EverPanelGold`.
 Feeds from other addons (LibDataBroker data sources and launchers) appear under
 **Other addons' data feeds** in the options and stay off until you turn them on.
 Each one shows the feed's own text, tooltip and click actions.
+Broker tooltip frames take priority over `OnEnter`/`OnLeave`, then
+`OnTooltipShow`; callbacks are not combined. Numeric text, late feed types and
+live label/type changes are supported.
 Readouts whose client API is missing are hidden instead of showing "Unavailable".
 Core readouts (gold, bags, durability, performance, time) still say "Unavailable"
 if their API fails, and print the reason once.
+Tooltip/request failures are also reported once per readout and operation.
+Hovered built-in details refresh on data updates without stealing another
+window's tooltip. Hiding a readout or the bar closes its tooltip.
+
+Gold tracking starts at login and continues while the gold readout or entire
+bar is hidden. Bag counts exclude bank bags on classic-style inventories;
+warnings use general-purpose free space so empty profession bags cannot hide a
+full backpack. Window-opening clicks wait until combat ends (click again);
+bag toggling remains available in combat.
 
 `/evp toggle` shows/hides the bar; `/evp refresh` refreshes its values. Clicking
 the bag readout uses the normal bag toggle, with or without EverBags installed.
 Inventory/currency data updates on events; clock/performance refresh once a
 second while displayed. The bar does not replace Blizzard action bars; its
 optional space reservation offsets supported native anchors away from the bar.
+
+See [docs/everpanel-audit.md](docs/everpanel-audit.md) for the full review,
+comparison research, implementation decisions and live-client checklist.
 
 ## EverBars, EverMeter, EverMaps and EverChat
 These first versions restyle what the client already provides instead of

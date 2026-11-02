@@ -7,7 +7,8 @@ local GREEN, YELLOW, RED, GREY = { 0.3, 0.9, 0.3 }, { 1, 0.82, 0.2 }, { 1, 0.3, 
 
 local function Number(value)
     local n = EC.SafeNumber(value, nil)
-    assert(n ~= nil, "Client did not expose a readable number.")
+    assert(n ~= nil and n == n and n ~= math.huge and n ~= -math.huge,
+        "Client did not expose a finite readable number.")
     return n
 end
 EP.Number = Number
@@ -33,12 +34,25 @@ local function FormatMoney(copper)
 end
 EP.FormatMoney = FormatMoney
 
-local function Money()
-    assert(type(GetMoney) == "function", "GetMoney is unavailable.")
-    local copper = Number(GetMoney())
+local function TrackMoney(copper)
+    assert(copper >= 0, "Character gold must not be negative.")
     EP.sessionStart = EP.sessionStart or copper
     local store = EC:GetModuleDB("EverPanelGold", nil, "global")
     store[EC.Database.charKey or "default"] = copper
+end
+
+function EP:UpdateGold()
+    local ok, err = pcall(function()
+        assert(type(GetMoney) == "function", "GetMoney is unavailable.")
+        TrackMoney(Number(GetMoney()))
+    end)
+    if not ok then self:Report({ id = "gold", label = "Gold" }, "tracking", err) end
+end
+
+local function Money()
+    assert(type(GetMoney) == "function", "GetMoney is unavailable.")
+    local copper = Number(GetMoney())
+    TrackMoney(copper)
     return FormatMoney(copper)
 end
 
@@ -51,8 +65,10 @@ local function MoneyTooltip(add)
     table.sort(names)
     add(" ")
     for _, name in ipairs(names) do
-        total = total + store[name]
-        add(name, FormatMoney(store[name]))
+        local amount = Number(store[name])
+        assert(amount >= 0, "Stored gold must not be negative.")
+        total = total + amount
+        add(name, FormatMoney(amount))
     end
     add("Total", FormatMoney(total), GREEN)
 end
@@ -63,27 +79,34 @@ end
 local function BagCounts()
     assert(C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerNumFreeSlots,
         "Container slot APIs are unavailable.")
-    local list, free, total = {}, 0, 0
-    for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5) do
+    local inv = Constants and Constants.InventoryConstants
+    local count = Number(NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or (inv and inv.NumBagSlots) or 4)
+    local list, free, total, generalFree, generalTotal = {}, 0, 0, 0, 0
+    for bag = 0, count do
         local size = Number(C_Container.GetContainerNumSlots(bag))
         if size > 0 then
-            local open = Number(C_Container.GetContainerNumFreeSlots(bag))
+            local open, family = C_Container.GetContainerNumFreeSlots(bag)
+            open, family = Number(open), Number(family or 0)
             free, total = free + open, total + size
-            list[#list + 1] = { bag = bag, free = open, size = size }
+            if family == 0 then generalFree, generalTotal = generalFree + open, generalTotal + size end
+            list[#list + 1] = { bag = bag, free = open, size = size, specialty = family ~= 0 }
         end
     end
-    return free, total, list
+    return free, total, list, generalFree, generalTotal
 end
 
 local function Bags()
-    local free, total = BagCounts()
-    return string.format("%d free / %d", free, total), total > 0 and Threshold(free / total, 0.25, 0.1, true) or nil
+    local free, total, _, generalFree, generalTotal = BagCounts()
+    return string.format("%d free / %d", free, total),
+        generalTotal > 0 and Threshold(generalFree / generalTotal, 0.25, 0.1, true) or nil
 end
 
 local function BagsTooltip(add)
-    local _, _, list = BagCounts()
+    local _, _, list, generalFree, generalTotal = BagCounts()
+    add("General-purpose", string.format("%d free / %d", generalFree, generalTotal))
     for _, info in ipairs(list) do
         local name = info.bag == 0 and "Backpack" or ("Bag " .. info.bag)
+        if info.specialty then name = name .. " (specialty)" end
         add(name, string.format("%d / %d", info.free, info.size))
     end
 end
@@ -127,7 +150,8 @@ end
 ---------------------------------------------------------------------------
 local function Performance()
     assert(type(GetFramerate) == "function" and type(GetNetStats) == "function", "Performance APIs are unavailable.")
-    local _, _, _, world = GetNetStats()
+    local _, _, home, world = GetNetStats()
+    if not EC.IsSecret(world) and world == nil then world = home end
     local fps, ms = math.floor(Number(GetFramerate()) + 0.5), math.floor(Number(world) + 0.5)
     local fpsColor, msColor = Threshold(fps, 45, 25, true), Threshold(ms, 100, 250)
     local worst = (fpsColor == RED or msColor == RED) and RED or (fpsColor == YELLOW or msColor == YELLOW) and YELLOW or GREEN
@@ -141,6 +165,7 @@ end
 
 local function PerformanceTooltip(add)
     local _, _, home, world = GetNetStats()
+    if not EC.IsSecret(world) and world == nil then world = home end
     home, world = Number(home), Number(world)
     add("Home latency", string.format("%d ms", home), Threshold(home, 100, 250))
     add("World latency", string.format("%d ms", world), Threshold(world, 100, 250))
@@ -151,10 +176,25 @@ local function PerformanceTooltip(add)
 end
 
 local function CollectGarbage()
-    if InCombatLockdown() then return end
+    if InCombatLockdown() then
+        EC:PrintAs("EverPanel", "Memory collection is unavailable during combat.")
+        return
+    end
     local before = Memory()
-    if not before or not Call(collectgarbage, "collect") then return end
-    local after = Memory() or before
+    if not before then
+        EC:PrintAs("EverPanel", "Addon memory usage is unavailable on this client.")
+        return
+    end
+    local ok, err = Call(collectgarbage, "collect")
+    if not ok then
+        EC:PrintAs("EverPanel", "Memory collection failed: " .. EC.SafeString(err, "unavailable on this client"))
+        return
+    end
+    local after = Memory()
+    if not after then
+        EC:PrintAs("EverPanel", "Collection completed, but the memory change is unavailable.")
+        return
+    end
     EC:PrintAs("EverPanel", string.format("Freed %.1f MB of addon memory.", math.max(0, before - after) / 1024))
 end
 
@@ -162,7 +202,8 @@ end
 -- Clock
 ---------------------------------------------------------------------------
 local function Format(hours, minutes)
-    if EP.db and EP.db.clock24 == false then
+    local settings = EP.active or EP.db
+    if settings and settings.clock24 == false then
         local suffix = hours >= 12 and "PM" or "AM"
         hours = hours % 12
         return string.format("%d:%02d %s", hours == 0 and 12 or hours, minutes, suffix)
@@ -183,7 +224,8 @@ local function LocalTime()
 end
 
 local function Clock()
-    if EP.db and EP.db.clockSource == "local" then
+    local settings = EP.active or EP.db
+    if settings and settings.clockSource == "local" then
         local text = LocalTime()
         if text then return text end
     end
@@ -221,7 +263,8 @@ local function LocationTooltip(add)
         local okPos, pos = Call(C_Map.GetPlayerMapPosition, mapID, "player")
         if okPos and pos then
             local x, y = pos:GetXY()
-            if x and not EC.IsSecret(x) then add("Coordinates", string.format("%.1f, %.1f", x * 100, y * 100)) end
+            x, y = EC.SafeNumber(x, nil), EC.SafeNumber(y, nil)
+            if x and y then add("Coordinates", string.format("%.1f, %.1f", x * 100, y * 100)) end
         end
     end
 end
@@ -230,6 +273,16 @@ end
 -- Friends and guild
 ---------------------------------------------------------------------------
 local function ClassName(token, text)
+    token = EC.SafeString(token, "")
+    local upper = string.upper(token):gsub("%s+", "")
+    if RAID_CLASS_COLORS and RAID_CLASS_COLORS[upper] then token = upper
+    else
+        for _, names in ipairs({ LOCALIZED_CLASS_NAMES_MALE or {}, LOCALIZED_CLASS_NAMES_FEMALE or {} }) do
+            for class, name in pairs(names) do
+                if name == token then token = class; break end
+            end
+        end
+    end
     local r, g, b = EC.ClassColor(token)
     return string.format("|cff%02x%02x%02x%s|r", math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5), text)
 end
@@ -255,13 +308,16 @@ local function FriendsTooltip(add)
     local shown = 0
     for i = 1, Number(C_FriendList.GetNumFriends()) do
         local info = C_FriendList.GetFriendInfoByIndex(i)
-        if info and info.connected and not EC.IsSecret(info.name) then
-            add(ClassName(info.className and string.upper(info.className), info.name),
-                EC.SafeString(info.area, ""))
+        if info and not EC.IsSecret(info.connected) and info.connected and EC.SafeString(info.name, nil) then
+            local token = EC.SafeString(info.className, "")
+            if shown < 25 then
+                add(ClassName(token, info.name), EC.SafeString(info.area, ""))
+            end
             shown = shown + 1
         end
     end
     if bnetOnline > 0 then add("Battle.net", bnetOnline .. " online", GREEN) end
+    if shown > 25 then add("More online friends", tostring(shown - 25), GREY) end
     if shown == 0 and online > 0 then add("In-game friends", online .. " online", GREEN) end
     if shown == 0 and online == 0 and bnetOnline == 0 then add("No friends online", nil, GREY) end
 end
@@ -282,13 +338,16 @@ local function GuildTooltip(add)
     local shown = 0
     for i = 1, total do
         local member, rank, _, level, _, zone, _, _, isOnline, _, class = GetGuildRosterInfo(i)
-        if isOnline and member and not EC.IsSecret(member) and shown < 25 then
-            local short = type(Ambiguate) == "function" and Ambiguate(member, "guild") or member:match("^[^%-]+") or member
-            add(ClassName(class, short .. " (" .. tostring(EC.SafeNumber(level, nil) or "?") .. ")"),
-                EC.SafeString(zone, ""))
+        if not EC.IsSecret(isOnline) and isOnline and EC.SafeString(member, nil) then
+            if shown < 25 then
+                local short = type(Ambiguate) == "function" and Ambiguate(member, "guild") or member:match("^[^%-]+") or member
+                add(ClassName(EC.SafeString(class, nil), short .. " (" .. tostring(EC.SafeNumber(level, nil) or "?") .. ")"),
+                    EC.SafeString(zone, ""))
+            end
             shown = shown + 1
         end
     end
+    if shown > 25 then add("More online members", tostring(shown - 25), GREY) end
 end
 
 local function RequestGuild()
@@ -296,8 +355,8 @@ local function RequestGuild()
     local now = GetTime and GetTime() or 0
     if EP.guildRequested and now - EP.guildRequested < 15 then return end
     EP.guildRequested = now
-    if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster)
-    elseif type(GuildRoster) == "function" then pcall(GuildRoster) end
+    if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster()
+    elseif type(GuildRoster) == "function" then GuildRoster() end
 end
 
 ---------------------------------------------------------------------------
@@ -334,10 +393,18 @@ end
 local function Toggle(...)
     local names = { ... }
     return function()
+        if InCombatLockdown() then
+            EC:PrintAs("EverPanel", "Open that window after combat ends.")
+            return
+        end
         for _, entry in ipairs(names) do
             local fn, arg = entry, nil
             if type(entry) == "table" then fn, arg = entry[1], entry[2] end
-            if type(_G[fn]) == "function" and pcall(_G[fn], arg) then return end
+            if type(_G[fn]) == "function" then
+                local ok, err = pcall(_G[fn], arg)
+                if ok then return end
+                EC:PrintAs("EverPanel", fn .. " failed: " .. EC.SafeString(err, "restricted error detail"))
+            end
         end
         EC:PrintAs("EverPanel", "That window is unavailable on this client.")
     end
@@ -375,7 +442,7 @@ EP.items = {
     { id = "gold", label = "Gold", get = Money, tooltip = MoneyTooltip, events = { "PLAYER_MONEY" },
       desc = "Money on this character, this session's change and your other characters." },
     { id = "bags", label = "Bags", get = Bags, tooltip = BagsTooltip, events = { "BAG_UPDATE_DELAYED" },
-      desc = "Free slots in equipped bags.", hint = "Click: open bags",
+      desc = "Free slots in equipped bags; warnings use general-purpose capacity, not specialty slots.", hint = "Click: open bags",
       click = function()
           if ToggleAllBags then ToggleAllBags()
           else EC:PrintAs("EverPanel", "The bag toggle API is unavailable.") end

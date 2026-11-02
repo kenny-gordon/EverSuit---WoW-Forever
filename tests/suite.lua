@@ -231,7 +231,7 @@ if EverPanel then
     check(panel.frame:IsShown(), "panel is visible by default")
     local plain = function(id) return panel:Plain(id) end
     check(plain("gold") == "Gold: 12g 34s 56c", "gold display correct")
-    check(plain("bags") == "Bags: 6 free / 12", "bag count includes reagent bag")
+    check(plain("bags") == "Bags: 5 free / 10", "bag count excludes classic bank bags")
     check(plain("durability") == "Durability: 30%", "durability display correct")
     check(panel.widgets.durability.text.text:find("|cff4ce54c", 1, true) == nil
         and panel.widgets.durability.text.text:find("|cffffd133", 1, true), "durability is colored by threshold")

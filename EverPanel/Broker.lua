@@ -8,7 +8,7 @@ local listener, feeds = {}, {}
 EP.feeds = feeds
 
 local TYPES = { ["data source"] = true, launcher = true }
-local TEXT_KEYS = { text = true, value = true, suffix = true, label = true }
+local TEXT_KEYS = { text = true, value = true, suffix = true, label = true, type = true }
 
 local function Label(obj, name)
     local label = EC.SafeString(obj.label, nil)
@@ -17,10 +17,13 @@ end
 
 local function Text(obj, name)
     if obj.type == "launcher" then return Label(obj, name) end
-    local text = EC.SafeString(obj.text, nil)
+    local raw = obj.text
+    local text = EC.SafeString(raw, nil)
+    if not EC.IsSecret(raw) and type(raw) == "number" then text = tostring(EP.Number(raw)) end
     if text and text ~= "" then return text end
     local value = obj.value
-    if value ~= nil and not EC.IsSecret(value) then
+    if not EC.IsSecret(value) and (type(value) == "number" or type(value) == "string") then
+        if type(value) == "number" then value = EP.Number(value) end
         local suffix = EC.SafeString(obj.suffix, "")
         return tostring(value) .. (suffix ~= "" and (" " .. suffix) or "")
     end
@@ -28,27 +31,58 @@ local function Text(obj, name)
 end
 
 local function Call(fn, ...)
-    if type(fn) ~= "function" then return end
+    if type(fn) ~= "function" then return false end
     local ok, err = pcall(fn, ...)
     if not ok then geterrorhandler()(err) end
+    return ok
 end
 
 local function Add(name, obj)
-    if type(name) ~= "string" or feeds[name] or type(obj) ~= "table" or not TYPES[obj.type] then return end
+    if EC.IsSecret(name) or type(name) ~= "string" or feeds[name] or type(obj) ~= "table"
+        or EC.IsSecret(obj.type) or not TYPES[obj.type] then return end
     local spec = {
         id = "ldb:" .. name, broker = name, obj = obj, label = Label(obj, name), bare = obj.type == "launcher",
         desc = "Data feed from another addon (LibDataBroker).",
+        supported = function() return not EC.IsSecret(obj.type) and TYPES[obj.type] end,
         get = function() return Text(obj, name) end,
         enter = function(widget)
-            if type(obj.OnTooltipShow) == "function" then
-                GameTooltip:SetOwner(widget, EP:TooltipAnchor())
-                Call(obj.OnTooltipShow, GameTooltip)
-                GameTooltip:Show()
-            else
+            local tooltip = not EC.IsSecret(obj.tooltip) and obj.tooltip
+            if tooltip then
+                widget.brokerTooltip = tooltip
+                widget.brokerTooltipOwned = tooltip.SetOwner and tooltip.GetOwner
+                if tooltip.SetOwner then tooltip:SetOwner(widget, EP:TooltipAnchor())
+                else
+                    tooltip:ClearAllPoints()
+                    local top = EP.active.position == "TOP"
+                    tooltip:SetPoint(top and "TOP" or "BOTTOM", widget, top and "BOTTOM" or "TOP", 0, 0)
+                end
+                tooltip:Show()
+            elseif type(obj.OnEnter) == "function" then
+                widget.brokerEntered = true
                 Call(obj.OnEnter, widget)
+            elseif type(obj.OnTooltipShow) == "function" then
+                GameTooltip:SetOwner(widget, EP:TooltipAnchor())
+                GameTooltip:ClearLines()
+                if Call(obj.OnTooltipShow, GameTooltip) then GameTooltip:Show() end
+            elseif EC.SafeString(obj.tooltiptext, nil) then
+                GameTooltip:SetOwner(widget, EP:TooltipAnchor())
+                GameTooltip:SetText(obj.tooltiptext)
+                GameTooltip:Show()
             end
         end,
-        leave = function(widget) Call(obj.OnLeave, widget) end,
+        leave = function(widget)
+            if widget.brokerTooltip then
+                if not widget.brokerTooltipOwned or widget.brokerTooltip:GetOwner() == widget then
+                    widget.brokerTooltip:Hide()
+                end
+                widget.brokerTooltip = nil
+                widget.brokerTooltipOwned = nil
+            end
+            if widget.brokerEntered then
+                widget.brokerEntered = nil
+                Call(obj.OnLeave, widget)
+            end
+        end,
         click = function(widget, button) Call(obj.OnClick, widget, button) end,
     }
     spec.rightClick = spec.click
@@ -64,10 +98,18 @@ function EP:HookBroker()
     if not ldb then return false end
     self.broker = ldb
     ldb.RegisterCallback(listener, "LibDataBroker_DataObjectCreated", function(_, name, obj) Add(name, obj) end)
-    ldb.RegisterCallback(listener, "LibDataBroker_AttributeChanged", function(_, name, key)
+    ldb.RegisterCallback(listener, "LibDataBroker_AttributeChanged", function(_, name, key, _, obj)
         local spec = feeds[name]
+        if not spec then Add(name, obj); return end
         if not (spec and TEXT_KEYS[key]) then return end
-        if key == "label" then spec.label = Label(spec.obj, name) end
+        if key == "label" then
+            spec.label = Label(spec.obj, name)
+            EC.Options:Refresh()
+        end
+        if key == "type" then
+            spec.bare = not EC.IsSecret(spec.obj.type) and spec.obj.type == "launcher"
+            if EP.frame then EP:Apply() end
+        end
         EP:Refresh(spec.id)
     end)
     for name, obj in ldb:DataObjectIterator() do Add(name, obj) end
@@ -89,7 +131,10 @@ local function BuildFeedList(parent, width)
     f.Refresh = function(self)
         local names = {}
         for name in pairs(feeds) do names[#names + 1] = name end
-        table.sort(names, function(a, b) return feeds[a].label:lower() < feeds[b].label:lower() end)
+        table.sort(names, function(a, b)
+            local left, right = feeds[a].label:lower(), feeds[b].label:lower()
+            return left < right or (left == right and a < b)
+        end)
         local rowH = UI.Snap(28)
         local y, lineH = 0, 0
         for i, name in ipairs(names) do

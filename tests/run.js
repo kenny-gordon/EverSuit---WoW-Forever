@@ -33,6 +33,15 @@ function execute(L, text, name) {
 }
 const scenarios = [
   { name: 'Full suite', addons },
+  { name: 'EverPanel functionality regressions', addons: ['EverCore', 'EverPanel'], ui: true,
+    only: ['interop.lua', 'panel.lua'] },
+  { name: 'EverPanel full-suite regressions', addons, ui: true,
+    only: ['interop.lua', 'panel.lua'] },
+  { name: 'EverPanel disabled login', addons: ['EverCore', 'EverPanel'], ui: true, only: ['panel.lua'],
+    setup: `_G[__tocMeta.EverCore.SavedVariables] = {schema = 2, profiles = {Default = {EverPanel = {enabled = false, gold = false}}}}
+      __panelDisabledLogin = true` },
+  { name: 'EverPanel loaded after login', addons: ['EverCore', 'EverPanel'], ui: true,
+    only: ['interop.lua', 'panel.lua'], loginBefore: 'EverPanel' },
   { name: 'Core only', addons: ['EverCore'] },
   { name: 'AceDB migration adapter', addons: ['EverCore'], only: ['ace-database.lua'] },
   { name: 'First-run saved settings', addons, ui: true, aceUI: true,

@@ -429,6 +429,7 @@ end
 function M:SetHideCountdownNumbers(hidden) self.hideCountdownNumbers = hidden end
 function M:Clear() self.start, self.duration, self.durationObject = nil, nil, nil end
 function M:SetOwner(owner) self.owner = owner end
+function M:GetOwner() return self.owner end
 function M:GetUnit() return "Unit", self.tooltipUnit end
 function M:SetUnitAura(unit, index, filter) self.auraTooltip = {unit, index, filter} end
 function M:SetUnitBuffByAuraInstanceID(unit, id) self.auraTooltip = {unit, id, "HELPFUL"} end
@@ -485,6 +486,7 @@ GameTooltip.TopArrow = GameTooltip:CreateTexture()
 GameTooltip.TopArrow:Hide()
 GameTooltip:SetPadding(1, 2, 3, 4)
 GameTooltip.lines = {}
+function GameTooltip:ClearLines() self.lines = {} end
 function GameTooltip:SetOwner(owner) self.owner, self.lines = owner, {} end
 function GameTooltip:AddLine(text) self.lines[#self.lines + 1] = text end
 function GameTooltip:AddDoubleLine(left, right) self.lines[#self.lines + 1] = left .. "\t" .. right end
