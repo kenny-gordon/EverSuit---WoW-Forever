@@ -1,0 +1,34 @@
+# Releasing EverUI
+
+EverUI ships as one suite archive plus one archive per module. Each module archive bundles the
+EverCore it requires, so a player can install a single module on its own or the whole suite.
+
+## Build
+
+```powershell
+node tools\package.js --check   # validate tocs and versions, write nothing
+node tools\package.js           # write dist\*.zip (git-ignored)
+```
+
+The packager uses git-tracked files only, at their working-tree contents, and leaves out each
+addon's `docs/` folder. It stops with an error when:
+
+- a `.toc` lists a file that git does not track;
+- a module `.toc` does not declare `## Dependencies: EverCore`;
+- any addon's `## Version` differs from the EverCore version.
+
+Archives are deterministic, so rebuilding the same tree produces byte-identical zips.
+
+## Checklist
+
+1. Start from a clean tree (`git status` shows nothing) on the commit you are releasing.
+2. Bump `## Version` in every `.toc` together, since the suite versions in lockstep.
+3. If a module now needs a newer EverCore API, raise `EC.apiVersion` in `EverCore/Core.lua` and
+   that module's `minCoreApi`. Modules built against an older EverCore will then report
+   "needs a newer EverCore" instead of loading half-working.
+4. If saved-variable shapes changed, add a migration in `EverCore/Database.lua` and bump `SCHEMA`.
+   Schema 8 is the 0.1.0 baseline, and there are no migrations before it.
+5. Run the full mock suite: `npm --prefix tests test`. It must report every scenario passing.
+6. Run `node tools\package.js` and smoke-test `dist\EverUI-<version>.zip` and one module zip in a
+   clean `Interface\AddOns` folder: log in, run `/ever`, and check for Lua errors.
+7. Tag the commit `v<version>` and attach the `dist` archives to the release.

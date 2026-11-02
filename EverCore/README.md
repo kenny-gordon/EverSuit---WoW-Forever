@@ -12,6 +12,8 @@ For the documented feature scope and reference-addon comparison, see the
 ## Install
 Copy the `EverCore` folder into `World of Warcraft\_forever_\Interface\AddOns\`,
 plus any Ever modules you want. The folder name must match `EverCore.toc` exactly.
+Release zips already include EverCore: extract the suite zip or any single-module zip
+directly into `AddOns`.
 
 ### Development baseline
 EverUI stores settings in `EverUIDB` and uses the `EverUI > Action Bars` Masque
@@ -1031,6 +1033,9 @@ status/casts, native fallbacks, settings navigation and panel updates/edge
 offsets in a mocked client.
 Simulator screenshots help with layout, but actual
 WoW testing is still required for protected actions and secret values.
+
+`node tools\package.js` builds the suite zip and per-module zips (each bundling
+EverCore) into `dist\`. See the [release checklist](docs/release.md).
 
 ## Notes
 - EverCore is the shared runtime/library for Ever modules. They use its `EC.Media`
