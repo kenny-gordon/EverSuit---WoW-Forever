@@ -20,6 +20,15 @@ local function position(frame, cfg)
     near(y, cfg.y, "saved vertical position restored")
 end
 check(not EC.LibEditMode and not L.editFrames, "main movers do not depend on the experimental bridge")
+do
+    local boss = EverFrames.db.boss
+    check(boss.point == "LEFT" and boss.relPoint == "LEFT", "boss frames default to the left edge midpoint")
+    for name, cfg in pairs({ party = EverFrames.db.party, raid = EverFrames.db.raid,
+            healParty = EverHeals.db.partyGrid, healRaid = EverHeals.db.grid }) do
+        check(cfg.point == "RIGHT" and cfg.relPoint == "RIGHT", name .. " defaults to the right edge midpoint")
+        check(cfg.y == boss.y, name .. " shares the boss frames' horizontal centre line")
+    end
+end
 local frame = CreateFrame("Frame", "EverCoreMoverTest", UIParent)
 frame:SetMovable(true)
 local cfg = {point = "CENTER", x = 20, y = -10}

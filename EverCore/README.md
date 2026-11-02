@@ -297,7 +297,8 @@ aura and skin helpers; no code or assets from those reference addons are bundled
 The default layout places player and target at the upper left/right of a V,
 with pet directly below player and target-of-target directly below target.
 Focus forms the lower central vertex, with focus-target below it. Party/raid
-grids stay vertically centered on the right; boss frames remain on the left,
+grids stay vertically centered on the right; boss frames remain on the left on the
+same horizontal centre line,
 clear of Blizzard's expanded raid-manager slide-out, and EverMeter stays above
 chat on the left, lined up with the chat panel's left edge (and its width while
 the meter width is stock). EverChat re-docks the main chat window whenever Edit
