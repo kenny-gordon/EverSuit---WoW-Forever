@@ -6,8 +6,10 @@ local ADDON, EF = ...
 local EC = _G.EverCore
 local Px = EC.Px
 
+-- Buffs and debuffs fill two equal boxes stacked to the left of the minimap
+-- by default. Icon size follows from the box width and icons per row.
 local TEMPLATE = "EverFramesAuraTemplate"
-local GAP, TEXT_HEIGHT = 4, 12
+local GAP = 2
 local SORT = { time = "TIME", name = "NAME", index = "INDEX" }
 local HEADERS = {
     { key = "buffs", filter = "HELPFUL", label = "EverFrames - buffs", name = "EverFramesBuffs" },
@@ -114,10 +116,27 @@ local function Tooltip(button)
     if ok then GameTooltip:Show() else GameTooltip:Hide() end
 end
 
+-- Icon edge and rows that fit the configured box, in whole physical pixels.
+function PA.Grid(cfg)
+    local px = EC.GetPixelScale()
+    local perRow = math.max(1, math.floor(cfg.perRow))
+    local width, height = math.floor(cfg.width / px + 0.5), math.floor(cfg.height / px + 0.5)
+    local edge = math.max(8, math.floor((width - (perRow - 1) * GAP) / perRow))
+    local rows = math.max(1, math.floor((height + GAP) / (edge + GAP)))
+    return edge * px, perRow, rows, GAP * px, width * px, height * px
+end
+
+local function StyleText(button, size)
+    local timeSize = math.max(8, math.min(14, math.floor(size * 0.42)))
+    EC.Media:SetFont(button.time, timeSize, "OUTLINE")
+    EC.Media:SetFont(button.count, math.max(8, timeSize), "OUTLINE")
+end
+
 local function Resize(button)
     if InCombatLockdown() then PA.resizePending = true; return end
-    local size = Px(Settings().size)
+    local size = PA.Grid(Settings())
     button:SetSize(size, size)
+    StyleText(button, size)
 end
 
 -- Styles a header child the first time it is seen. Only regions and hooks are
@@ -133,11 +152,11 @@ local function Init(button)
     button.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -Px(1), Px(1))
     button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     button.count = button:CreateFontString(nil, "OVERLAY")
-    button.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -Px(1), Px(2))
+    button.count:SetPoint("TOPRIGHT", button, "TOPRIGHT", -Px(1), -Px(1))
+    -- Inside the icon, so rows pack tightly within the box.
     button.time = button:CreateFontString(nil, "OVERLAY")
-    button.time:SetPoint("TOP", button, "BOTTOM", 0, -Px(1))
-    EC.Media:SetFont(button.count, 11, "OUTLINE")
-    EC.Media:SetFont(button.time, 10, "OUTLINE")
+    button.time:SetPoint("BOTTOM", button, "BOTTOM", 0, Px(1))
+    StyleText(button, 20)
     button:HookScript("OnAttributeChanged", function(self, name)
         if name == "index" or name == "filter" or name == "target-slot" then UpdateButton(self) end
     end)
@@ -173,6 +192,11 @@ local function Tick(self, elapsed)
     self.elapsed = (self.elapsed or 0) + elapsed
     if self.elapsed < 0.1 then return end
     self.elapsed = 0
+    PA.followElapsed = (PA.followElapsed or 0) + 1
+    if PA.followElapsed >= 5 and self.spec.key == "buffs" then
+        PA.followElapsed = 0
+        PA.FollowMinimap()
+    end
     EachChild(self.header, function(child)
         if child.EverAura and child:IsShown() then UpdateTime(child) end
     end)
@@ -205,6 +229,9 @@ local function Build(spec)
     holder.OnMoved = function(self)
         local cfg = Settings()[spec.key]
         if not EC.Layout:Save(self, cfg) then return false end
+        -- A dragged box keeps its own position until positions are reset.
+        cfg.docked = false
+        EC.Layout:Place(self, cfg, true)
         return true
     end
     EC.Layout:SetMoverLabel(holder, spec.label, holder.OnMoved)
@@ -214,21 +241,20 @@ end
 
 local function Configure(holder, cfg)
     local header = holder.header
-    local size, perRow, rows = Px(cfg.size), cfg.perRow, cfg.maxRows
-    local step = size + Px(GAP)
-    local rowStep = step + (cfg.showDuration and Px(TEXT_HEIGHT) or 0)
+    local size, perRow, rows, gap, width, height = PA.Grid(cfg)
+    local step = size + gap
     local right = cfg.growth == "right"
     local anchor = right and "TOPLEFT" or "TOPRIGHT"
-    holder:SetSize(perRow * step - Px(GAP), rows * rowStep)
+    holder:SetSize(width, height)
     header:ClearAllPoints()
     header:SetPoint(anchor, holder, anchor, 0, 0)
-    header:SetSize(perRow * step - Px(GAP), rows * rowStep)
+    header:SetSize(width, height)
     header:SetAttribute("point", anchor)
     header:SetAttribute("xOffset", right and step or -step)
     header:SetAttribute("yOffset", 0)
     header:SetAttribute("wrapAfter", perRow)
     header:SetAttribute("wrapXOffset", 0)
-    header:SetAttribute("wrapYOffset", -rowStep)
+    header:SetAttribute("wrapYOffset", -step)
     header:SetAttribute("maxWraps", rows)
     header:SetAttribute("minWidth", size)
     header:SetAttribute("minHeight", size)
@@ -245,6 +271,53 @@ local function Configure(holder, cfg)
     RefreshHeader(header)
 end
 
+-- Docked boxes sit `spacing` left of the minimap, buffs top-aligned with it and
+-- debuffs directly below. Returns nil until the minimap has screen geometry.
+PA.dock = { buffs = {}, debuffs = {} }
+local function DockSpot(key, cfg)
+    local map = _G.Minimap
+    if not (map and map.GetLeft and map.GetTop and map.GetEffectiveScale) then return end
+    local okLeft, left = pcall(map.GetLeft, map)
+    local okTop, top = pcall(map.GetTop, map)
+    left, top = okLeft and EC.SafeNumber(left), okTop and EC.SafeNumber(top)
+    if not left or not top then return end
+    local scale = map:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local _, _, _, _, _, height = PA.Grid(cfg)
+    local y = top * scale
+    if key == "debuffs" then y = y - height - cfg.spacing end
+    return left * scale - cfg.spacing, y
+end
+
+local function PlaceHolder(holder, cfg)
+    local key = holder.spec.key
+    local saved = cfg[key]
+    local x, y
+    if saved.docked then x, y = DockSpot(key, cfg) end
+    if not x then
+        EC.Layout:Place(holder, saved, true)
+        return
+    end
+    local spot = PA.dock[key]
+    spot.point, spot.relPoint, spot.x, spot.y = "TOPRIGHT", "BOTTOMLEFT", x, y
+    EC.Layout:Place(holder, spot, true, saved)
+end
+
+-- Follows the minimap when EverMaps (or Edit Mode) moves or resizes it.
+local function FollowMinimap()
+    local cfg = EF.db and EF.db.playerAuras
+    if not cfg or not cfg.enabled or InCombatLockdown() then return end
+    for key, holder in pairs(PA.holders) do
+        if cfg[key].docked and holder:IsShown() and not EC.Layout.moving[holder] then
+            local x, y = DockSpot(key, cfg)
+            local spot = PA.dock[key]
+            if x and (EC.Layout.owned[holder] ~= spot or math.abs(x - spot.x) > 0.01 or math.abs(y - spot.y) > 0.01) then
+                PlaceHolder(holder, cfg)
+            end
+        end
+    end
+end
+PA.FollowMinimap = FollowMinimap
+
 function EF:ApplyPlayerAuras()
     local cfg = self.db and self.db.playerAuras
     if not cfg then return end
@@ -254,7 +327,7 @@ function EF:ApplyPlayerAuras()
         if enabled then
             holder = holder or Build(spec)
             Configure(holder, cfg)
-            EC.Layout:Place(holder, cfg[spec.key], false)
+            PlaceHolder(holder, cfg)
         elseif holder then
             EC.Layout:Forget(holder)
             holder.header:Hide()
@@ -276,8 +349,9 @@ function EF:ResetPlayerAuraPositions(stock)
     for _, spec in ipairs(HEADERS) do
         local saved, d = cfg[spec.key], stock[spec.key]
         saved.point, saved.relPoint, saved.x, saved.y = d.point, d.relPoint, d.x, d.y
+        saved.docked = d.docked
         local holder = PA.holders[spec.key]
-        if holder and cfg.enabled then EC.Layout:Place(holder, saved, false) end
+        if holder and cfg.enabled then PlaceHolder(holder, cfg) end
     end
 end
 
@@ -293,20 +367,23 @@ function EF:AppendPlayerAuraOptions(list, d)
     list[#list + 1] = { type = "header", label = "Player auras" }
     for _, opt in ipairs({
         { type = "toggle", key = "playerAuras.enabled", label = "Player buffs and debuffs",
-          desc = "Replaces Blizzard's buff and debuff icons at the top right. Right-click a buff to cancel it." },
-        { type = "range", key = "playerAuras.size", label = "Aura icon size", min = 16, max = 64, default = d.size,
-          hidden = hidden },
-        { type = "range", key = "playerAuras.perRow", label = "Icons per row", min = 1, max = 40, default = d.perRow,
-          hidden = hidden },
-        { type = "range", key = "playerAuras.maxRows", label = "Maximum rows", min = 1, max = 10, default = d.maxRows,
-          hidden = hidden, desc = "Buffs and debuffs each use up to this many rows." },
+          desc = "Replaces Blizzard's buff and debuff icons with two boxes beside the minimap. Right-click a buff to cancel it." },
+        { type = "range", key = "playerAuras.width", label = "Box width", min = 80, max = 400, step = 1,
+          default = d.width, hidden = hidden, desc = "Width of the buff box and the debuff box." },
+        { type = "range", key = "playerAuras.height", label = "Box height", min = 20, max = 300, step = 1,
+          default = d.height, hidden = hidden,
+          desc = "Height of each box. Rows of icons fill it; the two boxes stack with the spacing between them." },
+        { type = "range", key = "playerAuras.spacing", label = "Box spacing", min = 0, max = 40, step = 1,
+          default = d.spacing, hidden = hidden, desc = "Gap between the two boxes and between the boxes and the minimap." },
+        { type = "range", key = "playerAuras.perRow", label = "Icons per row", min = 3, max = 20, step = 1,
+          default = d.perRow, hidden = hidden, desc = "Icons grow to fill the box width." },
         { type = "select", key = "playerAuras.growth", label = "Growth direction", hidden = hidden,
           values = { { value = "left", label = "Left" }, { value = "right", label = "Right" } } },
         { type = "select", key = "playerAuras.sort", label = "Sort by", hidden = hidden,
           values = { { value = "time", label = "Time remaining" }, { value = "name", label = "Name" },
                      { value = "index", label = "Order applied" } } },
         { type = "toggle", key = "playerAuras.showDuration", label = "Aura duration text", hidden = hidden,
-          desc = "Shows the time remaining under each icon." },
+          desc = "Shows the time remaining on each icon." },
     }) do
         opt.apply = apply
         list[#list + 1] = opt

@@ -29,10 +29,11 @@ local defaults = {
     -- essence, soul shards, arcane charges) and totems follow the Ever player frame.
     classResources = { enabled = true, position = "above" },
     -- Player buffs/debuffs (PlayerAuras.lua) left of the minimap; TOP anchors clear EverPanel's top bar.
-    playerAuras = { enabled = true, size = 32, perRow = 12, maxRows = 2, growth = "left", sort = "time",
+    -- Two stacked boxes, together about the size of the stock minimap, docked to its left.
+    playerAuras = { enabled = true, width = 150, height = 72, spacing = 6, perRow = 7, growth = "left", sort = "time",
                     showDuration = true,
-                    buffs   = { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -230, y = -10 },
-                    debuffs = { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -230, y = -120 } },
+                    buffs   = { docked = true, point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -170, y = -30 },
+                    debuffs = { docked = true, point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -170, y = -108 } },
 }
 
 local singles = { "player", "pet", "target", "targettarget", "focus", "focustarget" }

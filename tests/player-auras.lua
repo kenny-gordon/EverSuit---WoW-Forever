@@ -21,7 +21,14 @@ check(bh:GetAttribute("unit") == "player" and bh:GetAttribute("filter") == "HELP
 check(dh:GetAttribute("unit") == "player" and dh:GetAttribute("filter") == "HARMFUL"
     and dh:GetAttribute("template") == "EverFramesAuraTemplate" and dh:GetAttribute("includeWeapons") == nil,
     "debuff header shows player debuffs only")
-check(bh:GetAttribute("wrapAfter") == db.perRow and bh:GetAttribute("maxWraps") == db.maxRows
+local iconSize, perRow, rows, gap, boxWidth, boxHeight = PA.Grid(db)
+check(perRow == db.perRow and rows >= 2 and math.abs(boxWidth - db.width) < 1 and math.abs(boxHeight - db.height) < 1,
+    "icons fill the box: rows follow from the height")
+check(perRow * iconSize + (perRow - 1) * gap <= boxWidth + 0.001 and rows * iconSize + (rows - 1) * gap <= boxHeight + 0.001,
+    "the icon grid fits inside the box")
+check(buffs:GetWidth() == boxWidth and buffs:GetHeight() == boxHeight and debuffs:GetWidth() == boxWidth
+    and debuffs:GetHeight() == boxHeight, "buff and debuff boxes share one size")
+check(bh:GetAttribute("wrapAfter") == db.perRow and bh:GetAttribute("maxWraps") == rows
     and bh:GetAttribute("point") == "TOPRIGHT" and bh:GetAttribute("xOffset") < 0
     and bh:GetAttribute("wrapYOffset") < 0 and bh:GetAttribute("sortMethod") == "TIME"
     and bh:GetAttribute("sortDirection") == "-", "default layout grows left in rows, sorted by time")
@@ -33,7 +40,7 @@ local child = bh:GetAttribute("child1")
 check(child and child.EverAura and child:IsShown() and child:GetAttribute("index") == 1, "header creates a styled buff button")
 check(child.icon.texture == 123 and child.count:GetText() == 2 and child.time:GetText() == "20",
     "buff icon, stacks and remaining time come from the aura")
-check(child.EverEdges and child:GetWidth() == Px(db.size), "buff button uses the shared flat border and icon size")
+check(child.EverEdges and child:GetWidth() == iconSize, "buff button uses the shared flat border and grid icon size")
 local debuff = dh:GetAttribute("child1")
 check(debuff and debuff.icon.texture == 456 and debuff.EverEdges[1].color[1] > 0.5, "debuff button is styled with a red border")
 child.scripts.OnEnter(child)
@@ -74,29 +81,58 @@ check(BuffFrame.EverKilled and DebuffFrame.EverKilled and BuffFrame:GetParent() 
 -- Movers
 check(L.moverLabels[buffs] == "EverFrames - buffs" and L.moverLabels[debuffs] == "EverFrames - debuffs",
     "buff and debuff movers are labelled")
-check(L.owned[buffs] == db.buffs and L.owned[debuffs] == db.debuffs, "holders are placed from saved positions")
-local point = buffs.points.TOPRIGHT
-check(point and point.relative == UIParent and point.x == db.buffs.x, "buffs default to the top right")
+if Minimap then
+    check(L.owned[buffs] == PA.dock.buffs and L.owned[debuffs] == PA.dock.debuffs, "boxes dock beside the minimap")
+else
+    check(L.owned[buffs] == db.buffs and L.owned[debuffs] == db.debuffs, "without a minimap the boxes use saved positions")
+    local point = buffs.points.TOPRIGHT
+    check(point and point.relative == UIParent and point.x == db.buffs.x, "without a minimap the boxes use the fallback position")
+end
+-- Docking beside the minimap (mock geometry: left 100, top 600)
+local createdMap = not Minimap
+Minimap = Minimap or CreateFrame("Frame", "Minimap", UIParent)
+EF:ApplySettings("playerAuras")
+local bp, dp = buffs.points.TOPRIGHT, debuffs.points.TOPRIGHT
+check(bp.relative == UIParent and bp.relativePoint == "BOTTOMLEFT" and math.abs(bp.x - (100 - db.spacing)) < 0.001
+    and math.abs(bp.y - 600) < 0.001, "buff box is top-aligned with the minimap, spacing to its left")
+check(dp.x == bp.x and math.abs(dp.y - (600 - boxHeight - db.spacing)) < 0.001, "debuff box stacks under the buff box")
+local mapLeft = Minimap.GetLeft
+Minimap.GetLeft = function() return 300 end
+PA.FollowMinimap()
+check(math.abs(buffs.points.TOPRIGHT.x - (300 - db.spacing)) < 0.001, "docked boxes follow the minimap")
+Minimap.GetLeft = mapLeft
+PA.FollowMinimap()
+-- Dragging undocks; reset docks again
+buffs:ClearAllPoints()
+buffs:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -400, -50)
+check(buffs.OnMoved(buffs) and db.buffs.docked == false and db.buffs.x == -400, "a dragged box keeps its own position")
+Minimap.GetLeft = function() return 300 end
+PA.FollowMinimap()
+check(buffs.points.TOPRIGHT.x == -400 and debuffs.points.TOPRIGHT.relativePoint == "BOTTOMLEFT",
+    "only the undocked box stops following the minimap")
+Minimap.GetLeft = mapLeft
 EC:SetMoveMode(true, true)
 check(L.movers[buffs] and L.movers[buffs]:IsShown() and L.movers[debuffs]:IsShown(), "unlock all shows both movers")
 EC:SetMoveMode(false, true)
 check(not L.movers[buffs]:IsShown(), "locking hides the movers")
-db.buffs.x = -400
 EC:RunModuleCommand("EverFrames", "reset")
-check(db.buffs.x == -230 and buffs.points.TOPRIGHT.x == -230, "reset positions returns the buffs to the default")
+check(db.buffs.docked == true and buffs.points.TOPRIGHT.relativePoint == "BOTTOMLEFT"
+    and math.abs(buffs.points.TOPRIGHT.x - (100 - db.spacing)) < 0.001, "reset positions docks the boxes again")
 
 -- Options apply out of combat
 set("playerAuras.perRow", 8)
 check(bh:GetAttribute("wrapAfter") == 8 and dh:GetAttribute("wrapAfter") == 8, "icons per row update both headers")
-set("playerAuras.maxRows", 3)
-check(bh:GetAttribute("maxWraps") == 3, "maximum rows update the header")
+set("playerAuras.height", 140)
+check(bh:GetAttribute("maxWraps") > rows and debuffs:GetHeight() > boxHeight, "taller boxes hold more rows")
 set("playerAuras.growth", "right")
 check(bh:GetAttribute("point") == "TOPLEFT" and bh:GetAttribute("xOffset") > 0
     and bh.points.TOPLEFT and bh.points.TOPLEFT.relative == buffs, "growth direction flips the header anchor")
 set("playerAuras.sort", "name")
 check(bh:GetAttribute("sortMethod") == "NAME" and bh:GetAttribute("sortDirection") == "+", "sort method updates")
-set("playerAuras.size", 40)
-check(child:GetWidth() == Px(40) and child:GetHeight() == Px(40), "icon size resizes existing buttons")
+set("playerAuras.width", 220)
+local wideSize = PA.Grid(db)
+check(wideSize > iconSize and child:GetWidth() == wideSize and child:GetHeight() == wideSize,
+    "a wider box enlarges existing icons")
 set("playerAuras.showDuration", false)
 check(child.time:GetText() == "", "duration text can be hidden")
 
@@ -113,7 +149,7 @@ check(combatChild and combatChild.EverAura and combatChild.icon.texture == 321, 
 __inCombat = false
 __fire("PLAYER_REGEN_ENABLED")
 check(bh:GetAttribute("wrapAfter") == 5, "deferred header attributes apply after combat")
-check(combatChild:GetWidth() == Px(40), "combat-created buttons are resized after combat")
+check(combatChild:GetWidth() == PA.Grid(db), "combat-created buttons are resized after combat")
 __auras.HELPFUL[2], __auras.HELPFUL[3] = nil, nil
 __fire("UNIT_AURA", "player")
 
@@ -123,9 +159,10 @@ check(not BuffFrame.EverKilled and not DebuffFrame.EverKilled and BuffFrame:GetP
     "disabling player auras restores Blizzard buffs")
 check(not buffs:IsShown() and not debuffs:IsShown() and not L.owned[buffs], "disabled holders hide and leave the layout")
 set("playerAuras.enabled", true)
-check(BuffFrame.EverKilled and buffs:IsShown() and L.owned[buffs] == db.buffs, "re-enabling replaces Blizzard buffs again")
+check(BuffFrame.EverKilled and buffs:IsShown() and L.owned[buffs] == PA.dock.buffs, "re-enabling replaces Blizzard buffs again")
 
-for key, value in pairs({perRow = 12, maxRows = 2, growth = "left", sort = "time", size = 32, showDuration = true}) do
+for key, value in pairs({perRow = 7, width = 150, height = 72, spacing = 6, growth = "left", sort = "time", showDuration = true}) do
     set("playerAuras." .. key, value)
 end
-check(bh:GetAttribute("wrapAfter") == 12 and bh:GetAttribute("point") == "TOPRIGHT", "defaults restore")
+check(bh:GetAttribute("wrapAfter") == 7 and bh:GetAttribute("point") == "TOPRIGHT", "defaults restore")
+if createdMap then Minimap = nil end

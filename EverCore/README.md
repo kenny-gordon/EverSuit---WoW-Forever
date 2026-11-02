@@ -348,10 +348,15 @@ footprint; nameplate auras sit above the name rather than covering native casts.
 
 These are read-only icons with native aura tooltips. EverFrames replaces
 Blizzard's top-right BuffFrame/DebuffFrame with two secure aura headers
-(Options > EverFrames > Player auras): buffs (including weapon enchants) and
-debuffs, with right-click cancellation, icon size, icons per row, max rows,
-growth direction, sort and duration text. Both are movable ("EverFrames -
-buffs"/"EverFrames - debuffs"); header changes made in combat apply after
+(Options > EverFrames > Player auras): a buff box (including weapon enchants) stacked
+above a debuff box. Both boxes share one size (default 150 x 72, so the pair is
+about as tall as the stock minimap) and dock to the left of the minimap,
+top-aligned with it, with a configurable spacing; they follow the minimap when it
+moves. Icons per row sets the icon size so each row fills the box width, and rows
+fill its height. Right-click cancels a buff; growth direction, sort and duration
+text are configurable. Both are movable ("EverFrames - buffs"/"EverFrames -
+debuffs"): a dragged box keeps its own position until positions are reset, which
+docks it again. Header changes made in combat apply after
 combat. Turning the feature or EverFrames off restores Blizzard's frames. Private
 auras and information withheld by the client are not reconstructed. Restricted
 durations use native duration objects where available, never addon arithmetic.
