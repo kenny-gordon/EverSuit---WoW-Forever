@@ -147,9 +147,12 @@ local function CreateWidget(parent, info, opt, colW, fullW)
         end
         if w then
             if t == "select" then
-                UI.Tooltip(w.button, opt.label, TooltipBody(opt, function()
-                    return w.button.label:GetText() .. "\nLeft-click: next choice. Right-click: previous choice."
-                end))
+                local body = TooltipBody(opt, function()
+                    return w.button.label:GetText() .. "\nClick to choose from the list. Use < and > to step back or forward."
+                end)
+                UI.Tooltip(w.button, opt.label, body)
+                UI.Tooltip(w.button.prevButton, opt.label, body)
+                UI.Tooltip(w.button.nextButton, opt.label, body)
             else
                 UI.Tooltip(w.hoverTarget or w, opt.label, TooltipBody(opt))
             end

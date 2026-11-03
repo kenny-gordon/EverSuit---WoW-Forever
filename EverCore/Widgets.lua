@@ -161,13 +161,115 @@ function UI.ToggleButton(parent, text, width, height, get, set)
     return b
 end
 
--- Button that cycles through a list of { value, label } choices, or a function
--- returning one (re-evaluated on refresh so late media providers appear).
--- Left-click moves forward, right-click moves back.
+-- Selector for a list of { value, label } choices, or a function returning one
+-- (re-evaluated on refresh so late media providers appear). The < and > arrows
+-- step to the previous or next choice and stop at either end; clicking the
+-- current choice opens the full list.
 local function IndexOf(values, value)
     for i, v in ipairs(values) do
         if v.value == value then return i end
     end
+end
+
+local LIST_ROWS, ROW_HEIGHT = 12, 22
+local choiceList
+
+local function CloseChoices()
+    if choiceList and choiceList:IsShown() then choiceList:Hide() end
+end
+UI.CloseChoices = CloseChoices
+
+local function RenderChoices()
+    local list, owner = choiceList.list, choiceList.owner
+    local shown = math.min(#list, LIST_ROWS)
+    choiceList.offset = math.max(0, math.min(choiceList.offset, #list - shown))
+    local width = owner:GetWidth()
+    choiceList.box:SetSize(width, S(ROW_HEIGHT) * shown + S(2))
+    local current = owner.getValue()
+    for i = 1, math.max(shown, #choiceList.rows) do
+        local row = choiceList.rows[i]
+        if i <= shown and not row then
+            row = UI.Button(choiceList.box, "", width, ROW_HEIGHT)
+            row.label:SetJustifyH("LEFT")
+            EC.Media:SetFont(row.label, LABEL, "")
+            row:SetPoint("TOPLEFT", choiceList.box, "TOPLEFT", S(1), -S(1) - S(ROW_HEIGHT) * (i - 1))
+            row.onClick = function(self)
+                local target = choiceList.owner
+                CloseChoices()
+                if target and self.choice then target:Choose(self.choice.value) end
+            end
+            choiceList.rows[i] = row
+        end
+        if row then
+            local choice = i <= shown and list[i + choiceList.offset]
+            row.choice = choice or nil
+            row:SetShown(choice and true or false)
+            if choice then
+                row:SetWidth(width - S(2))
+                row.label:SetText(choice.label)
+                local selected = choice.value == current
+                SetColor(row.label, selected and C.accent or C.text)
+                EC.Skin.Flat(row, selected and C.hover or C.control, selected and C.accent or C.control)
+            end
+        end
+    end
+end
+
+local function OpenChoices(owner, list)
+    if not choiceList then
+        -- A full-screen catcher closes the list on any click outside it.
+        choiceList = CreateFrame("Button", nil, UIParent)
+        choiceList:SetAllPoints(UIParent)
+        choiceList:SetFrameStrata("FULLSCREEN_DIALOG")
+        choiceList:EnableMouse(true)
+        choiceList:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        choiceList:SetScript("OnClick", CloseChoices)
+        choiceList:SetScript("OnHide", function(self) self.owner, self.list = nil, nil end)
+        choiceList.box = CreateFrame("Frame", nil, choiceList)
+        choiceList.box:SetClampedToScreen(true)
+        choiceList.box:EnableMouse(true)
+        choiceList.box:EnableMouseWheel(true)
+        choiceList.box:SetScript("OnMouseWheel", function(_, delta)
+            choiceList.offset = choiceList.offset - delta
+            RenderChoices()
+        end)
+        choiceList.rows = {}
+        choiceList:Hide()
+        UI.choiceList = choiceList
+    end
+    choiceList.owner, choiceList.list = owner, list
+    local selected = IndexOf(list, owner.getValue()) or 1
+    choiceList.offset = math.max(0, selected - LIST_ROWS)
+    choiceList.box:ClearAllPoints()
+    choiceList.box:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -S(2))
+    choiceList:SetFrameLevel(owner:GetFrameLevel() + 10)
+    choiceList.box:SetFrameLevel(choiceList:GetFrameLevel() + 1)
+    EC.Skin.Flat(choiceList.box, C.panel, C.accent)
+    choiceList:Show()
+    RenderChoices()
+end
+
+local function Arrow(owner, text, point, delta)
+    local a = CreateFrame("Button", nil, owner)
+    a:SetSize(S(18), owner:GetHeight())
+    a:SetPoint(point, owner, point, 0, 0)
+    a.text = UI.Text(a, text, 12, C.muted)
+    a.text:SetPoint("CENTER", a, "CENTER", 0, 0)
+    a:SetScript("OnClick", function(self)
+        if self:IsEnabled() then owner:Step(delta) end
+    end)
+    -- Keep the parent's hover border and tooltip while over an arrow.
+    a:SetScript("OnEnter", function(self)
+        local enter = owner:GetScript("OnEnter")
+        if enter then enter(owner) end
+        if self:IsEnabled() then SetColor(self.text, C.accent) end
+    end)
+    a:SetScript("OnLeave", function(self)
+        local leave = owner:GetScript("OnLeave")
+        if leave then leave(owner) end
+        SetColor(self.text, self:IsEnabled() and C.text or C.muted)
+    end)
+    return a
 end
 
 function UI.Cycle(parent, width, height, values, get, set)
@@ -178,28 +280,55 @@ function UI.Cycle(parent, width, height, values, get, set)
     b.label:SetPoint("LEFT", b, "LEFT", S(18), 0)
     b.label:SetPoint("RIGHT", b, "RIGHT", -S(18), 0)
     EC.Media:SetFont(b.label, LABEL, "")
+    b.getValue = get
+    b.prevButton = Arrow(b, "<", "LEFT", -1)
+    b.nextButton = Arrow(b, ">", "RIGHT", 1)
 
-    local prev = UI.Text(b, "<", 12, C.muted)
-    prev:SetPoint("LEFT", b, "LEFT", S(6), 0)
-    local nxt = UI.Text(b, ">", 12, C.muted)
-    nxt:SetPoint("RIGHT", b, "RIGHT", -S(6), 0)
-
+    local function SetArrow(arrow, enabled)
+        arrow:SetEnabled(enabled)
+        SetColor(arrow.text, enabled and C.text or C.muted)
+    end
     b.Refresh = function(self)
         local list = List()
-        self:SetEnabled(#list > 0 and not self.optionDisabled)
+        local usable = #list > 0 and not self.optionDisabled
+        self:SetEnabled(usable)
         local i = IndexOf(list, get())
         self.label:SetText(#list == 0 and "No choices available" or (i and list[i].label or tostring(get() or "")))
+        SetArrow(self.prevButton, usable and i ~= 1)
+        SetArrow(self.nextButton, usable and i ~= #list)
+        if choiceList and choiceList.owner == self and choiceList:IsShown() then
+            if usable then choiceList.list = list; RenderChoices() else CloseChoices() end
+        end
+    end
+    b.Choose = function(self, value)
+        if not self:IsEnabled() then return end
+        if value ~= get() then set(value) end
+        self:Refresh()
+    end
+    -- Moves one entry back (-1) or forward (+1). An unknown saved value steps
+    -- to the first entry going forward or the last going back.
+    b.Step = function(self, delta)
+        if not self:IsEnabled() then return end
+        local list = List()
+        if #list == 0 then self:Refresh(); return end
+        local i = IndexOf(list, get()) or (delta > 0 and 0 or #list + 1)
+        local target = list[i + delta]
+        if target then set(target.value) end
+        self:Refresh()
     end
     b.onClick = function(self, button)
         if not self:IsEnabled() then return end
         local list = List()
         if #list == 0 then self:Refresh(); return end
-        local i = IndexOf(list, get()) or 0
-        i = (button == "RightButton") and (i - 1) or (i + 1)
-        if i < 1 then i = #list elseif i > #list then i = 1 end
-        set(list[i].value)
-        self:Refresh()
+        if choiceList and choiceList.owner == self and choiceList:IsShown() then
+            CloseChoices()
+        elseif button ~= "RightButton" then
+            OpenChoices(self, list)
+        end
     end
+    b:SetScript("OnHide", function(self)
+        if choiceList and choiceList.owner == self then CloseChoices() end
+    end)
     b:Refresh()
     return b
 end

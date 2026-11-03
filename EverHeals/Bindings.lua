@@ -50,7 +50,7 @@ function EH:BuildBindingEditor(parent, width)
         function() return state.button end,
         function(v) state.button = v end)
     button:SetPoint("TOPLEFT", f, "TOPLEFT", x, 0)
-    UI.Tooltip(button, "Mouse button", "Left-click for the next choice, right-click for the previous.")
+    UI.Tooltip(button, "Mouse button", "Click to choose from the list. Use < and > to step back or forward.")
     x = x + button:GetWidth() + gap
 
     local value, add
@@ -61,7 +61,7 @@ function EH:BuildBindingEditor(parent, width)
             f:UpdateValueBox()
         end)
     typeCycle:SetPoint("TOPLEFT", f, "TOPLEFT", x, 0)
-    UI.Tooltip(typeCycle, "Action", "Left-click for the next choice, right-click for the previous.")
+    UI.Tooltip(typeCycle, "Action", "Click to choose from the list. Use < and > to step back or forward.")
 
     -- Row 2: value + Add
     local rowY = -(S(24) + gap)

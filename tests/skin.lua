@@ -36,9 +36,11 @@ end
 local function choose(key, value)
     local widget = controls[key]
     check(widget and widget.button and not widget.opt.reload, "skin option is live: " .. key)
-    for _ = 1, #widget.opt.values do
-        if widget.opt.get() == value then return end
-        widget.button:GetScript("OnClick")(widget.button, "LeftButton")
+    widget.button:GetScript("OnClick")(widget.button, "LeftButton")
+    for _, row in ipairs(EC.UI.choiceList.rows) do
+        if row:IsShown() and row.choice and row.choice.value == value then
+            row:GetScript("OnClick")(row, "LeftButton")
+        end
     end
     check(widget.opt.get() == value, "skin selection reached " .. value)
 end
@@ -94,6 +96,11 @@ end
 -- The settings window follows the palette but stays opaque over gameplay.
 check(O.frame.EverBG.color[4] >= 0.95 and O.frame.EverBG.color[1] == Skin.colors.window[1], "settings window is opaque")
 
+-- The shared choice list builds its rows once, the first time each selector opens it.
+for _, key in ipairs({"skin.palette", "skin.accent"}) do
+    controls[key].button:GetScript("OnClick")(controls[key].button, "LeftButton")
+    UI.CloseChoices()
+end
 local frameCount, secureCount = #__frames, __secureTemplates
 __inCombat = true
 choose("skin.palette", "midnight")

@@ -37,17 +37,58 @@ local cycle = UI.Cycle(UIParent, 220, 24, function() return choices end,
 check(not cycle:IsEnabled() and cycle.label:GetText() == "No choices available",
     "an empty catalogue has an explicit disabled state")
 click(cycle)
+click(cycle.nextButton)
 check(changes == 0 and selected == "saved", "an empty catalogue never writes a replacement value")
-choices = { {value = "first", label = "First"}, {value = "last", label = "Last"} }
+check(not cycle.prevButton:IsEnabled() and not cycle.nextButton:IsEnabled(), "empty catalogues disable both arrows")
+choices = { {value = "first", label = "First"}, {value = "middle", label = "Middle"}, {value = "last", label = "Last"} }
 cycle:Refresh()
-check(cycle:IsEnabled(), "late providers re-enable an empty catalogue")
-click(cycle, "RightButton")
-check(selected == "last" and changes == 1, "backward cycling from an unknown value chooses the last entry")
+check(cycle:IsEnabled() and cycle.prevButton:IsEnabled() and cycle.nextButton:IsEnabled(),
+    "late providers re-enable an empty catalogue")
+click(cycle.prevButton)
+check(selected == "last" and changes == 1, "stepping back from an unknown value chooses the last entry")
+check(not cycle.nextButton:IsEnabled() and cycle.prevButton:IsEnabled(), "the next arrow is disabled on the last entry")
+click(cycle.nextButton)
+check(selected == "last" and changes == 1, "the next arrow stops at the last entry instead of wrapping")
+click(cycle.prevButton)
+click(cycle.prevButton)
+check(selected == "first" and changes == 3, "the previous arrow walks back one entry at a time")
+check(not cycle.prevButton:IsEnabled(), "the previous arrow is disabled on the first entry")
+click(cycle.prevButton)
+check(selected == "first" and changes == 3, "the previous arrow stops at the first entry instead of wrapping")
+click(cycle.nextButton)
+check(selected == "middle", "the next arrow moves forward one entry")
 click(cycle)
-check(selected == "first", "forward cycling wraps")
+local list = UI.choiceList
+check(list and list:IsShown() and list.owner == cycle, "clicking the current choice opens the list")
+check(list.rows[2]:IsShown() and list.rows[2].label:GetText() == "Middle" and list.rows[3]:IsShown(),
+    "the list shows every choice")
+click(list.rows[3])
+check(selected == "last" and not list:IsShown() and cycle.label:GetText() == "Last",
+    "choosing from the list applies the value and closes it")
+click(cycle)
+click(cycle)
+check(not list:IsShown(), "clicking the selector again closes the list")
+click(cycle)
+click(list)
+check(not list:IsShown() and selected == "last", "clicking outside the list closes it without a change")
+click(cycle)
+cycle:Hide()
+check(not list:IsShown(), "hiding the selector closes its list")
+cycle:Show()
+local many = {}
+for i = 1, 30 do many[i] = { value = i, label = "Choice " .. i } end
+choices, selected = many, 25
+cycle:Refresh()
+click(cycle)
+check(list.rows[12] and not list.rows[13] and list.offset > 0 and list.rows[12].choice.value == 25,
+    "long lists scroll to show the current choice")
+list.box:GetScript("OnMouseWheel")(list.box, 1)
+check(list.offset == 12, "the mouse wheel scrolls long lists")
+UI.CloseChoices()
 choices = {}
 cycle.onClick(cycle)
-check(not cycle:IsEnabled() and selected == "first", "a list becoming empty between refresh and click is safe")
+cycle:Step(1)
+check(not cycle:IsEnabled() and selected == 25, "a list becoming empty between refresh and click is safe")
 
 local state = false
 local toggle = UI.Toggle(UIParent, "A long label", 220, function() return state end, function(v) state = v end)
@@ -145,8 +186,8 @@ end
 check(textureSelect ~= nil, "shared texture selector exists")
 textureSelect.button:GetScript("OnEnter")(textureSelect.button)
 check(GameTooltip.lines[1]:find(textureSelect.button.label:GetText(), 1, true)
-    and GameTooltip.lines[1]:find("Right-click", 1, true),
-    "selector tooltips reveal the full value and cycling instructions")
+    and GameTooltip.lines[1]:find("Use < and >", 1, true),
+    "selector tooltips reveal the full value and how to choose")
 textureSelect.button:GetScript("OnLeave")(textureSelect.button)
 check(O.footer.text.points.RIGHT.relative == O.footer.reload, "footer reserves room for the reload action")
 
