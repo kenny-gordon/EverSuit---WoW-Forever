@@ -866,6 +866,14 @@ picker; right-click a swatch to restore its default.
 accents. Existing saved skin choices are preserved; select Charcoal and Gold
 under Colors and surfaces to switch an existing profile.
 
+**Appearance > Unit colors** sets suite-wide reaction and power colors through
+`EverCore.Colors`. Blizzard's colors are used until **Custom reaction colors** or
+**Custom power colors** is turned on. Reaction pickers cover Hostile, Unfriendly,
+Neutral and Friendly NPCs on unit frames, nameplates and tooltips; players keep
+their class colors. Power pickers cover Mana, Rage, Energy, Focus and Runic power;
+other power types keep Blizzard's colors. Changes repaint shown frames and plates
+immediately (`EverCore_UnitColorsChanged`).
+
 The suite font applies to inheriting Ever modules, including modules installed
 individually with EverCore; a module set to **Custom appearance** selects an independent
 font family. **Restyle Blizzard shared fonts**

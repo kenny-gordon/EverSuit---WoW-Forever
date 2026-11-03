@@ -71,9 +71,8 @@ end
 EP.OffTanked = OffTanked
 
 local function ReactionColor(unit)
-    local react = EC.SafeNumber(UnitReaction(unit, "player"), nil)
-    local c = react and FACTION_BAR_COLORS and FACTION_BAR_COLORS[react]
-    if c then return c.r, c.g, c.b end
+    local r, g, b = EC.Colors:UnitReaction(unit)
+    if r then return r, g, b end
     return unpack(EP.colors.fallback)
 end
 
@@ -134,3 +133,8 @@ function EP:NameColor(unit)
     local r, g, b = ReactionColor(unit)
     return r + (1 - r) * 0.35, g + (1 - g) * 0.35, b + (1 - b) * 0.35
 end
+
+-- Custom reaction colors repaint visible plates immediately.
+EC.RegisterCallback(EP, "EverCore_UnitColorsChanged", function()
+    if EP.UpdateAll then EP:UpdateAll("threat") end
+end)

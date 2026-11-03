@@ -53,8 +53,8 @@ geometry in combat.
 
 | Idea | Status | Notes |
 | --- | --- | --- |
-| Unit reaction colors | Planned | Unit frames, nameplates and tooltips already color by class or reaction; a shared reaction table in EverCore lets one set of pickers drive all three. |
-| Power type colors | Planned | Same shared-table approach for mana, rage, energy, runic power, focus. Fury does not exist on Forever and is left out. |
+| Unit reaction colors | Done | Appearance > Unit colors: Hostile, Unfriendly, Neutral and Friendly pickers in `EverCore/Colors.lua`, shared by unit frames, nameplates and tooltips. Players keep class colors; PvP flagging has no separate color. |
+| Power type colors | Done | Mana, rage, energy, focus and runic power pickers in `EverCore/Colors.lua`. Fury does not exist on Forever and is left out. |
 | Health color smoothing | Planned | Unit frames and nameplates; reads health percent, so it must stay inside the secret-value guards (`EC.IsSecret` in `EverCore/Util.lua`). |
 | Low health alert | Later | Flashing borders need a threshold per frame and must not run on secret values; most useful on the player frame only. |
 | Item quality borders | Have | EverBags **Quality borders** and EverTips **Item quality border**. |

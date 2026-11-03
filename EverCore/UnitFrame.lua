@@ -163,11 +163,8 @@ function UF.UnitColor(unit)
         class = EC.SafeString(class, nil)
         if class then return EC.ClassColor(class) end
     end
-    local react = EC.SafeNumber(UnitReaction(unit, "player"), nil)
-    if react and FACTION_BAR_COLORS and FACTION_BAR_COLORS[react] then
-        local c = FACTION_BAR_COLORS[react]
-        return c.r, c.g, c.b
-    end
+    local r, g, b = EC.Colors:UnitReaction(unit)
+    if r then return r, g, b end
     return 0.6, 0.6, 0.6
 end
 
@@ -264,11 +261,10 @@ function UF.UpdatePower(self)
     local valueOK = UF.Try("power value", p.SetValue, p, UnitPower(unit, ptype))
     if not rangeOK or not valueOK then UF.Unavailable(self, "Power display") end
 
-    local c = PowerBarColor and ((token and PowerBarColor[token])
-                                 or (ptype and PowerBarColor[ptype]))
-    if c then
-        p:SetStatusBarColor(c.r, c.g, c.b)
-        if p.bg then p.bg:SetColorTexture(c.r * 0.22, c.g * 0.22, c.b * 0.22, 1) end
+    local r, g, b = EC.Colors:Power(token, ptype)
+    if r then
+        p:SetStatusBarColor(r, g, b)
+        if p.bg then p.bg:SetColorTexture(r * 0.22, g * 0.22, b * 0.22, 1) end
     else
         p:SetStatusBarColor(0.25, 0.45, 1)
         if p.bg then p.bg:SetColorTexture(0.05, 0.09, 0.2, 1) end
@@ -576,7 +572,10 @@ function UF.BuildDetails(frame, cfg)
 end
 
 -- Reapplies every shared information surface to an existing frame.
+local configured = setmetatable({}, { __mode = "k" })
+
 function UF.Configure(frame, cfg, auraAbove)
+    configured[frame] = true
     frame.nativeFallback = cfg.nativeFallback
     UF.ConfigureText(frame, cfg)
     UF.ConfigureDetails(frame, cfg)
@@ -635,6 +634,17 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
         {"showReadyCheck", "Ready checks"}, {"showSummon", "Summon status", true}, {"showPhase", "Other-phase status", true},
     }) do add({type = "toggle", key = "details." .. entry[1], label = entry[2], advanced = entry[3]}) end
 end
+
+-- Unit color choices repaint shown frames without waiting for a unit event.
+EC.RegisterCallback(UF, "EverCore_UnitColorsChanged", function()
+    for frame in pairs(configured) do
+        if frame:IsShown() and frame.health then
+            local ok, err = pcall(UF.UpdateColor, frame)
+            if ok then ok, err = pcall(UF.UpdatePower, frame) end
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+end)
 
 function UF.BindAuras(frame)
     if not frame.auras then return end

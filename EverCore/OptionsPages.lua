@@ -629,6 +629,12 @@ local function GeneralOptions()
     for _, option in ipairs(EC.Media:GetIconOptions()) do
         options[#options + 1] = option
     end
+    options[#options + 1] = { type = "header", label = "Unit colors" }
+    options[#options + 1] = { type = "text", text = "Reaction and power colors for EverUI unit frames, nameplates "
+        .. "and tooltips. Blizzard's colors are used until you turn on custom colors. Class colors are unchanged." }
+    for _, option in ipairs(EC.Colors:GetOptions()) do
+        options[#options + 1] = option
+    end
     options[#options + 1] = { type = "header", label = "Blizzard UI scale" }
     options[#options + 1] = { type = "text", text = "Uses Blizzard's own scale setting, so it affects the whole "
         .. "interface, including other addons." }

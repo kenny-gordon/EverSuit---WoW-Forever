@@ -46,6 +46,7 @@ Database.lua
 Appearance.lua
 Skin.lua
 Media.lua
+Colors.lua
 Auras.lua
 UnitFrame.lua
 CastBar.lua

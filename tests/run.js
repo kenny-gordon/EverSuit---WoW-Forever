@@ -204,6 +204,7 @@ const scenarios = [
   { name: 'Number font', addons, ui: true, only: ['appearance-numbers.lua'] },
   { name: 'Color option control', addons, ui: true, only: ['color-control.lua'] },
   { name: 'Accent modes and border color', addons, ui: true, aceUI: true, only: ['appearance-colors.lua'] },
+  { name: 'Unit reaction and power colors', addons, ui: true, only: ['unit-colors.lua'] },
   { name: 'AceConfig menu contracts', addons, ui: true, only: ['ace-config.lua'] },
   { name: 'EverUI settings navigation', addons, ui: true, aceUI: true, only: ['menu-styles.lua'] },
   { name: 'Settings journeys', addons, ui: true, aceUI: true, only: ['settings-journeys.lua'] },

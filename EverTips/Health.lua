@@ -25,9 +25,8 @@ function ET:UnitColor(unit)
         local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
         if c then return c.r, c.g, c.b, true end
     end
-    local react = EC.SafeNumber(UnitReaction(unit, "player"), nil)
-    local c = react and FACTION_BAR_COLORS and FACTION_BAR_COLORS[react]
-    if c then return c.r, c.g, c.b, false end
+    local r, g, b = EC.Colors:UnitReaction(unit)
+    if r then return r, g, b, false end
 end
 
 local function ColorBar(self, unit)
