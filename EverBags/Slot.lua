@@ -208,6 +208,7 @@ function EB:CreateSlot(grid, bag, slot, cfg)
     s.EverCooldown:SetAllPoints(s.EverIcon)
     s.EverCooldown:SetDrawEdge(false)
     s.EverCooldown:SetHideCountdownNumbers(false)
+    EC.Media:StyleCooldown(s.EverCooldown)
 
     -- Text and markers sit above the cooldown swirl.
     local top = CreateFrame("Frame", nil, s)

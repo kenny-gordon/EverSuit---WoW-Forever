@@ -629,6 +629,8 @@ for _, kind in ipairs({"Normal", "Pushed", "Highlight"}) do
     end
     M["Get" .. kind .. "Texture"] = function(self) return self["mock" .. kind] end
 end
+function M:SetSwipeColor(...) self.swipeColor = {...} end
+function M:GetSwipeColor() return unpack(self.swipeColor or {0, 0, 0, 0.8}) end
 function M:SetTexCoord(...) self.texCoords = {...} end
 function M:GetTexCoord() return unpack(self.texCoords or {0, 1, 0, 1}) end
 function M:SetSnapToPixelGrid(value) self.snapToPixelGrid = value end

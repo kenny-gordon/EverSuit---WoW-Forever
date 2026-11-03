@@ -38,6 +38,7 @@ M.defaultStyleBlizzardFonts = false
 M.defaultFontOutline = "auto"
 M.defaultFontShadow = "auto"
 M.defaultIconZoom = 8
+M.defaultCooldownSwipe = 80
 
 M.outlineChoices = {
     { value = "auto", label = "Module default" },
@@ -61,6 +62,8 @@ function M:IsChoice(key, value)
         return false
     elseif key == "iconZoom" then
         return type(value) == "number" and value >= 0 and value <= 20
+    elseif key == "cooldownSwipe" then
+        return type(value) == "number" and value >= 0 and value <= 100
     end
 end
 
@@ -77,7 +80,7 @@ function M:GetSettings()
         return {font = self.defaultFont, texture = self.defaultTexture,
             styleBlizzardFonts = self.defaultStyleBlizzardFonts,
             fontOutline = self.defaultFontOutline, fontShadow = self.defaultFontShadow,
-            iconZoom = self.defaultIconZoom}
+            iconZoom = self.defaultIconZoom, cooldownSwipe = self.defaultCooldownSwipe}
     end
     return EC:GetModuleDB("EverCore", {
         media = {
@@ -87,6 +90,7 @@ function M:GetSettings()
             fontOutline = self.defaultFontOutline,
             fontShadow = self.defaultFontShadow,
             iconZoom = self.defaultIconZoom,
+            cooldownSwipe = self.defaultCooldownSwipe,
         },
     }).media
 end
@@ -241,6 +245,14 @@ function M:GetIconOptions()
             set = function(value) settings.iconZoom = value end,
             apply = function() M:Refresh() end,
         },
+        {
+            type = "range", key = "media.cooldownSwipe", label = "Cooldown sweep darkness", min = 0, max = 100, step = 5,
+            default = self.defaultCooldownSwipe,
+            desc = "Opacity of the dark clockwise sweep over icons on cooldown. 0 hides the sweep; countdown numbers are unchanged.",
+            get = function() return settings.cooldownSwipe end,
+            set = function(value) settings.cooldownSwipe = value end,
+            apply = function() M:Refresh() end,
+        },
     }
 end
 
@@ -248,6 +260,9 @@ end
 local fonts = setmetatable({}, { __mode = "k" })
 local bars = setmetatable({}, { __mode = "k" })
 local icons = setmetatable({}, { __mode = "k" })
+local cooldowns = setmetatable({}, { __mode = "k" })
+local swipeHooked = setmetatable({}, { __mode = "k" })
+local swipeApplying = setmetatable({}, { __mode = "k" })
 local nativeFonts = setmetatable({}, { __mode = "k" })
 local nativeFontsActive = false
 local nativeOverrides = setmetatable({}, { __mode = "k" })
@@ -458,7 +473,7 @@ end
 
 -- Stops live media updates, for font objects returned to Blizzard control.
 function M:Untrack(object)
-    fonts[object], bars[object], icons[object] = nil, nil, nil
+    fonts[object], bars[object], icons[object], cooldowns[object] = nil, nil, nil, nil
 end
 
 local function ApplyIconCrop(texture)
@@ -471,6 +486,40 @@ function M:CropIcon(texture)
     if not texture then return end
     icons[texture] = true
     ApplyIconCrop(texture)
+end
+
+local function SwipeAlpha(cooldown)
+    return (tonumber(EC:GetModuleVisual(EC.Appearance:GetOwner(cooldown), "cooldownSwipe"))
+        or M.defaultCooldownSwipe) / 100
+end
+
+local function ApplySwipe(cooldown)
+    if not cooldown.SetSwipeColor then return end
+    local r, g, b = 0, 0, 0
+    if cooldown.GetSwipeColor then
+        local cr, cg, cb = cooldown:GetSwipeColor()
+        if type(cr) == "number" then r, g, b = cr, cg, cb end
+    end
+    swipeApplying[cooldown] = true
+    cooldown:SetSwipeColor(r, g, b, SwipeAlpha(cooldown))
+    swipeApplying[cooldown] = nil
+end
+
+-- Applies the Appearance sweep darkness to a cooldown. Colors Blizzard sets later
+-- (such as the red loss-of-control sweep) keep their hue but use this opacity.
+function M:StyleCooldown(cooldown)
+    if not cooldown or not cooldown.SetSwipeColor then return end
+    if not cooldowns[cooldown] and not swipeHooked[cooldown] then
+        swipeHooked[cooldown] = true
+        hooksecurefunc(cooldown, "SetSwipeColor", function(self, r, g, b)
+            if swipeApplying[self] or not cooldowns[self] then return end
+            swipeApplying[self] = true
+            self:SetSwipeColor(r or 0, g or 0, b or 0, SwipeAlpha(self))
+            swipeApplying[self] = nil
+        end)
+    end
+    cooldowns[cooldown] = true
+    ApplySwipe(cooldown)
 end
 
 -- Creates a StatusBar using the selected suite texture.
@@ -498,6 +547,12 @@ function M:Refresh(owner, reflow)
     for texture in pairs(icons) do
         if not owner or EC.Appearance:GetOwner(texture) == owner then
             local ok, err = pcall(ApplyIconCrop, texture)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+    for cooldown in pairs(cooldowns) do
+        if not owner or EC.Appearance:GetOwner(cooldown) == owner then
+            local ok, err = pcall(ApplySwipe, cooldown)
             if not ok then geterrorhandler()(err) end
         end
     end

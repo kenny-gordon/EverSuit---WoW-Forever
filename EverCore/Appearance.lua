@@ -9,7 +9,7 @@ local suitePaths = {
     surfaceOpacity = {"skin", "surfaceOpacity"},
     font = {"media", "font"}, texture = {"media", "texture"},
     fontOutline = {"media", "fontOutline"}, fontShadow = {"media", "fontShadow"},
-    iconZoom = {"media", "iconZoom"},
+    iconZoom = {"media", "iconZoom"}, cooldownSwipe = {"media", "cooldownSwipe"},
 }
 
 local function CanEdit(moduleName)
@@ -145,6 +145,7 @@ function A:GetOptions(moduleName)
         {"texture", "Bar texture", function() return EC.Media:GetChoices("statusbar") end},
         {"surfaceOpacity", "Surface opacity", nil, 0.35, 1, 0.05},
         {"iconZoom", "Icon zoom", nil, 0, 20, 1},
+        {"cooldownSwipe", "Cooldown sweep darkness", nil, 0, 100, 5},
     }
     for _, spec in ipairs(specs) do
         local key = spec[1]

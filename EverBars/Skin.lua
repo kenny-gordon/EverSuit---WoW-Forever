@@ -139,6 +139,7 @@ function EB:RefreshButtonGeometry(button)
         local cooldown = Part(button, "cooldown") or Part(button, "Cooldown")
         if cooldown then
             if cooldown.SetDrawEdge then cooldown:SetDrawEdge(false) end
+            EC.Media:StyleCooldown(cooldown)
             cooldown:ClearAllPoints()
             cooldown:SetPoint("TOPLEFT", button, "TOPLEFT", px, -px)
             cooldown:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -px, px)

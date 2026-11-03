@@ -64,7 +64,7 @@ geometry in combat.
 | Idea | Status | Notes |
 | --- | --- | --- |
 | Icon zoom | Have | Appearance > Icons > **Icon zoom** (0–20%, default 8%) for action, aura and bag icons through `EC.Media:CropIcon`. Overridable per module; Masque-skinned buttons keep Masque's crop. |
-| Cooldown spiral opacity | Planned | `Cooldown:SetSwipeColor` alpha; aura buttons already have **Aura cooldown sweep**. |
+| Cooldown spiral opacity | Have | Appearance > Icons > **Cooldown sweep darkness** (0–100%, default 80%) through `EC.Media:StyleCooldown`; Blizzard's later swipe colors (loss of control) keep their hue. Not applied to Masque-skinned buttons. |
 | Desaturate inactive slots | Have (partly) | EverBars **Desaturate long cooldowns**. Empty or unusable slots are a natural extension. |
 | Gloss overlay | Not a fit | Gloss conflicts with the flat style. Users who want gloss get it through Masque skins (below). |
 
