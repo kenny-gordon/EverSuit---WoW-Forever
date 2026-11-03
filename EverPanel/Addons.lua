@@ -171,6 +171,7 @@ function EP:LayoutAddonMenu()
     if not menu then return end
     local colors = Colors()
     EC.Skin.Flat(menu, colors.window, colors.border)
+    EC.Skin.Shadow(menu)
     local entries = EP.AddonEntries()
     local rowH, px = UI.Snap(ROW_H), EC.Px(1)
     local width = UI.Snap(MIN_W)

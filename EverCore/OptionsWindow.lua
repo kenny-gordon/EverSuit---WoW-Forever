@@ -45,6 +45,7 @@ function O:Build()
     f:EnableMouse(true)
     f:Hide()
     EC.Skin.Flat(f, C.window, C.border)
+    EC.Skin.Shadow(f)
     -- Settings stay readable over gameplay regardless of the suite's surface opacity.
     UI.SetTextureColor(f.EverBG, C.window, 0.97)
     if UISpecialFrames then table.insert(UISpecialFrames, "EverCoreOptions") end
@@ -161,17 +162,7 @@ function O:Build()
     self.footer = footer
 
     -- Resize grip
-    local grip = CreateFrame("Button", nil, f)
-    grip:SetSize(S(16), S(16))
-    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -S(3), S(3))
-    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
-    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
-    grip:SetScript("OnMouseDown", function() f:StartSizing("BOTTOMRIGHT") end)
-    grip:SetScript("OnMouseUp", function()
-        f:StopMovingOrSizing()
-        O:FinishResize()
-    end)
+    local grip = UI.ResizeGrip(f, function() O:FinishResize() end)
     UI.Tooltip(grip, "Resize", "Drag to resize the settings window. The size is remembered.")
     self.resizeGrip = grip
 

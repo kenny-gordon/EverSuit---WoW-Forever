@@ -447,6 +447,7 @@ function EM:CreateWindow()
         if InCombatLockdown() then EM:Tick() end
     end)
     EC.Skin.Flat(f, UI.colors.window, UI.colors.border)
+    EC.Skin.Shadow(f)
 
     local header = CreateFrame("Button", nil, f)
     header:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)

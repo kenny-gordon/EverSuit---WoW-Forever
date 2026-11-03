@@ -113,6 +113,7 @@ end
 local function SetSkinShown(tt, shown)
     if tt.EverBG then tt.EverBG:SetShown(shown) end
     for _, edge in ipairs(tt.EverEdges or {}) do edge:SetShown(shown) end
+    EC.Skin.SetShadowShown(tt, shown)
 end
 
 local function PaintBorder(tt)
@@ -149,6 +150,7 @@ local function Refresh(tt)
     end
     ApplyScale(tt)
     EC.Skin.Flat(tt, BG, BORDER)
+    EC.Skin.Shadow(tt)
     PaintBorder(tt)
     SetSkinShown(tt, true)
     ApplyPadding(tt)

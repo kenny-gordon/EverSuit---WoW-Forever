@@ -102,6 +102,16 @@ function UI.Button(parent, text, width, height, onClick)
     b:SetScript("OnLeave", function(self)
         EC.Skin.Flat(self, C.control, C.border)
     end)
+    -- Pressed buttons sink to the panel color so clicks read as depth, not gloss.
+    b:SetScript("OnMouseDown", function(self)
+        if self:IsEnabled() then EC.Skin.Flat(self, C.panel, C.accent) end
+    end)
+    b:SetScript("OnMouseUp", function(self)
+        if not self:IsEnabled() then return end
+        if self:IsMouseOver() then EC.Skin.Flat(self, C.hover, C.accent)
+        elseif self.Refresh then self:Refresh()
+        else EC.Skin.Flat(self, C.control, C.border) end
+    end)
     b:SetScript("OnEnable", function(self) SetColor(self.label, C.text) end)
     b:SetScript("OnDisable", function(self)
         SetColor(self.label, C.muted)
@@ -111,6 +121,40 @@ function UI.Button(parent, text, width, height, onClick)
         if self:IsEnabled() and self.onClick then self.onClick(self, button) end
     end)
     return b
+end
+
+-- Flat resize grip: a small triangle of squares in the bottom-right corner.
+function UI.ResizeGrip(frame, onDone)
+    local grip = CreateFrame("Button", nil, frame)
+    grip:SetSize(S(16), S(16))
+    grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -S(3), S(3))
+    grip.dots = {}
+    local dot, gap = EC.Px(2), EC.Px(4)
+    for row = 0, 2 do
+        for col = 0, row do
+            local t = grip:CreateTexture(nil, "ARTWORK")
+            t:SetSize(dot, dot)
+            t:SetPoint("BOTTOMRIGHT", grip, "BOTTOMRIGHT", -col * gap, (2 - row) * gap)
+            UI.SetTextureColor(t, C.muted)
+            grip.dots[#grip.dots + 1] = t
+        end
+    end
+    local function Paint(color)
+        for _, t in ipairs(grip.dots) do UI.SetTextureColor(t, color) end
+    end
+    grip:SetScript("OnEnter", function() Paint(C.accent) end)
+    grip:SetScript("OnLeave", function() if not grip.sizing then Paint(C.muted) end end)
+    grip:SetScript("OnMouseDown", function()
+        grip.sizing = true
+        frame:StartSizing("BOTTOMRIGHT")
+    end)
+    grip:SetScript("OnMouseUp", function()
+        grip.sizing = nil
+        frame:StopMovingOrSizing()
+        if not grip:IsMouseOver() then Paint(C.muted) end
+        if onDone then onDone() end
+    end)
+    return grip
 end
 
 function UI.CloseButton(parent, size, onClick)
@@ -245,6 +289,7 @@ local function OpenChoices(owner, list)
     choiceList:SetFrameLevel(owner:GetFrameLevel() + 10)
     choiceList.box:SetFrameLevel(choiceList:GetFrameLevel() + 1)
     EC.Skin.Flat(choiceList.box, C.panel, C.accent)
+    EC.Skin.Shadow(choiceList.box)
     choiceList:Show()
     RenderChoices()
 end

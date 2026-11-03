@@ -23,6 +23,7 @@ local function CreatePopup()
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     EC.Skin.Flat(f, UI.colors.window, UI.colors.border)
+    EC.Skin.Shadow(f)
     f.title = UI.Text(f, "", 13, UI.colors.accent)
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", UI.Snap(10), -UI.Snap(8))
     local close = UI.CloseButton(f, 20)
@@ -69,14 +70,7 @@ local function CreatePopup()
     elseif f.SetMinResize then
         f:SetMinResize(UI.Snap(360), UI.Snap(220))
     end
-    local grip = CreateFrame("Button", nil, f)
-    grip:SetSize(UI.Snap(16), UI.Snap(16))
-    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -UI.Snap(3), UI.Snap(3))
-    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
-    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
-    grip:SetScript("OnMouseDown", function() f:StartSizing("BOTTOMRIGHT") end)
-    grip:SetScript("OnMouseUp", function() f:StopMovingOrSizing() end)
+    local grip = UI.ResizeGrip(f)
     f.resizeGrip = grip
 
     local function Lines(text)

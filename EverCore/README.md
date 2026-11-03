@@ -250,6 +250,14 @@ Under **Appearance > Colors and surfaces**, palettes and accents apply across th
 **Surface opacity** adjusts shared Ever backgrounds from 35% to fully opaque
 without changing text or gameplay colors.
 
+EverUI follows a flat, minimal style: 2D surfaces, solid colors and 1-pixel borders,
+with no gloss or bevel by default. Depth comes from small cues only. **Soft shadows**
+(on by default) puts a faint three-step shadow outside floating windows, menus,
+bags, the meter and tooltips (`EverCore.Skin.Shadow`); docked bars and frames stay
+flush. Buttons lighten with an accent outline on hover and sink to the panel color
+while pressed, and resize grips are flat dots that light up in the accent. Solid
+is the default bar texture; Gloss, Bevel and Silk are opt-in.
+
 ### Layout page (global positioning)
 EverCore owns positioning for every Ever addon, whether the whole suite or a
 single module is installed. Module pages no longer carry their own Unlock,

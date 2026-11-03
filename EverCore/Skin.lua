@@ -44,7 +44,7 @@ local ROLE_COLORS = {
 }
 local defaults = {
     palette = "charcoal", accent = "amber", surfaceOpacity = 1,
-    accentColor = { 1, 0.75, 0.25 }, borderColor = { 0, 0, 0 },
+    accentColor = { 1, 0.75, 0.25 }, borderColor = { 0, 0, 0 }, shadows = true,
 }
 Skin.defaults = defaults
 local colors = EC.DeepCopy(palettes[defaults.palette])
@@ -223,6 +223,7 @@ function Skin:Apply(owner)
             if not ok then applied = false; geterrorhandler()(err) end
         end
     end
+    if not owner then self:RefreshShadows() end
     EC:Fire("EverCore_SkinChanged", settings.palette, settings.accent, opacity, owner)
     return applied
 end
@@ -282,6 +283,14 @@ function Skin:GetOptions()
             set = function(value) settings.surfaceOpacity = value end,
             apply = function() Skin:Apply() end,
         },
+        {
+            type = "toggle", key = "skin.shadows", label = "Soft shadows",
+            desc = "A subtle drop shadow under floating windows, menus, bags and tooltips, so they "
+                .. "read as layers above the game. Docked bars and frames stay flat.",
+            get = function() return settings.shadows ~= false end,
+            set = function(value) settings.shadows = value and true or false end,
+            apply = function() Skin:RefreshShadows() end,
+        },
     }
 end
 
@@ -333,6 +342,71 @@ function Skin.Flat(frame, bg, border, borderSize)
     return frame
 end
 
+-- Soft drop shadow for floating surfaces (windows, menus, tooltips). Three
+-- fading steps sit outside the frame's edges, so translucent surfaces stay clean.
+local SHADOW_STEPS = { 0.24, 0.12, 0.05 }
+local shadowFrames = setmetatable({}, { __mode = "k" })
+
+local function ShadowsEnabled()
+    if not EC.Database:Init() then return defaults.shadows end
+    return Skin:GetSettings().shadows ~= false
+end
+
+local function LayoutShadow(frame)
+    local step, drop = EC.Px(2, frame), EC.Px(1, frame)
+    for i, ring in ipairs(frame.EverShadow) do
+        local outer, inner = step * i, step * (i - 1)
+        local top, bottom, left, right = ring[1], ring[2], ring[3], ring[4]
+        top:ClearAllPoints(); bottom:ClearAllPoints(); left:ClearAllPoints(); right:ClearAllPoints()
+        top:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", -outer, inner - drop)
+        top:SetPoint("TOPRIGHT", frame, "TOPRIGHT", outer, outer - drop)
+        bottom:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", -outer, -inner - drop)
+        bottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", outer, -outer - drop)
+        left:SetPoint("TOPRIGHT", frame, "TOPLEFT", -inner, inner - drop)
+        left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", -outer, -inner - drop)
+        right:SetPoint("TOPLEFT", frame, "TOPRIGHT", inner, inner - drop)
+        right:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", outer, -inner - drop)
+    end
+end
+
+local function ShowShadow(frame)
+    local shown = shadowFrames[frame] and ShadowsEnabled()
+    for _, ring in ipairs(frame.EverShadow) do
+        for _, t in ipairs(ring) do t:SetShown(shown and true or false) end
+    end
+end
+
+function Skin.Shadow(frame)
+    if not frame.EverShadow then
+        frame.EverShadow = {}
+        for i, alpha in ipairs(SHADOW_STEPS) do
+            local ring = {}
+            for side = 1, 4 do
+                local t = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+                t:SetColorTexture(0, 0, 0, alpha)
+                snap(t)
+                ring[side] = t
+            end
+            frame.EverShadow[i] = ring
+        end
+        LayoutShadow(frame)
+    end
+    shadowFrames[frame] = true
+    ShowShadow(frame)
+    return frame
+end
+
+-- Hides or restores a frame's shadow, e.g. when a skin is removed.
+function Skin.SetShadowShown(frame, shown)
+    if not frame.EverShadow then return end
+    shadowFrames[frame] = shown and true or nil
+    ShowShadow(frame)
+end
+
+function Skin:RefreshShadows()
+    for frame in pairs(shadowFrames) do ShowShadow(frame) end
+end
+
 function Skin:RefreshGeometry()
     return EC:ApplyWhenSafe("EverCore:skinGeometry", function()
         for frame, entry in pairs(flatFrames) do
@@ -340,6 +414,7 @@ function Skin:RefreshGeometry()
             edges[1]:SetHeight(size); edges[2]:SetHeight(size)
             edges[3]:SetWidth(size); edges[4]:SetWidth(size)
         end
+        for frame in pairs(shadowFrames) do LayoutShadow(frame) end
     end)
 end
 

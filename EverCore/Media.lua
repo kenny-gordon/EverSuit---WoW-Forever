@@ -251,7 +251,8 @@ function M:GetOptions()
             type = "select",
             key = "media.texture",
             label = "Status bar texture",
-            desc = "Choose a shared status bar texture. Other LibSharedMedia providers add more choices.",
+            desc = "Choose a shared status bar texture. Solid (the default) keeps the flat EverUI look; "
+                .. "Gloss, Bevel and Silk add shading. Other LibSharedMedia providers add more choices.",
             values = function() return M:GetChoices("statusbar") end,
             get = function() return settings.texture end,
             set = function(value) settings.texture = value end,

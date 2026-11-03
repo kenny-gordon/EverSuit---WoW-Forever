@@ -27,7 +27,7 @@ geometry in combat.
 | Accent color picker | Have | **Custom accent color**, using the shared `color` option type (Blizzard color picker; right-click restores the default). |
 | Border style | Later | 1px solid is the design baseline. A "None" option is easy; double-line and glow need new skin primitives in `Skin.Flat`, which every module shares. |
 | Border color | Have | **Border color** (`skin.borderColor`, black by default) repaints the shared border role, including buff icon borders. Debuff, dispel and item-quality borders keep their gameplay colors. Overridable per module. |
-| Drop shadow / glow | Later | Needs a shadow texture in EverCore media and a pixel-perfect offset at every UI scale. |
+| Drop shadow / glow | Have | **Soft shadows** toggle: a three-step falloff drawn outside floating windows, menus, bags, the meter and tooltips (`Skin.Shadow`), built from solid textures so it stays pixel-snapped at every scale. Glow is left out to keep the flat style. |
 
 ## Typography
 

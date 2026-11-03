@@ -260,6 +260,7 @@ function EB:CreateWindow()
     f:RegisterForDrag("LeftButton")
 
     EC.Skin.Flat(f, WINDOW_BG, WINDOW_BORDER)
+    EC.Skin.Shadow(f)
 
     f:SetScript("OnDragStart", function(self)
         if InCombatLockdown() then
