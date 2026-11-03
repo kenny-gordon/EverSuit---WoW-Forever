@@ -484,6 +484,93 @@ function UI.Select(parent, label, width, values, get, set)
 end
 
 ---------------------------------------------------------------------------
+-- Color: label with a flat swatch that opens Blizzard's color picker.
+-- Colors are { r, g, b } arrays (0-1). Right-click restores the default.
+---------------------------------------------------------------------------
+local function OpenColorPicker(r, g, b, onChange, onCancel)
+    local picker = _G.ColorPickerFrame
+    if not picker then return false end
+    local function Current()
+        local nr, ng, nb = picker:GetColorRGB()
+        return nr, ng, nb
+    end
+    if picker.SetupColorPickerAndShow then
+        picker:SetupColorPickerAndShow({
+            r = r, g = g, b = b, hasOpacity = false,
+            swatchFunc = function() onChange(Current()) end,
+            cancelFunc = function(previous)
+                if previous then onCancel(previous.r, previous.g, previous.b) else onCancel(r, g, b) end
+            end,
+        })
+    else
+        picker.hasOpacity, picker.previousValues = false, {r, g, b}
+        picker.func = function() onChange(Current()) end
+        picker.cancelFunc = function() onCancel(r, g, b) end
+        picker:SetColorRGB(r, g, b)
+        picker:Hide()
+        picker:Show()
+    end
+    return true
+end
+UI.OpenColorPicker = OpenColorPicker
+
+function UI.ColorSwatch(parent, label, width, get, set, default)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetSize(S(width or 200), S(24))
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+
+    local swatch = CreateFrame("Frame", nil, row)
+    swatch:SetSize(S(28), S(16))
+    swatch:SetPoint("LEFT", row, "LEFT", 0, 0)
+    EC.Skin.Flat(swatch, C.control, C.border)
+    local fill = swatch:CreateTexture(nil, "ARTWORK")
+    fill:SetPoint("TOPLEFT", swatch, "TOPLEFT", S(2), -S(2))
+    fill:SetPoint("BOTTOMRIGHT", swatch, "BOTTOMRIGHT", -S(2), S(2))
+    row.swatch, row.fill = swatch, fill
+
+    row.text = UI.Text(row, label, LABEL)
+    row.text:SetPoint("LEFT", swatch, "RIGHT", S(8), 0)
+    row.text:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    row.text:SetWordWrap(true)
+
+    local function Color()
+        local c = get()
+        if type(c) ~= "table" then c = default or {1, 1, 1} end
+        return c[1] or 1, c[2] or 1, c[3] or 1
+    end
+    local function Store(r, g, b)
+        set({ r, g, b })
+        row:Refresh()
+    end
+    row.Refresh = function(self)
+        local r, g, b = Color()
+        fill:SetColorTexture(r, g, b, self:IsEnabled() and 1 or 0.35)
+        SetColor(self.text, self:IsEnabled() and C.text or C.muted)
+        self:SetHeight(math.max(S(24), self.text:GetStringHeight() + S(4)))
+    end
+    row:SetScript("OnClick", function(self, button)
+        if not self:IsEnabled() then return end
+        if button == "RightButton" then
+            if default then Store(default[1], default[2], default[3]) end
+            return
+        end
+        local r, g, b = Color()
+        OpenColorPicker(r, g, b, Store, Store)
+    end)
+    row:SetScript("OnEnter", function(self)
+        if self:IsEnabled() then EC.Skin.Flat(swatch, C.hover, C.accent) end
+    end)
+    row:SetScript("OnLeave", function() EC.Skin.Flat(swatch, C.control, C.border) end)
+    row:SetScript("OnEnable", row.Refresh)
+    row:SetScript("OnDisable", function(self)
+        EC.Skin.Flat(swatch, C.control, C.border)
+        self:Refresh()
+    end)
+    row:Refresh()
+    return row
+end
+
+---------------------------------------------------------------------------
 -- EditBox with an optional placeholder
 ---------------------------------------------------------------------------
 function UI.EditBox(parent, width, height, placeholder)

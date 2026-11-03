@@ -144,6 +144,8 @@ local function CreateWidget(parent, info, opt, colW, fullW)
             w = UI.Slider(parent, opt.label, colW, opt.min, opt.max, opt.step or 1, get, set)
         elseif t == "select" then
             w = UI.Select(parent, opt.label, colW, opt.values, get, set)
+        elseif t == "color" then
+            w = UI.ColorSwatch(parent, opt.label, colW, get, set, opt.default)
         end
         if w then
             if t == "select" then
@@ -154,7 +156,10 @@ local function CreateWidget(parent, info, opt, colW, fullW)
                 UI.Tooltip(w.button.prevButton, opt.label, body)
                 UI.Tooltip(w.button.nextButton, opt.label, body)
             else
-                UI.Tooltip(w.hoverTarget or w, opt.label, TooltipBody(opt))
+                local extra = t == "color" and function()
+                    return "Click to choose a color. Right-click restores the default."
+                end or nil
+                UI.Tooltip(w.hoverTarget or w, opt.label, TooltipBody(opt, extra))
             end
         end
     end

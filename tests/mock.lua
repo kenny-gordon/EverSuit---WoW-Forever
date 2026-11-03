@@ -668,6 +668,25 @@ function GameTooltip:ClearLines() self.lines = {} end
 function GameTooltip:SetOwner(owner) self.owner, self.lines = owner, {} end
 function GameTooltip:AddLine(text) self.lines[#self.lines + 1] = text end
 function GameTooltip:AddDoubleLine(left, right) self.lines[#self.lines + 1] = left .. "\t" .. right end
+-- Blizzard color picker (modern SetupColorPickerAndShow API). Tests drive it with __pickColor.
+ColorPickerFrame = CreateFrame("Frame", "ColorPickerFrame", UIParent)
+ColorPickerFrame:Hide()
+function ColorPickerFrame:SetupColorPickerAndShow(info)
+    self.info, self.r, self.g, self.b, self.a = info, info.r, info.g, info.b, info.opacity
+    self:Show()
+end
+function ColorPickerFrame:GetColorRGB() return self.r, self.g, self.b end
+function ColorPickerFrame:GetColorAlpha() return self.a end
+function __pickColor(r, g, b, cancel)
+    local info = ColorPickerFrame.info
+    if cancel then
+        info.cancelFunc({r = info.r, g = info.g, b = info.b, opacity = info.opacity})
+    else
+        ColorPickerFrame.r, ColorPickerFrame.g, ColorPickerFrame.b = r, g, b
+        info.swatchFunc()
+    end
+    ColorPickerFrame:Hide()
+end
 for _, name in ipairs({"PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "PartyFrame", "CompactPartyFrame",
     "CompactRaidFrameContainer", "CompactRaidFrameManager", "BossTargetFrameContainer",
     "PlayerCastingBarFrame", "BuffFrame", "DebuffFrame"}) do CreateFrame("Frame", name, UIParent) end

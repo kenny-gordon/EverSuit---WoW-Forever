@@ -192,6 +192,27 @@ local function AddOptions(group, options, info, context, pageKey)
                 name = function() return type(opt.text) == "function" and opt.text() or opt.text or "" end,
                 hidden = hidden,
             }
+        elseif opt.type == "color" then
+            local get, set = O.Accessors(info, opt)
+            local entry = {
+                type = "color", name = opt.label, order = i, hasAlpha = false,
+                desc = function() return Description(opt, info, section) end,
+                get = function()
+                    local c = get()
+                    if type(c) ~= "table" then c = opt.default or {1, 1, 1} end
+                    return c[1], c[2], c[3], 1
+                end,
+                set = function(_, r, g, b)
+                    if hidden() or optionDisabled() then return end
+                    Run(function() set({r, g, b}) end)
+                end,
+                disabled = optionDisabled,
+                hidden = hidden,
+            }
+            current.args[id] = entry
+            if #context.tokens > 0 then
+                AddResult(context, entry, info, category, opt.label, opt.key, Description(opt), baseHidden)
+            end
         elseif opt.type == "toggle" or opt.type == "range" or opt.type == "select" then
             local get, set = O.Accessors(info, opt)
             local entry = {
