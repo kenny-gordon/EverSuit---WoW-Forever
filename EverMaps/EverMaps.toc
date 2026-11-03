@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: EverMaps
-## Notes: Square, flat minimap for EverUI with zone text, coordinates, difficulty, ping names, click menus, an automatic clock and an addon button drawer.
+## Notes: Square minimap for EverUI: zone text, coordinates, difficulty, ping names, click menus, a clock and an addon button drawer.
 ## Author: Ken Gordon
 ## Version: 0.1.1
 ## Dependencies: EverCore

@@ -43,8 +43,8 @@ for (const addon of addons) {
   if (meta[addon].Version !== version) fail(`${addon} is ${meta[addon].Version}, EverCore is ${version}`);
 }
 
-// Development material stays out of player downloads.
-const shipped = addon => tracked.filter(file => file.startsWith(addon + '/') && !file.startsWith(addon + '/docs/'));
+// Development material lives in dev/, outside the addon folders, so it never ships.
+const shipped = addon => tracked.filter(file => file.startsWith(addon + '/'));
 
 const crcTable = new Uint32Array(256).map((_, n) => {
   let c = n;

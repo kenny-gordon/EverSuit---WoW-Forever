@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: EverTips
-## Notes: Flat dark tooltips with class, reaction and quality borders, target and ID lines for EverUI.
+## Notes: Flat tooltips for EverUI: class, reaction and quality borders, target and ID lines.
 ## Author: Ken Gordon
 ## Version: 0.1.1
 ## Dependencies: EverCore

@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: EverMeter
-## Notes: Flat damage, healing and threat meter for EverUI, built on the client damage meter.
+## Notes: Flat meter for EverUI: damage, healing and threat, built on the client damage meter.
 ## Author: Ken Gordon
 ## Version: 0.1.1
 ## Dependencies: EverCore

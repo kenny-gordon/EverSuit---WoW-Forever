@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: EverBars
-## Notes: Compact native action bars for EverUI with square icons, XP/reputation tracking, mouseover fading, short hotkeys and range/power tint.
+## Notes: Compact action bars for EverUI: square icons, XP and reputation bars, mouseover fading, short hotkeys and range/power tint.
 ## Author: Ken Gordon
 ## Version: 0.1.1
 ## Dependencies: EverCore

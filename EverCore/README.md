@@ -666,6 +666,8 @@ replacing it, and each one depends only on EverCore. Settings live under
   chat and Shift+wheel jumps to top or bottom.
 
 ### EverChat layout and features
+See [everchat-audit.md](../dev/docs/everchat-audit.md) for the research notes and source audit.
+
 Following ElvUI's left chat panel, the main chat window docks bottom-left
 (420x180 at 32,64, so the input box keeps the same margin from the bottom edge
 as the chat panel has from the left). When EverPanel sits at the bottom with
@@ -1154,8 +1156,8 @@ surface. Capabilities cover the whole surface, including its aura display.
 Optional `aliases = { "oldCommand" }` entries retain older command names.
 
 ## Development checks
-From the repository root, run `npm --prefix tests ci`, then
-`npm --prefix tests test`. Development dependencies are not loaded by WoW.
+From the repository root, run `npm --prefix dev/tests ci`, then
+`npm --prefix dev/tests test`. Development dependencies are not loaded by WoW.
 The runner parses all addon Lua as Lua 5.1, validates every TOC's `Version`
 (0.1.1, the same in every addon) and `IconTexture` metadata, and checks module combinations,
 load order, migrations, ownership, aura rendering, preview layouts, text formats,

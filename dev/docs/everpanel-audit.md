@@ -106,7 +106,7 @@ Use the existing test runner:
 ```powershell
 node dev\tests\run.js 'EverPanel functionality regressions' 'EverPanel full-suite regressions' 'EverPanel disabled login' 'EverPanel loaded after login'
 node dev\tests\run.js 'EverPanel standalone'
-npm --prefix tests test
+npm --prefix dev/tests test
 ```
 
 The runner parses addon Lua as Lua 5.1 before executing scenarios. New cases

@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: EverFrames
-## Notes: Flat, pixel-perfect player, target, focus, pet, party, raid and boss frames, plus player buffs and debuffs, for EverUI.
+## Notes: Flat unit frames for EverUI: player, target, focus, pet, party, raid and boss frames, plus player buffs and debuffs.
 ## Author: Ken Gordon
 ## Version: 0.1.1
 ## Dependencies: EverCore

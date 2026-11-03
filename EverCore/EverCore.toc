@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: EverCore
-## Notes: Shared engine for EverUI: database, media, pixel helpers, the Blizzard UI cleaner, and the EverUI settings window.
+## Notes: Shared engine for EverUI: profiles, layout, appearance, media, the Blizzard UI cleaner and the settings window.
 ## Author: Ken Gordon
 ## Version: 0.1.1
 ## OptionalDeps: LibSharedMedia-3.0

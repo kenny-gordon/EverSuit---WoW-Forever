@@ -92,19 +92,19 @@ severity ratings.
 
 ### Architecture after refactoring
 
-- [Shared.lua](Shared.lua): saved-variable defaults, reversible hiding helpers
+- [Shared.lua](../../EverChat/Shared.lua): saved-variable defaults, reversible hiding helpers
   and the chat message hook shared by the files below.
-- [Copy.lua](Copy.lua): copy/search popup and chat-copy window.
-- [Skin.lua](Skin.lua): chat frame, tab and edit box styling, fonts and
+- [Copy.lua](../../EverChat/Copy.lua): copy/search popup and chat-copy window.
+- [Skin.lua](../../EverChat/Skin.lua): chat frame, tab and edit box styling, fonts and
   shift-scroll.
-- [Buttons.lua](Buttons.lua): chat button visibility and sticky channels.
-- [Core.lua](Core.lua): options, native-frame lifecycle, apply/setup and
+- [Buttons.lua](../../EverChat/Buttons.lua): chat button visibility and sticky channels.
+- [Core.lua](../../EverChat/Core.lua): options, native-frame lifecycle, apply/setup and
   registration.
-- [Messages.lua](Messages.lua): shared token reader, URL/channel/keyword
+- [Messages.lua](../../EverChat/Messages.lua): shared token reader, URL/channel/keyword
   transforms, keyword cache, safe text checks and plain-text export.
-- [Extras.lua](Extras.lua): native class colours/fading, shared dock ownership,
+- [Extras.lua](../../EverChat/Extras.lua): native class colours/fading, shared dock ownership,
   and bounded per-character history preparation/record/replay.
-- [EverChat.toc](EverChat.toc): loads message/history helpers and the split
+- [EverChat.toc](../../EverChat/EverChat.toc): loads message/history helpers and the split
   feature files before Core registers setup, including when the addon loads
   after login.
   No new SavedVariables, dependency or schema migration is required.
@@ -117,14 +117,14 @@ changing the storage contract.
 
 ## Validation and remaining work
 
-Targeted scenarios in [the test runner](../dev/tests/run.js):
+Targeted scenarios in [the test runner](../tests/run.js):
 
 ```powershell
 node dev\tests\run.js "EverChat functionality regressions" "EverChat full-suite regressions" "EverChat GlassChat conflict" "EverChat loaded after login" "EverChat styled standalone" "Audit regressions" "Appearance surface integration" "UI polish"
 ```
 
 The runner validates addon sources as Lua 5.1 and executes with Fengari; this is
-not the game's Lua runtime. [Chat regressions](../dev/tests/chat.lua) exercise
+not the game's Lua runtime. [Chat regressions](../tests/chat.lua) exercise
 literal matching, opaque markup, exact copy/history limits, native opt-outs,
 new/forbidden windows, link delegation, conflict handling and failure reporting.
 Run the complete suite with `npm test --prefix tests` when the shared workspace

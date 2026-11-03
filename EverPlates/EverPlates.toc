@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: EverPlates
-## Notes: Flat nameplates with role-aware threat coloring and target emphasis for EverUI.
+## Notes: Flat nameplates for EverUI: role-aware threat colors, health gradient and target emphasis.
 ## Author: Ken Gordon
 ## Version: 0.1.1
 ## Dependencies: EverCore
