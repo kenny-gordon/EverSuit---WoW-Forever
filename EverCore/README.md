@@ -18,9 +18,18 @@ directly into `AddOns`.
 ### Development baseline
 EverUI stores settings in `EverUIDB` and uses the `EverUI > Action Bars` Masque
 group. Settings saved under earlier development names are not imported.
-Schema 8 is the 0.1.0 baseline: saved data from earlier development builds is
-loaded as-is (unknown keys are kept, missing ones take defaults) and is never
-upgraded. Future schema changes add migrations starting at schema 9.
+Schema 8 is the 0.1.0 baseline. Schema 9 applies the polished default layout
+once to every saved profile, including profiles used with standalone modules.
+It resets saved module positions, re-docks chat and player auras, places the
+information panel at the bottom and hides the minimap's day/night badge.
+Appearance, sizes and unrelated settings are preserved. Later moves and setting
+changes remain saved; this migration does not repeat.
+
+The default layout puts the minimap at the top-right with buffs/debuffs to its
+left; party/raid frames sit at the right and boss frames at the left. Player and
+target frames flank the centered action bars, with the player cast bar above
+them. Chat sits at the bottom-left with the meter above it; bags open at the
+bottom-right, clear of the bottom information panel.
 
 ## Commands
 | Command | What it does |
@@ -401,8 +410,8 @@ independently; no code or assets from those reference addons are bundled.
 ## EverBags
 EverBags is a one-window bag view in the style of
 [Bagnon](https://github.com/Jaliborc/BagBrother) and
-[AdiBags](https://github.com/AdiAddons/AdiBags). It opens near the top-left of
-the screen by default. A flat header holds the title, item search, a Sort button and Close.
+[AdiBags](https://github.com/AdiAddons/AdiBags). It opens near the bottom-right of
+the screen by default, above the information panel. A flat header holds the title, item search, a Sort button and Close.
 A footer shows the bag bar, free/total slots and your money.
 
 - **Always movable outside combat:** drag the title or window background;
@@ -582,7 +591,8 @@ replacing it, and each one depends only on EverCore. Settings live under
     hides while EverPanel's Time readout is on screen (it opens the calendar,
     stopwatch and alarms) and returns when that readout, the panel or EverPanel
     goes away, including when Blizzard_TimeManager loads late; Show and Hide
-    override it. WoW: Forever's day/night badge can be hidden too.
+    override it. WoW: Forever's day/night badge is hidden by default; its setting
+    can show it again.
     Blizzard's addon compartment (**Addon menu button**) is flat-skinned in the
     top-right corner, beside the drawer toggle, with an "Addons" tooltip; it can
     stay on the minimap (default), be hidden, or move **In the info panel** to
@@ -877,7 +887,7 @@ a diagnostic instead of invented data. `/ever probe` reports the relevant APIs.
 
 ### Space for EverPanel
 EverPanel now reserves its rendered height plus configurable padding at the
-selected screen edge. **Reserve space for the bar** is enabled by default in
+selected screen edge (bottom by default). **Reserve space for the bar** is enabled by default in
 `/ever panel options`. Top docking moves supported native top anchors (including
 buffs and minimap) down; bottom docking moves action bars/chat up. EverFrames
 and EverHeals retain independent anchors; stock EverFrames lift only if the

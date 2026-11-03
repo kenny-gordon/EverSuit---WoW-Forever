@@ -50,14 +50,15 @@ local legacy = {
     global = {EverTips = {fontSize = 17}, custom = {value = 42}},
     probe = {sessions = 4, extra = "retained"},
 }
-check(init(legacy), "pre-baseline database initializes without migrations")
-check(legacy.schema == DB.schema, "pre-baseline database is stamped with the baseline schema")
+check(init(legacy), "pre-baseline database initializes with post-baseline migrations")
+check(legacy.schema == DB.schema, "pre-baseline database is stamped with the current schema")
 check(DB.profile == "Custom" and DB.ace:GetCurrentProfile() == "Custom", "saved assignment selected")
 check(legacy.profileKeys["Player-TestRealm"] == "Custom"
     and legacy.profileKeys["Player - TestRealm"] == "Custom", "legacy and canonical keys retained")
 check(DB:CountUsers("Custom") == 1 and DB:CountUsers("Other") == 1, "key aliases count once")
-check(EC:GetModuleDB("EverHeals").grid.x == 245
-    and EC:GetModuleDB("EverFrames").frames.player.x == 10, "saved module settings load unchanged")
+check(EC:GetModuleDB("EverHeals").grid.x == nil
+    and EC:GetModuleDB("EverFrames").frames.player.x == nil,
+    "the one-time layout migration clears old positions for module defaults")
 check(DB.ace.profile.Retired.kept == true, "unknown module tables are left in place")
 check(legacy.profiles.Other.EverTips.enabled == false
     and legacy.profiles.Other.preserved.value == 72, "inactive profiles retained")
@@ -105,6 +106,16 @@ check(canonical.profiles.Old.sentinel == 1, "conflicting legacy profile data ret
 canonical.profileKeys["Other-TestRealm"], canonical.profileKeys["Other - TestRealm"] = "Old", "Canonical"
 check(DB:CountUsers("Old") == 0 and DB:CountUsers("Canonical") == 2,
     "canonical assignments win in counts even with conflicting legacy aliases")
+
+local polished = {
+    schema = 9, profiles = {Default = {
+        EverFrames = {frames = {player = {point = "CENTER", x = -315, y = 225}}},
+        EverPanel = {position = "TOP"}, EverMaps = {hideDiel = false},
+    }},
+}
+check(init(polished) and EC:GetModuleDB("EverFrames").frames.player.x == -315
+    and EC:GetModuleDB("EverPanel").position == "TOP" and EC:GetModuleDB("EverMaps").hideDiel == false,
+    "a later reload at schema 9 preserves new moves and visibility choices")
 
 for _, saved in ipairs({false, "invalid", 42}) do
     check(not init(saved) and type(DB.error) == "string" and DB.error:find(type(saved), 1, true),

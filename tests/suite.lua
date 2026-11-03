@@ -269,6 +269,7 @@ if EverPanel then
     check(__bagToggles == toggles + 1, "panel bag click works independently")
     local chatBefore = select(5, ChatFrame1:GetPoint())
     local meterBefore = EverMeterWindow and select(5, EverMeterWindow:GetPoint())
+    local previousBottom = EC.Layout.bottom
     panel.db.position = "BOTTOM"
     panel:Apply()
     check(panel.frame.points.BOTTOMLEFT and panel.frame.points.BOTTOMRIGHT, "panel can dock at bottom")
@@ -276,10 +277,12 @@ if EverPanel then
     local lift = EC.Layout.bottom
     check(lift > 0 and EC.Layout.top == 0, "bottom panel reserves space at the bottom edge")
     if EverChat and EverChat.docked then
-        check(select(5, ChatFrame1:GetPoint()) == chatBefore + lift, "bottom panel lifts the docked chat")
+        check(select(5, ChatFrame1:GetPoint()) == chatBefore + lift - previousBottom,
+            "bottom panel applies its chat inset once")
     end
     if meterBefore then
-        check(select(5, EverMeterWindow:GetPoint()) >= meterBefore + lift - 0.01, "bottom panel lifts the meter")
+        check(select(5, EverMeterWindow:GetPoint()) >= meterBefore + lift - previousBottom - 0.01,
+            "bottom panel applies its meter inset once")
     end
     panel.db.clock = false
     panel:Apply()

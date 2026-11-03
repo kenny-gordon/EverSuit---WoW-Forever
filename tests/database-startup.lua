@@ -14,7 +14,7 @@ local function unchanged()
 end
 check(EC.databaseReady == false and not DB.ready and not EC.loggedIn, "unsafe database disables suite startup")
 check(type(DB.error) == "string" and DB.error:find("EverUIDB", 1, true)
-    and DB.error:find("99") and DB.error:find("8"),
+    and DB.error:find("99") and DB.error:find(tostring(DB.schema), 1, true),
     "future schema diagnostic identifies the database and supported versions")
 check(#__errors == 0, "full module TOC load completes without cascading getter errors")
 check(unchanged(), "startup leaves future schema untouched")

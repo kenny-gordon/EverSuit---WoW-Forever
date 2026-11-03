@@ -20,6 +20,7 @@ function Minimap:GetZoom() return self.zoom end
 function Minimap:SetZoom(z) self.zoom = z end
 function Minimap:GetZoomLevels() return 6 end
 MinimapCluster = MinimapCluster or CreateFrame("Frame", "MinimapCluster", UIParent)
+MinimapCluster.DielFrame = CreateFrame("Frame", nil, MinimapCluster)
 MinimapCluster.ZoneTextButton = CreateFrame("Button", nil, MinimapCluster)
 MinimapZoomIn = CreateFrame("Button", "MinimapZoomIn", Minimap)
 MinimapZoomOut = CreateFrame("Button", "MinimapZoomOut", Minimap)

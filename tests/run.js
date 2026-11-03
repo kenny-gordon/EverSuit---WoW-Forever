@@ -82,6 +82,30 @@ const scenarios = [
     ` },
   { name: 'Mover lifecycle', addons, ui: true, only: ['movers.lua'] },
   { name: 'EverFrames player auras', addons, ui: true, only: ['player-auras.lua'] },
+  { name: 'Screenshot layout defaults', addons, ui: true, only: ['default-layout.lua'], setup: 'EverUIDB = nil' },
+  { name: 'Screenshot layout migration', addons, ui: true, only: ['default-layout.lua'], setup: `
+      local function profile()
+          return {
+              EverPanel = {position = "TOP", fontSize = 13},
+              EverMaps = {managePosition = false, hideDiel = false,
+                  position = {point = "CENTER", x = 10, y = 20}},
+              EverBags = {point = "CENTER", x = 10, y = 20, perRow = 8},
+              EverFrames = {
+                  frames = {player = {point = "CENTER", x = 10, y = 20, width = 333}},
+                  boss = {point = "CENTER", x = 10, y = 20},
+                  playerAuras = {buffs = {docked = false, point = "CENTER", x = 10, y = 20}},
+              },
+              EverHeals = {grid = {point = "CENTER", x = 10, y = 20, fontSize = 12}},
+              EverChat = {dock = false, padding = 6, layout = {point = "CENTER", x = 10, y = 20}},
+              EverMeter = {point = "CENTER", x = 10, y = 20, mode = "healing"},
+              EverBars = {cleanLayout = false, bottomOffset = 100, buttonSize = 34,
+                  position = {point = "CENTER", x = 10, y = 20}},
+              custom = {kept = true},
+          }
+      end
+      EverUIDB = {schema = 8, profiles = {Default = profile(), Inactive = profile()}}
+      __layoutMigrated = true
+    ` },
   { name: 'Missing player aura container API', addons: ['EverCore', 'EverFrames'], only: ['suite.lua'],
     setup: 'C_AuraContainerUtil = nil' },
   { name: 'Full suite', addons },

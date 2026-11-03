@@ -5,13 +5,69 @@ local ADDON, EC = ...
 local DB = {}
 EC.Database = DB
 
--- Schema 8 is the 0.1.0 development baseline. Earlier development schemas are
--- not upgraded: unknown keys are kept and missing ones take module defaults.
-local SCHEMA = 8
+-- Schema 8 is the development baseline; later migrations apply to every profile.
+local SCHEMA = 9
 DB.schema = SCHEMA
 
 -- Add migrations for changes after the baseline: [n] = function(db, context) ... end
-local migrations = {}
+local function ClearPosition(cfg)
+    if type(cfg) ~= "table" then return end
+    cfg.point, cfg.relPoint, cfg.x, cfg.y = nil, nil, nil, nil
+end
+
+local migrations = {
+    [9] = function(db)
+        local updated = 0
+        for _, profile in pairs(db.profiles) do
+            if type(profile) == "table" then
+                local frames = profile.EverFrames
+                if type(frames) == "table" then
+                    if type(frames.frames) == "table" then
+                        for _, unit in ipairs({"player", "target", "targettarget", "pet", "focus", "focustarget"}) do
+                            ClearPosition(frames.frames[unit])
+                        end
+                    end
+                    for _, key in ipairs({"party", "raid", "boss", "castbar"}) do ClearPosition(frames[key]) end
+                    if type(frames.playerAuras) == "table" then
+                        for _, key in ipairs({"buffs", "debuffs"}) do
+                            local cfg = frames.playerAuras[key]
+                            ClearPosition(cfg)
+                            if type(cfg) == "table" then cfg.docked = true end
+                        end
+                    end
+                end
+                local heals = profile.EverHeals
+                if type(heals) == "table" then
+                    ClearPosition(heals.partyGrid)
+                    ClearPosition(heals.grid)
+                end
+                ClearPosition(profile.EverBags)
+                ClearPosition(profile.EverMeter)
+                local chat = profile.EverChat
+                if type(chat) == "table" then
+                    ClearPosition(chat.layout)
+                    chat.dock = true
+                end
+                local bars = profile.EverBars
+                if type(bars) == "table" then
+                    bars.position, bars.barPositions, bars.bottomOffset = nil, nil, nil
+                    bars.cleanLayout = true
+                end
+                local maps = profile.EverMaps
+                if type(maps) == "table" then
+                    maps.position, maps.hideDiel = nil, nil
+                    maps.managePosition = true
+                end
+                local panel = profile.EverPanel
+                if type(panel) == "table" then panel.position = nil end
+                updated = updated + 1
+            end
+        end
+        if updated > 0 then
+            EC:Print("Updated saved profiles to the default EverUI layout. Appearance and other settings were preserved.")
+        end
+    end,
+}
 
 local function Fail(message)
     DB.error, EC.databaseError = message, message

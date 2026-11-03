@@ -16,6 +16,7 @@ _G.EverMaps = EM
 EM.defaults = {
     enabled = true,
     managePosition = true,
+    position = { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -24, y = -24 },
     square = true,
     customSize = nil,      -- nil until NormalizeSize derives it from a legacy size
     size = 0,              -- legacy: 0 kept the client size
@@ -36,7 +37,7 @@ EM.defaults = {
     clickActions = true,
     hideTracking = true,
     hideCalendar = true,
-    hideDiel = false,
+    hideDiel = true,
     clockMode = "auto",    -- auto hides it while EverPanel shows the time
     addonButton = "show",  -- show / hide / panel (EverPanel's Addons readout)
     flatMail = true,

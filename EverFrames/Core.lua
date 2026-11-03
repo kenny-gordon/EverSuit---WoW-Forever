@@ -17,9 +17,8 @@ local defaults = {
     },
     party = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,  width = 170, height = 40, powerHeight = 3, spacing = 2, fontSize = 11 },
     raid  = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,  width = 96,  height = 38, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 10 },
-    -- x clears Blizzard's raid-manager slide-out (about 222 units wide when expanded);
-    -- y = 0 centres the stack on the same line as the right-side party/raid frames.
-    boss  = { point = "LEFT",  relPoint = "LEFT",  x = 250, y = 0,   width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
+    -- Bosses sit on the left edge, level with the right-side party/raid frames.
+    boss  = { point = "LEFT",  relPoint = "LEFT",  x = 32, y = 0,   width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
     -- ElvUI-style standalone player cast bar above the action bar block.
     castbar = { enabled = true, point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 440, width = 220, height = 18,
                 showIcon = true, showTime = true },
@@ -28,7 +27,7 @@ local defaults = {
     -- Blizzard's class resources (combo points, runes, holy power, chi,
     -- essence, soul shards, arcane charges) and totems follow the Ever player frame.
     classResources = { enabled = true, position = "above" },
-    -- Player buffs/debuffs (PlayerAuras.lua) left of the minimap; TOP anchors clear EverPanel's top bar.
+    -- Player buffs/debuffs (PlayerAuras.lua) dock to the left of the minimap.
     -- Two stacked boxes beside the minimap: by default each is as wide as the minimap and
     -- together they are as tall as it; width/height are the size when matching is off.
     playerAuras = { enabled = true, matchMinimap = true, width = 150, height = 72, spacing = 6, perRow = 7, growth = "left", sort = "time",

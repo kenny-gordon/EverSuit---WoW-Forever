@@ -291,8 +291,10 @@ if EP.broker then
     customTooltip.SetOwner = false
     enter("ldb:PanelContracts")
     local point, relative, relativePoint = customTooltip:GetPoint()
-    check(point == "TOP" and relative == EP.widgets["ldb:PanelContracts"] and relativePoint == "BOTTOM",
-        "non-GameTooltip feed frames anchor below a top bar")
+    local top = EP.active.position == "TOP"
+    check(point == (top and "TOP" or "BOTTOM") and relative == EP.widgets["ldb:PanelContracts"]
+        and relativePoint == (top and "BOTTOM" or "TOP"),
+        "non-GameTooltip feed frames anchor towards the screen interior")
     EP.db.enabled = false
     EP:Apply()
     check(not customTooltip:IsShown(), "hiding bar closes a custom broker tooltip")
