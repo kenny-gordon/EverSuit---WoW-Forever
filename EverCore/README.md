@@ -1203,5 +1203,7 @@ EverCore) into `dev\dist\`. See the [release checklist](../dev/docs/release.md).
   Library sources are included under `libs`; the LGPL text is reproduced from
   the [SPDX license catalogue](https://github.com/spdx/license-list-data/blob/main/text/LGPL-2.1-only.txt).
 - `/ever probe` lists which Cleaner frame names exist on the current client; absent alternatives are skipped.
-- No license has been chosen yet for Ever's own code; the third-party notices
-  above do not license the suite as a whole.
+- EverUI's original code is under the [EverUI Custom License](../LICENSE.txt).
+  It permits private use and modification; public distribution is limited to
+  GitHub, and addon names and folders must remain unchanged. Third-party
+  libraries and resources are excluded and retain their own licenses.

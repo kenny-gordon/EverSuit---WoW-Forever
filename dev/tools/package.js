@@ -19,6 +19,7 @@ function fail(message) {
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
   .split('\0').filter(Boolean);
 const trackedSet = new Set(tracked);
+if (!trackedSet.has('LICENSE.txt')) fail('LICENSE.txt is missing; every release archive must include the EverUI license');
 const addons = [...new Set(tracked.map(file => file.split('/')[0]))]
   .filter(name => /^Ever[A-Z]\w*$/.test(name) && trackedSet.has(`${name}/${name}.toc`)).sort();
 if (!addons.includes('EverCore')) fail('EverCore is missing');
@@ -63,9 +64,9 @@ function writeZip(target, files) {
   const parts = [], central = [];
   let offset = 0;
   for (const file of files) {
-    const data = fs.readFileSync(path.join(root, ...file.split('/')));
+    const data = fs.readFileSync(path.join(root, ...file.source.split('/')));
     const packed = zlib.deflateRawSync(data, { level: 9 });
-    const name = Buffer.from(file, 'utf8');
+    const name = Buffer.from(file.name, 'utf8');
     const crc = crc32(data);
     const header = Buffer.alloc(30);
     header.writeUInt32LE(0x04034b50, 0); header.writeUInt16LE(20, 4); header.writeUInt16LE(0x0800, 6);
@@ -94,7 +95,9 @@ for (const addon of addons) {
 }
 if (!checkOnly) fs.mkdirSync(dist, { recursive: true });
 for (const build of builds) {
-  const files = build.addons.flatMap(shipped).sort();
+  const files = build.addons.flatMap(shipped).map(file => ({ source: file, name: file }));
+  files.push({ source: 'LICENSE.txt', name: 'EverCore/LICENSE.txt' });
+  files.sort((a, b) => a.name.localeCompare(b.name));
   if (!checkOnly) writeZip(path.join(dist, build.name + '.zip'), files);
   console.log(`${checkOnly ? 'checked' : 'built'} ${build.name}.zip: ${build.addons.join(', ')} (${files.length} files)`);
 }
