@@ -417,8 +417,9 @@ local function SizeOptions(list, label, path, d, extra)
         list[#list + 1] = { type = "text", hidden = function() return Owns(extra.capability) end,
             text = function()
                 local owner = EC:GetProvider(extra.capability)
-                return label .. " frames and their auras are handled by " .. (owner and owner.name or "Blizzard")
-                    .. ", so their settings live there. Disable that module to use EverFrames for them."
+                local who = owner and (EC:GetModuleTitle(owner) .. " (" .. owner.name .. ")") or "Blizzard"
+                return label .. " frames and their auras are handled by " .. who
+                    .. ", so their settings live there. Disable that module to use Unit frames for them."
             end }
     end
     list[#list + 1] = { type = "subheader", label = "Size and colors", hidden = hidden }
@@ -497,6 +498,7 @@ end
 EC:RegisterModule("EverFrames", {
     minCoreApi = 1,
     title    = "Unit frames",
+    category = "Frames",
     setup    = Setup,
     secure   = true,
     conflicts = { "ElvUI", "ShadowedUnitFrames", "PitBull4", "ZPerl" },

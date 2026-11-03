@@ -38,8 +38,9 @@ The flat house style used by Ever frames and the EverUI settings window.
   resizable from the corner grip, `Esc` closes. Size and position are saved and
   clamped to the screen.
 - Sidebar: persistent search box, then **Setup** (Profiles,
-  Layout, Appearance), **Modules** (each installed addon by name and icon, alphabetical; paused or
-  loading addons say so) and **Tools** (Advanced tools).
+  Layout, Appearance), the installed modules grouped as **Frames**, **Combat** and
+  **Interface** (each by name and icon, in declared order; paused or loading addons
+  say so) and **Tools** (Advanced tools).
 - Pages: a category column for module pages with several categories, labelled
   subgroups, common settings first and advanced settings behind **Show advanced
   settings**. Disabled controls explain why. Narrow windows use one column

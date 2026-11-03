@@ -31,7 +31,8 @@ end
 
 EC:RegisterModule("EverMaps", {
     minCoreApi = 1,
-    title    = "Minimap and map",
+    title    = "Minimap",
+    category = "Interface",
     setup    = EM.Setup,
     secure   = true,
     conflicts = { "ElvUI", "SexyMap", "BasicMinimap", "Chinchilla" },
@@ -39,7 +40,7 @@ EC:RegisterModule("EverMaps", {
     aliases  = { "map", "minimap" },
     shortcut = "/emap",
     desc     = "Square, flat minimap with tidy addon buttons.",
-    order    = 70,
+    order    = 60,
     isReady  = function() return EM.ready == true end,
     notReady = "Not ready.",
     db       = function() return EM.db end,

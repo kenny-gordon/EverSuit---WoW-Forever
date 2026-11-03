@@ -44,19 +44,30 @@ check(widgetFor(O.currentPage, "Bags") and widgetFor(O.currentPage, "Unit frames
     "Appearance lists each module's appearance source")
 check(O.nav.EverBags.text:GetText() == "Bags" and O.nav.EverFrames.text:GetText() == "Unit frames",
     "modules use friendly names in navigation")
-local previousTitle, ordered = "", true
+local previousRank, previousOrder, ordered = 0, -math.huge, true
+local categoryRank = {}
+for i, name in ipairs(O.MODULE_CATEGORIES) do categoryRank[name] = i end
 for _, info in ipairs(O.SortedModules()) do
-    local title = EC:GetModuleTitle(info)
-    ordered = ordered and previousTitle < title
-    previousTitle = title
+    local rank = categoryRank[O.ModuleCategory(info)] or (#O.MODULE_CATEGORIES + 1)
+    local order = info.order or 100
+    if rank ~= previousRank then previousOrder = -math.huge end
+    ordered = ordered and rank >= previousRank and order >= previousOrder
+    previousRank, previousOrder = rank, order
 end
 local _, _, _, _, actionY = O.nav.EverBars:GetPoint()
 local _, _, _, _, unitY = O.nav.EverFrames:GetPoint()
-check(ordered and actionY > unitY, "modules are listed alphabetically")
+local _, _, _, _, groupY = O.nav.EverHeals:GetPoint()
+local _, _, _, _, platesY = O.nav.EverPlates:GetPoint()
+check(ordered and unitY > groupY and groupY > platesY and platesY > actionY,
+    "modules are grouped by category, related frames listed together")
+check(O.nav.EverHeals.text:GetText() == "Group frames", "party/raid grids are named alongside Unit frames")
 check(O.nav.EverBags.icon.texture == EC:GetModuleIcon("EverBags"), "module names keep their icons")
 local groups = {}
-for _, label in ipairs(O.navGroups) do groups[#groups + 1] = label:GetText() end
-check(table.concat(groups, ",") == "SETUP,MODULES,TOOLS", "navigation separates setup, modules and tools")
+for _, label in ipairs(O.navGroups) do
+    if label:IsShown() then groups[#groups + 1] = label:GetText() end
+end
+check(table.concat(groups, ",") == "SETUP,FRAMES,COMBAT,INTERFACE,TOOLS",
+    "navigation separates setup, module categories and tools")
 local _, _, _, _, layoutY = O.nav.Layout:GetPoint()
 local _, _, _, _, advancedY = O.nav.Advanced:GetPoint()
 local _, _, _, _, bagsY = O.nav.EverBags:GetPoint()

@@ -369,9 +369,14 @@ function O:BuildNav()
         { key = PROFILES, icon = PROFILE_ICON },
         { key = LAYOUT, icon = "Interface\\Icons\\INV_Misc_Map_01" },
         { key = GENERAL, icon = EC:GetModuleIcon(ADDON) },
-        { group = "Modules" },
     }
+    local category
     for _, info in ipairs(O.SortedModules()) do
+        local nextCategory = O.ModuleCategory(info)
+        if nextCategory ~= category then
+            category = nextCategory
+            entries[#entries + 1] = { group = category }
+        end
         entries[#entries + 1] = { key = info.name, info = info, icon = EC:GetModuleIcon(info) }
     end
     entries[#entries + 1] = { group = "Tools" }
@@ -389,7 +394,8 @@ function O:BuildNav()
             end
             g:SetText(e.group:upper())
             g:ClearAllPoints()
-            g:SetPoint("TOPLEFT", self.sidebar, "TOPLEFT", S(14), -(y + S(10)))
+            g:SetPoint("TOPLEFT", self.sidebar, "TOPLEFT", S(14), -(y + S(8)))
+            g:Show()
             y = y + S(GROUP_H)
         else
             local b = self.nav[e.key]
@@ -433,6 +439,8 @@ function O:BuildNav()
             y = y + S(NAV_H)
         end
     end
+    -- Group labels are reused across rebuilds; hide any left over from a longer list.
+    for i = groups + 1, #self.navGroups do self.navGroups[i]:Hide() end
     self:UpdateNav()
 end
 

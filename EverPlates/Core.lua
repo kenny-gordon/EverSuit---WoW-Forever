@@ -168,6 +168,7 @@ local roleValues = {
 EC:RegisterModule("EverPlates", {
     minCoreApi = 1,
     title    = "Nameplates",
+    category = "Frames",
     setup    = Setup,
     secure   = true,
     conflicts = { "ElvUI", "Plater", "Kui_Nameplates", "TidyPlates_ThreatPlates", "Platynator" },

@@ -374,9 +374,10 @@ end
 EC:RegisterModule("EverPanel", {
     minCoreApi = 1,
     title    = "Info panel",
+    category = "Interface",
     setup = Setup,
     conflicts = { "ElvUI", "Titan", "ChocolateBar" },
-    command = "panel", shortcut = "/evp", order = 60,
+    command = "panel", shortcut = "/evp", order = 70,
     desc = "Titan Panel / ElvUI-style information bar: zone, friends, guild, gold, bags, durability, performance, time and other addons' data feeds.",
     db = function() return EP.db end,
     isReady = function() return EP.frame ~= nil end,

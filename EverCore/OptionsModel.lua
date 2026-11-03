@@ -32,9 +32,9 @@ local S = UI.Snap
 local O = {}
 EC.Options = O
 
-local DEFAULT_W, DEFAULT_H, MIN_W, MIN_H = 980, 660, 800, 580
+local DEFAULT_W, DEFAULT_H, MIN_W, MIN_H = 980, 660, 800, 620
 local TITLE_H, FOOTER_H, SIDEBAR_W, SCROLLBAR_W, CATEGORY_W = 36, 40, 200, 14, 176
-local PAD, ROW_GAP, COL_GAP, NAV_H, GROUP_H = 22, 12, 28, 28, 26
+local PAD, ROW_GAP, COL_GAP, NAV_H, GROUP_H = 22, 12, 28, 28, 22
 local GENERAL, LAYOUT, PROFILES, ADVANCED, SEARCH = "General", "Layout", "Profiles", "Advanced", "Search"
 local SEARCH_H, SEARCH_LIMIT = 26, 60
 local TEXT = UI.LABEL_SIZE
@@ -77,10 +77,29 @@ end
 O.pages = {}
 O.nav = {}
 
--- Installed modules in the order users see them: alphabetical by their display title.
+-- Sidebar groups for modules, in display order. Modules declare `category`; anything
+-- else (third-party or older modules) is listed last under "Modules".
+local MODULE_CATEGORIES = { "Frames", "Combat", "Interface" }
+local OTHER_CATEGORY = "Modules"
+local CATEGORY_RANK = {}
+for i, name in ipairs(MODULE_CATEGORIES) do CATEGORY_RANK[name] = i end
+O.MODULE_CATEGORIES, O.OTHER_CATEGORY = MODULE_CATEGORIES, OTHER_CATEGORY
+
+function O.ModuleCategory(info)
+    local category = info and info.category
+    return CATEGORY_RANK[category] and category or OTHER_CATEGORY
+end
+
+-- Installed modules in the order users see them: by category, then the module's
+-- declared `order` (related modules sit together), then display title.
 function O.SortedModules()
     local list = EC:GetModules()
+    local function rank(info) return CATEGORY_RANK[O.ModuleCategory(info)] or (#MODULE_CATEGORIES + 1) end
     table.sort(list, function(a, b)
+        local ra, rb = rank(a), rank(b)
+        if ra ~= rb then return ra < rb end
+        local oa, ob = tonumber(a.order) or 100, tonumber(b.order) or 100
+        if oa ~= ob then return oa < ob end
         local x, y = EC:GetModuleTitle(a), EC:GetModuleTitle(b)
         if x ~= y then return x < y end
         return a.name < b.name

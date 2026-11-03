@@ -211,13 +211,14 @@ for _, mode in ipairs(EM:AvailableModes()) do modeValues[#modeValues + 1] = { va
 
 EC:RegisterModule("EverMeter", {
     minCoreApi = 1,
-    title    = "Damage meter",
+    title    = "Combat meter",
+    category = "Combat",
     setup    = Setup,
     conflicts = { "Details", "Skada", "Recount" },
     command  = "meter",
     shortcut = "/emeter",
     desc     = "Flat damage, healing and threat meter built on the client's damage meter.",
-    order    = 65,
+    order    = 50,
     isReady  = function() return EM.ready == true end,
     notReady = "Not ready.",
     db       = function() return EM.db end,

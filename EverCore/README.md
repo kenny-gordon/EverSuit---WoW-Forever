@@ -60,9 +60,12 @@ EverUI window.
 ## Settings window
 
 EverUI uses a flat, opaque settings window. Its sidebar is grouped into
-**Setup** (Profiles, Layout, Appearance), **Modules** (one entry per
-installed addon, sorted alphabetically, with its name and TOC `IconTexture`)
-and **Tools** (Advanced tools).
+**Setup** (Profiles, Layout, Appearance), then the installed modules by
+category — **Frames** (Unit frames, Group frames, Nameplates), **Combat**
+(Action bars, Combat meter) and **Interface** (Minimap, Info panel, Chat,
+Bags, Tooltips) — each shown with its TOC `IconTexture` and ordered by the
+module's declared `order`, and finally **Tools** (Advanced tools). Modules
+without a known `category` are listed under **Modules**.
 
 The window opens on Profiles. The Setup pages are:
 

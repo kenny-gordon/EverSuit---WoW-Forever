@@ -365,8 +365,9 @@ local function GridOptions(list, label, path, d, maxPerColumn)
     list[#list + 1] = { type = "text", hidden = function() return Owns(capability) end,
         text = function()
             local owner = EC:GetProvider(capability)
-            return label .. " and its auras are handled by " .. (owner and owner.name or "Blizzard")
-                .. ", so its settings live there. Disable that module to use EverHeals for it."
+            local who = owner and (EC:GetModuleTitle(owner) .. " (" .. owner.name .. ")") or "Blizzard"
+            return label .. " and its auras are handled by " .. who
+                .. ", so its settings live there. Disable that module to use Group frames for it."
         end }
     list[#list + 1] = { type = "subheader", label = "Layout and size", hidden = hidden }
     local scope = path == "grid" and "Raid" or "Party"
@@ -427,14 +428,15 @@ end
 
 EC:RegisterModule("EverHeals", {
     minCoreApi = 1,
-    title    = "Healer frames",
+    title    = "Group frames",
+    category = "Frames",
     setup    = Setup,
     secure   = true,
     conflicts = { "ElvUI", "Grid2", "VuhDo", "Cell", "HealBot" },
     command  = "heals",
     aliases  = { "heal" },
     shortcut = "/eh",
-    desc     = "Party and raid grids with click-casting.",
+    desc     = "Party and raid grids with click-casting, dispel and aggro highlights.",
     order    = 20,
     provides = { partyFrames = 100, raidFrames = 100 },
     isReady  = function() return EH.ready end,

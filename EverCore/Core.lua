@@ -153,7 +153,8 @@ end)
 --     aliases  = { "oldname" },     -- additional /ever command names
 --     provides = { partyFrames = 10, raidFrames = 10 }, -- higher weight owns the feature
 --     desc     = "...",             -- one line, shown in help and options
---     order    = 10,                -- sidebar / help order
+--     category = "Frames",          -- sidebar group: "Frames", "Combat" or "Interface"
+--     order    = 10,                -- sidebar order within the category / help order
 --     isReady  = function() return EF.ready end,
 --     notReady = "Not ready yet (are you in combat?).",
 --     db       = function() return EF.db end,  -- root for option keys

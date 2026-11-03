@@ -49,6 +49,7 @@ local function Apply() ECh:Apply() end
 EC:RegisterModule("EverChat", {
     minCoreApi = 1,
     title    = "Chat",
+    category = "Interface",
     setup    = Setup,
     conflicts = { "ElvUI", "Prat-3.0", "Chatter", "Glass", "GlassChat" },
     command  = "chat",
