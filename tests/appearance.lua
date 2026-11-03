@@ -19,12 +19,34 @@ for _, info in ipairs(EC:GetModules()) do
     check(not A:GetSettings(info.name).overrideSuite, info.name .. " inherits by default")
     check(EC:GetModuleVisual(info.name, "font") == baselineMedia.font, info.name .. " inherits font")
 end
+
+-- Bundled media (step 3.2) is offered everywhere through LibSharedMedia.
+do
+    local lsm = LibStub("LibSharedMedia-3.0")
+    local function offered(mediaType, name)
+        for _, choice in ipairs(EC.Media:GetChoices(mediaType)) do
+            if choice.value == name then return true end
+        end
+    end
+    for _, name in ipairs({"Lato", "Fira Sans", "PT Sans Narrow", "Barlow Condensed", "Titillium Web",
+            "Bebas Neue", "Silkscreen"}) do
+        check(offered("font", name) and lsm:Fetch("font", name, true) == EC.Media.font[name],
+            name .. " font is bundled, registered and selectable")
+    end
+    for _, name in ipairs({"Ever Smooth", "Ever Gloss", "Ever Silk", "Ever Bevel", "Ever Brushed"}) do
+        check(offered("statusbar", name) and lsm:Fetch("statusbar", name, true) == EC.Media.texture[name],
+            name .. " texture is bundled, registered and selectable")
+    end
+end
 A:SetOverride("EverFrames", true)
 check(EC:GetModuleVisual("EverFrames", "palette") == baselineSkin.palette,
     "first override starts with effective suite appearance")
 check(A:Set("EverFrames", "palette", "midnight"), "valid module palette accepted")
 check(A:Set("EverFrames", "accent", "violet"), "valid module accent accepted")
 check(A:Set("EverFrames", "font", "Blizzard Arial Narrow"), "valid module font accepted")
+check(A:Set("EverFrames", "texture", "Ever Silk"), "bundled texture accepted for a module")
+check(EverFrames.frames.player.health:GetStatusBarTexture():GetTexture() == EC.Media.texture["Ever Silk"],
+    "bundled texture repaints existing bars")
 check(A:Set("EverFrames", "texture", "Fine Dots"), "valid module texture accepted")
 check(A:Set("EverFrames", "surfaceOpacity", 0.5), "valid module opacity accepted")
 local player = EverFrames.frames.player

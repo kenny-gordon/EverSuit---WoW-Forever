@@ -208,9 +208,14 @@ and suite-wide font/texture choices are reconfigured in place. Optional surfaces
 are created on first use and reused on subsequent changes.
 
 EverCore's **Appearance** page
-includes Inter and Blizzard's built-in fonts, several
+includes bundled open-licence fonts (Inter, Lato, Fira Sans, PT Sans Narrow,
+Barlow Condensed, Titillium Web, Bebas Neue and the Silkscreen pixel font),
+Blizzard's built-in fonts, EverCore's own bar textures (Ever Smooth, Gloss,
+Silk, Bevel and Brushed, plus Fine Dots and Fine Stripes), several
 Blizzard status-bar textures, and LibSharedMedia choices from any installed
-provider. The selected
+provider (SharedMedia packs, ElvUI and similar). Bebas Neue is capitals-only and
+Silkscreen looks sharpest at sizes in multiples of 8; the bundled fonts cover
+Latin scripts, so pick a Blizzard font on non-Latin clients. The selected
 font and texture repaint tracked Ever UI live. **Restyle Blizzard shared fonts**
 is opt-in and may affect other addons inheriting Blizzard's shared font objects;
 addons that set their own fonts are unaffected. The page also exposes Blizzard's
@@ -1133,17 +1138,20 @@ EverCore) into `dist\`. See the [release checklist](docs/release.md).
   module-owned cosmetic surfaces, including shared-factory children.
 - The Appearance page chooses the shared font and status bar texture; each addon's
   Appearance section can override them.
-- EverCore registers the bundled Inter font and its built-in status bar textures with
+- EverCore registers its bundled fonts and status bar textures with
   LibSharedMedia-3.0, which is embedded in `EverCore\libs` (with LibStub and
   CallbackHandler-1.0) so the bridge always works. LibStub versioning ensures the
   newest copy wins when other addons also ship the library. LibSharedMedia carries
   other providers' fonts and status bar textures into the suite dropdowns, and
   shares EverCore's media with the rest of the UI. Ace3 is also embedded in
   EverCore; no separate Ace3 addon installation is needed.
-- Inter is listed under its real family name. The bundled TGA status bar textures
-  are original EverCore assets.
-- Bundled dependencies retain their own licenses: Inter's
-  [SIL Open Font License](media/fonts/OFL.txt), LibSharedMedia's
+- Bundled fonts are listed under their real family names and are unmodified
+  copies from the [Google Fonts repository](https://github.com/google/fonts).
+  The bundled TGA status bar textures are original EverCore assets; the Ever
+  textures are regenerated with `node tools\generate-textures.js`.
+- Bundled dependencies retain their own licenses: each font's
+  SIL Open Font License sits beside it in `media/fonts` (Inter's is
+  [OFL.txt](media/fonts/OFL.txt); the others are `<Family>-OFL.txt`), LibSharedMedia's
   [LGPL 2.1](libs/LibSharedMedia-3.0/LICENSE.txt), and CallbackHandler's
   [redistribution license](libs/CallbackHandler-1.0/LICENSE.txt), plus the new
   [Ace3 license](libs/Ace3/LICENSE.txt) and [pinned source provenance](libs/Ace3/UPSTREAM.md).

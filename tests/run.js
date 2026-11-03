@@ -56,6 +56,22 @@ for (const addon of modules) {
 }
 console.log(`Module boundaries: ${modules.length} modules isolated`);
 
+// Every bundled EverCore font/texture path must ship, and every font must ship with its licence.
+{
+  const media = sources.get('EverCore').find(s => s.file === 'Media.lua').text;
+  let bundled = 0;
+  for (const match of media.matchAll(/"Interface\\\\AddOns\\\\EverCore\\\\([^"]+)"/g)) {
+    const file = path.join(root, 'EverCore', ...match[1].split('\\\\'));
+    if (!fs.existsSync(file)) throw new Error(`EverCore media file missing: ${match[1]}`);
+    bundled++;
+  }
+  const fontDir = path.join(root, 'EverCore', 'media', 'fonts');
+  const licences = fs.readdirSync(fontDir).filter(f => /OFL\.txt$/.test(f));
+  const fonts = fs.readdirSync(fontDir).filter(f => /\.ttf$/i.test(f));
+  if (licences.length < fonts.length) throw new Error('every bundled font needs its OFL licence text');
+  console.log(`Bundled media: ${bundled} files present`);
+}
+
 function execute(L, text, name) {
   const status = lauxlib.luaL_loadbuffer(L, to_luastring(text), null, to_luastring('@' + name));
   if (status !== lua.LUA_OK || lua.lua_pcall(L, 0, 0, 0) !== lua.LUA_OK) {

@@ -27,8 +27,8 @@ The flat house style used by Ever frames and the EverUI settings window.
 | Palettes | Charcoal (default), Slate, Midnight; surface opacity 35–100% |
 | Accent | Gold (default), Cyan, Teal, Violet; used for selection, focus, highlights and section titles—never as the only carrier of meaning |
 | Borders | 1 physical pixel (`EC.Px`), square corners, reflowed on UI-scale changes |
-| Text | Bundled Inter; unit labels use a thin outline, menu text a small shadow |
-| Bars | Shared LibSharedMedia status-bar catalog (Solid, Fine Dots, Fine Stripes, Blizzard textures and any third-party registrations) |
+| Text | Bundled Inter by default; Lato, Fira Sans, PT Sans Narrow, Barlow Condensed, Titillium Web, Bebas Neue and Silkscreen (all OFL) are selectable. Unit labels use a thin outline, menu text a small shadow |
+| Bars | Shared LibSharedMedia status-bar catalog (Solid, Ever Smooth/Gloss/Silk/Bevel/Brushed, Fine Dots, Fine Stripes, Blizzard textures and any third-party registrations) |
 | Icons | Square icons with trimmed edges (texcoords 0.08–0.92) |
 | Destructive actions | Two-click confirm buttons; reload consequences stated before acting |
 
