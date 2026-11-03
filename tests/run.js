@@ -82,6 +82,8 @@ const scenarios = [
     ` },
   { name: 'Mover lifecycle', addons, ui: true, only: ['movers.lua'] },
   { name: 'EverFrames player auras', addons, ui: true, only: ['player-auras.lua'] },
+  { name: 'Missing player aura container API', addons: ['EverCore', 'EverFrames'], only: ['suite.lua'],
+    setup: 'C_AuraContainerUtil = nil' },
   { name: 'Full suite', addons },
   { name: 'EverPanel functionality regressions', addons: ['EverCore', 'EverPanel'], ui: true,
     only: ['interop.lua', 'panel.lua'] },

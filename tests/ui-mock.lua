@@ -148,6 +148,7 @@ C_ChatInfo = { SendChatMessage = function(text, channel) __sent[#__sent + 1] = c
 
 -- Action bars
 AnchorUtil = {
+    FlowDirection = AnchorUtil.FlowDirection,
     CreateAnchor = function(point, relative, relativePoint)
         return {point = point, relative = relative, relativePoint = relativePoint}
     end,

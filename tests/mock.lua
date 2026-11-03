@@ -100,6 +100,7 @@ __castDuration = {GetRemainingDuration = function() return __remaining or 1.5 en
 function UnitCastingDuration(unit) return __casts[unit] and __castDuration end
 function UnitChannelDuration(unit) return __casts[unit] and __castDuration end
 Enum = {StatusBarTimerDirection = {ElapsedTime = 0, RemainingTime = 1}}
+Enum.CustomAuraButtonDispelTypeTextureStyle = {PreserveAsset = 3}
 function UnitInRange() return true, true end
 function UnitDetailedThreatSituation() return false, 0 end
 function IsShiftKeyDown() return false end
@@ -236,78 +237,175 @@ local function protected(frame)
     assert(not (__inCombat and ((frame.template and frame.template:find("Secure")) or frame.secureChild)),
         "protected frame changed in combat")
 end
--- SecureAuraHeaderTemplate: the header (not addon code) creates, places and shows one
--- child per aura on attribute changes, OnShow and UNIT_AURA, also during combat.
+-- Blizzard-owned operations can update aura frames during combat.
 local function asHeader(fn, ...)
     local previous = __secureVisibility
     __secureVisibility = true
     fn(...)
     __secureVisibility = previous
 end
-local function setChildAttribute(child, key, value)
-    child.attributes[key] = value
-    if child.scripts.OnAttributeChanged then child.scripts.OnAttributeChanged(child, key, value) end
-end
-local function headerChild(header, key, template)
-    local child = header.attributes[key]
-    if child then return child end
-    asHeader(function()
-        child = CreateFrame("Button", nil, header, template)
-        child.secureChild = true
-        child:SetSize(32, 32)
-    end)
-    setChildAttribute(header, key, child)
-    return child
-end
-function __updateAuraHeader(header)
-    local a = header.attributes
-    if header.updatingAuras or not header:IsVisible() or not a.unit or not a.filter or not a.template then return end
-    header.updatingAuras = true
-    __auraHeaderUpdates = (__auraHeaderUpdates or 0) + 1
-    local list = {}
-    if a.includeWeapons and __weaponEnchant then list[1] = {slot = 16} end
-    for index in ipairs(__auras[a.filter:match("^(%u+)")] or {}) do list[#list + 1] = {index = index} end
-    local wrap, max = a.wrapAfter or #list, (a.wrapAfter or #list) * (a.maxWraps or 1)
-    local used = {}
-    for i, entry in ipairs(list) do
-        if i > max then break end
-        local key = entry.slot and "tempEnchant1" or "child" .. (i - (a.includeWeapons and __weaponEnchant and 1 or 0))
-        local child = headerChild(header, key, entry.slot and (a.weaponTemplate or a.template) or a.template)
-        used[child] = true
-        local col, row = (i - 1) % wrap, math.floor((i - 1) / wrap)
-        asHeader(function()
-            child:SetID(entry.index or 0)
-            child:ClearAllPoints()
-            child:SetPoint(a.point or "TOPRIGHT", header, a.point or "TOPRIGHT",
-                col * (a.xOffset or 0) + row * (a.wrapXOffset or 0), col * (a.yOffset or 0) + row * (a.wrapYOffset or 0))
-            child:Show()
-        end)
-        if entry.slot then setChildAttribute(child, "target-slot", entry.slot)
-        else setChildAttribute(child, "filter", a.filter); setChildAttribute(child, "index", entry.index) end
+C_AuraContainerUtil = {}
+AuraContainerSortMethod = {Default = 0, Expiration = 4, Name = 6, AuraInstanceIDOnly = 8}
+AuraContainerSortDirection = {Normal = 0, Reverse = 1}
+AuraContainerItemEnchantmentSlot = {MainHand = 0, OffHand = 1, Ranged = 2}
+AnchorUtil = {FlowDirection = {Left = 0, Right = 1, Down = 2}}
+local function displayAura(button, data)
+    button.nativeAura = data
+    if button.displayIcon then button.displayIcon:SetTexture(data and data.icon) end
+    if button.displayCount then
+        local count = data and data.applications
+        button.displayCount:SetText(issecretvalue(count) and count or (count and count > 1 and count or ""))
     end
-    for key, child in pairs(a) do
-        if type(key) == "string" and (key:find("^child%d") or key:find("^tempEnchant%d")) and not used[child] then
-            asHeader(child.Hide, child)
+    if button.displayTime then
+        if data and issecretvalue(data.expirationTime) then
+            button.displayTime:SetText("native duration")
+            button.displayTime:Show()
+        else
+            local left = data and data.expirationTime and data.expirationTime - GetTime() or 0
+            button.displayTime:SetText(left > 0 and tostring(math.floor(left)) or "")
+            button.displayTime:SetShown(left > 0)
         end
     end
-    header.updatingAuras = nil
+    if button.dispelTextures then
+        local color = data and DebuffTypeColor and DebuffTypeColor[data.dispelName or "none"]
+        for _, texture in ipairs(button.dispelTextures) do
+            if color then texture:SetVertexColor(color.r, color.g, color.b, 1) end
+        end
+    end
+    button:SetShown(data ~= nil)
 end
-local function auraHeader(header)
-    header:RegisterUnitEvent("UNIT_AURA", "player")
-    header.scripts.OnEvent = function(self) __updateAuraHeader(self) end
-    header.scripts.OnShow = function(self) __updateAuraHeader(self) end
-    header.scripts.OnAttributeChanged = function(self, key)
-        if not (key:find("^child%d") or key:find("^tempEnchant%d")) then __updateAuraHeader(self) end
+local function auraButton(button)
+    local function adopt(region)
+        local methods = getmetatable(region).__index
+        setmetatable(region, {__index = function(self, key)
+            if key == "SetPoint" or key == "ClearAllPoints" or key == "SetAllPoints" then return nil end
+            if not __secureVisibility and (key == "SetText" or key == "Show" or key == "Hide" or key == "SetShown") then
+                return function() error("addon changed a native aura display widget") end
+            end
+            if type(methods) == "function" then return methods(self, key) end
+            return methods[key]
+        end})
+        region.nativeAdopted = true
+    end
+    function button:SetIcon(texture) adopt(texture); self.displayIcon = texture end
+    function button:SetApplicationCount(text) adopt(text); self.displayCount = text end
+    function button:SetDurationText(text)
+        adopt(text)
+        self.durationRegistrations = (self.durationRegistrations or 0) + 1
+        self.displayTime = text
+        displayAura(self, self.nativeAura)
+    end
+    function button:ClearDurationText() self.displayTime = nil end
+    function button:AddDispelTypeTexture(texture, options)
+        assert(options.style == Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
+            "flat dispel edges must preserve their solid texture")
+        adopt(texture)
+        self.dispelTextures = self.dispelTextures or {}
+        table.insert(self.dispelTextures, texture)
+    end
+    function button:SetTooltipAnchorPoint(point) self.tooltipAnchor = point end
+    function button:SetCancelAuraButtons(click) self.cancelButtons = click end
+    button.scripts.OnEnter = function(self)
+        GameTooltip:SetOwner(self, self.tooltipAnchor)
+        GameTooltip.nativeAura = self.nativeAura
+    end
+    button.scripts.OnLeave = function() GameTooltip:Hide() end
+    button.scripts.OnClick = function(self, click)
+        if click == "RightButton" and self.cancelButtons == "RightButtonUp" then __nativeCancelledAura = self.nativeAura end
     end
 end
+local function validateLayout(layout)
+    local fields = {elementSpacing = true, lineSpacing = true, groupSpacing = true, groupLineSpacing = true,
+        elementWidth = true, elementHeight = true, layoutIndex = true, forceNewLine = true, placement = true}
+    for key in pairs(layout) do assert(fields[key], "unsupported AuraContainer layout field: " .. key) end
+end
+local function newAuraButton(container, initialize)
+    local button = CreateFrame("AuraButton", nil, container, "CustomAuraButtonTemplate")
+    button:SetSize(0, 0)
+    initialize(button)
+    assert(button:GetWidth() > 0 and button:GetHeight() > 0, "initializeFrame must size aura buttons")
+    return button
+end
+local function updateContainer(container)
+    asHeader(function()
+        local active = {}
+        for slot, button in pairs(container.enchants) do
+            local enabled = slot == (__weaponOffhand and 1 or 0) and __weaponEnchant
+            local data = enabled and {icon = 555, applications = 3, expirationTime = GetTime() + 90, inventorySlot = slot + 16} or nil
+            displayAura(button, data)
+            if data then active[#active + 1] = button end
+        end
+        for _, group in pairs(container.groups) do
+            local auras = __auras[group.filter] or {}
+            local count = math.min(#auras, group.maxFrameCount)
+            while #group.buttons < count do
+                for i = 1, 10 do group.buttons[#group.buttons + 1] = newAuraButton(container, group.initialize) end
+            end
+            for i, button in ipairs(group.buttons) do
+                local data = i <= count and auras[i] or nil
+                displayAura(button, data)
+                if data then active[#active + 1] = button end
+            end
+        end
+        local group = next(container.groups) and select(2, next(container.groups))
+        local layout = group and group.layout or {}
+        local size, gap = layout.elementWidth or 1, layout.elementSpacing or 0
+        local wrap = math.max(1, math.floor(((container.maximumLineSize or math.huge) + gap) / (size + gap)))
+        for i, button in ipairs(active) do
+            local col, row = (i - 1) % wrap, math.floor((i - 1) / wrap)
+            button:ClearAllPoints()
+            button:SetPoint(container.flowAnchor or "TOPLEFT", container, container.flowAnchor or "TOPLEFT",
+                (container.horizontalGrowth == AnchorUtil.FlowDirection.Left and -1 or 1) * col * (size + gap),
+                -row * ((layout.elementHeight or size) + (layout.lineSpacing or 0)))
+        end
+        -- The real flow layout writes secret container dimensions. Holders must not read these.
+        container:SetSize(#active > 0 and math.min(#active, wrap) * (size + gap) - gap or 0,
+            #active > 0 and math.ceil(#active / wrap) * (size + gap) - gap or 0)
+    end)
+end
+local function auraContainer(container)
+    container.groups, container.enchants = {}, {}
+    function container:SetUnit(unit) self.unit = unit end
+    function container:AddAuraGroup(key, filter, options)
+        assert(not self.groups[key], "duplicate aura group")
+        local group = {filter = filter, maxFrameCount = options.maxFrameCount,
+            initialize = options.initializeFrame, buttons = {}, layout = {}}
+        self.groups[key] = group
+        asHeader(function()
+            for i = 1, 10 do group.buttons[i] = newAuraButton(self, group.initialize) end
+        end)
+        updateContainer(self)
+    end
+    function container:AddItemEnchantment(slot, options)
+        asHeader(function() self.enchants[slot] = newAuraButton(self, options.initializeFrame) end)
+        updateContainer(self)
+    end
+    function container:SetAuraGroupLayout(key, layout)
+        validateLayout(layout); self.groups[key].layout = layout; updateContainer(self)
+    end
+    function container:SetAuraGroupSortMethod(key, method, direction)
+        self.groups[key].sortMethod, self.groups[key].sortDirection = method, direction
+    end
+    function container:SetItemEnchantmentLayout(layout) validateLayout(layout); self.enchantLayout = layout end
+    function container:SetFlowLayoutAnchorPoint(point) self.flowAnchor = point end
+    function container:SetFlowLayoutGrowthDirection(horizontal, vertical)
+        self.horizontalGrowth, self.verticalGrowth = horizontal, vertical
+    end
+    function container:SetFlowLayoutMaximumLineSize(width) self.maximumLineSize = width end
+    container:RegisterUnitEvent("UNIT_AURA", "player")
+    container.scripts.OnEvent = updateContainer
+    container.scripts.OnUpdate = updateContainer
+end
 function CreateFrame(kind, name, parent, template)
+    assert(template ~= "SecureAuraHeaderTemplate", "Couldn't find inherited node SecureAuraHeaderTemplate")
     if template and template:find("Secure") then
         assert(not __inCombat, "secure template created in combat")
         __secureTemplates = __secureTemplates + 1
     end
     local f = new(kind, name, parent, template)
     __frames[#__frames + 1] = f
-    if template == "SecureAuraHeaderTemplate" then auraHeader(f) end
+    if kind == "AuraContainer" then auraContainer(f) end
+    if kind == "AuraButton" then auraButton(f) end
     if template and __templates and __templates[template] then __templates[template](f) end
     return f
 end
@@ -397,11 +495,15 @@ function M:IsForbidden() return self.forbidden or false end
 function M:IsProtected() return self.template ~= nil and self.template:find("Secure") ~= nil end
 function M:IsMovable() return self.movable or false end
 function M:SetMovable(state) protected(self); self.movable = state end
-function M:SetScript(event, fn) self.scripts[event] = fn end
+function M:SetScript(event, fn)
+    assert(self.kind ~= "AuraButton" and self.kind ~= "AuraContainer", "cannot script native aura objects")
+    self.scripts[event] = fn
+end
 function M:SetID(id) self.id = id end
 function M:GetID() return self.id or 0 end
 function M:GetScript(event) return self.scripts[event] end
 function M:HookScript(event, fn)
+    assert(self.kind ~= "AuraButton" and self.kind ~= "AuraContainer", "cannot hook native aura objects")
     local previous = self.scripts[event]
     self.scripts[event] = function(...) if previous then previous(...) end; fn(...) end
 end

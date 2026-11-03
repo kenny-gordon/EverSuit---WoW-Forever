@@ -9,5 +9,4 @@
 Frame.lua
 Extras.lua
 PlayerAuras.lua
-PlayerAuras.xml
 Core.lua

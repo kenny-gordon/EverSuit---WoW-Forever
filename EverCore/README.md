@@ -353,7 +353,7 @@ Grid spacing reserves the configured aura
 footprint; nameplate auras sit above the name rather than covering native casts.
 
 These are read-only icons with native aura tooltips. EverFrames replaces
-Blizzard's top-right BuffFrame/DebuffFrame with two secure aura headers
+Blizzard's top-right BuffFrame/DebuffFrame with two Blizzard-owned AuraContainers
 (Options > EverFrames > Player auras): a buff box (including weapon enchants) stacked
 above a debuff box. Both boxes share one size: by default ("Match minimap size")
 each is as wide as the minimap and the stacked pair, including the spacing between
@@ -362,10 +362,16 @@ With matching off they use the saved box width and height (default 150 x 72). Th
 dock to the left of the minimap, top-aligned with it, with a configurable spacing,
 and follow the minimap when it
 moves. Icons per row sets the icon size so each row fills the box width, and rows
-fill its height. Right-click cancels a buff; growth direction, sort and duration
+wrap at its width. The fixed boxes are mover/docking bounds; native flow layout
+can extend below them when many auras are active, so no buffs are truncated.
+Right-click cancels a buff (or temporary weapon enchant), including in combat;
+Blizzard drives tooltips, stack counts, dispel borders and duration text without
+addon aura reads or timer arithmetic. Display regions are anchored before native
+registration; the duration toggle hides an addon-owned parent rather than
+altering Blizzard's timer binding. Growth direction, native sort and duration
 text are configurable. Both are movable ("EverFrames - buffs"/"EverFrames -
 debuffs"): a dragged box keeps its own position until positions are reset, which
-docks it again. Header changes made in combat apply after
+docks it again. Layout changes made in combat apply after
 combat. Turning the feature or EverFrames off restores Blizzard's frames. Private
 auras and information withheld by the client are not reconstructed. Restricted
 durations use native duration objects where available, never addon arithmetic.
