@@ -198,6 +198,7 @@ const scenarios = [
   { name: 'Styled client UI', addons, ui: true },
   { name: 'UI polish', addons, ui: true, only: ['ui-polish.lua'] },
   { name: 'Independent appearance and AceConfig', addons, ui: true, aceUI: true, only: ['appearance.lua'] },
+  { name: 'Text outline and shadow', addons, ui: true, only: ['appearance-text.lua'] },
   { name: 'AceConfig menu contracts', addons, ui: true, only: ['ace-config.lua'] },
   { name: 'EverUI settings navigation', addons, ui: true, aceUI: true, only: ['menu-styles.lua'] },
   { name: 'Settings journeys', addons, ui: true, aceUI: true, only: ['settings-journeys.lua'] },

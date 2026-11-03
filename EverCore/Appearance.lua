@@ -8,6 +8,7 @@ local suitePaths = {
     palette = {"skin", "palette"}, accent = {"skin", "accent"},
     surfaceOpacity = {"skin", "surfaceOpacity"},
     font = {"media", "font"}, texture = {"media", "texture"},
+    fontOutline = {"media", "fontOutline"}, fontShadow = {"media", "fontShadow"},
 }
 
 local function CanEdit(moduleName)
@@ -84,6 +85,8 @@ function A:Set(moduleName, key, value)
         for _, choice in ipairs(EC.Media:GetChoices(key == "font" and "font" or "statusbar")) do
             if choice.value == value then valid = true; break end
         end
+    elseif EC.Media:IsChoice(key, value) ~= nil then
+        valid = EC.Media:IsChoice(key, value)
     else
         valid = EC.Skin:IsChoice(key, value)
     end
@@ -136,15 +139,17 @@ function A:GetOptions(moduleName)
         {"palette", "Palette", function() return EC.Skin:GetChoices("palette") end},
         {"accent", "Accent", function() return EC.Skin:GetChoices("accent") end},
         {"font", "Font family", function() return EC.Media:GetChoices("font") end},
+        {"fontOutline", "Text outline", EC.Media.outlineChoices},
+        {"fontShadow", "Text shadow", EC.Media.shadowChoices},
         {"texture", "Bar texture", function() return EC.Media:GetChoices("statusbar") end},
-        {"surfaceOpacity", "Surface opacity"},
+        {"surfaceOpacity", "Surface opacity", nil, 0.35, 1, 0.05},
     }
     for _, spec in ipairs(specs) do
         local key = spec[1]
         options[#options + 1] = {
-            type = key == "surfaceOpacity" and "range" or "select",
+            type = spec[4] and "range" or "select",
             key = "appearance." .. key, label = spec[2], values = spec[3],
-            min = 0.35, max = 1, step = 0.05, disabled = inherited, disabledReason = locked,
+            min = spec[4], max = spec[5], step = spec[6], disabled = inherited, disabledReason = locked,
             get = function() return EC:GetModuleVisual(moduleName, key) end,
             set = function(value) A:Set(moduleName, key, value) end,
         }
@@ -153,7 +158,8 @@ function A:GetOptions(moduleName)
         type = "buttons", buttons = {{
             label = "Reset custom appearance", confirm = "Click again to reset appearance", width = 210,
             desc = function()
-                return "Erases only " .. title() .. "'s custom palette, accent, font, texture and opacity and "
+                return "Erases only " .. title() .. "'s custom palette, accent, fonts, text style, texture "
+                    .. "and opacity and "
                     .. "returns it to the suite appearance. Positions, layout and behavior are unchanged."
             end,
             disabled = function()

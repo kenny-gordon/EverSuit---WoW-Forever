@@ -216,7 +216,11 @@ Blizzard status-bar textures, and LibSharedMedia choices from any installed
 provider (SharedMedia packs, ElvUI and similar). Bebas Neue is capitals-only and
 Silkscreen looks sharpest at sizes in multiples of 8; the bundled fonts cover
 Latin scripts, so pick a Blizzard font on non-Latin clients. The selected
-font and texture repaint tracked Ever UI live. **Restyle Blizzard shared fonts**
+font and texture repaint tracked Ever UI live. **Text outline** (Module default,
+None, Thin, Thick or Monochrome) and **Text shadow** (only without an outline,
+always or never) restyle all EverUI text; Module default keeps each addon's own
+outline. Both can be overridden in a module's own Appearance section.
+**Restyle Blizzard shared fonts**
 is opt-in and may affect other addons inheriting Blizzard's shared font objects;
 addons that set their own fonts are unaffected. The page also exposes Blizzard's
 native UI-scale CVars; changing UI scale affects the whole interface, not just

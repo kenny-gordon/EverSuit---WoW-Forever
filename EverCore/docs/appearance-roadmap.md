@@ -35,8 +35,8 @@ geometry in combat.
 | --- | --- | --- |
 | Primary font | Have | Appearance > Fonts and bar textures > **Font**. |
 | Secondary (number) font | Planned | Split the media key into `font` and `numberFont`; cooldown, stack, health and meter text read the number font. Barlow Condensed (bundled) is the intended default. |
-| Font outline mode | Planned | Already per module where it matters (EverTips **Outline**). A suite default that modules inherit removes the duplication. Monochrome pairs with the bundled Silkscreen pixel font. |
-| Font shadow | Planned | Simple `SetShadowOffset` toggle applied by `EC.Media` when it sets fonts. |
+| Font outline mode | Have | Appearance > Fonts and bar textures > **Text outline** (Module default, None, Thin, Thick, Monochrome). Overridable per module. EverTips' own **Outline** still applies when the suite is on Module default. |
+| Font shadow | Have | **Text shadow** (Only without an outline, Always, Never). Overridable per module. |
 | Restyle Blizzard fonts | Have | Appearance > Fonts and bar textures > **Restyle Blizzard shared fonts**. It stays suite-wide only, because the shared font objects affect every addon. |
 
 ## Textures and media

@@ -34,6 +34,32 @@ M.font = {
 M.defaultTexture = "Solid"
 M.defaultFont = "Inter"
 M.defaultStyleBlizzardFonts = false
+-- "auto" keeps each module's own outline/shadow choice.
+M.defaultFontOutline = "auto"
+M.defaultFontShadow = "auto"
+
+M.outlineChoices = {
+    { value = "auto", label = "Module default" },
+    { value = "none", label = "None" },
+    { value = "outline", label = "Thin outline" },
+    { value = "thick", label = "Thick outline" },
+    { value = "mono", label = "Monochrome (pixel fonts)" },
+}
+M.shadowChoices = {
+    { value = "auto", label = "Only without an outline" },
+    { value = "on", label = "Always" },
+    { value = "off", label = "Never" },
+}
+local OUTLINE_FLAGS = { none = "", outline = "OUTLINE", thick = "THICKOUTLINE", mono = "OUTLINE,MONOCHROME" }
+
+function M:IsChoice(key, value)
+    if key == "fontOutline" or key == "fontShadow" then
+        for _, choice in ipairs(key == "fontOutline" and self.outlineChoices or self.shadowChoices) do
+            if choice.value == value then return true end
+        end
+        return false
+    end
+end
 
 local BLIZZARD_FONT_PREFIXES = {
     "GameFont", "SystemFont", "NumberFont", "ChatFont", "QuestFont", "NamePlateFont",
@@ -46,13 +72,16 @@ end
 function M:GetSettings()
     if not EC.Database:Init() then
         return {font = self.defaultFont, texture = self.defaultTexture,
-            styleBlizzardFonts = self.defaultStyleBlizzardFonts}
+            styleBlizzardFonts = self.defaultStyleBlizzardFonts,
+            fontOutline = self.defaultFontOutline, fontShadow = self.defaultFontShadow}
     end
     return EC:GetModuleDB("EverCore", {
         media = {
             font = self.defaultFont,
             texture = self.defaultTexture,
             styleBlizzardFonts = self.defaultStyleBlizzardFonts,
+            fontOutline = self.defaultFontOutline,
+            fontShadow = self.defaultFontShadow,
         },
     }).media
 end
@@ -152,6 +181,26 @@ function M:GetOptions()
             get = function() return settings.font end,
             set = function(value) settings.font = value end,
             apply = function() M:Refresh(nil, true) end,
+        },
+        {
+            type = "select",
+            key = "media.fontOutline",
+            label = "Text outline",
+            desc = "Outline for all EverUI text. Module default keeps each addon's own choice (for example unit names outlined, menu text plain).",
+            values = M.outlineChoices,
+            get = function() return settings.fontOutline end,
+            set = function(value) settings.fontOutline = value end,
+            apply = function() M:Refresh() end,
+        },
+        {
+            type = "select",
+            key = "media.fontShadow",
+            label = "Text shadow",
+            desc = "A 1-pixel drop shadow behind EverUI text. By default it is only drawn when the text has no outline.",
+            values = M.shadowChoices,
+            get = function() return settings.fontShadow end,
+            set = function(value) settings.fontShadow = value end,
+            apply = function() M:Refresh() end,
         },
         {
             type = "toggle",
@@ -271,11 +320,16 @@ local function ApplyFont(fontString, entry)
             if shadowOffset and not SameValues(shadowOffset, native.appliedShadowOffset) then native.shadowOffset = shadowOffset end
         end
     end
-    local ok = fontString:SetFont(M:GetFont(entry.name, EC.Appearance:GetOwner(fontString)), entry.size, entry.flags)
+    local owner = EC.Appearance:GetOwner(fontString)
+    local outline = EC:GetModuleVisual(owner, "fontOutline")
+    local flags = OUTLINE_FLAGS[outline] or entry.flags
+    local ok = fontString:SetFont(M:GetFont(entry.name, owner), entry.size, flags)
     if not ok then
-        fontString:SetFont(STANDARD_TEXT_FONT, entry.size, entry.flags)
+        fontString:SetFont(STANDARD_TEXT_FONT, entry.size, flags)
     end
-    local shadow = entry.flags:find("OUTLINE", 1, true) and 0 or EC.Px(1)
+    local shadowMode = EC:GetModuleVisual(owner, "fontShadow")
+    local shadowed = shadowMode == "on" or (shadowMode ~= "off" and not flags:find("OUTLINE", 1, true))
+    local shadow = shadowed and EC.Px(1) or 0
     fontString:SetShadowColor(0, 0, 0, 1)
     fontString:SetShadowOffset(shadow, -shadow)
     if native then

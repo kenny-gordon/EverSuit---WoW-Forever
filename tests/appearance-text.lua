@@ -1,0 +1,65 @@
+-- Suite-wide text outline and shadow, with per-module overrides that repaint live.
+local EC, A, M = EverCore, EverCore.Appearance, EverCore.Media
+local function check(value, message) __checks = __checks + 1; assert(value, message) end
+local media = M:GetSettings()
+local baseline = EC.DeepCopy(media)
+local savedFrames = EC.DeepCopy(A:GetSettings("EverFrames"))
+
+local suite = {}
+for _, option in ipairs(M:GetOptions()) do suite[option.key] = option end
+check(media.fontOutline == "auto" and media.fontShadow == "auto", "defaults keep each module's own text style")
+check(suite["media.fontOutline"] and suite["media.fontShadow"], "text outline and shadow are on the Appearance page")
+local function set(key, value) suite[key].set(value); suite[key].apply() end
+
+local root = CreateFrame("Frame", nil, UIParent)
+local text = root:CreateFontString(nil, "OVERLAY")
+M:SetFont(text, 12, "OUTLINE")
+local plain = root:CreateFontString(nil, "OVERLAY")
+M:SetFont(plain, 12, "")
+local _, _, flags = text:GetFont()
+check(flags == "OUTLINE" and text:GetShadowOffset() == 0, "module default keeps the requested outline, no shadow")
+check(select(3, plain:GetFont()) == "" and plain:GetShadowOffset() > 0, "plain text keeps its readability shadow")
+set("media.fontOutline", "none")
+_, _, flags = text:GetFont()
+check(flags == "" and text:GetShadowOffset() > 0, "no outline adds the readability shadow")
+set("media.fontOutline", "thick")
+_, _, flags = text:GetFont()
+check(flags == "THICKOUTLINE" and text:GetShadowOffset() == 0, "thick outline applies live")
+check(select(3, plain:GetFont()) == "THICKOUTLINE", "the suite outline also applies to plain text")
+set("media.fontOutline", "mono")
+_, _, flags = text:GetFont()
+check(flags == "OUTLINE,MONOCHROME", "monochrome outline for pixel fonts")
+set("media.fontShadow", "on")
+check(text:GetShadowOffset() > 0, "shadow can be forced on with an outline")
+set("media.fontOutline", "none")
+set("media.fontShadow", "off")
+check(text:GetShadowOffset() == 0, "shadow can be turned off")
+set("media.fontOutline", "auto")
+set("media.fontShadow", "auto")
+_, _, flags = text:GetFont()
+check(flags == "OUTLINE" and select(3, plain:GetFont()) == "", "returning to module default restores the requested outlines")
+
+-- Per-module overrides.
+local owned = CreateFrame("Frame", nil, UIParent)
+A:SetOwner(owned, "EverFrames")
+local ownedText = owned:CreateFontString(nil, "OVERLAY")
+M:SetFont(ownedText, 12, "OUTLINE")
+A:SetOverride("EverFrames", true)
+check(EC:GetModuleVisual("EverFrames", "fontOutline") == "auto", "override starts from the suite value")
+check(A:Set("EverFrames", "fontOutline", "none") and A:Set("EverFrames", "fontShadow", "off"),
+    "valid module text values accepted")
+check(not A:Set("EverFrames", "fontOutline", "fuzzy") and not A:Set("EverFrames", "fontShadow", "sometimes"),
+    "invalid module text values are rejected")
+check(select(3, ownedText:GetFont()) == "" and ownedText:GetShadowOffset() == 0
+    and select(3, text:GetFont()) == "OUTLINE", "module text style is scoped")
+local keys = {}
+for _, option in ipairs(A:GetOptions("EverFrames")) do keys[option.key or ""] = option end
+check(keys["appearance.fontOutline"] and keys["appearance.fontShadow"], "text options are in the module Appearance section")
+check(keys["appearance.surfaceOpacity"].type == "range" and keys["appearance.surfaceOpacity"].min == 0.35
+    and keys["appearance.surfaceOpacity"].max == 1, "surface opacity keeps its range")
+
+A:GetSettings("EverFrames", true)
+EC:GetModuleDB("EverFrames").appearance = savedFrames
+for key, value in pairs(baseline) do media[key] = value end
+A:Refresh()
+check(#__errors == 0, table.concat(__errors, "\n"))
