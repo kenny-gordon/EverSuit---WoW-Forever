@@ -35,7 +35,18 @@ local accents = {
     amber  = { 1, 0.75, 0.25, 1 }, -- Gold; retain the saved key for existing profiles.
     violet = { 0.75, 0.6, 1, 1 },
 }
-local defaults = { palette = "charcoal", accent = "amber", surfaceOpacity = 1 }
+-- Accent modes resolved at paint time rather than fixed colors.
+local accentModes = { class = true, role = true, custom = true }
+local ROLE_COLORS = {
+    TANK = { 0.3, 0.6, 1, 1 },
+    HEALER = { 0.3, 0.9, 0.45, 1 },
+    DAMAGER = { 0.95, 0.35, 0.3, 1 },
+}
+local defaults = {
+    palette = "charcoal", accent = "amber", surfaceOpacity = 1,
+    accentColor = { 1, 0.75, 0.25 }, borderColor = { 0, 0, 0 },
+}
+Skin.defaults = defaults
 local colors = EC.DeepCopy(palettes[defaults.palette])
 colors.border, colors.text, colors.muted = { 0, 0, 0, 1 }, { 1, 1, 1, 1 }, { 0.6, 0.6, 0.6, 1 }
 colors.accent = EC.DeepCopy(accents[defaults.accent])
@@ -44,20 +55,78 @@ local moduleColors = {}
 local roles = {}
 for role, color in pairs(colors) do roles[color] = role end
 
+local function IsColor(value)
+    if type(value) ~= "table" then return false end
+    for i = 1, 3 do
+        local v = value[i]
+        if type(v) ~= "number" or v < 0 or v > 1 then return false end
+    end
+    return true
+end
+Skin.IsColor = IsColor
+
+-- The player's current role: specialization first, then the group role.
+function Skin:GetPlayerRole()
+    local ok, role
+    if type(GetSpecialization) == "function" and type(GetSpecializationRole) == "function" then
+        ok, role = pcall(function()
+            local spec = GetSpecialization()
+            return spec and GetSpecializationRole(spec)
+        end)
+        if ok and ROLE_COLORS[role] then return role end
+    end
+    if type(UnitGroupRolesAssigned) == "function" then
+        ok, role = pcall(UnitGroupRolesAssigned, "player")
+        if ok and ROLE_COLORS[role] then return role end
+    end
+    return "DAMAGER"
+end
+
+local function AccentColor(accent, custom)
+    if accents[accent] then return accents[accent] end
+    if accent == "class" then
+        local _, token = UnitClass("player")
+        local r, g, b = EC.ClassColor(token)
+        return { r, g, b, 1 }
+    elseif accent == "role" then
+        return ROLE_COLORS[Skin:GetPlayerRole()]
+    elseif accent == "custom" and IsColor(custom) then
+        return { custom[1], custom[2], custom[3], 1 }
+    end
+end
+
+-- Resolves palette, accent, opacity and border for the suite (nil) or a module.
+local function Resolve(moduleName)
+    local function get(key) return EC:GetModuleVisual(moduleName, key) end
+    local palette, opacity = palettes[get("palette")], get("surfaceOpacity")
+    local accent = AccentColor(get("accent"), get("accentColor") or defaults.accentColor)
+    local border = get("borderColor") or defaults.borderColor
+    if not palette or not accent or type(opacity) ~= "number" or opacity < 0.35 or opacity > 1
+        or not IsColor(border) then
+        return nil
+    end
+    return palette, accent, opacity, border
+end
+
+local function ApplyColors(target, palette, accent, opacity, border)
+    for role, color in pairs(palette) do
+        for i = 1, 3 do target[role][i] = color[i] end
+        target[role][4] = color[4] * opacity
+    end
+    for i = 1, 4 do target.accent[i] = accent[i] end
+    for i = 1, 3 do target.border[i] = border[i] end
+    target.border[4] = 1
+end
+
 function Skin:GetColors(moduleName)
     if not moduleName or moduleName == "EverCore" then return colors end
     if not moduleColors[moduleName] then
         local scoped = EC.DeepCopy(colors)
         moduleColors[moduleName] = scoped
         for role, color in pairs(scoped) do roles[color] = role end
-        local p, a, o = EC:GetModuleVisual(moduleName, "palette"),
-            EC:GetModuleVisual(moduleName, "accent"), EC:GetModuleVisual(moduleName, "surfaceOpacity")
-        if palettes[p] and accents[a] and type(o) == "number" and o >= 0.35 and o <= 1 then
-            for role, color in pairs(palettes[p]) do
-                for i = 1, 3 do scoped[role][i] = color[i] end
-                scoped[role][4] = color[4] * o
-            end
-            for i = 1, 4 do scoped.accent[i] = accents[a][i] end
+        local palette, accent, opacity, border = Resolve(moduleName)
+        if palette then
+            ApplyColors(scoped, palette, accent, opacity, border)
         else
             EC:PrintAs(moduleName, "Invalid saved appearance; correct its appearance settings.")
         end
@@ -66,12 +135,25 @@ function Skin:GetColors(moduleName)
 end
 
 function Skin:IsChoice(key, value)
-    return (key == "palette" and palettes[value] ~= nil) or (key == "accent" and accents[value] ~= nil)
+    if key == "accentColor" or key == "borderColor" then return IsColor(value) end
+    return (key == "palette" and palettes[value] ~= nil)
+        or (key == "accent" and (accents[value] ~= nil or accentModes[value] == true))
 end
+
+local ACCENT_LABELS = {
+    amber = "Gold", cyan = "Cyan", teal = "Teal", violet = "Violet",
+    class = "Class color", role = "Role color", custom = "Custom color",
+}
 
 function Skin:GetChoices(key)
     local choices = {}
-    for name in pairs(key == "palette" and palettes or accents) do
+    if key == "accent" then
+        for _, name in ipairs({ "amber", "cyan", "teal", "violet", "class", "role", "custom" }) do
+            choices[#choices + 1] = { value = name, label = ACCENT_LABELS[name] }
+        end
+        return choices
+    end
+    for name in pairs(palettes) do
         choices[#choices + 1] = {value = name, label = name:gsub("^%l", string.upper)}
     end
     table.sort(choices, function(a, b) return a.label < b.label end)
@@ -110,39 +192,29 @@ function Skin:GetSettings()
     return EC:GetModuleDB("EverCore", { skin = defaults }).skin
 end
 
-local function ApplyColors(target, palette, accent, opacity)
-    for role, color in pairs(palette) do
-        for i = 1, 3 do target[role][i] = color[i] end
-        target[role][4] = color[4] * opacity
-    end
-    for i = 1, 4 do target.accent[i] = accent[i] end
-end
-
 function Skin:Apply(owner)
     if not EC.Database:Init() then return false end
     local settings = self:GetSettings()
-    local palette, accent = palettes[settings.palette], accents[settings.accent]
-    local opacity = settings.surfaceOpacity
-    if not palette or not accent or type(opacity) ~= "number" or opacity < 0.35 or opacity > 1 then
+    local palette, accent, opacity, border = Resolve(nil)
+    if not palette then
         EC:Print("Invalid skin settings. Select an available palette, accent and surface opacity in /ever > Appearance > Colors and surfaces.")
         return false
     end
     local resolved = {}
     for moduleName, scoped in pairs(moduleColors) do
         if not owner or owner == moduleName then
-            local p, a, o = EC:GetModuleVisual(moduleName, "palette"),
-                EC:GetModuleVisual(moduleName, "accent"), EC:GetModuleVisual(moduleName, "surfaceOpacity")
-            if not palettes[p] or not accents[a] or type(o) ~= "number" or o < 0.35 or o > 1 then
+            local p, a, o, b = Resolve(moduleName)
+            if not p then
                 EC:PrintAs(moduleName, "Invalid saved appearance; correct its appearance settings.")
                 return false
             end
-            resolved[#resolved + 1] = {scoped, palettes[p], accents[a], o}
+            resolved[#resolved + 1] = {scoped, p, a, o, b}
         end
     end
     -- Keep the role tables stable: existing widgets hold references to them.
-    if not owner or owner == "EverCore" then ApplyColors(colors, palette, accent, opacity) end
+    if not owner or owner == "EverCore" then ApplyColors(colors, palette, accent, opacity, border) end
     for _, style in ipairs(resolved) do
-        ApplyColors(style[1], style[2], style[3], style[4])
+        ApplyColors(style[1], style[2], style[3], style[4], style[5])
     end
     local applied = true
     for region, entry in pairs(regions) do
@@ -153,6 +225,17 @@ function Skin:Apply(owner)
     end
     EC:Fire("EverCore_SkinChanged", settings.palette, settings.accent, opacity, owner)
     return applied
+end
+
+local function ColorOption(key, label, desc, extra)
+    local option = {
+        type = "color", key = "skin." .. key, label = label, desc = desc, default = defaults[key],
+        get = function() return Skin:GetSettings()[key] end,
+        set = function(value) Skin:GetSettings()[key] = value end,
+        apply = function() Skin:Apply() end,
+    }
+    for field, value in pairs(extra or {}) do option[field] = value end
+    return option
 end
 
 function Skin:GetOptions()
@@ -171,16 +254,26 @@ function Skin:GetOptions()
         },
         {
             type = "select", key = "skin.accent", label = "Interface accent",
-            values = {
-                { value = "amber", label = "Gold (default)" },
-                { value = "cyan", label = "Cyan" },
-                { value = "teal", label = "Teal" },
-                { value = "violet", label = "Violet" },
-            },
+            desc = "Color for headers, focus outlines, toggles and sliders. Class color follows this character's "
+                .. "class; Role color follows your specialization (tank blue, healer green, damage red); "
+                .. "Custom color uses the color below.",
+            values = (function()
+                local values = Skin:GetChoices("accent")
+                values[1] = { value = "amber", label = "Gold (default)" }
+                return values
+            end)(),
             get = function() return settings.accent end,
             set = function(value) settings.accent = value end,
             apply = function() Skin:Apply() end,
         },
+        ColorOption("accentColor", "Custom accent color",
+            "The accent used when Interface accent is Custom color.", {
+                disabled = function() return Skin:GetSettings().accent ~= "custom" end,
+                disabledReason = "Set Interface accent to Custom color to use it.",
+            }),
+        ColorOption("borderColor", "Border color",
+            "Color of the 1-pixel outline around EverUI panels, bars and buttons. Black by default; "
+                .. "hover and focus outlines still use the accent."),
         {
             type = "range", key = "skin.surfaceOpacity", label = "Surface opacity",
             min = 0.35, max = 1, step = 0.05,
@@ -190,6 +283,20 @@ function Skin:GetOptions()
             apply = function() Skin:Apply() end,
         },
     }
+end
+
+-- Class and role accents follow the character; repaint when they can change.
+local function RefreshDynamicAccent()
+    if not EC.Database:Init() or EC.Database.pendingReload then return end
+    local dynamic = { class = true, role = true }
+    if dynamic[Skin:GetSettings().accent] then return Skin:Apply() end
+    for moduleName in pairs(moduleColors) do
+        if dynamic[EC:GetModuleVisual(moduleName, "accent")] then return Skin:Apply() end
+    end
+end
+for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_SPECIALIZATION_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED",
+    "PLAYER_ROLES_ASSIGNED", "GROUP_ROSTER_UPDATE" }) do
+    EC:On(event, RefreshDynamicAccent)
 end
 
 local function snap(tex)

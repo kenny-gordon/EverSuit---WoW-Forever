@@ -11,6 +11,7 @@ local suitePaths = {
     fontOutline = {"media", "fontOutline"}, fontShadow = {"media", "fontShadow"},
     iconZoom = {"media", "iconZoom"}, cooldownSwipe = {"media", "cooldownSwipe"},
     numberFont = {"media", "numberFont"},
+    accentColor = {"skin", "accentColor"}, borderColor = {"skin", "borderColor"},
 }
 
 local function CanEdit(moduleName)
@@ -69,7 +70,7 @@ function A:SetOverride(moduleName, enabled)
     local settings = self:GetSettings(moduleName, true)
     if enabled and not settings.initialized then
         for key in pairs(suitePaths) do
-            if settings[key] == nil then settings[key] = EC:GetModuleVisual(nil, key) end
+            if settings[key] == nil then settings[key] = EC.DeepCopy(EC:GetModuleVisual(nil, key)) end
         end
         settings.initialized = true
     end
@@ -96,6 +97,7 @@ function A:Set(moduleName, key, value)
         EC:PrintAs(moduleName, "Invalid appearance choice: " .. key .. ".")
         return false
     end
+    if type(value) == "table" then value = {value[1], value[2], value[3]} end
     self:GetSettings(moduleName, true)[key] = value
     self:Refresh(moduleName)
     return true
@@ -140,6 +142,8 @@ function A:GetOptions(moduleName)
     local specs = {
         {"palette", "Palette", function() return EC.Skin:GetChoices("palette") end},
         {"accent", "Accent", function() return EC.Skin:GetChoices("accent") end},
+        {"accentColor", "Custom accent color", "color"},
+        {"borderColor", "Border color", "color"},
         {"font", "Font family", function() return EC.Media:GetChoices("font") end},
         {"numberFont", "Number font", function() return EC.Media:GetNumberFontChoices() end},
         {"fontOutline", "Text outline", EC.Media.outlineChoices},
@@ -151,10 +155,20 @@ function A:GetOptions(moduleName)
     }
     for _, spec in ipairs(specs) do
         local key = spec[1]
+        local isColor = spec[3] == "color"
+        local disabled = inherited
+        if key == "accentColor" then
+            disabled = function() return inherited() or EC:GetModuleVisual(moduleName, "accent") ~= "custom" end
+        end
         options[#options + 1] = {
-            type = spec[4] and "range" or "select",
-            key = "appearance." .. key, label = spec[2], values = spec[3],
-            min = spec[4], max = spec[5], step = spec[6], disabled = inherited, disabledReason = locked,
+            type = isColor and "color" or spec[4] and "range" or "select",
+            key = "appearance." .. key, label = spec[2], values = not isColor and spec[3] or nil,
+            default = isColor and EC.Skin.defaults[key] or nil,
+            min = spec[4], max = spec[5], step = spec[6], disabled = disabled,
+            disabledReason = key == "accentColor" and function()
+                if inherited() then return locked() end
+                return "Set Accent to Custom color to use it."
+            end or locked,
             get = function() return EC:GetModuleVisual(moduleName, key) end,
             set = function(value) A:Set(moduleName, key, value) end,
         }

@@ -13,7 +13,7 @@ local HEADERS = {
     { key = "buffs", filter = "HELPFUL", label = "EverFrames - buffs", name = "EverFramesBuffs" },
     { key = "debuffs", filter = "HARMFUL", label = "EverFrames - debuffs", name = "EverFramesDebuffs" },
 }
-local BUFF_BORDER, DEBUFF_BORDER, WEAPON_BORDER = { 0, 0, 0, 1 }, { 0.8, 0.15, 0.15, 1 }, { 0.6, 0.3, 0.9, 1 }
+local BUFF_BORDER, DEBUFF_BORDER, WEAPON_BORDER = EC.Skin.colors.border, { 0.8, 0.15, 0.15, 1 }, { 0.6, 0.3, 0.9, 1 }
 
 local PA = { holders = {}, buttons = {} }
 EF.playerAuras = PA

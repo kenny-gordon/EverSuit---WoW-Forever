@@ -108,8 +108,8 @@ EverUI does not offer a separate menu style.
 
 Every addon has an **Appearance** section:
 
-- By default, palette, accent, surface opacity, font family and bar texture
-  inherit the suite Appearance page.
+- By default, palette, accent and border colors, surface opacity, fonts, text
+  style, bar texture and icon settings inherit the suite Appearance page.
 - **Appearance source** switches one addon between **Using suite appearance**
   and **Custom appearance**. While inheriting, the page shows the effective suite
   values and explains why the local editors are disabled.
@@ -856,6 +856,12 @@ installation remain unchanged.
 Under `/ever` > **Appearance > Colors and surfaces**, choose a
 **Charcoal**, **Slate** or
 **Midnight** palette and a **Gold**, **Cyan**, **Teal** or **Violet** accent.
+The accent can also be **Class color** (this character's class), **Role color**
+(follows your specialization or group role: tank blue, healer green, damage red)
+or **Custom color**, picked with **Custom accent color**. **Border color** sets the
+1-pixel outline on panels, bars and buffs (black by default); debuff and other
+gameplay borders keep their meaning colors. Color swatches open Blizzard's color
+picker; right-click a swatch to restore its default.
 **Charcoal/Gold** is the default: flat near-black surfaces with warm gold
 accents. Existing saved skin choices are preserved; select Charcoal and Gold
 under Colors and surfaces to switch an existing profile.

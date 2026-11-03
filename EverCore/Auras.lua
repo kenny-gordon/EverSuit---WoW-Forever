@@ -172,7 +172,7 @@ function A:Layout(row, cfg)
         slot:SetSize(EC.Px(size), EC.Px(size))
         slot:ClearAllPoints()
         slot:SetPoint("TOPLEFT", row, "TOPLEFT", EC.Px(col * (size + 1)), -EC.Px(line * (size + 1)))
-        EC.Skin.Flat(slot, nil, slot.filter == "HARMFUL" and {0.8, 0.15, 0.15, 1} or {0, 0, 0, 1})
+        EC.Skin.Flat(slot, nil, slot.filter == "HARMFUL" and {0.8, 0.15, 0.15, 1} or nil)
     end
 end
 

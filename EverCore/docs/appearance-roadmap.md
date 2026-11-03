@@ -23,10 +23,10 @@ geometry in combat.
 | --- | --- | --- |
 | Skin palette | Have | Appearance > Colors and surfaces > **Skin palette** (Charcoal, Slate, Midnight). A pitch-black and a light-grey palette are cheap additions to the palette table in `Skin.lua`. |
 | Surface opacity | Have | **Surface opacity** (0.35 to 1; lower values make text unreadable on the flat skin). |
-| Accent mode (static, class, role) | Planned | Add an accent *mode* beside the existing **Interface accent** list. Class color is static per character; role color must follow spec changes and refresh outside combat. |
-| Accent color picker | Planned | Needs a shared color-picker control in `OptionsControls.lua`; the same control unlocks the color overrides below. |
+| Accent mode (static, class, role) | Have | **Interface accent** offers Gold, Cyan, Teal, Violet, **Class color**, **Role color** and **Custom color**. Role color follows specialization and group-role changes and repaints live (color only, no geometry). |
+| Accent color picker | Have | **Custom accent color**, using the shared `color` option type (Blizzard color picker; right-click restores the default). |
 | Border style | Later | 1px solid is the design baseline. A "None" option is easy; double-line and glow need new skin primitives in `Skin.Flat`, which every module shares. |
-| Border color | Planned | Border is already its own palette role; expose it once the color picker exists. |
+| Border color | Have | **Border color** (`skin.borderColor`, black by default) repaints the shared border role, including buff icon borders. Debuff, dispel and item-quality borders keep their gameplay colors. Overridable per module. |
 | Drop shadow / glow | Later | Needs a shadow texture in EverCore media and a pixel-perfect offset at every UI scale. |
 
 ## Typography

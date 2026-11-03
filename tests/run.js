@@ -203,6 +203,7 @@ const scenarios = [
   { name: 'Cooldown sweep darkness', addons, ui: true, only: ['appearance-cooldowns.lua'] },
   { name: 'Number font', addons, ui: true, only: ['appearance-numbers.lua'] },
   { name: 'Color option control', addons, ui: true, only: ['color-control.lua'] },
+  { name: 'Accent modes and border color', addons, ui: true, aceUI: true, only: ['appearance-colors.lua'] },
   { name: 'AceConfig menu contracts', addons, ui: true, only: ['ace-config.lua'] },
   { name: 'EverUI settings navigation', addons, ui: true, aceUI: true, only: ['menu-styles.lua'] },
   { name: 'Settings journeys', addons, ui: true, aceUI: true, only: ['settings-journeys.lua'] },
