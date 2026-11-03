@@ -1,8 +1,7 @@
 # Appearance roadmap
 
-The suite settings follow one linear flow: **1. Profiles** (who),
-**2. Layout** (where), **3. Appearance** (how). This roadmap covers the third
-step. It sorts the proposed Appearance options by what EverUI already has, what
+The suite settings pages are **Profiles** (who), **Layout** (where) and
+**Appearance** (how). This roadmap covers the Appearance page. It sorts the proposed Appearance options by what EverUI already has, what
 fits the suite, and what does not suit WoW: Forever or EverUI's design
 (flat, secure-safe, low taint, independent modules sharing EverCore).
 

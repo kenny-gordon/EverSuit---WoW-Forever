@@ -37,8 +37,8 @@ The flat house style used by Ever frames and the EverUI settings window.
 - Opaque window with a title bar (gear icon, breadcrumb, close); draggable,
   resizable from the corner grip, `Esc` closes. Size and position are saved and
   clamped to the screen.
-- Sidebar: persistent search box, then **Setup** (1. Profiles,
-  2. Layout, 3. Appearance), **Modules** (each installed addon by name and icon, alphabetical; paused or
+- Sidebar: persistent search box, then **Setup** (Profiles,
+  Layout, Appearance), **Modules** (each installed addon by name and icon, alphabetical; paused or
   loading addons say so) and **Tools** (Advanced tools).
 - Pages: a category column for module pages with several categories, labelled
   subgroups, common settings first and advanced settings behind **Show advanced

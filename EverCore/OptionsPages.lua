@@ -523,31 +523,6 @@ local function BuildProfileCreator(parent, width)
     return f
 end
 
--- Back/next buttons that walk the Profiles > Layout > Appearance setup flow. Window-only:
--- search and the Blizzard (AceConfig) tree skip options marked `navigation`.
-local STEPS = { internal.PROFILES, internal.LAYOUT, internal.GENERAL }
-local function StepButtons(key)
-    local pages, buttons = internal.SUITE_PAGES, {}
-    local step = pages[key].step
-    local previous, following = STEPS[step - 1], STEPS[step + 1]
-    if previous then
-        buttons[#buttons + 1] = { label = "Back: " .. pages[previous].title, width = 170,
-            desc = pages[previous].desc, allowPendingReload = true,
-            func = function() O:Select(previous) end }
-    end
-    if following then
-        buttons[#buttons + 1] = { label = "Next: " .. pages[following].title, width = 170,
-            desc = pages[following].desc, allowPendingReload = true,
-            func = function() O:Select(following) end }
-    else
-        buttons[#buttons + 1] = { label = "Done", width = 120,
-            desc = "Closes the settings window. Each module's page in the sidebar has its own settings.",
-            allowPendingReload = true, func = function() if O.frame then O.frame:Hide() end end }
-    end
-    return { type = "buttons", navigation = true, buttons = buttons }
-end
-O.StepButtons = StepButtons
-
 local function ProfileOptions()
     local DB = EC.Database
     return {
@@ -593,7 +568,6 @@ local function ProfileOptions()
         } },
         { type = "text", hidden = function() return DB:AssignedProfile() == DB.profile end,
           text = "Reload or select the active profile again before copying or resetting it." },
-        StepButtons(internal.PROFILES),
     }
 end
 O.ProfileOptions = ProfileOptions
@@ -674,7 +648,6 @@ local function GeneralOptions()
             .. "A custom module is edited in the Appearance section of its own page." }
         for _, option in ipairs(modules) do options[#options + 1] = option end
     end
-    options[#options + 1] = StepButtons(internal.GENERAL)
     return options
 end
 O.GeneralOptions = GeneralOptions
@@ -747,7 +720,6 @@ local function LayoutOptions()
             options[#options + 1] = { type = "buttons", buttons = { resets[i], resets[i + 1], resets[i + 2] } }
         end
     end
-    options[#options + 1] = StepButtons(internal.LAYOUT)
     return options
 end
 O.LayoutOptions = LayoutOptions

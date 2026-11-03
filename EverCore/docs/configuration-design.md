@@ -31,11 +31,10 @@ restrained accents and consistent spacing. Ace3 is infrastructure only.
   EverUI** open or toggle the EverUI window; `/ever config` opens it. Module
   `options` and `config` subcommands both open that addon's EverUI page.
 - The window uses one hierarchy and one set of labels:
-  - **1. Profiles** (who): use, create, copy or reset profiles.
-  - **2. Layout** (where): move mode, grid snapping, positioning.
-  - **3. Appearance** (how): fonts and bar textures, colors and surfaces,
+  - **Profiles** (who): use, create, copy or reset profiles.
+  - **Layout** (where): move mode, grid snapping, positioning.
+  - **Appearance** (how): fonts and bar textures, colors and surfaces,
     Blizzard UI scale and each module's appearance source.
-  - The three setup pages form a linear flow with Back/Next/Done buttons.
   - **Modules**: one page per installed addon, shown by its friendly name and
     TOC icon, with a paused/loading state when unavailable.
   - **Advanced tools**: installed-module status and diagnostics, kept out of the

@@ -147,7 +147,7 @@ local function AddOptions(group, options, info, context, pageKey)
             group.args[id] = current
         elseif opt.type == "subheader" then
             current.args[id] = { type = "header", name = opt.label, order = i, hidden = hidden }
-        elseif opt.type == "buttons" and not opt.navigation then
+        elseif opt.type == "buttons" then
             for n, spec in ipairs(opt.buttons) do
                 local function disabled()
                     return optionDisabled() or Disabled(info, spec)
@@ -238,7 +238,7 @@ end
 
 local function Profiles()
     local DB, P = EC.Database, O.ProfileTools
-    local group = {type = "group", name = "1. Profiles", order = 2, args = {}, icon = O.PROFILE_ICON,
+    local group = {type = "group", name = "Profiles", order = 2, args = {}, icon = O.PROFILE_ICON,
         iconCoords = O.ICON_COORDS}
     AddState(group)
     local blocked = P.Blocked
@@ -378,10 +378,10 @@ function O:BuildAceOptions()
     root.args.search = results
 
     local pages = {
-        {id = "suite", key = "General", name = "3. Appearance", title = "Appearance", order = 4,
+        {id = "suite", key = "General", name = "Appearance", title = "Appearance", order = 4,
          icon = EC:GetModuleIcon(ADDON), options = O.GeneralOptions(),
          desc = O.internal.SUITE_PAGES.General.desc},
-        {id = "layout", key = "Layout", name = "2. Layout", title = "Layout", order = 3,
+        {id = "layout", key = "Layout", name = "Layout", title = "Layout", order = 3,
          icon = "Interface\\Icons\\INV_Misc_Map_01", options = O.LayoutOptions(),
          desc = O.internal.SUITE_PAGES.Layout.desc},
     }

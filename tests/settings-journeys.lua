@@ -29,24 +29,19 @@ O.reloadPending, O.deferredPending = nil, nil
 
 -- Navigation: friendly titles with icons, grouped into Setup / Modules / Tools.
 O:Open()
-check(O.current == "Profiles" and O.currentPage.title:GetText() == "Profiles",
-    "settings open on step 1 of the setup flow: Profiles")
-check(O.nav.Profiles.text:GetText() == "1. Profiles" and O.nav.Layout.text:GetText() == "2. Layout"
-    and O.nav.General.text:GetText() == "3. Appearance", "setup pages are numbered who > where > how")
+check(O.current == "Profiles" and O.currentPage.title:GetText() == "Profiles", "settings open on Profiles")
+check(O.nav.Profiles.text:GetText() == "Profiles" and O.nav.Layout.text:GetText() == "Layout"
+    and O.nav.General.text:GetText() == "Appearance", "setup pages use plain menu names")
 local _, _, _, _, profilesY = O.nav.Profiles:GetPoint()
 local _, _, _, _, layoutNavY = O.nav.Layout:GetPoint()
 local _, _, _, _, appearanceY = O.nav.General:GetPoint()
-check(profilesY > layoutNavY and layoutNavY > appearanceY, "setup pages are listed in flow order")
-local nextLayout = widgetFor(O.currentPage, "Next: Layout")
-check(nextLayout and not widgetFor(O.currentPage, "Back: Profiles"), "Profiles leads on to Layout")
-click(nextLayout)
-check(O.current == "Layout" and widgetFor(O.currentPage, "Back: Profiles"), "Next walks to the Layout step")
-click(widgetFor(O.currentPage, "Next: Appearance"))
-check(O.current == "General" and O.currentPage.title:GetText() == "Appearance", "Next walks to Appearance")
-check(widgetFor(O.currentPage, "Done") and widgetFor(O.currentPage, "Back: Layout"), "Appearance ends the flow")
+check(profilesY > layoutNavY and layoutNavY > appearanceY, "setup pages are listed who > where > how")
+check(not widgetFor(O.currentPage, "Next: Layout") and not widgetFor(O.currentPage, "Done"),
+    "setup pages are menu entries, not wizard steps")
+O:Select("General")
+check(O.current == "General" and O.currentPage.title:GetText() == "Appearance", "the suite look is titled Appearance")
 check(widgetFor(O.currentPage, "Bags") and widgetFor(O.currentPage, "Unit frames"),
     "Appearance lists each module's appearance source")
-check(#O:FindSettings("Next: Layout") == 0, "step navigation stays out of search results")
 check(O.nav.EverBags.text:GetText() == "Bags" and O.nav.EverFrames.text:GetText() == "Unit frames",
     "modules use friendly names in navigation")
 local previousTitle, ordered = "", true

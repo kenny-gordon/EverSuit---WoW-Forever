@@ -77,7 +77,7 @@ function O:FindSettings(text)
             end
             seen[#seen + 1] = opt
             local labels = {}
-            if opt.type == "buttons" and not opt.navigation then
+            if opt.type == "buttons" then
                 for _, spec in ipairs(opt.buttons or {}) do labels[#labels + 1] = { spec.label, spec.desc } end
             elseif opt.type == "custom" then
                 labels[1] = { opt.label or ((category or source.name) .. " editor"), opt.desc }

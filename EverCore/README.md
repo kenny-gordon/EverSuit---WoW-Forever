@@ -60,20 +60,17 @@ EverUI window.
 ## Settings window
 
 EverUI uses a flat, opaque settings window. Its sidebar is grouped into
-**Setup** (1. Profiles, 2. Layout, 3. Appearance), **Modules** (one entry per
+**Setup** (Profiles, Layout, Appearance), **Modules** (one entry per
 installed addon, sorted alphabetically, with its name and TOC `IconTexture`)
 and **Tools** (Advanced tools).
 
-Setup is a linear flow that opens on Profiles:
+The window opens on Profiles. The Setup pages are:
 
-1. **Profiles** chooses *who* the settings are for.
-2. **Layout** chooses *where* everything sits (move mode, grid, snapping and
-   position resets for every module).
-3. **Appearance** chooses *how* everything looks (shared media, colors and
-   surfaces, Blizzard UI scale and each module's appearance source).
-
-**Back** and **Next** buttons at the bottom of each step walk the flow; **Done**
-closes the window.
+- **Profiles**: *who* the settings are for.
+- **Layout**: *where* everything sits (move mode, grid, snapping and position
+  resets for every module).
+- **Appearance**: *how* everything looks (shared media, colors and surfaces,
+  Blizzard UI scale and each module's appearance source).
 
 Module pages follow one naming convention: an optional **General** section
 holds the on/off switch and core behavior, then feature sections named after
