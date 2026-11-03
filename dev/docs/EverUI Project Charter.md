@@ -67,7 +67,7 @@ private auras and empowered stages remain accessible through Blizzard/Both
 mode; API failures restore native frames outside combat. EverPanel reserves
 reversible edge space rather than covering existing UI. These behaviors have
 automated simulator regression coverage; current totals are maintained in the
-[README](../README.md#automated-regression-tests). Mocked checks do not replace
+[README](../../EverCore/README.md#automated-regression-tests). Mocked checks do not replace
 real-client validation for taint, visual behavior,
 persistence, or compatibility with the current Forever build.
 Native Forever Edit Mode remains authoritative for Blizzard layouts: Ever

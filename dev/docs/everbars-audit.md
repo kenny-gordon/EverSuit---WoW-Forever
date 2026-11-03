@@ -47,7 +47,7 @@ preset for Bartender4 only changes defaults.
 
 ## Verification
 
-Regression checks in `tests/bars-layout.lua` cover:
+Regression checks in `dev/tests/bars-layout.lua` cover:
 
 - stacked, numpad and wheel hotkeys
 - the unbound dot
@@ -64,6 +64,6 @@ Regression checks in `tests/bars-layout.lua` cover:
 - bottom-bar and target fading
 - eased fades with delays, and the driver stopping
 
-Run `node run.js` in `tests/`.
+Run `node run.js` in `dev/tests/`.
 For the all-bars/saved-scale regression alone, run
-`node tests\run.js "EverBars all native bars"` from the repository root.
+`node dev\tests\run.js "EverBars all native bars"` from the repository root.

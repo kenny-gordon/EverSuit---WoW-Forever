@@ -104,7 +104,7 @@ refresh during combat does not allocate a list per tick.
 
 ## Tests
 
-`tests/modules.lua` covers the following:
+`dev/tests/modules.lua` covers the following:
 
 - The segment label shows the fight duration.
 - Browsing goes Current → Overall → past fights (newest first) → back to
@@ -122,7 +122,7 @@ refresh during combat does not allocate a list per tick.
   always.
 - Resizing saves the width and the number of bars.
 
-`tests/audit-regressions.lua` adds the following report checks:
+`dev/tests/audit-regressions.lua` adds the following report checks:
 
 - A solo "auto" report prints locally.
 - An explicit `say` report sends.

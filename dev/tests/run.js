@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const parser = require('luaparse');
 const { lua, lauxlib, lualib, to_luastring } = require('fengari');
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', '..');
 const addons = ['EverCore', 'EverFrames', 'EverHeals', 'EverPlates', 'EverTips', 'EverBags', 'EverPanel', 'EverBars', 'EverMeter', 'EverMaps', 'EverChat'];
 const sources = new Map();
 // Every addon ships in lockstep with the suite version.

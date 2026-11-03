@@ -93,7 +93,7 @@ assets from the reference addons are bundled.
 
 ## Verification
 
-Regression checks in `tests/tooltips.lua` cover:
+Regression checks in `dev/tests/tooltips.lua` cover:
 
 - native padding requests winning over Ever minimums, and restoring the latest
   native padding

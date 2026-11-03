@@ -13,7 +13,7 @@ side in this workspace.
 | Comparator mapping breadth | **10/10 (100%)** | Each functional category has at least one similar CurseForge project linked below. A project listing does not establish support for WoW: Forever. |
 | Documented inspiration mapping | **10/10 (100%)** | Every module is mapped to inspirations named by the charter or README. This records the project's stated references; it does not mean every one is a CurseForge addon or that parity has been audited. |
 | Standalone simulator coverage | **10/10 (100%)** | The latest recorded `npm test` run has a standalone scenario for every functional module, as well as combined-installation scenarios. This measures automated test execution, not real-client compatibility. |
-| Automated regression suite | **Passing** | Current totals are maintained in the [README](../README.md#automated-regression-tests) and the [0.1.0 baseline audit](./suite-audit.md). Includes module combinations, migrations, combat and Edit Mode simulations, information-density modes, missing-API cases, shared-font behavior, native media choices, Blizzard UI-scale controls, position snapping, surface opacity and EverUI settings navigation. |
+| Automated regression suite | **Passing** | Current totals are maintained in the [README](../../EverCore/README.md#automated-regression-tests) and the [0.1.0 baseline audit](./suite-audit.md). Includes module combinations, migrations, combat and Edit Mode simulations, information-density modes, missing-API cases, shared-font behavior, native media choices, Blizzard UI-scale controls, position snapping, surface opacity and EverUI settings navigation. |
 | Lua syntax validation | **Passing** | Lua 5.1 syntax check of every addon and embedded-library file from the same test run. |
 | Feature-level parity | **Not scored** | No consistent feature-by-feature inventory of competitor releases and Forever-compatible files has been completed. A percentage here would be misleading. |
 | Current-build in-game sign-off | **0/10 recorded** | No real-client sign-off is recorded for build 1.60.1.70707. This is separate from the passing simulator suite; it does not mean the modules failed in-game. |
@@ -95,7 +95,7 @@ is on CurseForge or supports WoW: Forever.
 - These are category references, not proof that those addons are installed or
   compatible with this client. The original design references are recorded in
   the [project charter](EverUI%20Project%20Charter.md) and
-  [EverCore README](../README.md).
+  [EverCore README](../../EverCore/README.md).
 - The workspace contains the Ever modules and tests, not separate copies of the
   reference addons. No runtime, performance, or feature-parity testing against
   those addons is claimed.

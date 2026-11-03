@@ -6,12 +6,12 @@ EverCore it requires, so a player can install a single module on its own or the 
 ## Build
 
 ```powershell
-node tools\package.js --check   # validate tocs and versions, write nothing
-node tools\package.js           # write dist\*.zip (git-ignored)
+node dev\tools\package.js --check   # validate tocs and versions, write nothing
+node dev\tools\package.js           # write dist\*.zip (git-ignored)
 ```
 
 The packager uses git-tracked files only, at their working-tree contents, and leaves out each
-addon's `docs/` folder. It stops with an error when:
+`dev/` folder. It stops with an error when:
 
 - a `.toc` lists a file that git does not track;
 - a module `.toc` does not declare `## Dependencies: EverCore`;
@@ -29,6 +29,6 @@ Archives are deterministic, so rebuilding the same tree produces byte-identical 
 4. If saved-variable shapes changed, add a migration in `EverCore/Database.lua` and bump `SCHEMA`.
    Schema 8 is the 0.1.0 baseline, and there are no migrations before it.
 5. Run the full mock suite: `npm --prefix tests test`. It must report every scenario passing.
-6. Run `node tools\package.js` and smoke-test `dist\EverUI-<version>.zip` and one module zip in a
+6. Run `node dev\tools\package.js` and smoke-test `dev\dist\EverUI-<version>.zip` and one module zip in a
    clean `Interface\AddOns` folder: log in, run `/ever`, and check for Lua errors.
 7. Tag the commit `v<version>` and attach the `dist` archives to the release.

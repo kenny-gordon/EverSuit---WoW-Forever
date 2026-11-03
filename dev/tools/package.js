@@ -1,14 +1,14 @@
 // Builds EverUI release archives from git-tracked files:
 //   dist/EverUI-<version>.zip          every addon folder (the full suite)
 //   dist/<Module>-<version>.zip        one module plus the EverCore it requires
-// Usage: node tools\package.js [--check]   (--check validates without writing)
+// Usage: node dev\tools\package.js [--check]   (--check validates without writing)
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { execFileSync } = require('child_process');
 
-const root = path.resolve(__dirname, '..');
-const dist = path.join(root, 'dist');
+const root = path.resolve(__dirname, '..', '..');
+const dist = path.join(root, 'dev', 'dist');
 const checkOnly = process.argv.includes('--check');
 
 function fail(message) {

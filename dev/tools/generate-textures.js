@@ -1,11 +1,11 @@
 // Generates EverCore's original status bar textures (greyscale, tinted in game
-// by the bar color). Run: node tools\generate-textures.js
+// by the bar color). Run: node dev\tools\generate-textures.js
 const fs = require('fs');
 const path = require('path');
 
 const WIDTH = 128;
 const HEIGHT = 32;
-const OUT = path.join(__dirname, '..', 'EverCore', 'media', 'textures');
+const OUT = path.join(__dirname, '..', '..', 'EverCore', 'media', 'textures');
 
 // Each shader returns brightness 0..1 for a pixel; v runs 0 (top) to 1 (bottom).
 const textures = {

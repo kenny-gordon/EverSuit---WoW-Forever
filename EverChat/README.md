@@ -117,14 +117,14 @@ changing the storage contract.
 
 ## Validation and remaining work
 
-Targeted scenarios in [the test runner](../tests/run.js):
+Targeted scenarios in [the test runner](../dev/tests/run.js):
 
 ```powershell
-node tests\run.js "EverChat functionality regressions" "EverChat full-suite regressions" "EverChat GlassChat conflict" "EverChat loaded after login" "EverChat styled standalone" "Audit regressions" "Appearance surface integration" "UI polish"
+node dev\tests\run.js "EverChat functionality regressions" "EverChat full-suite regressions" "EverChat GlassChat conflict" "EverChat loaded after login" "EverChat styled standalone" "Audit regressions" "Appearance surface integration" "UI polish"
 ```
 
 The runner validates addon sources as Lua 5.1 and executes with Fengari; this is
-not the game's Lua runtime. [Chat regressions](../tests/chat.lua) exercise
+not the game's Lua runtime. [Chat regressions](../dev/tests/chat.lua) exercise
 literal matching, opaque markup, exact copy/history limits, native opt-outs,
 new/forbidden windows, link delegation, conflict handling and failure reporting.
 Run the complete suite with `npm test --prefix tests` when the shared workspace

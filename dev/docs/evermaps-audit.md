@@ -74,7 +74,7 @@ assets from the reference addons are bundled.
 
 ## Verification
 
-The `EverMaps` block in `tests/modules.lua` verifies the square mask and shape
+The `EverMaps` block in `dev/tests/modules.lua` verifies the square mask and shape
 provider restore, border and zone label, wheel zoom, clutter visibility,
 world-map and zone-tooltip actions, coordinate display/precision, click
 actions, mail anchoring/restoration, ping labels, clock visibility, and

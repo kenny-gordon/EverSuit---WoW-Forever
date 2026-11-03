@@ -78,7 +78,7 @@ assets from the reference addons are bundled.
 
 ## Verification
 
-Regression checks in `tests/nameplates.lua` cover:
+Regression checks in `dev/tests/nameplates.lua` cover:
 
 - damage and tank threat stages, including restricted status
 - automatic and manual roles, and the role command

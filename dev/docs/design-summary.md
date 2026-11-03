@@ -155,7 +155,7 @@ Ideas, not ports or parity claims:
 
 ## Further reading
 
-- [README](../README.md): features, commands and usage per addon.
+- [README](../../EverCore/README.md): features, commands and usage per addon.
 - [configuration-design.md](./configuration-design.md): menu structure and
   profile/apply-timing rules.
 - [suite-audit.md](./suite-audit.md): 0.1.0 baseline audit and release checklist.

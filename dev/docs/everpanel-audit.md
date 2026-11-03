@@ -104,8 +104,8 @@ behavioral; no external implementation was copied.
 Use the existing test runner:
 
 ```powershell
-node tests\run.js 'EverPanel functionality regressions' 'EverPanel full-suite regressions' 'EverPanel disabled login' 'EverPanel loaded after login'
-node tests\run.js 'EverPanel standalone'
+node dev\tests\run.js 'EverPanel functionality regressions' 'EverPanel full-suite regressions' 'EverPanel disabled login' 'EverPanel loaded after login'
+node dev\tests\run.js 'EverPanel standalone'
 npm --prefix tests test
 ```
 

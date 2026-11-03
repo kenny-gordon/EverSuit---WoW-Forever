@@ -28,7 +28,7 @@ text remains in git history at those commits.
   first-run and future-schema startup, combat deferral, Edit Mode, competing
   addons, Masque/LibDataBroker, all-module appearance inheritance, real
   AceConfigDialog navigation and the former menu styles in the UI mock.
-- `tests/settings-journeys.lua` walks the settings user journeys in the mock:
+- `dev/tests/settings-journeys.lua` walks the settings user journeys in the mock:
   find and change a setting, switch appearance source without affecting other
   modules, search to a (possibly advanced) control and back, specialized
   editors, combat-queued and reload-required feedback, resize/clamp and
@@ -109,14 +109,14 @@ No MB savings or FPS gains are claimed.
 
 | Area | Source evidence | Recommended next step |
 |---|---|---|
-| Aura work | [Auras.lua:89](../Auras.lua#L89) rescans displayed indices on updates; [Indicators.lua:60](../../EverHeals/Indicators.lua#L60) separately scans harmful auras | Measure API calls and allocations in a populated raid. Share useful harmful-aura results; use update payloads only where supported and secret-safe, retaining full-scan fallback. |
+| Aura work | [Auras.lua:89](../../EverCore/Auras.lua#L89) rescans displayed indices on updates; [Indicators.lua:60](../../EverHeals/Indicators.lua#L60) separately scans harmful auras | Measure API calls and allocations in a populated raid. Share useful harmful-aura results; use update payloads only where supported and secret-safe, retaining full-scan fallback. |
 | Maximum aura footprint | Aura configuration permits 40 buffs and 40 debuffs per unit | At the maximum configuration, 40 raid cells can allocate **3,200 aura slot frames**, plus their cooldown/overlay children. This is a configuration bound, not a measured default footprint. Use sensible presets, hidden-row deactivation and lazy creation; avoid creating the maximum eagerly. |
 | Nameplate native discovery | Addressed: [Plate.lua](../../EverPlates/Plate.lua) walks native regions only on skinning, structural unit events, recovery and native `OnShow`; health, threat and status events skip it, and the walk reuses scratch tables ([everplates-audit.md](everplates-audit.md)) | Measure the remaining full-update walks in large pulls. Do not remove hooks needed for native restyling. |
-| Unit status text | [UnitFrame.lua](../UnitFrame.lua) constructs temporary status parts/argument tables in update paths | Profile first; update only changed labels or reuse small scratch structures where reentrancy is safe. Do not complicate secret-value formatting for speculative savings. |
+| Unit status text | [UnitFrame.lua](../../EverCore/UnitFrame.lua) constructs temporary status parts/argument tables in update paths | Profile first; update only changed labels or reuse small scratch structures where reentrancy is safe. Do not complicate secret-value formatting for speculative savings. |
 | Timer enumeration | EverBars fading now caches each fade group's frames and rediscovers them only on settings/state changes ([everbars-audit.md](everbars-audit.md)); [Buttons.lua:19](../../EverChat/Buttons.lua#L19) still repeatedly assembles frame lists | Cache discoverable frame sets and invalidate for load-on-demand/ownership changes. Keep ticks only while required. Do not replace every small timer with one global OnUpdate framework. |
 | Meter rebuilding | [Core.lua:261](../../EverMeter/Core.lua#L261) refreshes native lists/rows; queueing already coalesces events | Preserve coalescing, then measure sorting/list churn. Reuse bounded rows; avoid stale native session caches. |
 | Chat transformations/history | [Copy.lua:19](../../EverChat/Copy.lua#L19), [Extras.lua:139](../../EverChat/Extras.lua#L139) | Cache parsed keyword configuration. A ring buffer can avoid front-removal shifts, but only adopt it with evidence and a clear serialized-history migration. |
-| Media refresh | [Media.lua:348](../Media.lua#L348) loops tracked regions and resolves current choices | Resolve effective assets once per context/revision, then apply to tracked regions. Keep late LSM registration and native restoration behavior intact. |
+| Media refresh | [Media.lua:348](../../EverCore/Media.lua#L348) loops tracked regions and resolves current choices | Resolve effective assets once per context/revision, then apply to tracked regions. Keep late LSM registration and native restoration behavior intact. |
 | Memory UI and GC | [Data.lua:137](../../EverPanel/Data.lua#L137), [Data.lua:153](../../EverPanel/Data.lua#L153) use Lua heap count and force collection on click | Label this as Lua memory across the environment, not EverUI-specific usage. Treat full GC as a diagnostic operation with possible pauses, not a performance improvement button. Never add routine forced collection. |
 
 ### Measurement protocol

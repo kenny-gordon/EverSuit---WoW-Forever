@@ -7,7 +7,7 @@ coordinated suite. EverCore provides their shared media, settings, options and
 other common services.
 
 For the documented feature scope and reference-addon comparison, see the
-[addon comparison matrix](docs/addon-comparison-matrix.md).
+[addon comparison matrix](../dev/docs/addon-comparison-matrix.md).
 
 ## Install
 Copy the `EverCore` folder into `World of Warcraft\_forever_\Interface\AddOns\`,
@@ -127,11 +127,11 @@ Every addon has an **Appearance** section:
   meaning. Masque retains action-button artwork ownership when enabled.
   **Restyle Blizzard shared fonts** remains an explicitly suite-wide option.
 
-See the [configuration design review](docs/configuration-design.md) for the
+See the [configuration design review](../dev/docs/configuration-design.md) for the
 per-addon menu review, inspiration and remaining visual-editor opportunities,
-the [design summary](docs/design-summary.md) for the EverUI style, icons and
-architecture, and the [0.1.0 baseline audit](docs/suite-audit.md).
-The [Appearance roadmap](docs/appearance-roadmap.md) lists planned theme,
+the [design summary](../dev/docs/design-summary.md) for the EverUI style, icons and
+architecture, and the [0.1.0 baseline audit](../dev/docs/suite-audit.md).
+The [Appearance roadmap](../dev/docs/appearance-roadmap.md) lists planned theme,
 typography, color, icon and Masque work.
 This is not a claim of feature parity with Z-Perl, SUF or Platynator.
 
@@ -364,7 +364,7 @@ and its [frame lifecycle](https://github.com/kesava-wow/kuinameplates2/blob/mast
 plus [Threat Plates on CurseForge](https://www.curseforge.com/wow/addons/tidy-plates-threat-plates)
 and its [Classic level/classification handling](https://github.com/Backupiseasy/ThreatPlates/blob/master/Nameplate.lua)
 and role-aware threat coloring, plus [Platynator](https://www.curseforge.com/wow/addons/platynator)
-for widget-only plates and target emphasis. See [everplates-audit.md](docs/everplates-audit.md).
+for widget-only plates and target emphasis. See [everplates-audit.md](../dev/docs/everplates-audit.md).
 Ever uses independently written code with EverCore's existing information,
 aura and skin helpers; no code or assets from those reference addons are bundled.
 
@@ -517,7 +517,7 @@ A footer shows the bag bar, free/total slots and your money.
 - **Only the bag windows are replaced.** The native bag bar and micro menu stay;
   EverBars can fade them. The bank still uses Blizzard's window.
 
-See [docs/everbags-audit.md](docs/everbags-audit.md) for the review and research
+See [docs/everbags-audit.md](../dev/docs/everbags-audit.md) for the review and research
 behind these features.
 
 ## EverPanel
@@ -577,7 +577,7 @@ Inventory/currency data updates on events; clock/performance refresh once a
 second while displayed. The bar does not replace Blizzard action bars; its
 optional space reservation offsets supported native anchors away from the bar.
 
-See [docs/everpanel-audit.md](docs/everpanel-audit.md) for the full review,
+See [docs/everpanel-audit.md](../dev/docs/everpanel-audit.md) for the full review,
 comparison research, implementation decisions and live-client checklist.
 
 ## EverBars, EverMeter, EverMaps and EverChat
@@ -619,7 +619,7 @@ replacing it, and each one depends only on EverCore. Settings live under
   instances, or in combat, and resizes from its corner while unlocked.
   `/emeter report [count] [channel|whisper name]` posts readable values; the
   default channel picks instance, raid or party chat and prints locally when
-  solo. See [the audit](docs/evermeter-audit.md).
+  solo. See [the audit](../dev/docs/evermeter-audit.md).
 - **EverBags** opens to the left of the right-side group frames by default.
   Large inventories, custom sizes, or smaller displays may still need a
   different position.
@@ -634,7 +634,7 @@ replacing it, and each one depends only on EverCore. Settings live under
   loaded. A custom map size is a separate switch, so the client size stays the
   default. Addon buttons already moved into the drawer return to their
   original minimap only after a UI reload if collection is stopped or
-  EverMaps is disabled. See `docs/evermaps-audit.md`.
+  EverMaps is disabled. See `dev/docs/evermaps-audit.md`.
   - **Minimap extras** follow [SexyMap](https://github.com/funkydude/SexyMap),
     [BasicMinimap](https://github.com/funkydude/BasicMinimap) and
     [ElvUI](https://github.com/tukui-org/ElvUI)'s minimap. Right-click opens the
@@ -942,7 +942,7 @@ and `/ever plates options`, independently for each owned frame/grid section:
   screen anchors with horizontal and vertical offsets. Custom positions stay
   on screen; tooltips that set their own anchors are unchanged. Tooltips can
   also hide in combat by type with a Shift/Ctrl/Alt override, scale, and use a
-  separate title size. See `docs/evertips-audit.md`.
+  separate title size. See `dev/docs/evertips-audit.md`.
   Tooltip font settings affect tooltip-specific fonts only; global numeric
   fonts remain controlled by EverCore's **Restyle Blizzard shared fonts** option.
 
@@ -1034,13 +1034,13 @@ native system metadata without changing presets, and restores the original
 metadata/frame-manager flag on `ReleaseNative`. Secure children, scripts and
 bindings are not replaced.
 
-`node tests\run.js 'Mover lifecycle'` covers completed/cancelled drops, late
+`node dev\tests\run.js 'Mover lifecycle'` covers completed/cancelled drops, late
 drag-stop callbacks, combat deferral, native Edit Mode handoff and pooled
 ownership release/reacquisition.
-`node tests\run.js 'EverUI layout editor'` covers profile-backed drops, stack
+`node dev\tests\run.js 'EverUI layout editor'` covers profile-backed drops, stack
 refresh/inset handling, group reflow, native ownership opt-outs, tooltip anchors,
 grid snapping, dynamic selections, toolbar closure and combat/native-editor
-handoff. `node tests\run.js 'Global layout and alignment aids'` covers the Layout
+handoff. `node dev\tests\run.js 'Global layout and alignment aids'` covers the Layout
 page, per-module and global position resets, the alignment grid, nudging and
 toolbar toggles. Mocks do not prove physical dragging, inherited protection, taint,
 native manager behavior or rendering on Forever; verify these in game.
@@ -1164,8 +1164,8 @@ offsets in a mocked client.
 Simulator screenshots help with layout, but actual
 WoW testing is still required for protected actions and secret values.
 
-`node tools\package.js` builds the suite zip and per-module zips (each bundling
-EverCore) into `dist\`. See the [release checklist](docs/release.md).
+`node dev\tools\package.js` builds the suite zip and per-module zips (each bundling
+EverCore) into `dev\dist\`. See the [release checklist](../dev/docs/release.md).
 
 ## Notes
 - EverCore is the shared runtime/library for Ever modules. They use its `EC.Media`
@@ -1190,7 +1190,7 @@ EverCore) into `dist\`. See the [release checklist](docs/release.md).
 - Bundled fonts are listed under their real family names and are unmodified
   copies from the [Google Fonts repository](https://github.com/google/fonts).
   The bundled TGA status bar textures are original EverCore assets; the Ever
-  textures are regenerated with `node tools\generate-textures.js`.
+  textures are regenerated with `node dev\tools\generate-textures.js`.
 - Bundled dependencies retain their own licenses: each font's
   SIL Open Font License sits beside it in `media/fonts` (Inter's is
   [OFL.txt](media/fonts/OFL.txt); the others are `<Family>-OFL.txt`), LibSharedMedia's

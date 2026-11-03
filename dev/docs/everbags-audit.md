@@ -102,7 +102,7 @@ Combuctor and OneBag3 were added to the conflict list.
 
 ## Tests
 
-`tests/modules.lua` covers the following:
+`dev/tests/modules.lua` covers the following:
 
 - The bag range excludes bag 5.
 - Special-bag tinting and the free count.
