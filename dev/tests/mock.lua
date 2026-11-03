@@ -101,6 +101,11 @@ function UnitCastingDuration(unit) return __casts[unit] and __castDuration end
 function UnitChannelDuration(unit) return __casts[unit] and __castDuration end
 Enum = {StatusBarTimerDirection = {ElapsedTime = 0, RemainingTime = 1}}
 Enum.CustomAuraButtonDispelTypeTextureStyle = {PreserveAsset = 3}
+function CreateColor(r, g, b, a)
+    return {r = r, g = g, b = b, a = a or 1,
+        GetRGBA = function(self) return self.r, self.g, self.b, self.a end,
+        GetRGB = function(self) return self.r, self.g, self.b end}
+end
 function UnitInRange() return true, true end
 function UnitDetailedThreatSituation() return false, 0 end
 function IsShiftKeyDown() return false end
@@ -267,9 +272,16 @@ local function displayAura(button, data)
         end
     end
     if button.dispelTextures then
-        local color = data and DebuffTypeColor and DebuffTypeColor[data.dispelName or "none"]
-        for _, texture in ipairs(button.dispelTextures) do
-            if color then texture:SetVertexColor(color.r, color.g, color.b, 1) end
+        for _, entry in ipairs(button.dispelTextures) do
+            local custom = entry.options.customDispelColorMap
+            local customColor = custom and custom[data and data.dispelName or "None"]
+            if customColor then
+                -- Like the live client, custom map entries must provide GetRGBA.
+                entry.texture:SetVertexColor(customColor:GetRGBA())
+            else
+                local color = data and DebuffTypeColor and DebuffTypeColor[data.dispelName or "none"]
+                if color then entry.texture:SetVertexColor(color.r, color.g, color.b, 1) end
+            end
         end
     end
     button:SetShown(data ~= nil)
@@ -301,7 +313,7 @@ local function auraButton(button)
             "flat dispel edges must preserve their solid texture")
         adopt(texture)
         self.dispelTextures = self.dispelTextures or {}
-        table.insert(self.dispelTextures, texture)
+        table.insert(self.dispelTextures, {texture = texture, options = options})
     end
     function button:SetTooltipAnchorPoint(point) self.tooltipAnchor = point end
     function button:SetCancelAuraButtons(click) self.cancelButtons = click end

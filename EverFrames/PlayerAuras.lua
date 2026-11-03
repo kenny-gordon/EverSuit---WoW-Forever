@@ -109,7 +109,8 @@ local function Init(button, spec, weapon)
             button:AddDispelTypeTexture(edge, {
                 style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
                 showWithoutDispelType = true,
-                customDispelColorMap = { None = { r = DEBUFF_BORDER[1], g = DEBUFF_BORDER[2], b = DEBUFF_BORDER[3] } },
+                -- Map entries must be ColorMixin objects; the client calls color:GetRGBA().
+                customDispelColorMap = { None = CreateColor(DEBUFF_BORDER[1], DEBUFF_BORDER[2], DEBUFF_BORDER[3], 1) },
             })
         end
     end
