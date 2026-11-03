@@ -6,7 +6,7 @@ const root = path.resolve(__dirname, '..', '..');
 const addons = ['EverCore', 'EverFrames', 'EverHeals', 'EverPlates', 'EverTips', 'EverBags', 'EverPanel', 'EverBars', 'EverMeter', 'EverMaps', 'EverChat'];
 const sources = new Map();
 // Every addon ships in lockstep with the suite version.
-const SUITE_VERSION = '0.1.1';
+const SUITE_VERSION = '0.1.2';
 const tocMeta = {};
 let count = 0;
 for (const addon of addons) {

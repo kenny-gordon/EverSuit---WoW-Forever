@@ -7,7 +7,7 @@ coordinated suite. EverCore provides their shared media, settings, options and
 other common services.
 
 For the documented feature scope and reference-addon comparison, see the
-[addon comparison matrix](../dev/docs/addon-comparison-matrix.md).
+[addon comparison matrix](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/addon-comparison-matrix.md).
 
 ## Install
 Copy the `EverCore` folder into `World of Warcraft\_forever_\Interface\AddOns\`,
@@ -127,11 +127,11 @@ Every addon has an **Appearance** section:
   meaning. Masque retains action-button artwork ownership when enabled.
   **Restyle Blizzard shared fonts** remains an explicitly suite-wide option.
 
-See the [configuration design review](../dev/docs/configuration-design.md) for the
+See the [configuration design review](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/configuration-design.md) for the
 per-addon menu review, inspiration and remaining visual-editor opportunities,
-the [design summary](../dev/docs/design-summary.md) for the EverUI style, icons and
-architecture, and the [0.1.0 baseline audit](../dev/docs/suite-audit.md).
-The [Appearance roadmap](../dev/docs/appearance-roadmap.md) lists planned theme,
+the [design summary](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/design-summary.md) for the EverUI style, icons and
+architecture, and the [0.1.0 baseline audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/suite-audit.md).
+The [Appearance roadmap](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/appearance-roadmap.md) lists planned theme,
 typography, color, icon and Masque work.
 This is not a claim of feature parity with Z-Perl, SUF or Platynator.
 
@@ -364,7 +364,7 @@ and its [frame lifecycle](https://github.com/kesava-wow/kuinameplates2/blob/mast
 plus [Threat Plates on CurseForge](https://www.curseforge.com/wow/addons/tidy-plates-threat-plates)
 and its [Classic level/classification handling](https://github.com/Backupiseasy/ThreatPlates/blob/master/Nameplate.lua)
 and role-aware threat coloring, plus [Platynator](https://www.curseforge.com/wow/addons/platynator)
-for widget-only plates and target emphasis. See [everplates-audit.md](../dev/docs/everplates-audit.md).
+for widget-only plates and target emphasis. See the [EverPlates audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/everplates-audit.md).
 Ever uses independently written code with EverCore's existing information,
 aura and skin helpers; no code or assets from those reference addons are bundled.
 
@@ -517,7 +517,7 @@ A footer shows the bag bar, free/total slots and your money.
 - **Only the bag windows are replaced.** The native bag bar and micro menu stay;
   EverBars can fade them. The bank still uses Blizzard's window.
 
-See [docs/everbags-audit.md](../dev/docs/everbags-audit.md) for the review and research
+See the [EverBags audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/everbags-audit.md) for the review and research
 behind these features.
 
 ## EverPanel
@@ -577,7 +577,7 @@ Inventory/currency data updates on events; clock/performance refresh once a
 second while displayed. The bar does not replace Blizzard action bars; its
 optional space reservation offsets supported native anchors away from the bar.
 
-See [docs/everpanel-audit.md](../dev/docs/everpanel-audit.md) for the full review,
+See the [EverPanel audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/everpanel-audit.md) for the full review,
 comparison research, implementation decisions and live-client checklist.
 
 ## EverBars, EverMeter, EverMaps and EverChat
@@ -619,7 +619,7 @@ replacing it, and each one depends only on EverCore. Settings live under
   instances, or in combat, and resizes from its corner while unlocked.
   `/emeter report [count] [channel|whisper name]` posts readable values; the
   default channel picks instance, raid or party chat and prints locally when
-  solo. See [the audit](../dev/docs/evermeter-audit.md).
+  solo. See [the audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/evermeter-audit.md).
 - **EverBags** opens to the left of the right-side group frames by default.
   Large inventories, custom sizes, or smaller displays may still need a
   different position.
@@ -634,7 +634,7 @@ replacing it, and each one depends only on EverCore. Settings live under
   loaded. A custom map size is a separate switch, so the client size stays the
   default. Addon buttons already moved into the drawer return to their
   original minimap only after a UI reload if collection is stopped or
-  EverMaps is disabled. See `dev/docs/evermaps-audit.md`.
+  EverMaps is disabled. See the [EverMaps audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/evermaps-audit.md).
   - **Minimap extras** follow [SexyMap](https://github.com/funkydude/SexyMap),
     [BasicMinimap](https://github.com/funkydude/BasicMinimap) and
     [ElvUI](https://github.com/tukui-org/ElvUI)'s minimap. Right-click opens the
@@ -666,7 +666,7 @@ replacing it, and each one depends only on EverCore. Settings live under
   chat and Shift+wheel jumps to top or bottom.
 
 ### EverChat layout and features
-See [everchat-audit.md](../dev/docs/everchat-audit.md) for the research notes and source audit.
+See the [EverChat audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/everchat-audit.md) for the research notes and source audit.
 
 Following ElvUI's left chat panel, the main chat window docks bottom-left
 (420x180 at 32,64, so the input box keeps the same margin from the bottom edge
@@ -839,11 +839,11 @@ marks secret handling as unverified when no secret health values were observed.
 Missing legacy APIs or optional libraries are not automatically addon failures.
 
 ### Automated regression tests
-From the AddOns folder, run `npm test` in `tests`. The simulator exercises
+From the repository root, run `node dev\tests\run.js`. The simulator exercises
 standalone modules, module combinations, settings migrations, combat deferrals,
 Edit Mode, information display modes, selected missing-API cases, competing
-addons, and LibDataBroker and Masque integration. For the 0.1.0 baseline, the
-runner also validates Lua 5.1 syntax for every addon and embedded-library file
+addons, and LibDataBroker and Masque integration. The runner also validates
+Lua 5.1 syntax for every addon and embedded-library file
 listed in the TOCs. These are mocked regression results;
 they do not replace real-client testing for taint, rendering, persistence, or
 WoW: Forever API compatibility.
@@ -944,7 +944,7 @@ and `/ever plates options`, independently for each owned frame/grid section:
   screen anchors with horizontal and vertical offsets. Custom positions stay
   on screen; tooltips that set their own anchors are unchanged. Tooltips can
   also hide in combat by type with a Shift/Ctrl/Alt override, scale, and use a
-  separate title size. See `dev/docs/evertips-audit.md`.
+  separate title size. See the [EverTips audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/evertips-audit.md).
   Tooltip font settings affect tooltip-specific fonts only; global numeric
   fonts remain controlled by EverCore's **Restyle Blizzard shared fonts** option.
 
@@ -1159,7 +1159,7 @@ Optional `aliases = { "oldCommand" }` entries retain older command names.
 From the repository root, run `npm --prefix dev/tests ci`, then
 `npm --prefix dev/tests test`. Development dependencies are not loaded by WoW.
 The runner parses all addon Lua as Lua 5.1, validates every TOC's `Version`
-(0.1.1, the same in every addon) and `IconTexture` metadata, and checks module combinations,
+(0.1.2, the same in every addon) and `IconTexture` metadata, and checks module combinations,
 load order, migrations, ownership, aura rendering, preview layouts, text formats,
 status/casts, native fallbacks, settings navigation and panel updates/edge
 offsets in a mocked client.
@@ -1167,7 +1167,7 @@ Simulator screenshots help with layout, but actual
 WoW testing is still required for protected actions and secret values.
 
 `node dev\tools\package.js` builds the suite zip and per-module zips (each bundling
-EverCore) into `dev\dist\`. See the [release checklist](../dev/docs/release.md).
+EverCore) into `dev\dist\`. See the [release checklist](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/release.md).
 
 ## Notes
 - EverCore is the shared runtime/library for Ever modules. They use its `EC.Media`
@@ -1203,7 +1203,7 @@ EverCore) into `dev\dist\`. See the [release checklist](../dev/docs/release.md).
   Library sources are included under `libs`; the LGPL text is reproduced from
   the [SPDX license catalogue](https://github.com/spdx/license-list-data/blob/main/text/LGPL-2.1-only.txt).
 - `/ever probe` lists which Cleaner frame names exist on the current client; absent alternatives are skipped.
-- EverUI's original code is under the [EverUI Custom License](../LICENSE.txt).
+- EverUI's original code is under the [EverUI Custom License](LICENSE.txt).
   It permits private use and modification; public distribution is limited to
   GitHub, and addon names and folders must remain unchanged. Third-party
   libraries and resources are excluded and retain their own licenses.

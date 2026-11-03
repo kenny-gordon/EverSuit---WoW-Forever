@@ -11,18 +11,23 @@ node dev\tools\package.js           # write dev\dist\*.zip (git-ignored)
 ```
 
 The packager zips the git-tracked files in each `Ever*` addon folder, at their working-tree
-contents; `dev/` (docs, tests, tools) is never packaged. It stops with an error when:
+contents; `dev/` (docs, tests, tools) is never packaged. Every archive includes
+`EverCore/LICENSE.txt`, which must match the repository's root `LICENSE.txt`. It stops with
+an error when:
 
 - a `.toc` lists a file that git does not track;
 - a module `.toc` does not declare `## Dependencies: EverCore`;
 - any addon's `## Version` differs from the EverCore version.
+- either EverUI license file is missing or their contents differ.
 
 Archives are deterministic, so rebuilding the same tree produces byte-identical zips.
 
 ## Checklist
 
 1. Start from a clean tree (`git status` shows nothing) on the commit you are releasing.
-2. Bump `## Version` in every `.toc` together, since the suite versions in lockstep.
+2. Bump `## Version` in every `.toc`, `SUITE_VERSION` in `dev/tests/run.js`, the
+   mock metadata fallback in `dev/tests/mock.lua`, and the current version in
+   `EverCore/README.md` together, since the suite versions in lockstep.
 3. If a module now needs a newer EverCore API, raise `EC.apiVersion` in `EverCore/Core.lua` and
    that module's `minCoreApi`. Modules built against an older EverCore will then report
    "needs a newer EverCore" instead of loading half-working.

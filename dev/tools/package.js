@@ -1,6 +1,6 @@
 // Builds EverUI release archives from git-tracked files:
-//   dist/EverUI-<version>.zip          every addon folder (the full suite)
-//   dist/<Module>-<version>.zip        one module plus the EverCore it requires
+//   dev/dist/EverUI-<version>.zip      every addon folder (the full suite)
+//   dev/dist/<Module>-<version>.zip    one module plus the EverCore it requires
 // Usage: node dev\tools\package.js [--check]   (--check validates without writing)
 const fs = require('fs');
 const path = require('path');
@@ -20,6 +20,10 @@ const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: '
   .split('\0').filter(Boolean);
 const trackedSet = new Set(tracked);
 if (!trackedSet.has('LICENSE.txt')) fail('LICENSE.txt is missing; every release archive must include the EverUI license');
+if (!trackedSet.has('EverCore/LICENSE.txt')) fail('EverCore/LICENSE.txt is missing from the release archives');
+if (!fs.readFileSync(path.join(root, 'LICENSE.txt')).equals(fs.readFileSync(path.join(root, 'EverCore', 'LICENSE.txt')))) {
+  fail('EverCore/LICENSE.txt must match LICENSE.txt');
+}
 const addons = [...new Set(tracked.map(file => file.split('/')[0]))]
   .filter(name => /^Ever[A-Z]\w*$/.test(name) && trackedSet.has(`${name}/${name}.toc`)).sort();
 if (!addons.includes('EverCore')) fail('EverCore is missing');
@@ -64,9 +68,9 @@ function writeZip(target, files) {
   const parts = [], central = [];
   let offset = 0;
   for (const file of files) {
-    const data = fs.readFileSync(path.join(root, ...file.source.split('/')));
+    const data = fs.readFileSync(path.join(root, ...file.split('/')));
     const packed = zlib.deflateRawSync(data, { level: 9 });
-    const name = Buffer.from(file.name, 'utf8');
+    const name = Buffer.from(file, 'utf8');
     const crc = crc32(data);
     const header = Buffer.alloc(30);
     header.writeUInt32LE(0x04034b50, 0); header.writeUInt16LE(20, 4); header.writeUInt16LE(0x0800, 6);
@@ -95,9 +99,7 @@ for (const addon of addons) {
 }
 if (!checkOnly) fs.mkdirSync(dist, { recursive: true });
 for (const build of builds) {
-  const files = build.addons.flatMap(shipped).map(file => ({ source: file, name: file }));
-  files.push({ source: 'LICENSE.txt', name: 'EverCore/LICENSE.txt' });
-  files.sort((a, b) => a.name.localeCompare(b.name));
+  const files = build.addons.flatMap(shipped).sort();
   if (!checkOnly) writeZip(path.join(dist, build.name + '.zip'), files);
   console.log(`${checkOnly ? 'checked' : 'built'} ${build.name}.zip: ${build.addons.join(', ')} (${files.length} files)`);
 }

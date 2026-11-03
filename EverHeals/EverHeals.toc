@@ -2,7 +2,7 @@
 ## Title: EverHeals
 ## Notes: Healing grids for EverUI: party and 40-man raid frames with click-casting, dispel, aggro and target highlights.
 ## Author: Ken Gordon
-## Version: 0.1.1
+## Version: 0.1.2
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\Spell_Holy_FlashHeal
 

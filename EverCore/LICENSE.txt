@@ -1,0 +1,16 @@
+EverUI Custom License
+
+Copyright © 2026 Ken Gordon. All rights reserved for the original EverUI
+software, excluding third-party libraries and resources, which remain under
+their own licenses.
+
+EverUI is free to use. You may install and use it, and you may modify it for
+your own private use. You may not publish or distribute EverUI or any part of
+it, including modified versions, except by making it available on GitHub.
+
+Do not change the names of the EverUI addons or their addon folders.
+
+Keep this copyright and license notice with every copy or substantial portion
+of the original EverUI software.
+
+All rights not expressly granted above remain with the copyright holder.
