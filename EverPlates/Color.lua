@@ -120,6 +120,13 @@ function EP:ThreatColor(unit, cfg)
         local c = self.colors[state]
         return c[1], c[2], c[3], state
     end
+    if cfg.healthGradient then
+        local pct = EC.UnitFrame.HealthPercent(unit)
+        if pct then
+            local r, g, b = EC.UnitFrame.HealthGradient(pct)
+            return r, g, b, "health"
+        end
+    end
     local r, g, b = ReactionColor(unit)
     return r, g, b, "reaction"
 end

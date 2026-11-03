@@ -12,6 +12,7 @@ local defaults = {
     threatRole   = "auto",
     offTankColor = true,
     tappedColor  = true,
+    healthGradient = false,
     nameColor    = "white",
     showTarget   = true,
     targetScale  = 1,
@@ -195,6 +196,9 @@ EC:RegisterModule("EverPlates", {
           desc = "As a tank, enemies held by another tank or your pet turn purple instead of red." },
         { type = "toggle", key = "tappedColor", label = "Gray tapped enemies", apply = ApplySettings,
           desc = "Enemies tagged by someone outside your group cannot reward you." },
+        { type = "toggle", key = "healthGradient", label = "Health gradient", apply = ApplySettings,
+          desc = "NPC bars shade from green to red as health drops, in place of reaction colors. "
+              .. "Class, tapped and threat colors still take priority." },
         { type = "select", key = "nameColor", label = "Name color", apply = ApplySettings, values = {
             {value = "white", label = "White"}, {value = "unit", label = "Class / reaction"},
           } },

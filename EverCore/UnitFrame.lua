@@ -177,6 +177,20 @@ end
 ---------------------------------------------------------------------------
 -- Updaters
 ---------------------------------------------------------------------------
+-- Health fraction 0-1, or nil when health is restricted or unknown.
+function UF.HealthPercent(unit)
+    local hp, maxHP = EC.SafeNumber(UnitHealth(unit)), EC.SafeNumber(UnitHealthMax(unit))
+    if hp and maxHP and maxHP > 0 then return math.max(0, math.min(1, hp / maxHP)) end
+end
+
+-- Smooth green (full) to yellow (half) to red (empty) health color.
+function UF.HealthGradient(pct)
+    local r, g
+    if pct > 0.5 then r, g = (1 - pct) * 2, 1
+    else r, g = 1, pct * 2 end
+    return r * 0.8 + 0.1, g * 0.7 + 0.1, 0.1
+end
+
 function UF.UpdateColor(self)
     local r, g, b
     if self.preview then
@@ -191,16 +205,8 @@ function UF.UpdateColor(self)
         if self.health.bg then self.health.bg:SetColorTexture(r * 0.75, g * 0.75, b * 0.75, 1) end
         return
     elseif mode == "gradient" then
-        local pct = self.preview and (self.previewPct or 70) / 100
-        if not pct then
-            local hp, maxHP = EC.SafeNumber(UnitHealth(self.unit)), EC.SafeNumber(UnitHealthMax(self.unit))
-            if hp and maxHP and maxHP > 0 then pct = hp / maxHP end
-        end
-        if pct then
-            if pct > 0.5 then r, g, b = (1 - pct) * 2, 1, 0
-            else r, g, b = 1, pct * 2, 0 end
-            r, g, b = r * 0.8 + 0.1, g * 0.7 + 0.1, 0.1
-        end
+        local pct = self.preview and (self.previewPct or 70) / 100 or UF.HealthPercent(self.unit)
+        if pct then r, g, b = UF.HealthGradient(pct) end
     end
     self.health:SetStatusBarColor(r, g, b)
     if self.health.bg then

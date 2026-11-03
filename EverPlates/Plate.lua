@@ -392,6 +392,7 @@ function EP:UpdatePlate(f, scope)
     elseif scope == "health" then
         UF.UpdateHealth(f)
         UpdatePrediction(f)
+        if f.layoutCfg.healthGradient then UpdateColor(f) end
         RefreshStatus(f)
     elseif scope == "status" then
         RefreshStatus(f)

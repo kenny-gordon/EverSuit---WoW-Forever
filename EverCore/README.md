@@ -334,7 +334,10 @@ enemies held by another group tank or your pet are purple. Damage dealers and
 healers see red only when they hold aggro, orange when it is changing hands and
 yellow at high threat. **Threat role** follows your group role or specialization,
 or can be set manually (`/ep role tank|damage|auto`). Players use class colors,
-and **Gray tapped enemies** marks enemies that cannot reward you. **Name color**
+and **Gray tapped enemies** marks enemies that cannot reward you. **Health gradient**
+(off by default) shades NPC bars from green to red as health drops, in place of
+reaction colors; class, tapped and threat colors still win, and restricted health
+falls back to reaction. **Name color**
 can follow class or reaction. **Execute marker** draws a static line at a chosen
 health percentage; it never reads restricted health values.
 
