@@ -201,8 +201,9 @@ if EP then
     check(#rows == 3 and rows[1].text:GetText() == "EverUI" and rows[2].text:GetText() == "Launcher"
         and rows[3].text:GetText() == "Test Addon", "the menu lists the entries alphabetically")
     check(rows[3].icon.texture == "Interface\\Icons\\INV_Misc_QuestionMark", "menu rows show the addon icons")
-    check(select(1, menu:GetPoint(1)) == "TOP" and select(2, menu:GetPoint(1)) == widget,
-        "the menu opens below the top info panel")
+    local expected = EP.db.position == "TOP" and "TOP" or "BOTTOM"
+    check(select(1, menu:GetPoint(1)) == expected and select(2, menu:GetPoint(1)) == widget,
+        "the menu opens away from the info panel's screen edge")
     rows[2]:GetScript("OnEnter")(rows[2])
     check(GameTooltip.lines[1] == "Launcher tip", "launcher rows show their tooltip")
     rows[2]:GetScript("OnLeave")(rows[2])
