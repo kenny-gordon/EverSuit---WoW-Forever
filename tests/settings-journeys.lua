@@ -241,7 +241,7 @@ check(resetCategory, "every module has a Reset section")
 O:SelectCategory(resetCategory)
 local resetAll = widgetFor(page, "Reset all Bags settings")
 check(resetAll and resetAll:IsShown(), "the module reset names its scope")
-check(widgetFor(page, "Reset position"), "positions have their own reset")
+check(widgetFor(page, "Reset positions"), "positions have their own reset in the module Reset section")
 local framesWidth = EverFrames.db.frames.player.width
 EverBags.db.scale = 1.17
 click(resetAll)

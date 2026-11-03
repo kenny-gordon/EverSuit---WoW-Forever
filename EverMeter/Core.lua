@@ -222,6 +222,12 @@ EC:RegisterModule("EverMeter", {
     notReady = "Not ready.",
     db       = function() return EM.db end,
     setMoveMode = function(state, quiet) SetUnlocked(state, quiet) end,
+    resetPositions = function()
+        if not EM.db then return false end
+        local d = EM.defaults
+        EM.db.point, EM.db.relPoint, EM.db.x, EM.db.y = d.point, d.relPoint, d.x, d.y
+        if EM.frame then EM:Place() end
+    end,
     commands = {
         { name = "toggle", desc = "show or hide the meter window", run = ToggleWindow },
         { name = "mode", desc = "switch display (" .. ModeList() .. ")", usage = "<display>", run = ModeCommand },
@@ -274,8 +280,6 @@ EC:RegisterModule("EverMeter", {
         { type = "range", key = "spacing", label = "Bar spacing", min = 0, max = 6, default = EM.defaults.spacing, apply = Apply },
         { type = "range", key = "fontSize", label = "Font size", min = 8, max = 16, default = EM.defaults.fontSize, apply = Apply },
         { type = "buttons", buttons = {
-            { label = "Unlock", func = function() SetUnlocked(true) end },
-            { label = "Lock", func = function() SetUnlocked(false) end },
             { label = "Reset meter data", width = 170, confirm = "Click again to clear data", func = Reset,
               desc = "Clears recorded damage and healing sessions. Meter settings and position are unchanged." },
         } },

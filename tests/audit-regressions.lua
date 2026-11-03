@@ -233,18 +233,18 @@ if EverFrames and EverFrames.ready then
     local independentCfg = { point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 0 }
     layout:Place(independent, independentCfg, true)
     independent:SetPoint("BOTTOM", UIParent, "BOTTOM", 37, 51)
-    check(layout:Save(independent, independentCfg) and independentCfg.x == 32 and independentCfg.y == 48,
-        "snapping an independent anchor ignores the panel inset")
+    check(layout:Save(independent, independentCfg) and independentCfg.x == 32 and independentCfg.y == 50,
+        "snapping an independent anchor lands on the centre-based grid")
     local _, _, _, snappedX, snappedY = independent:GetPoint()
-    check(snappedX == 32 and snappedY == 48, "the snapped independent frame stays at its saved anchor")
+    check(snappedX == 32 and snappedY == 50, "the snapped independent frame stays at its saved anchor")
     other:SetPoint("BOTTOM", UIParent, "BOTTOM", 37, 86)
-    check(layout:Save(other, otherCfg) and otherCfg.x == 32 and otherCfg.y == 48,
-        "snapping a normal anchor removes the panel inset before rounding")
+    check(layout:Save(other, otherCfg) and otherCfg.x == 32 and otherCfg.y == 47,
+        "snapping a normal anchor aligns its on-screen position and saves without the panel inset")
     _, _, _, snappedX, snappedY = other:GetPoint()
-    check(snappedX == 32 and snappedY == 83, "the snapped normal frame retains the panel inset")
+    check(snappedX == 32 and snappedY == 82, "the snapped normal frame sits on a visible grid line")
     independent:SetPoint("BOTTOM", UIParent, "BOTTOM", 53, 67)
     __inCombat = true
-    check(layout:Save(independent, independentCfg) and independentCfg.x == 48 and independentCfg.y == 64,
+    check(layout:Save(independent, independentCfg) and independentCfg.x == 48 and independentCfg.y == 66,
         "snapped independent coordinates save during combat")
     _, _, _, snappedX, snappedY = independent:GetPoint()
     check(snappedX == 53 and snappedY == 67 and layout.pendingOwned,
@@ -252,7 +252,7 @@ if EverFrames and EverFrames.ready then
     __inCombat = false
     __fire("PLAYER_REGEN_ENABLED")
     _, _, _, snappedX, snappedY = independent:GetPoint()
-    check(snappedX == 48 and snappedY == 64, "deferred snapping applies after combat")
+    check(snappedX == 48 and snappedY == 66, "deferred snapping applies after combat")
     settings.snapToGrid, settings.gridSize = oldSnap, oldGrid
     layout.owned[independent], layout.independent[independent] = nil, nil
     otherCfg.x, otherCfg.y = 5, 10

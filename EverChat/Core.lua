@@ -56,6 +56,7 @@ EC:RegisterModule("EverChat", {
     desc     = "Flat chat windows with short channels, clickable links and chat copy.",
     order    = 80,
     onEditModeChanged = function(active) ECh:OnEditModeChanged(active) end,
+    resetPositions = function(quiet) ECh:ResetLayout(quiet) end,
     isReady  = function() return ECh.ready == true end,
     notReady = "Not ready.",
     db       = function() return ECh.db end,
@@ -146,9 +147,6 @@ EC:RegisterModule("EverChat", {
           desc = "Reads the selected window's available buffer. /ech copy text copies only matching lines; it does not enlarge Blizzard's buffer." },
         { type = "buttons", buttons = {
             { label = "Copy chat", func = function() ECh:CopyChat() end },
-            { label = "Reset chat position", width = 170, confirm = "Click again to reset position",
-              desc = "Returns the main chat window to its default position and size. Other chat settings are unchanged.",
-              func = function() ECh:ResetLayout() end },
             { label = "Clear history", width = 130, confirm = "Click again to clear history",
               desc = "Erases the stored chat history for this character.",
               func = function() ECh:ClearHistory() end },

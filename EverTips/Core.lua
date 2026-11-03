@@ -143,6 +143,12 @@ EC:RegisterModule("EverTips", {
     isReady  = function() return ET.db ~= nil end,
     notReady = "Not ready.",
     db       = function() return ET.db end,
+    resetPositions = function()
+        if not ET.db then return false end
+        if ET.screenMover then EC.Layout:CancelMove(ET.screenMover) end
+        ET.db.screenPosition = nil
+        Apply()
+    end,
     commands = {
         { name = "scan",   desc = "reskin every known tooltip frame", run = Reskin },
         { name = "font",   desc = "toggle shared font override for tooltip text",

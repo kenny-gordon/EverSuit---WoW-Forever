@@ -236,16 +236,16 @@ local function SetUnlocked(state, quiet)
     end
 end
 
-local function ResetPosition()
+local function ResetPosition(quiet)
     if InCombatLockdown() then
         EC:PrintAs("EverBags", "Can't reset in combat.")
-        return
+        return false
     end
-    if not EB.db then return end
+    if not EB.db then return false end
     EB.db.point, EB.db.relPoint = defaults.point, defaults.relPoint
     EB.db.x, EB.db.y = defaults.x, defaults.y
     if EB.window then ApplyPosition(EB.window, EB.db) end
-    EC:PrintAs("EverBags", "Position reset.")
+    if not quiet then EC:PrintAs("EverBags", "Position reset.") end
 end
 
 local function SortBags() EB:Sort() end
@@ -345,11 +345,12 @@ EC:RegisterModule("EverBags", {
     setMoveMode = function(state, quiet)
         if EB.active and EB.window then SetUnlocked(state, quiet) end
     end,
+    resetPositions = ResetPosition,
     commands = {
         { name = "toggle",       desc = "open or close the bag window", run = ToggleWindow },
         { name = "unlock",       desc = "open a move preview (bags always draggable outside combat)", run = function() SetUnlocked(true) end },
         { name = "lock",         desc = "end the move preview", run = function() SetUnlocked(false) end },
-        { name = "reset",        desc = "reset position to default", run = ResetPosition },
+        { name = "reset",        desc = "reset position to default", run = function() ResetPosition() end },
         { name = "sort",         desc = "sort all bags", run = SortBags },
         { name = "selljunk",     desc = "sell poor-quality items at the open merchant", run = SellJunk },
         { name = "protect",      usage = "<itemID>", desc = "toggle junk-selling protection for an item ID", run = ProtectJunk },
@@ -375,11 +376,6 @@ EC:RegisterModule("EverBags", {
         { type = "buttons", buttons = {
             { label = "Open bags", func = ToggleWindow },
             { label = "Sort", func = SortBags },
-        } },
-        { type = "buttons", buttons = {
-            { label = "Reset position", width = 170, confirm = "Click again to reset position",
-              desc = "Returns the bag window to its default position. Layout and other settings are unchanged.",
-              func = ResetPosition },
         } },
         { type = "header", label = "Items" },
         { type = "toggle", key = "itemLevel", label = "Item level on gear",

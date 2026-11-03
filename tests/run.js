@@ -81,6 +81,7 @@ const scenarios = [
       end
     ` },
   { name: 'Mover lifecycle', addons, ui: true, only: ['movers.lua'] },
+  { name: 'Global layout and alignment aids', addons, ui: true, only: ['global-layout.lua'] },
   { name: 'EverFrames player auras', addons, ui: true, only: ['player-auras.lua'] },
   { name: 'Screenshot layout defaults', addons, ui: true, only: ['default-layout.lua'], setup: 'EverUIDB = nil' },
   { name: 'Screenshot layout migration', addons, ui: true, only: ['default-layout.lua'], setup: `
@@ -214,7 +215,7 @@ const scenarios = [
   ...['EverBars', 'EverMeter', 'EverMaps', 'EverChat'].map(addon => ({ name: addon + ' styled standalone', addons: ['EverCore', addon], ui: true })),
   { name: 'EverBars native layout opt-out', addons: ['EverCore', 'EverBars'], ui: true, setup: `
       __barsOptOut = true
-      EverUIDB = {schema = 2, profiles = {Default = {EverBars = {
+      EverUIDB = {schema = 9, profiles = {Default = {EverBars = {
           cleanLayout = false, manageProgress = false, buttonSize = 40
       }}}}
     ` },

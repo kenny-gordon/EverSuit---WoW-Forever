@@ -3,34 +3,74 @@ local ADDON, EC = ...
 local L = {top = 0, bottom = 0, owned = {}, independent = {}, native = {}, moverConfigs = {},
     moving = {}, moveHooks = {}, pendingStops = {}, shared = {}}
 EC.Layout = L
-local layoutDefaults = { snapToGrid = false, gridSize = 16 }
+local layoutDefaults = { snapToGrid = false, gridSize = 16, showGrid = true, gridOpacity = 40,
+    centerLines = true, previewGroup = "auto" }
+L.defaults = layoutDefaults
 
 function L:GetSettings()
     return EC:GetModuleDB("EverCore", { layout = layoutDefaults }).layout
 end
 
+local function Setter(settings, key, after)
+    return function(value)
+        settings[key] = value
+        if after then after(value) end
+    end
+end
+
 function L:GetOptions()
     local settings = self:GetSettings()
+    local function grid() L:RefreshGrid() end
     return {
         {
-            type = "toggle", key = "layout.snapToGrid", label = "Snap dragged frames to grid",
-            desc = "After dragging an Ever frame, round its saved anchor offsets to the selected grid spacing.",
-            get = function() return settings.snapToGrid end,
-            set = function(value) settings.snapToGrid = value end,
+            type = "toggle", key = "layout.showGrid", label = "Show alignment grid while unlocked",
+            desc = "Draws a grid over the screen while frames are unlocked. Lines run out from the screen centre. "
+                .. "/ever grid toggles it.",
+            get = function() return settings.showGrid end,
+            set = Setter(settings, "showGrid", grid),
         },
         {
-            type = "range", key = "layout.gridSize", label = "Position grid spacing",
-            min = 8, max = 64, step = 8,
-            hidden = function() return not settings.snapToGrid end,
-            desc = "Grid spacing in UI points. Applies when you drop a movable frame.",
+            type = "range", key = "layout.gridSize", label = "Grid spacing",
+            min = 8, max = 64, step = 4,
+            desc = "Distance between grid lines in UI points. Snapping uses the same spacing.",
             get = function() return settings.gridSize end,
-            set = function(value) settings.gridSize = value end,
+            set = Setter(settings, "gridSize", grid),
+        },
+        {
+            type = "range", key = "layout.gridOpacity", label = "Grid opacity", min = 10, max = 100, step = 5,
+            hidden = function() return not settings.showGrid end,
+            get = function() return settings.gridOpacity end,
+            set = Setter(settings, "gridOpacity", grid),
+        },
+        {
+            type = "toggle", key = "layout.centerLines", label = "Highlight the screen centre",
+            hidden = function() return not settings.showGrid end,
+            desc = "Draws the centre lines in the accent colour so frames can be mirrored left and right.",
+            get = function() return settings.centerLines end,
+            set = Setter(settings, "centerLines", grid),
+        },
+        {
+            type = "toggle", key = "layout.snapToGrid", label = "Snap dropped frames to the grid",
+            desc = "After dragging or nudging an Ever frame, its anchor lands on the nearest grid line.",
+            get = function() return settings.snapToGrid end,
+            set = Setter(settings, "snapToGrid", function() if L.UpdateToolbar then L:UpdateToolbar() end end),
         },
     }
 end
 
 local function Snap(value, spacing)
     return math.floor(value / spacing + 0.5) * spacing
+end
+
+-- Grid lines run out from the screen centre, so offsets snap relative to it.
+local function AnchorFromCenter(point, size, low, high)
+    if point:find(low) then return -size / 2 end
+    if point:find(high) then return size / 2 end
+    return 0
+end
+
+local function SnapAxis(offset, anchor, extra, ratio, spacing)
+    return (Snap(anchor + (offset + extra) * ratio, spacing) - anchor) / ratio - extra
 end
 
 local function Offset(point, independent)
@@ -139,7 +179,8 @@ end
 
 function L:Save(frame, cfg)
     local point, _, relativePoint, x, y = frame:GetPoint()
-    local savedY = y - FrameOffset(frame, relativePoint or point)
+    local extra = FrameOffset(frame, relativePoint or point)
+    local savedY = y - extra
     local settings = self:GetSettings()
     if settings.snapToGrid then
         local spacing = tonumber(settings.gridSize)
@@ -147,7 +188,14 @@ function L:Save(frame, cfg)
             EC:Print("Invalid position grid spacing; use a value of at least 1.")
             return false
         end
-        x, savedY = Snap(x, spacing), Snap(savedY, spacing)
+        local anchor = relativePoint or point
+        local parentScale = UIParent:GetEffectiveScale()
+        local ratio = frame.GetEffectiveScale and parentScale and parentScale > 0
+            and frame:GetEffectiveScale() / parentScale or 1
+        if not ratio or ratio <= 0 then ratio = 1 end
+        x = SnapAxis(x, AnchorFromCenter(anchor, UIParent:GetWidth(), "LEFT", "RIGHT"), 0, ratio, spacing)
+        savedY = SnapAxis(savedY, AnchorFromCenter(anchor, UIParent:GetHeight(), "BOTTOM", "TOP"), extra,
+            ratio, spacing)
     end
     cfg.point, cfg.relPoint, cfg.x, cfg.y = point, relativePoint, x, savedY
     if settings.snapToGrid then

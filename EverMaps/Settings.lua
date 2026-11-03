@@ -45,6 +45,13 @@ EC:RegisterModule("EverMaps", {
     db       = function() return EM.db end,
     -- Edit Mode may resize or rescale the map; reassert size, border and mail afterwards.
     onEditModeChanged = function() if EM.ready and Ready() then EM:Apply() end end,
+    resetPositions = function()
+        if not EM.db then return false end
+        local root = _G.MinimapCluster or _G.Minimap
+        if root then EC.Layout:CancelMove(root) end
+        EM.db.position = EC.DeepCopy(EM.defaults.position)
+        EM:Apply()
+    end,
     commands = {
         { name = "collect", desc = "gather new addon minimap buttons into the drawer", run = Collect },
         { name = "toggle",  desc = "turn minimap styling on or off", run = Toggle("enabled", "Minimap styling") },
@@ -56,10 +63,7 @@ EC:RegisterModule("EverMaps", {
           reload = NeedsReload, reloadNote = BUTTON_RESTORE_NOTE,
           desc = "Applies the flat Ever look." },
         { type = "toggle", key = "managePosition", label = "Position minimap with EverUI", apply = Apply,
-          desc = "Move the minimap using /ever unlock. The position is stored in your EverUI profile. Off returns positioning to Blizzard." },
-        { type = "buttons", buttons = {
-            { label = "Move EverUI frames", func = function() EC:SetMoveMode(true) end },
-        } },
+          desc = "Move the minimap from Layout and movement (or /ever unlock). The position is stored in your EverUI profile. Off returns positioning to Blizzard." },
         { type = "toggle", key = "square", label = "Square map", apply = Apply,
           desc = "Also tells minimap-button libraries the map is square, so their buttons follow the edge." },
         { type = "toggle", key = "border", label = "1px border", apply = Apply },

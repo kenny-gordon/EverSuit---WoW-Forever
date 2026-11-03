@@ -316,19 +316,19 @@ local function SetUnlocked(state, quiet, group)
     end
 end
 
-local function ResetPositions()
+local function ResetPositions(quiet)
     if InCombatLockdown() then
         EC:PrintAs("EverHeals", "Can't reset in combat.")
-        return
+        return false
     end
-    if not EH.db then return end
+    if not EH.db then return false end
     local function reset(cfg, d, frame)
         cfg.point, cfg.relPoint, cfg.x, cfg.y = d.point, d.relPoint, d.x, d.y
         if frame then ApplyPosition(frame, cfg) end
     end
     reset(EH.db.partyGrid, defaults.partyGrid, EH.partyContainer)
     reset(EH.db.grid,      defaults.grid,      EH.raidContainer)
-    EC:PrintAs("EverHeals", "Positions reset.")
+    if not quiet then EC:PrintAs("EverHeals", "Positions reset.") end
 end
 
 ---------------------------------------------------------------------------
@@ -412,14 +412,6 @@ local function BuildOptions()
         { type = "header", label = "General" },
         { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard party and raid frames",
           apply = function() EH:ApplySettings() end },
-        { type = "buttons", buttons = {
-            { label = "Unlock party", width = 110, func = function() SetUnlocked(true, false, "party") end },
-            { label = "Unlock raid", width = 110, func = function() SetUnlocked(true, false, "raid") end },
-            { label = "Lock", width = 80, func = function() SetUnlocked(false) end },
-            { label = "Reset positions", confirm = "Click again to reset positions", width = 190,
-              desc = "Returns the party and raid grids to their default positions. Sizes and other settings are unchanged.",
-              func = ResetPositions },
-        } },
     }
     GridOptions(list, "Party grid", "partyGrid", defaults.partyGrid, 5)
     GridOptions(list, "Raid grid", "grid", defaults.grid, 40)
@@ -448,11 +440,12 @@ EC:RegisterModule("EverHeals", {
     isReady  = function() return EH.ready end,
     db       = function() return EH.db end,
     setMoveMode = SetUnlocked,
+    resetPositions = ResetPositions,
     commands = {
         { name = "unlock", usage = "[party|raid]", desc = "preview one grid and drag it",
           run = function(rest) SetUnlocked(true, false, rest) end },
         { name = "lock",     desc = "lock the grids", run = function() SetUnlocked(false) end },
-        { name = "reset",    desc = "reset both grid positions", run = ResetPositions },
+        { name = "reset",    desc = "reset both grid positions", run = function() ResetPositions() end },
         { name = "bind",     usage = "<combo> <type> [value]", desc = "add a click-cast binding",
           run = CmdBind },
         { name = "unbind",   usage = "<combo>", desc = "remove a binding", run = CmdUnbind },

@@ -40,6 +40,8 @@ bottom-right, clear of the bottom information panel.
 | `/ever <module> options`, `/ever <module> config` | Open that addon's page in EverUI |
 | `/ever unlock`, `/ever lock` | Move mode for every installed module at once |
 | `/ever layout` | Open EverUI's own labeled layout selections (same as `/ever unlock`) |
+| `/ever grid` | Toggle the alignment grid shown while frames are unlocked |
+| `/ever positions` | Reset every module's frame positions to the defaults |
 | `/ever <module> <cmd>` | Run a module command, e.g. `/ever heals bind shift-left spell Flash Heal` |
 | `/ever <module> help` | List a module's commands |
 | `/ever probe` | Report which APIs and frames exist on this client |
@@ -126,12 +128,13 @@ the corresponding Blizzard frames. EverFrames retains its standalone fallback.
 Ownership is determined from module registration before login, not from which
 module finishes setup first; install/enable changes require a reload.
 
-New party and raid layouts share the same default anchor. Reset positions
-adopts the defaults.
+New party and raid layouts share the same default anchor. **Layout > Reset
+positions** adopts the defaults.
 Move mode previews only one group grid at a time so matching anchors do not
-overlap: use `/eh unlock party` or `/eh unlock raid` (and `/ef` equivalents for
-EverFrames' fallback grids). Without an argument, the current group context is
-used. Lock previews before entering combat.
+overlap: choose **Layout > Move mode > Group preview** (Automatic, Party or
+Raid), or use `/eh unlock party` / `/eh unlock raid` (and `/ef` equivalents for
+EverFrames' fallback grids). Automatic uses the current group context. Lock
+previews before entering combat.
 
 EverHeals hides its party/self-healing grid while solo by default, avoiding a
 second player frame. Party and raid rosters are unchanged. To opt back in, use
@@ -216,12 +219,29 @@ than silently substituting another alert. Other modules do not add sounds.
 
 Under **Suite defaults > Colors and surfaces**, palettes and accents apply across the suite, and
 **Surface opacity** adjusts shared Ever backgrounds from 35% to fully opaque
-without changing text or gameplay colors. Under **Layout > Move mode**, enable
-**Snap dragged frames to grid** and choose 8–64 UI points of spacing. This
-rounds saved anchor offsets and moves each dropped frame onto that position;
-snapping is off by default. It applies to movable addon surfaces that save
-positions through EverCore, including unit frames, healing grids, bags, the
-meter and cast bar. HUD elements require the relevant module to be unlocked.
+without changing text or gameplay colors.
+
+### Layout page (global positioning)
+EverCore owns positioning for every Ever addon, whether the whole suite or a
+single module is installed. Module pages no longer carry their own Unlock,
+Lock, Preview or Reset-position buttons; use the **Layout** page instead:
+
+- **Move mode:** **Unlock all** / **Lock all** and **Group preview**
+  (Automatic, Party or Raid) for healing/unit group grids.
+- **Alignment aids:** **Show alignment grid** draws a screen-centred grid while
+  unlocked (hidden in combat and native Edit Mode); **Grid spacing** (8–64),
+  **Grid opacity** and **Highlight centre lines** tune it. **Snap dragged frames
+  to grid** places each dropped frame's anchor point on that screen-centred grid.
+  Snapping is off by default.
+- **Nudging:** hover a selection and press the arrow keys to move it by 1 point,
+  10 with Shift, or one grid step while snapping. The toolbar shows the hovered
+  frame's offset and has **Grid** / **Snap** toggles.
+- **Reset positions:** **Reset all positions** or reset one module. Resets are
+  blocked in combat. `/ever positions` does the same from chat.
+
+Modules opt in with `resetPositions = function(quiet) end` in
+`EC:RegisterModule`; return false if the reset fails. Module **Reset** sections
+also show a **Reset positions** button for that module.
 Bags are always draggable outside combat; options, chat-copy and diagnostic
 windows can be dragged without entering move mode.
 
@@ -612,7 +632,7 @@ as the chat panel has from the left). When EverPanel sits at the bottom with
 **Reserve space** on, chat, the meter and the action bars all rise by the
 panel's height.
 Dragging or resizing it with the native chat controls saves the new spot. Use
-**Reset chat position** to return to the default, or turn **Dock** off to give
+**Layout > Reset positions > EverChat** to return to the default, or turn **Dock** off to give
 the window back to Blizzard's layout.
 
 Features from Prat and ElvUI chat:
@@ -719,8 +739,8 @@ original native record and frame-manager flag. Button labels are anchored to
 their own buttons rather than retaining native offsets.
 To move the compact action/progress/pet/stance stack, use `/ever layout` outside
 combat. Its labeled selection covers the full stack and saves a profile-backed
-anchor; refreshes and native layout changes do not recenter it. **Reset stack
-position**, or changing **Distance from bottom edge**, restores the centered
+anchor; refreshes and native layout changes do not recenter it. **Layout >
+Reset positions > EverBars**, or changing **Distance from bottom edge**, restores the centered
 bottom anchor. A custom stack anchor disables automatic stock unit-frame
 clearance; arrange those frames explicitly if they overlap. Side bars can join
 the same editor with the opt-in above.
@@ -910,8 +930,8 @@ selections cover active owned roots, with a **Lock** toolbar button and Escape
 to finish. Positions belong to the current EverUI profile, not Blizzard Edit
 Mode layouts. Open utility windows such as bags before moving them; hidden or
 disabled roots do not leave selections behind. Newly shown/registered roots
-join an already open editor. Existing module-specific unlock commands remain
-available.
+join an already open editor. Module slash commands such as `/eh unlock` remain
+for chat use, but the settings window keeps all move controls on the Layout page.
 
 The editor covers unit/boss frames, healing grids, the standalone cast bar,
 chat dock, meter, bags, the compact bar/progress stack and minimap. EverMaps
@@ -966,7 +986,9 @@ ownership release/reacquisition.
 `node tests\run.js 'EverUI layout editor'` covers profile-backed drops, stack
 refresh/inset handling, group reflow, native ownership opt-outs, tooltip anchors,
 grid snapping, dynamic selections, toolbar closure and combat/native-editor
-handoff. Mocks do not prove physical dragging, inherited protection, taint,
+handoff. `node tests\run.js 'Global layout and alignment aids'` covers the Layout
+page, per-module and global position resets, the alignment grid, nudging and
+toolbar toggles. Mocks do not prove physical dragging, inherited protection, taint,
 native manager behavior or rendering on Forever; verify these in game.
 
 ### WoW Forever native Edit Mode
@@ -1028,6 +1050,7 @@ EC:RegisterModule("EverFrames", {
     conflicts = { "ShadowedUnitFrames" },     -- pause while these addons are loaded
     minCoreApi = 1,                           -- lowest EverCore.apiVersion required
     setMoveMode = function(state, quiet) end, -- used by /ever unlock and lock
+    resetPositions = function(quiet) end,     -- Layout page / /ever positions
     commands = {
         { name = "reset", desc = "reset positions", run = function(rest) end },
     },

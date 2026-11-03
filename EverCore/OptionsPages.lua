@@ -260,28 +260,36 @@ end
 
 local function ModuleResetOptions(info)
     local title = EC:GetModuleTitle(info)
+    local buttons = {}
+    if info.resetPositions then
+        buttons[1] = { label = "Reset positions", width = 160, confirm = "Click again to reset positions",
+            desc = "Returns " .. title .. " frames to their default positions. Sizes and other settings are "
+                .. "unchanged. Layout and movement can reset every module at once.",
+            disabled = function() return InCombatLockdown() end,
+            disabledReason = "Leave combat before resetting positions.",
+            func = function() EC:ResetPositions(info.name) end }
+    end
+    buttons[#buttons + 1] = { label = "Reset all " .. title .. " settings", confirm = "Click again to reset " .. title,
+        width = 260,
+        desc = "Restores every " .. title .. " setting, including its appearance and positions, to "
+            .. "defaults in the active profile. Other modules and profiles are unchanged. Settings "
+            .. "lock until you reload the UI.",
+        disabled = function() return InCombatLockdown() end,
+        disabledReason = "Leave combat before resetting a module.",
+        func = function()
+            if EC.Database:ResetModule(info.name) then O:MarkReload() end
+        end }
     return {
         { type = "header", label = "Reset" },
         { type = "text", text = function()
             return "Use the smallest reset that solves the problem:\n"
                 .. "- Appearance only: Appearance > Reset custom appearance.\n"
-                .. "- Positions only: the Reset position buttons on this page, where offered.\n"
-                .. "- Everything in " .. title .. ": the button below. It affects every character using "
-                .. "profile '" .. tostring(EC.Database.profile) .. "' and needs a UI reload.\n"
+                .. (info.resetPositions and "- Positions only: Reset positions below.\n" or "")
+                .. "- Everything in " .. title .. ": Reset all " .. title .. " settings. It affects every "
+                .. "character using profile '" .. tostring(EC.Database.profile) .. "' and needs a UI reload.\n"
                 .. "- Every module: Profiles > Reset active profile."
         end },
-        { type = "buttons", buttons = {
-            { label = "Reset all " .. title .. " settings", confirm = "Click again to reset " .. title,
-              width = 260,
-              desc = "Restores every " .. title .. " setting, including its appearance and positions, to "
-                  .. "defaults in the active profile. Other modules and profiles are unchanged. Settings "
-                  .. "lock until you reload the UI.",
-              disabled = function() return InCombatLockdown() end,
-              disabledReason = "Leave combat before resetting a module.",
-              func = function()
-                  if EC.Database:ResetModule(info.name) then O:MarkReload() end
-              end },
-        } },
+        { type = "buttons", buttons = buttons },
     }
 end
 
@@ -615,21 +623,73 @@ local function GeneralOptions()
 end
 O.GeneralOptions = GeneralOptions
 
+local function PreviewGroupOption()
+    local settings = EC.Layout:GetSettings()
+    return {
+        type = "select", key = "layout.previewGroup", label = "Group frames to preview",
+        desc = "Which party or raid frames appear while unlocked. Automatic follows your current group.",
+        values = {
+            { value = "auto", label = "Automatic" },
+            { value = "party", label = "Party" },
+            { value = "raid", label = "Raid" },
+        },
+        get = function() return settings.previewGroup end,
+        set = function(value)
+            settings.previewGroup = value
+            if EC.moveMode and not InCombatLockdown() then EC:SetMoveMode(true, true) end
+        end,
+    }
+end
+
+local function PositionResetButtons()
+    local buttons = {}
+    for _, info in ipairs(EC:GetPositionModules()) do
+        local name, title = info.name, EC:GetModuleTitle(info)
+        buttons[#buttons + 1] = { label = title, width = 150,
+            confirm = "Click again to reset " .. title,
+            desc = "Returns " .. title .. " frames to their default positions. Sizes and other settings are unchanged.",
+            disabled = function() return InCombatLockdown() or not EC:IsModuleReady(info) end,
+            disabledReason = "Available out of combat once the module is running.",
+            func = function() EC:ResetPositions(name) end }
+    end
+    return buttons
+end
+
 local function LayoutOptions()
     local options = {
         { type = "header", label = "Move mode" },
         { type = "text", text = "Unlock to preview and drag the frames of every installed module at once. "
-            .. "Positions save as you drag. Each module page also offers a reset for its own positions." },
+            .. "Positions save as you drop each frame. /ever unlock and /ever lock do the same." },
         { type = "buttons", buttons = {
             { label = "Unlock all", func = function() EC:SetMoveMode(true) end,
               desc = "Shows movers for every Ever frame." },
             { label = "Lock all", func = function() EC:SetMoveMode(false) end,
               desc = "Hides the movers and keeps the current positions." },
         } },
-        { type = "header", label = "Positioning" },
+        PreviewGroupOption(),
+        { type = "header", label = "Alignment aids" },
+        { type = "text", text = "While unlocked, hover a labelled selection and press the arrow keys to nudge it "
+            .. "one point at a time (Shift: 10 points; with snapping on, one grid step). The editor toolbar shows "
+            .. "its anchor and offsets and toggles the grid and snapping." },
     }
     for _, option in ipairs(EC.Layout:GetOptions()) do
         options[#options + 1] = option
+    end
+    local resets = PositionResetButtons()
+    if #resets > 0 then
+        options[#options + 1] = { type = "header", label = "Reset positions" }
+        options[#options + 1] = { type = "text", text = "Returns frames to the default EverUI layout. Sizes, "
+            .. "appearance and other settings are unchanged." }
+        options[#options + 1] = { type = "buttons", buttons = {
+            { label = "Reset all positions", width = 190, confirm = "Click again to reset all positions",
+              desc = "Returns every installed module's frames to their default positions.",
+              disabled = function() return InCombatLockdown() end,
+              disabledReason = "Leave combat before resetting positions.",
+              func = function() EC:ResetPositions() end },
+        } }
+        for i = 1, #resets, 3 do
+            options[#options + 1] = { type = "buttons", buttons = { resets[i], resets[i + 1], resets[i + 2] } }
+        end
     end
     return options
 end

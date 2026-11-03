@@ -243,6 +243,12 @@ EC:RegisterModule("EverBars", {
     notReady = "Waiting for combat to end.",
     db       = function() return EB.db end,
     onEditModeChanged = function(active) if EB.ready then EB:OnEditModeChanged(active) end end,
+    resetPositions = function()
+        if not EB.db then return false end
+        if EB.layoutAnchor then EC.Layout:CancelMove(EB.layoutAnchor) end
+        EB.db.position = nil
+        EB:Apply()
+    end,
     commands = {
         { name = "scan", desc = "restyle every action button", run = function()
             EB:Apply()
@@ -299,15 +305,7 @@ EC:RegisterModule("EverBars", {
           disabled = function() return not EB.db.cleanLayout end,
           disabledReason = "Turn on compact layout first.",
           desc = "Adds separate EverUI selections for side bars and bottom rows outside the compact stack. Existing screen positions are captured once, then saved in your EverUI profile. Off restores native positioning." },
-        { type = "text", text = "Use /ever unlock to move the compact action/progress stack in EverUI's own editor. Its position belongs to your EverUI profile, not a Blizzard layout. Non-compact and side bars retain native positioning. Lock Action Bars only locks spells/items on buttons." },
-        { type = "buttons", buttons = {
-            { label = "Move EverUI frames", func = function() EC:SetMoveMode(true) end },
-            { label = "Reset stack position", func = function()
-                if EB.layoutAnchor then EC.Layout:CancelMove(EB.layoutAnchor) end
-                EB.db.position = nil
-                EB:Apply()
-            end },
-        } },
+        { type = "text", text = "Move the compact action/progress stack from Layout and movement (or /ever unlock). Its position belongs to your EverUI profile, not a Blizzard layout. Non-compact and side bars retain native positioning. Lock Action Bars only locks spells/items on buttons." },
         { type = "range", key = "rows", label = "Centered rows", min = 1, max = 3,
           default = defaults.rows, apply = Apply },
         { type = "range", key = "buttonSize", label = "Button size", min = 20, max = 48,

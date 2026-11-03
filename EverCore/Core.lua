@@ -158,6 +158,7 @@ end)
 --     notReady = "Not ready yet (are you in combat?).",
 --     db       = function() return EF.db end,  -- root for option keys
 --     setMoveMode = function(state, quiet) end,
+--     resetPositions = function(quiet) end, -- listed on EverCore's Layout page
 --     onEditModeChanged = function(active) end,
 --     setup    = function() end,    -- runs once after login (see Module lifecycle)
 --     secure   = true,              -- setup builds protected frames: wait for combat to end
@@ -474,6 +475,46 @@ function EC:SetMoveMode(state, quiet)
             self:Print("Move mode off. Positions are saved.")
         end
     end
+    if self.Layout.SetGridActive then self.Layout:SetGridActive(self.moveMode) end
+    if self.Options then self.Options:Refresh() end
+    return count > 0
+end
+
+-- Modules with saved frame positions supply resetPositions(quiet); nil resets every module.
+function EC:GetPositionModules()
+    local list = {}
+    for _, info in ipairs(self:GetModules()) do
+        if info.resetPositions and not info.incompatible then list[#list + 1] = info end
+    end
+    return list
+end
+
+function EC:ResetPositions(name)
+    if InCombatLockdown() then
+        self:Print("Can't reset positions in combat.")
+        return false
+    end
+    if self.Layout then self.Layout:CancelMoves(name) end
+    local count = 0
+    for _, info in ipairs(self:GetPositionModules()) do
+        if (not name or info.name == name) and self:IsModuleReady(info) then
+            local ok, err = pcall(info.resetPositions, true)
+            if ok and err ~= false then
+                count = count + 1
+            elseif not ok then
+                geterrorhandler()(err)
+            end
+        end
+    end
+    if count == 0 then
+        self:Print(name and (self:GetModuleTitle(name) .. " has no positions to reset right now.")
+            or "No installed module has positions to reset right now.")
+    elseif name then
+        self:PrintAs(name, "Positions reset.")
+    else
+        self:Print("Positions reset for " .. count .. " module" .. (count == 1 and "" or "s") .. ".")
+    end
+    if self.moveMode and self.Layout.Refresh then self.Layout:Refresh(true) end
     if self.Options then self.Options:Refresh() end
     return count > 0
 end
@@ -523,6 +564,8 @@ local function ShowHelp()
         { "/ever unlock",        "move mode for every installed module" },
         { "/ever layout",        "open EverUI's own layout editor" },
         { "/ever lock",          "leave move mode" },
+        { "/ever grid",          "show or hide the alignment grid while unlocked" },
+        { "/ever positions",     "reset every module's frame positions" },
         { "/ever <module> help", "list a module's commands" },
         { "/ever probe",         "report which APIs exist on this client" },
         { "/ever db",            "show saved-variable persistence status" },
@@ -562,6 +605,10 @@ SlashCmdList["EVERCORE"] = function(msg)
         EC:SetMoveMode(true)
     elseif cmd == "lock" then
         EC:SetMoveMode(false)
+    elseif cmd == "grid" then
+        EC.Layout:ToggleGrid()
+    elseif cmd == "positions" then
+        EC:ResetPositions()
     elseif cmd == "probe" then
         EC.Probe:Run()
     elseif cmd == "profile" then

@@ -138,12 +138,12 @@ function ECh:OnEditModeChanged(active)
     if not active and self.docked then self:PlaceDock() end
 end
 
-function ECh:ResetLayout()
+function ECh:ResetLayout(quiet)
     local d = self.defaults.layout
     local cfg = self.db.layout
     for k, v in pairs(d) do cfg[k] = v end
     self:PlaceDock()
-    EC:PrintAs("EverChat", "Chat position reset.")
+    if not quiet then EC:PrintAs("EverChat", "Chat position reset.") end
 end
 
 ---------------------------------------------------------------------------

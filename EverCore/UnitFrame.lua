@@ -142,7 +142,12 @@ function UF.SetValueText(text, mode, style, unit, power, preview)
 end
 
 function UF.PreviewGroup(group)
-    if not group or group == "" then return (IsInRaid and IsInRaid()) and "Raid" or "Party" end
+    if not group or group == "" then
+        local chosen = EC.Layout and EC.Layout:GetSettings().previewGroup
+        if chosen == "party" then return "Party" end
+        if chosen == "raid" then return "Raid" end
+        return (IsInRaid and IsInRaid()) and "Raid" or "Party"
+    end
     if group == "party" then return "Party" end
     if group == "raid" then return "Raid" end
 end

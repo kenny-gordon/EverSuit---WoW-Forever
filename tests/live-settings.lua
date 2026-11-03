@@ -160,9 +160,9 @@ do
         if opt.key == "layout.snapToGrid" then snapOption = opt end
         if opt.key == "layout.gridSize" then sizeOption = opt end
     end
-    check(snapOption and sizeOption and sizeOption.hidden(), "position snapping is configurable and spacing starts hidden")
+    check(snapOption and sizeOption and not (sizeOption.hidden and sizeOption.hidden()),
+        "position snapping is configurable and grid spacing is always available")
     snapOption.set(true)
-    check(not sizeOption.hidden(), "enabling position snapping reveals grid spacing")
     sizeOption.set(16)
     local frame = CreateFrame("Frame", nil, UIParent)
     frame:SetPoint("CENTER", UIParent, "CENTER", 35, -19)

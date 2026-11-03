@@ -612,6 +612,7 @@ function M:SetUnitDebuffByAuraInstanceID(unit, id) self.auraTooltip = {unit, id,
 function M:SetBackdrop() end
 for name in ([[SetFrameStrata SetToplevel SetClampedToScreen EnableMouse EnableMouseWheel
     SetFixedFrameStrata SetFixedFrameLevel SetNormalFontObject SetHighlightFontObject SetPropagateKeyboardInput
+    EnableKeyboard
     RegisterForDrag RegisterForClicks StartMoving StopMovingOrSizing SetTextInsets SetAutoFocus
     SetMaxLetters HighlightText SetMultiLine AddLine SetUnit SetHyperlink
     SetOrientation SetThumbTexture SetValueStep SetObeyStepOnDrag SetDrawEdge

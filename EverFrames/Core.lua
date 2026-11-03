@@ -374,10 +374,10 @@ local function SetUnlocked(state, quiet, group)
     end
 end
 
-local function ResetPositions()
+local function ResetPositions(quiet)
     if InCombatLockdown() then
         EC:PrintAs("EverFrames", "Can't reset in combat.")
-        return
+        return false
     end
     local function reset(cfg, d, frame)
         cfg.point, cfg.relPoint, cfg.x, cfg.y = d.point, d.relPoint, d.x, d.y
@@ -394,7 +394,7 @@ local function ResetPositions()
     reset(EF.db.castbar, defaults.castbar, EF.castOwner)
     EF:ResetPlayerAuraPositions(defaults.playerAuras)
     EF:ApplyBarClearance()
-    EC:PrintAs("EverFrames", "Positions reset.")
+    if not quiet then EC:PrintAs("EverFrames", "Positions reset.") end
 end
 
 ---------------------------------------------------------------------------
@@ -457,18 +457,6 @@ local function BuildOptions()
         { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard unit frames",
           apply = function() EF:ApplySettings() end,
           desc = "Hides default frames in Ever display mode. Blizzard/Both and API fallbacks retain native detail." },
-        { type = "buttons", buttons = {
-            { label = "Unlock", func = function() SetUnlocked(true) end,
-              desc = "Preview every frame and drag them into place." },
-            { label = "Lock", func = function() SetUnlocked(false) end },
-            { label = "Reset positions", confirm = "Click again to reset positions", width = 190,
-              desc = "Returns every EverFrames frame to its default position. Sizes and other settings are unchanged.",
-              func = ResetPositions },
-        } },
-        { type = "buttons", hidden = function() return partyHidden() and raidHidden() end, buttons = {
-            { label = "Preview party", width = 140, func = function() SetUnlocked(true, false, "party") end },
-            { label = "Preview raid", width = 140, func = function() SetUnlocked(true, false, "raid") end },
-        } },
     }
     local function extras() EF:ApplySettings("extras") end
     for _, opt in ipairs({
@@ -520,11 +508,12 @@ EC:RegisterModule("EverFrames", {
     isReady  = function() return EF.ready end,
     db       = function() return EF.db end,
     setMoveMode = SetUnlocked,
+    resetPositions = ResetPositions,
     commands = {
         { name = "unlock", usage = "[party|raid]", desc = "preview frames and the selected group",
           run = function(rest) SetUnlocked(true, false, rest) end },
         { name = "lock",   desc = "lock frames",                  run = function() SetUnlocked(false) end },
-        { name = "reset",  desc = "reset positions",              run = ResetPositions },
+        { name = "reset",  desc = "reset positions",              run = function() ResetPositions() end },
     },
     options = BuildOptions(),
 })
