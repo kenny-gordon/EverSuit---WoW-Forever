@@ -95,7 +95,7 @@ function EB:SkinButton(button)
             local normal = button:GetNormalTexture()
             if normal then normal:SetAlpha(0) end
         end
-        if icon then icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+        if icon then EC.Media:CropIcon(icon) end
         EC.Skin.Flat(button, UI.colors.panel, UI.colors.border)
         button.EverBarsFlat = true
         local border = Part(button, "Border")

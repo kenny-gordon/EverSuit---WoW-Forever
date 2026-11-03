@@ -202,7 +202,7 @@ function EB:CreateSlot(grid, bag, slot, cfg)
     s.EverIcon = s:CreateTexture(nil, "ARTWORK")
     s.EverIcon:SetPoint("TOPLEFT",     s, "TOPLEFT",     Px(1), -Px(1))
     s.EverIcon:SetPoint("BOTTOMRIGHT", s, "BOTTOMRIGHT", -Px(1), Px(1))
-    s.EverIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    EC.Media:CropIcon(s.EverIcon)
 
     s.EverCooldown = CreateFrame("Cooldown", nil, s, "CooldownFrameTemplate")
     s.EverCooldown:SetAllPoints(s.EverIcon)

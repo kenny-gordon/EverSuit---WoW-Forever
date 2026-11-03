@@ -37,6 +37,7 @@ M.defaultStyleBlizzardFonts = false
 -- "auto" keeps each module's own outline/shadow choice.
 M.defaultFontOutline = "auto"
 M.defaultFontShadow = "auto"
+M.defaultIconZoom = 8
 
 M.outlineChoices = {
     { value = "auto", label = "Module default" },
@@ -58,6 +59,8 @@ function M:IsChoice(key, value)
             if choice.value == value then return true end
         end
         return false
+    elseif key == "iconZoom" then
+        return type(value) == "number" and value >= 0 and value <= 20
     end
 end
 
@@ -73,7 +76,8 @@ function M:GetSettings()
     if not EC.Database:Init() then
         return {font = self.defaultFont, texture = self.defaultTexture,
             styleBlizzardFonts = self.defaultStyleBlizzardFonts,
-            fontOutline = self.defaultFontOutline, fontShadow = self.defaultFontShadow}
+            fontOutline = self.defaultFontOutline, fontShadow = self.defaultFontShadow,
+            iconZoom = self.defaultIconZoom}
     end
     return EC:GetModuleDB("EverCore", {
         media = {
@@ -82,6 +86,7 @@ function M:GetSettings()
             styleBlizzardFonts = self.defaultStyleBlizzardFonts,
             fontOutline = self.defaultFontOutline,
             fontShadow = self.defaultFontShadow,
+            iconZoom = self.defaultIconZoom,
         },
     }).media
 end
@@ -225,9 +230,24 @@ function M:GetOptions()
     }
 end
 
+function M:GetIconOptions()
+    local settings = self:GetSettings()
+    return {
+        {
+            type = "range", key = "media.iconZoom", label = "Icon zoom", min = 0, max = 20, step = 1,
+            default = self.defaultIconZoom,
+            desc = "Percent cropped from each edge of action, aura and bag icons. 8% hides Blizzard's grey icon border; 0 shows the full icon.",
+            get = function() return settings.iconZoom end,
+            set = function(value) settings.iconZoom = value end,
+            apply = function() M:Refresh() end,
+        },
+    }
+end
+
 -- Media users are tracked weakly so selections repaint existing frames live.
 local fonts = setmetatable({}, { __mode = "k" })
 local bars = setmetatable({}, { __mode = "k" })
+local icons = setmetatable({}, { __mode = "k" })
 local nativeFonts = setmetatable({}, { __mode = "k" })
 local nativeFontsActive = false
 local nativeOverrides = setmetatable({}, { __mode = "k" })
@@ -438,7 +458,19 @@ end
 
 -- Stops live media updates, for font objects returned to Blizzard control.
 function M:Untrack(object)
-    fonts[object], bars[object] = nil, nil
+    fonts[object], bars[object], icons[object] = nil, nil, nil
+end
+
+local function ApplyIconCrop(texture)
+    local zoom = (tonumber(EC:GetModuleVisual(EC.Appearance:GetOwner(texture), "iconZoom")) or M.defaultIconZoom) / 100
+    texture:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
+end
+
+-- Crops an icon texture by the Appearance icon zoom and keeps it updated.
+function M:CropIcon(texture)
+    if not texture then return end
+    icons[texture] = true
+    ApplyIconCrop(texture)
 end
 
 -- Creates a StatusBar using the selected suite texture.
@@ -460,6 +492,12 @@ function M:Refresh(owner, reflow)
     for bar in pairs(bars) do
         if not owner or EC.Appearance:GetOwner(bar) == owner then
             local ok, err = pcall(ApplyTexture, bar)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+    for texture in pairs(icons) do
+        if not owner or EC.Appearance:GetOwner(texture) == owner then
+            local ok, err = pcall(ApplyIconCrop, texture)
             if not ok then geterrorhandler()(err) end
         end
     end

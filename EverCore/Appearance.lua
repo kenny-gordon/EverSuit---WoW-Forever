@@ -9,6 +9,7 @@ local suitePaths = {
     surfaceOpacity = {"skin", "surfaceOpacity"},
     font = {"media", "font"}, texture = {"media", "texture"},
     fontOutline = {"media", "fontOutline"}, fontShadow = {"media", "fontShadow"},
+    iconZoom = {"media", "iconZoom"},
 }
 
 local function CanEdit(moduleName)
@@ -143,6 +144,7 @@ function A:GetOptions(moduleName)
         {"fontShadow", "Text shadow", EC.Media.shadowChoices},
         {"texture", "Bar texture", function() return EC.Media:GetChoices("statusbar") end},
         {"surfaceOpacity", "Surface opacity", nil, 0.35, 1, 0.05},
+        {"iconZoom", "Icon zoom", nil, 0, 20, 1},
     }
     for _, spec in ipairs(specs) do
         local key = spec[1]
@@ -158,8 +160,8 @@ function A:GetOptions(moduleName)
         type = "buttons", buttons = {{
             label = "Reset custom appearance", confirm = "Click again to reset appearance", width = 210,
             desc = function()
-                return "Erases only " .. title() .. "'s custom palette, accent, fonts, text style, texture "
-                    .. "and opacity and "
+                return "Erases only " .. title() .. "'s custom palette, accent, fonts, text style, texture, "
+                    .. "icon and opacity choices and "
                     .. "returns it to the suite appearance. Positions, layout and behavior are unchanged."
             end,
             disabled = function()

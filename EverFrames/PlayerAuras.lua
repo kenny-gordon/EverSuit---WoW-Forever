@@ -88,7 +88,7 @@ local function Init(button, spec, weapon)
     button.icon = button:CreateTexture(nil, "ARTWORK")
     button.icon:SetPoint("TOPLEFT", button, "TOPLEFT", Px(1), -Px(1))
     button.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -Px(1), Px(1))
-    button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    EC.Media:CropIcon(button.icon)
     button.count = button:CreateFontString(nil, "OVERLAY")
     button.count:SetPoint("TOPRIGHT", button, "TOPRIGHT", -Px(1), -Px(1))
     -- Inside the icon, so rows pack tightly within the box.

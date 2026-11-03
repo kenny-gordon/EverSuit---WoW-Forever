@@ -623,6 +623,12 @@ local function GeneralOptions()
     for _, option in ipairs(EC.Skin:GetOptions()) do
         options[#options + 1] = option
     end
+    options[#options + 1] = { type = "header", label = "Icons" }
+    options[#options + 1] = { type = "text", text = "Action, aura and bag icons in EverUI. Masque skins, "
+        .. "when installed, control their own icon crop." }
+    for _, option in ipairs(EC.Media:GetIconOptions()) do
+        options[#options + 1] = option
+    end
     options[#options + 1] = { type = "header", label = "Blizzard UI scale" }
     options[#options + 1] = { type = "text", text = "Uses Blizzard's own scale setting, so it affects the whole "
         .. "interface, including other addons." }

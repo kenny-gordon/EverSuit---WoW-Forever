@@ -219,7 +219,10 @@ Latin scripts, so pick a Blizzard font on non-Latin clients. The selected
 font and texture repaint tracked Ever UI live. **Text outline** (Module default,
 None, Thin, Thick or Monochrome) and **Text shadow** (only without an outline,
 always or never) restyle all EverUI text; Module default keeps each addon's own
-outline. Both can be overridden in a module's own Appearance section.
+outline. Both can be overridden in a module's own Appearance section. The
+**Icons** section sets **Icon zoom** (0–20% cropped from each edge, default 8%)
+for action, aura and bag icons; Masque-skinned buttons keep Masque's look. It
+can also be overridden per module.
 **Restyle Blizzard shared fonts**
 is opt-in and may affect other addons inheriting Blizzard's shared font objects;
 addons that set their own fonts are unaffected. The page also exposes Blizzard's
@@ -1142,6 +1145,8 @@ EverCore) into `dist\`. See the [release checklist](docs/release.md).
   module-owned cosmetic surfaces, including shared-factory children.
 - The Appearance page chooses the shared font and status bar texture; each addon's
   Appearance section can override them.
+- Modules crop icons with `EC.Media:CropIcon(texture)` instead of fixed
+  texcoords, so Icon zoom repaints them live.
 - EverCore registers its bundled fonts and status bar textures with
   LibSharedMedia-3.0, which is embedded in `EverCore\libs` (with LibStub and
   CallbackHandler-1.0) so the bridge always works. LibStub versioning ensures the
