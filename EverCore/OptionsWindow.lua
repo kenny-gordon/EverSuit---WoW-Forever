@@ -374,13 +374,13 @@ end
 
 function O:BuildNav()
     local entries = {
-        { group = "Suite" },
-        { key = GENERAL, icon = EC:GetModuleIcon(ADDON) },
-        { key = LAYOUT, icon = "Interface\\Icons\\INV_Misc_Map_01" },
+        { group = "Setup" },
         { key = PROFILES, icon = PROFILE_ICON },
+        { key = LAYOUT, icon = "Interface\\Icons\\INV_Misc_Map_01" },
+        { key = GENERAL, icon = EC:GetModuleIcon(ADDON) },
         { group = "Modules" },
     }
-    for _, info in ipairs(EC:GetModules()) do
+    for _, info in ipairs(O.SortedModules()) do
         entries[#entries + 1] = { key = info.name, info = info, icon = EC:GetModuleIcon(info) }
     end
     entries[#entries + 1] = { group = "Tools" }
@@ -550,7 +550,7 @@ end
 
 function O:Select(key)
     self:Build()
-    if not SUITE_PAGES[key] and key ~= SEARCH and not EC.modules[key] then key = GENERAL end
+    if not SUITE_PAGES[key] and key ~= SEARCH and not EC.modules[key] then key = PROFILES end
     local page = self:GetPage(key)
     for _, p in pairs(self.pages) do
         if p ~= page then
@@ -594,8 +594,8 @@ function O:Open(key)
         self:RestorePosition()
     end
     if key and key ~= SEARCH then self:ClearSearch() end
-    local target = key or self.current or GENERAL
-    if target == SEARCH and (self.searchText or "") == "" then target = self.searchReturn or GENERAL end
+    local target = key or self.current or PROFILES
+    if target == SEARCH and (self.searchText or "") == "" then target = self.searchReturn or PROFILES end
     self:Select(target)
 end
 
@@ -672,7 +672,7 @@ function O:RegisterBlizzardPanel()
 
     local title = UI.Text(panel, "EverUI", 18, C.accent)
     title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16)
-    local desc = UI.Text(panel, "Search suite defaults, profiles, module appearance and individual frame settings.",
+    local desc = UI.Text(panel, "Search profiles, layout, appearance, modules and individual frame settings.",
         12, C.muted)
     desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     local open = UI.Button(panel, "Open EverUI settings", 200, 26, function()

@@ -45,11 +45,12 @@ end
 
 local function SearchSources()
     local sources = {
-        { key = GENERAL,  name = SUITE_PAGES[GENERAL].title,  options = GeneralOptions() },
-        { key = LAYOUT,   name = SUITE_PAGES[LAYOUT].title,   options = LayoutOptions() },
         { key = PROFILES, name = SUITE_PAGES[PROFILES].title, options = ProfileOptions() },
+        { key = LAYOUT,   name = SUITE_PAGES[LAYOUT].title,   options = LayoutOptions() },
+        { key = GENERAL,  name = SUITE_PAGES[GENERAL].title,  options = GeneralOptions() },
     }
-    for _, info in ipairs(EC:GetModules()) do
+    local modules = O.SortedModules()
+    for _, info in ipairs(modules) do
         if EC:IsModuleReady(info) then
             sources[#sources + 1] = { key = info.name, name = EC:GetModuleTitle(info), info = info,
                 keywords = info.name .. " " .. (info.command or "") .. " " .. (info.desc or ""),
@@ -76,7 +77,7 @@ function O:FindSettings(text)
             end
             seen[#seen + 1] = opt
             local labels = {}
-            if opt.type == "buttons" then
+            if opt.type == "buttons" and not opt.navigation then
                 for _, spec in ipairs(opt.buttons or {}) do labels[#labels + 1] = { spec.label, spec.desc } end
             elseif opt.type == "custom" then
                 labels[1] = { opt.label or ((category or source.name) .. " editor"), opt.desc }
@@ -179,7 +180,7 @@ function O:Search(text)
     self.searchText = text
     if not (self.frame and self.frame:IsShown()) or self.clearingSearch then return end
     if text == "" then
-        if self.current == SEARCH then self:Select(self.searchReturn or GENERAL) end
+        if self.current == SEARCH then self:Select(self.searchReturn or PROFILES) end
         return
     end
     if self.current ~= SEARCH then self.searchReturn = self.current end

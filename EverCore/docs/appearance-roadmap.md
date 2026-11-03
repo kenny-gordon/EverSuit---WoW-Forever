@@ -1,0 +1,97 @@
+# Appearance roadmap
+
+The suite settings follow one linear flow: **1. Profiles** (who),
+**2. Layout** (where), **3. Appearance** (how). This roadmap covers the third
+step. It sorts the proposed Appearance options by what EverUI already has, what
+fits the suite, and what does not suit WoW: Forever or EverUI's design
+(flat, secure-safe, low taint, independent modules sharing EverCore).
+
+Status key:
+
+- **Have**: shipped today (page and setting named).
+- **Planned**: fits the suite; listed in rough priority order per group.
+- **Later**: possible but large, or only useful after something else lands.
+- **Not a fit**: conflicts with secure frames, taint safety, or the flat design.
+
+All new suite options must follow the existing contract: they live on the
+Appearance page, resolve per module through `EverCore:GetModuleVisual`, honour
+**Custom for this module** overrides, and repaint live without changing frame
+geometry in combat.
+
+## Global theme and panels
+
+| Idea | Status | Notes |
+| --- | --- | --- |
+| Skin palette | Have | Appearance > Colors and surfaces > **Skin palette** (Charcoal, Slate, Midnight). A pitch-black and a light-grey palette are cheap additions to the palette table in `Skin.lua`. |
+| Surface opacity | Have | **Surface opacity** (0.35 to 1; lower values make text unreadable on the flat skin). |
+| Accent mode (static, class, role) | Planned | Add an accent *mode* beside the existing **Interface accent** list. Class color is static per character; role color must follow spec changes and refresh outside combat. |
+| Accent color picker | Planned | Needs a shared color-picker control in `OptionsControls.lua`; the same control unlocks the color overrides below. |
+| Border style | Later | 1px solid is the design baseline. A "None" option is easy; double-line and glow need new skin primitives in `Skin.Flat`, which every module shares. |
+| Border color | Planned | Border is already its own palette role; expose it once the color picker exists. |
+| Drop shadow / glow | Later | Needs a shadow texture in EverCore media and a pixel-perfect offset at every UI scale. |
+
+## Typography
+
+| Idea | Status | Notes |
+| --- | --- | --- |
+| Primary font | Have | Appearance > Fonts and bar textures > **Font**. |
+| Secondary (number) font | Planned | Split the media key into `font` and `numberFont`; cooldown, stack, health and meter text read the number font. |
+| Font outline mode | Planned | Already per module where it matters (EverTips **Outline**). A suite default that modules inherit removes the duplication. Monochrome needs pixel fonts to look right. |
+| Font shadow | Planned | Simple `SetShadowOffset` toggle applied by `EC.Media` when it sets fonts. |
+| Restyle Blizzard fonts | Have | Appearance > Fonts and bar textures > **Restyle Blizzard shared fonts**. It stays suite-wide only, because the shared font objects affect every addon. |
+
+## Textures and media
+
+| Idea | Status | Notes |
+| --- | --- | --- |
+| Primary status bar texture | Have | Appearance > Fonts and bar textures > **Bar texture**, through LibSharedMedia. More bundled textures arrive in step 3.2. |
+| Secondary bar texture | Planned | Same split as the number font: a `utilityTexture` key for experience, reputation and meter bars. |
+| Backdrop texture | Later | Surfaces are flat color by design; a texture option would need tiling and opacity rules for every panel. |
+| Bar fill direction | Later | Per-frame, not suite-wide. Unit frames and nameplates would each need their own option and reversed text anchors. |
+| Glow / highlight style | Later | Proc glows on action buttons are Blizzard's (or Masque's). A LibCustomGlow-style option fits EverBars once it is embedded and licensed. |
+
+## Color overrides
+
+| Idea | Status | Notes |
+| --- | --- | --- |
+| Unit reaction colors | Planned | Unit frames, nameplates and tooltips already color by class or reaction; a shared reaction table in EverCore lets one set of pickers drive all three. |
+| Power type colors | Planned | Same shared-table approach for mana, rage, energy, runic power, focus. Fury does not exist on Forever and is left out. |
+| Health color smoothing | Planned | Unit frames and nameplates; reads health percent, so it must stay inside the secret-value guards (`EC.IsSecret` in `EverCore/Util.lua`). |
+| Low health alert | Later | Flashing borders need a threshold per frame and must not run on secret values; most useful on the player frame only. |
+| Item quality borders | Have | EverBags **Quality borders** and EverTips **Item quality border**. |
+
+## Icon tuning
+
+| Idea | Status | Notes |
+| --- | --- | --- |
+| Icon zoom | Planned | Icons are cropped at a fixed 8%. A shared zoom value for action, aura and bag buttons is a small change to their texcoord helpers. |
+| Cooldown spiral opacity | Planned | `Cooldown:SetSwipeColor` alpha; aura buttons already have **Aura cooldown sweep**. |
+| Desaturate inactive slots | Have (partly) | EverBars **Desaturate long cooldowns**. Empty or unusable slots are a natural extension. |
+| Gloss overlay | Not a fit | Gloss conflicts with the flat style. Users who want gloss get it through Masque skins (below). |
+
+## Blizzard UI skinning
+
+| Idea | Status | Notes |
+| --- | --- | --- |
+| Global reskin toggle | Not a fit (for now) | Reskinning every Blizzard panel is an ElvUI-sized project and the largest taint risk in the suite. Each panel changes between client patches. |
+| Per-panel toggles (character, spellbook, map, bags, professions, group finder) | Later | If done, it should be a separate optional module (for example *EverSkins*) so the other modules stay small, with one panel at a time and a taint audit for each. EverBags already replaces the bags. |
+
+## Masque integration
+
+Masque is an optional dependency. EverUI keeps its flat skin when Masque is
+missing and hands button art to Masque when it is installed.
+
+| Button set | Status | Notes |
+| --- | --- | --- |
+| Action bars | Have | EverBars registers the **EverUI > Action Bars** group (`EB:GetMasqueGroup`). |
+| Player buffs and debuffs | Planned | `AuraContainer` buttons are pooled and secure. Register each button in `initializeFrame` with its icon, count, duration and border regions; verify that Masque never calls protected methods on them. |
+| Unit frame and nameplate auras | Planned | Shared `EverCore/Auras.lua` buttons; one group per module (**EverUI > Unit Frame Auras**, **Nameplate Auras**). |
+| Bag item buttons | Planned | EverBags item buttons are insecure and safe to register. |
+| Masque status on the Appearance page | Planned | Show which groups Masque controls, so users know why EverUI's border options have no effect there. |
+
+## Media
+
+Step 3.2 adds freely licensed fonts and status bar textures to EverCore and
+registers them through LibSharedMedia, so every module (and other addons) can
+choose them. Media from SharedMedia packs other addons install is picked up
+automatically. New media is added only when its license allows redistribution.

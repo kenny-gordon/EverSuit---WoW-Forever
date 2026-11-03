@@ -177,7 +177,7 @@ end
 local info = EC:GetModule("EverPanel")
 if info and info.options then
     local options = info.options
-    options[#options + 1] = { type = "header", label = "Other addons' data feeds" }
+    options[#options + 1] = { type = "header", label = "Data feeds" }
     options[#options + 1] = { type = "text", text = "Choose which LibDataBroker feeds from other addons appear "
         .. "on the info panel. Changes apply only to EverPanel and are saved in the active profile." }
     options[#options + 1] = { type = "custom", label = "Data feed list", build = BuildFeedList }

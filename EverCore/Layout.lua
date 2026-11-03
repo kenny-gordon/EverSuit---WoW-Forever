@@ -24,7 +24,7 @@ function L:GetOptions()
     return {
         {
             type = "toggle", key = "layout.showGrid", label = "Show alignment grid while unlocked",
-            desc = "Draws a grid over the screen while frames are unlocked. Lines run out from the screen centre. "
+            desc = "Draws a grid over the screen while frames are unlocked. Lines run out from the screen center. "
                 .. "/ever grid toggles it.",
             get = function() return settings.showGrid end,
             set = Setter(settings, "showGrid", grid),
@@ -43,7 +43,7 @@ function L:GetOptions()
             set = Setter(settings, "gridOpacity", grid),
         },
         {
-            type = "toggle", key = "layout.centerLines", label = "Highlight the screen centre",
+            type = "toggle", key = "layout.centerLines", label = "Highlight the screen center",
             hidden = function() return not settings.showGrid end,
             desc = "Draws the centre lines in the accent colour so frames can be mirrored left and right.",
             get = function() return settings.centerLines end,

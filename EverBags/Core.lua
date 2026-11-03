@@ -399,7 +399,7 @@ EC:RegisterModule("EverBags", {
               disabled = function() return not EB.atMerchant end,
               disabledReason = "Open a merchant first." },
         } },
-        { type = "header", label = "Layout" },
+        { type = "header", label = "Size and layout" },
         { type = "range", key = "perRow", label = "Slots per row", min = 4, max = 24,
           default = defaults.perRow, apply = ApplySettings },
         { type = "range", key = "spacing", label = "Spacing", min = 0, max = 12,

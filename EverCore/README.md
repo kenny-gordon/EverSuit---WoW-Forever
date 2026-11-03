@@ -60,9 +60,25 @@ EverUI window.
 ## Settings window
 
 EverUI uses a flat, opaque settings window. Its sidebar is grouped into
-**Suite** (Suite defaults, Layout, Profiles), **Modules** (one entry per
-installed addon, with its name and TOC `IconTexture`) and **Tools** (Advanced
-tools). Module pages with several categories show a category column; a
+**Setup** (1. Profiles, 2. Layout, 3. Appearance), **Modules** (one entry per
+installed addon, sorted alphabetically, with its name and TOC `IconTexture`)
+and **Tools** (Advanced tools).
+
+Setup is a linear flow that opens on Profiles:
+
+1. **Profiles** chooses *who* the settings are for.
+2. **Layout** chooses *where* everything sits (move mode, grid, snapping and
+   position resets for every module).
+3. **Appearance** chooses *how* everything looks (shared media, colors and
+   surfaces, Blizzard UI scale and each module's appearance source).
+
+**Back** and **Next** buttons at the bottom of each step walk the flow; **Done**
+closes the window.
+
+Module pages follow one naming convention: an optional **General** section
+holds the on/off switch and core behavior, then feature sections named after
+what they control, then the shared sections in order **Size and layout**,
+**Text**, **Appearance** and **Reset**. Labels use US spelling. Module pages with several categories show a category column; a
 breadcrumb shows where you are. The window remembers its size and position
 and stays on screen.
 
@@ -88,15 +104,15 @@ Profile switching/copy/reset still requires a reload because active modules hold
 their configuration tables. An unsupported future schema stops initialization
 with a diagnostic rather than overwriting the saved version.
 
-The settings window separates **Suite defaults**, **Layout and movement**,
-**Profiles**, each installed addon and **Advanced tools** (installed modules,
+The settings window separates **Profiles**, **Layout**, **Appearance**,
+each installed addon and **Advanced tools** (installed modules,
 diagnostics). The AceConfig adapter remains available for integrations, but
 EverUI does not offer a separate menu style.
 
 Every addon has an **Appearance** section:
 
 - By default, palette, accent, surface opacity, font family and bar texture
-  inherit the suite defaults.
+  inherit the suite Appearance page.
 - **Appearance source** switches one addon between **Using suite appearance**
   and **Custom appearance**. While inheriting, the page shows the effective suite
   values and explains why the local editors are disabled.
@@ -118,6 +134,8 @@ See the [configuration design review](docs/configuration-design.md) for the
 per-addon menu review, inspiration and remaining visual-editor opportunities,
 the [design summary](docs/design-summary.md) for the EverUI style, icons and
 architecture, and the [0.1.0 baseline audit](docs/suite-audit.md).
+The [Appearance roadmap](docs/appearance-roadmap.md) lists planned theme,
+typography, color, icon and Masque work.
 This is not a claim of feature parity with Z-Perl, SUF or Platynator.
 
 ## Shared ownership and group placement
@@ -192,7 +210,7 @@ and apply immediately". Frames, grids, nameplates, tooltips, bags, the panel
 and suite-wide font/texture choices are reconfigured in place. Optional surfaces
 are created on first use and reused on subsequent changes.
 
-EverCore's **Suite defaults** page
+EverCore's **Appearance** page
 includes Inter and Blizzard's built-in fonts, several
 Blizzard status-bar textures, and LibSharedMedia choices from any installed
 provider. The selected
@@ -217,7 +235,7 @@ from the shared sound catalogue. **Default** retains the whisper alert and
 **None** is silent. Missing providers or playback failures are reported rather
 than silently substituting another alert. Other modules do not add sounds.
 
-Under **Suite defaults > Colors and surfaces**, palettes and accents apply across the suite, and
+Under **Appearance > Colors and surfaces**, palettes and accents apply across the suite, and
 **Surface opacity** adjusts shared Ever backgrounds from 35% to fully opaque
 without changing text or gameplay colors.
 
@@ -305,7 +323,7 @@ enemies held by another group tank or your pet are purple. Damage dealers and
 healers see red only when they hold aggro, orange when it is changing hands and
 yellow at high threat. **Threat role** follows your group role or specialization,
 or can be set manually (`/ep role tank|damage|auto`). Players use class colors,
-and **Grey tapped enemies** marks enemies that cannot reward you. **Name color**
+and **Gray tapped enemies** marks enemies that cannot reward you. **Name color**
 can follow class or reaction. **Execute marker** draws a static line at a chosen
 health percentage; it never reads restricted health values.
 
@@ -638,7 +656,7 @@ the window back to Blizzard's layout.
 Features from Prat and ElvUI chat:
 - **Timestamps** (`15:04` by default). Skipped when Blizzard's own timestamps
   are enabled, and never added to the combat log.
-- **Class-coloured names** in every chat type. Blizzard's choice comes back when
+- **Class-colored names** in every chat type. Blizzard's choice comes back when
   the option is turned off.
 - **Keyword highlighting** for your name plus `/ech keywords word, other`, with an
   optional sound. The **Keyword sound** choice offers the whisper alert plus any
@@ -824,7 +842,7 @@ or layout. Existing settings, secure click actions and independent module
 installation remain unchanged.
 
 ### Shared skins
-Under `/ever` > **Suite defaults > Colors and surfaces**, choose a
+Under `/ever` > **Appearance > Colors and surfaces**, choose a
 **Charcoal**, **Slate** or
 **Midnight** palette and a **Gold**, **Cyan**, **Teal** or **Violet** accent.
 **Charcoal/Gold** is the default: flat near-black surfaces with warm gold
@@ -1116,7 +1134,7 @@ EverCore) into `dist\`. See the [release checklist](docs/release.md).
   and `EC:GetModuleVisual` APIs rather than duplicating Ace3 embeds or calling
   LibSharedMedia directly. Explicit `EC.Appearance:SetOwner` roots identify
   module-owned cosmetic surfaces, including shared-factory children.
-- Suite defaults choose the shared font and status bar texture; each addon's
+- The Appearance page chooses the shared font and status bar texture; each addon's
   Appearance section can override them.
 - EverCore registers the bundled Inter font and its built-in status bar textures with
   LibSharedMedia-3.0, which is embedded in `EverCore\libs` (with LibStub and

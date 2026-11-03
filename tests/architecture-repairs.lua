@@ -93,7 +93,8 @@ do
     local point, _, relativePoint, x, y = EM.frame:GetPoint()
     check(calls > 0 and EverPanel.frame:GetHeight() ~= panelHeight and EM.frame:GetWidth() ~= meterWidth
         and EM.frame.EverEdges[1]:GetHeight() ~= borderHeight
-        and point == "BOTTOMLEFT" and relativePoint == "BOTTOMLEFT" and x == 43 and y == 55,
+        and point == "BOTTOMLEFT" and relativePoint == "BOTTOMLEFT" and x == 43
+        and math.abs(y - (55 + EC.Layout.bottom)) < 0.01,
         ("deferred geometry reflows owned surfaces and preserves custom anchors: %s %s %s %s %s %s %s %s %s")
             :format(calls, EverPanel.frame:GetHeight(), panelHeight, EM.frame:GetWidth(), meterWidth,
                 point, relativePoint, x, y))

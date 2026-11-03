@@ -339,7 +339,7 @@ end)
 
 local function Apply() EP:Apply() end
 local options = {
-    { type = "header", label = "Information bar" },
+    { type = "header", label = "General" },
     { type = "toggle", key = "enabled", label = "Show EverPanel", apply = Apply },
     { type = "select", key = "position", label = "Screen edge",
       values = { { value = "TOP", label = "Top" }, { value = "BOTTOM", label = "Bottom" } }, apply = Apply },
@@ -359,7 +359,7 @@ local options = {
     { type = "select", key = "clockSource", label = "Clock", apply = Apply,
       values = { { value = "local", label = "Local time" }, { value = "realm", label = "Realm time" } } },
     { type = "toggle", key = "clock24", label = "24-hour clock", apply = Apply },
-    { type = "header", label = "Displayed information" },
+    { type = "header", label = "Readouts" },
 }
 for _, spec in ipairs(items) do
     local option = { type = "toggle", key = spec.id, label = spec.label, desc = spec.desc, apply = Apply }

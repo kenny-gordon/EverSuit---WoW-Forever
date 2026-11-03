@@ -116,10 +116,10 @@ function A:GetOptions(moduleName)
         {type = "header", label = "Appearance"},
         {type = "text", text = function()
             if inherited() then
-                return "Using suite appearance. " .. title() .. " follows Suite defaults, so a change there "
-                    .. "restyles it too. Choose 'Custom for this module' to give it its own look."
+                return "Using suite appearance. " .. title() .. " follows the suite Appearance page, so a "
+                    .. "change there restyles it too. Choose 'Custom for this module' to give it its own look."
             end
-            return "Custom appearance. These choices affect only " .. title() .. "; Suite defaults and other "
+            return "Custom appearance. These choices affect only " .. title() .. "; the suite Appearance page and other "
                 .. "modules are unchanged. Class, threat, item-quality and debuff colors are always preserved."
         end},
         {type = "select", key = "appearance.overrideSuite", label = "Appearance source",

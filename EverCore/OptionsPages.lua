@@ -1,5 +1,5 @@
 -- EverCore options: page building and layout, the module reset section, the suite pages'
--- option lists (Suite defaults, Layout, Profiles, Advanced) and the shared profile actions.
+-- option lists (Profiles, Layout, Appearance, Advanced) and the shared profile actions.
 local ADDON, EC = ...
 local UI = EC.UI
 local C = UI.colors
@@ -264,7 +264,7 @@ local function ModuleResetOptions(info)
     if info.resetPositions then
         buttons[1] = { label = "Reset positions", width = 160, confirm = "Click again to reset positions",
             desc = "Returns " .. title .. " frames to their default positions. Sizes and other settings are "
-                .. "unchanged. Layout and movement can reset every module at once.",
+                .. "unchanged. The Layout page can reset every module at once.",
             disabled = function() return InCombatLockdown() end,
             disabledReason = "Leave combat before resetting positions.",
             func = function() EC:ResetPositions(info.name) end }
@@ -523,6 +523,31 @@ local function BuildProfileCreator(parent, width)
     return f
 end
 
+-- Back/next buttons that walk the Profiles > Layout > Appearance setup flow. Window-only:
+-- search and the Blizzard (AceConfig) tree skip options marked `navigation`.
+local STEPS = { internal.PROFILES, internal.LAYOUT, internal.GENERAL }
+local function StepButtons(key)
+    local pages, buttons = internal.SUITE_PAGES, {}
+    local step = pages[key].step
+    local previous, following = STEPS[step - 1], STEPS[step + 1]
+    if previous then
+        buttons[#buttons + 1] = { label = "Back: " .. pages[previous].title, width = 170,
+            desc = pages[previous].desc, allowPendingReload = true,
+            func = function() O:Select(previous) end }
+    end
+    if following then
+        buttons[#buttons + 1] = { label = "Next: " .. pages[following].title, width = 170,
+            desc = pages[following].desc, allowPendingReload = true,
+            func = function() O:Select(following) end }
+    else
+        buttons[#buttons + 1] = { label = "Done", width = 120,
+            desc = "Closes the settings window. Each module's page in the sidebar has its own settings.",
+            allowPendingReload = true, func = function() if O.frame then O.frame:Hide() end end }
+    end
+    return { type = "buttons", navigation = true, buttons = buttons }
+end
+O.StepButtons = StepButtons
+
 local function ProfileOptions()
     local DB = EC.Database
     return {
@@ -568,6 +593,7 @@ local function ProfileOptions()
         } },
         { type = "text", hidden = function() return DB:AssignedProfile() == DB.profile end,
           text = "Reload or select the active profile again before copying or resetting it." },
+        StepButtons(internal.PROFILES),
     }
 end
 O.ProfileOptions = ProfileOptions
@@ -575,6 +601,7 @@ O.ProfileOptions = ProfileOptions
 local function NativeCVarsAvailable()
     return type(GetCVar) == "function" and type(SetCVar) == "function"
 end
+
 
 local function NativeUIScaleEnabled()
     return NativeCVarsAvailable() and tonumber(GetCVar("useUiScale")) == 1
@@ -584,9 +611,30 @@ local function NativeUIScale()
     return NativeCVarsAvailable() and tonumber(GetCVar("uiScale")) or nil
 end
 
+local function ModuleAppearanceOptions()
+    local options, A = {}, EC.Appearance
+    for _, info in ipairs(EC:GetModules()) do
+        if info.db then
+            local name = info.name
+            options[#options + 1] = {
+                type = "select", label = EC:GetModuleTitle(info),
+                values = {
+                    { value = "suite", label = "Use suite appearance" },
+                    { value = "custom", label = "Custom for this module" },
+                },
+                get = function() return A:GetSettings(name).overrideSuite and "custom" or "suite" end,
+                set = function(value) A:SetOverride(name, value == "custom") end,
+                desc = "Custom keeps this module's own fonts, textures and colors; edit them in its Appearance "
+                    .. "section. Switching back keeps those choices for later.",
+            }
+        end
+    end
+    return options
+end
+
 local function GeneralOptions()
     local options = {
-        { type = "text", text = "Suite defaults apply to every Ever module that uses the suite appearance. "
+        { type = "text", text = "These choices apply to every Ever module that uses the suite appearance. "
             .. "A module set to a custom appearance keeps its own fonts, textures and colors." },
         { type = "header", label = "Fonts and bar textures" },
         { type = "text", text = "Blizzard's built-in fonts and bar textures are listed, plus any shared by other "
@@ -619,6 +667,14 @@ local function GeneralOptions()
         apply = function() O:Refresh() end,
         desc = "Controls Blizzard's native uiScale value. This affects the whole interface, including third-party addons.",
     }
+    local modules = ModuleAppearanceOptions()
+    if #modules > 0 then
+        options[#options + 1] = { type = "header", label = "Module overrides" }
+        options[#options + 1] = { type = "text", text = "Choose which modules follow the suite appearance. "
+            .. "A custom module is edited in the Appearance section of its own page." }
+        for _, option in ipairs(modules) do options[#options + 1] = option end
+    end
+    options[#options + 1] = StepButtons(internal.GENERAL)
     return options
 end
 O.GeneralOptions = GeneralOptions
@@ -691,6 +747,7 @@ local function LayoutOptions()
             options[#options + 1] = { type = "buttons", buttons = { resets[i], resets[i + 1], resets[i + 2] } }
         end
     end
+    options[#options + 1] = StepButtons(internal.LAYOUT)
     return options
 end
 O.LayoutOptions = LayoutOptions

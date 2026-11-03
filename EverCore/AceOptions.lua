@@ -103,7 +103,7 @@ end
 -- Results copy the control itself, so changing a result changes the real setting.
 local function AddResult(context, entry, info, category, label, key, desc, baseHidden)
     if #context.tokens == 0 then return end
-    local module = info and EC:GetModuleTitle(info) or context.page or "Suite defaults"
+    local module = info and EC:GetModuleTitle(info) or context.page or "Appearance"
     local path = module .. (category and (" > " .. category) or "") .. " > " .. label
     desc = type(desc) == "function" and desc() or desc
     local keywords = info and (info.name .. " " .. (info.command or "")) or ""
@@ -147,7 +147,7 @@ local function AddOptions(group, options, info, context, pageKey)
             group.args[id] = current
         elseif opt.type == "subheader" then
             current.args[id] = { type = "header", name = opt.label, order = i, hidden = hidden }
-        elseif opt.type == "buttons" then
+        elseif opt.type == "buttons" and not opt.navigation then
             for n, spec in ipairs(opt.buttons) do
                 local function disabled()
                     return optionDisabled() or Disabled(info, spec)
@@ -238,7 +238,7 @@ end
 
 local function Profiles()
     local DB, P = EC.Database, O.ProfileTools
-    local group = {type = "group", name = "Profiles", order = 4, args = {}, icon = O.PROFILE_ICON,
+    local group = {type = "group", name = "1. Profiles", order = 2, args = {}, icon = O.PROFILE_ICON,
         iconCoords = O.ICON_COORDS}
     AddState(group)
     local blocked = P.Blocked
@@ -359,8 +359,9 @@ function O:BuildAceOptions()
     root.args.overview = {
         type = "description", order = 0, width = "full",
         name = "EverUI settings for the suite and installed modules. Find settings searches every page. "
-            .. "Suite defaults hold the shared look; each module's Appearance section says whether it "
-            .. "uses the suite appearance or a custom one. Specialized editors open in the EverUI window.",
+            .. "Setup runs in order: Profiles (who), Layout (where), then Appearance (how). Each module's "
+            .. "Appearance section says whether it uses the suite appearance or a custom one. Specialized "
+            .. "editors open in the EverUI window.",
     }
     local results = {type = "group", name = "Find settings", order = 1, args = {}}
     AddState(results)
@@ -377,17 +378,17 @@ function O:BuildAceOptions()
     root.args.search = results
 
     local pages = {
-        {id = "suite", key = "General", name = "Suite defaults", order = 2, icon = EC:GetModuleIcon(ADDON),
-         options = O.GeneralOptions(),
-         desc = "Shared look for every module that uses the suite appearance."},
-        {id = "layout", key = "Layout", name = "Layout and movement", order = 3,
+        {id = "suite", key = "General", name = "3. Appearance", title = "Appearance", order = 4,
+         icon = EC:GetModuleIcon(ADDON), options = O.GeneralOptions(),
+         desc = O.internal.SUITE_PAGES.General.desc},
+        {id = "layout", key = "Layout", name = "2. Layout", title = "Layout", order = 3,
          icon = "Interface\\Icons\\INV_Misc_Map_01", options = O.LayoutOptions(),
-         desc = "Unlock, move and snap the frames of every installed module at once."},
+         desc = O.internal.SUITE_PAGES.Layout.desc},
     }
     for _, page in ipairs(pages) do
         local group = SuiteGroup(page.name, page.order, page.desc, page.icon)
         root.args[page.id] = group
-        context.page = page.name
+        context.page = page.title
         AddOptions(group, page.options, nil, context, page.key)
     end
     context.page = nil
@@ -398,7 +399,7 @@ function O:BuildAceOptions()
         AddResult(context, entry, nil, nil, entry.name, nil, entry.desc)
     end
     context.page = nil
-    for index, info in ipairs(EC:GetModules()) do
+    for index, info in ipairs(O.SortedModules()) do
         local group = {type = "group", name = EC:GetModuleTitle(info), order = index + 10, args = {},
             icon = EC:GetModuleIcon(info), iconCoords = O.ICON_COORDS}
         AddState(group, info)

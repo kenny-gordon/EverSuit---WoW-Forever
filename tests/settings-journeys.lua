@@ -27,22 +27,65 @@ end
 __inCombat = false
 O.reloadPending, O.deferredPending = nil, nil
 
--- Navigation: friendly titles with icons, grouped into Suite / Modules / Tools.
+-- Navigation: friendly titles with icons, grouped into Setup / Modules / Tools.
 O:Open()
-check(O.current == "General" and O.currentPage.title:GetText() == "Suite defaults",
-    "settings open on Suite defaults")
+check(O.current == "Profiles" and O.currentPage.title:GetText() == "Profiles",
+    "settings open on step 1 of the setup flow: Profiles")
+check(O.nav.Profiles.text:GetText() == "1. Profiles" and O.nav.Layout.text:GetText() == "2. Layout"
+    and O.nav.General.text:GetText() == "3. Appearance", "setup pages are numbered who > where > how")
+local _, _, _, _, profilesY = O.nav.Profiles:GetPoint()
+local _, _, _, _, layoutNavY = O.nav.Layout:GetPoint()
+local _, _, _, _, appearanceY = O.nav.General:GetPoint()
+check(profilesY > layoutNavY and layoutNavY > appearanceY, "setup pages are listed in flow order")
+local nextLayout = widgetFor(O.currentPage, "Next: Layout")
+check(nextLayout and not widgetFor(O.currentPage, "Back: Profiles"), "Profiles leads on to Layout")
+click(nextLayout)
+check(O.current == "Layout" and widgetFor(O.currentPage, "Back: Profiles"), "Next walks to the Layout step")
+click(widgetFor(O.currentPage, "Next: Appearance"))
+check(O.current == "General" and O.currentPage.title:GetText() == "Appearance", "Next walks to Appearance")
+check(widgetFor(O.currentPage, "Done") and widgetFor(O.currentPage, "Back: Layout"), "Appearance ends the flow")
+check(widgetFor(O.currentPage, "Bags") and widgetFor(O.currentPage, "Unit frames"),
+    "Appearance lists each module's appearance source")
+check(#O:FindSettings("Next: Layout") == 0, "step navigation stays out of search results")
 check(O.nav.EverBags.text:GetText() == "Bags" and O.nav.EverFrames.text:GetText() == "Unit frames",
     "modules use friendly names in navigation")
+local previousTitle, ordered = "", true
+for _, info in ipairs(O.SortedModules()) do
+    local title = EC:GetModuleTitle(info)
+    ordered = ordered and previousTitle < title
+    previousTitle = title
+end
+local _, _, _, _, actionY = O.nav.EverBars:GetPoint()
+local _, _, _, _, unitY = O.nav.EverFrames:GetPoint()
+check(ordered and actionY > unitY, "modules are listed alphabetically")
 check(O.nav.EverBags.icon.texture == EC:GetModuleIcon("EverBags"), "module names keep their icons")
 local groups = {}
 for _, label in ipairs(O.navGroups) do groups[#groups + 1] = label:GetText() end
-check(table.concat(groups, ",") == "SUITE,MODULES,TOOLS", "navigation separates suite, modules and tools")
+check(table.concat(groups, ",") == "SETUP,MODULES,TOOLS", "navigation separates setup, modules and tools")
 local _, _, _, _, layoutY = O.nav.Layout:GetPoint()
 local _, _, _, _, advancedY = O.nav.Advanced:GetPoint()
 local _, _, _, _, bagsY = O.nav.EverBags:GetPoint()
 check(layoutY > bagsY and bagsY > advancedY, "advanced tools sit below the module list")
 check(O.frame.EverBG.color[4] >= 0.95, "the window background is opaque")
-check(not widgetFor(O.currentPage, "API probe"), "diagnostics stay out of Suite defaults")
+check(not widgetFor(O.currentPage, "API probe"), "diagnostics stay out of Appearance")
+
+-- Every module page uses the shared section vocabulary and order.
+local shared = { ["Size and layout"] = 1, Text = 2, Appearance = 3, Reset = 4 }
+for _, info in ipairs(O.SortedModules()) do
+    local headers, last = {}, 0
+    for _, opt in ipairs(O:GetModuleOptions(info)) do
+        if opt.type == "header" then headers[#headers + 1] = opt.label end
+    end
+    for index, label in ipairs(headers) do
+        check(label ~= "General" or index == 1, info.name .. " lists General first")
+        if shared[label] then
+            check(shared[label] > last, info.name .. " keeps shared sections in order: " .. label)
+            last = shared[label]
+        end
+    end
+    check(headers[#headers] == "Reset" and headers[#headers - 1] == "Appearance",
+        info.name .. " ends with Appearance then Reset")
+end
 
 -- Journey 1: find and change a common module setting without documentation.
 click(O.nav.EverFrames)

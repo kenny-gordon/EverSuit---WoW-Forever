@@ -31,10 +31,11 @@ restrained accents and consistent spacing. Ace3 is infrastructure only.
   EverUI** open or toggle the EverUI window; `/ever config` opens it. Module
   `options` and `config` subcommands both open that addon's EverUI page.
 - The window uses one hierarchy and one set of labels:
-  - **Suite defaults**: fonts and bar textures, colors and surfaces, Blizzard
-    UI scale.
-  - **Layout and movement**: move mode, grid snapping, positioning.
-  - **Profiles**: use, create, copy or reset profiles.
+  - **1. Profiles** (who): use, create, copy or reset profiles.
+  - **2. Layout** (where): move mode, grid snapping, positioning.
+  - **3. Appearance** (how): fonts and bar textures, colors and surfaces,
+    Blizzard UI scale and each module's appearance source.
+  - The three setup pages form a linear flow with Back/Next/Done buttons.
   - **Modules**: one page per installed addon, shown by its friendly name and
     TOC icon, with a paused/loading state when unavailable.
   - **Advanced tools**: installed-module status and diagnostics, kept out of the
@@ -66,7 +67,7 @@ Each module's **Appearance** category has an **Appearance source** choice:
 **Using suite appearance** or **Custom appearance**. While inheriting, the page
 shows the effective suite values and explains that the local editors are
 disabled because the module follows the suite. Changing one module never affects
-another module or the suite defaults.
+another module or the suite Appearance page.
 
 Reset scopes are distinct and labelled:
 
@@ -84,7 +85,7 @@ structure, with concise UX observations and next refinements.
 
 | Menu | Current categories and controls | UX finding / recommendation |
 |---|---|---|
-| **EverCore — Suite defaults, Layout, Profiles, Advanced tools** | Shared media, colors and surfaces, Blizzard UI scale; move mode/positioning on Layout; installed modules and diagnostics on Advanced tools; separate **Profiles** page. | Central place for suite defaults, module readiness and global tools. Account-wide/native controls are labelled as such; profile actions live only on Profiles. |
+| **EverCore — Profiles, Layout, Appearance, Advanced tools** | Shared media, colors and surfaces, Blizzard UI scale; move mode/positioning on Layout; installed modules and diagnostics on Advanced tools; separate **Profiles** page. | Central place for suite defaults, module readiness and global tools. Account-wide/native controls are labelled as such; profile actions live only on Profiles. |
 | **EverFrames** | General; player cast bar; indicators and fading; class resources; separate Player, Target, Target of target, Pet, Focus, Focus target, Party, Raid and Boss sizing/health/cast/aura settings; unlock/preview/reset actions. | Largest page, now split into one category per frame so only one frame's settings show at a time; search paths name the frame. Owner-dependent Party/Raid options stay hidden with an explanation when another provider owns those frames. |
 | **EverHeals** | General and Blizzard-frame visibility; Party/Raid grid sizing, orientation, growth, health color and highlights; click-casting editor; unlock/reset actions. | The custom binding editor is appropriately specialized. Preserve the party-versus-raid scope in labels/search results and explain provider ownership when a grid is unavailable. |
 | **EverPlates** | Coloring (threat, target), size (width, height, name size), refresh action. | Short, focused page; clarify which changes are live and keep threat/target semantics independent of visual overrides. |

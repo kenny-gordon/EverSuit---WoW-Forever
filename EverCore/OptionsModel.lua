@@ -39,13 +39,17 @@ local GENERAL, LAYOUT, PROFILES, ADVANCED, SEARCH = "General", "Layout", "Profil
 local SEARCH_H, SEARCH_LIMIT = 26, 60
 local TEXT = UI.LABEL_SIZE
 local RELOAD_NOTE = "Applies after a UI reload."
+-- Setup pages form a linear flow: who (Profiles) > where (Layout) > how (Appearance).
 local SUITE_PAGES = {
-    [GENERAL] = { title = "Suite defaults", nav = "Suite defaults",
-        desc = "Shared look for every module that uses the suite appearance, plus this settings window." },
-    [LAYOUT] = { title = "Layout and movement", nav = "Layout",
-        desc = "Unlock, move and snap the frames of every installed module at once." },
-    [PROFILES] = { title = "Profiles", nav = "Profiles",
-        desc = "Choose, create, copy or reset the settings profile used by this character." },
+    [PROFILES] = { title = "Profiles", nav = "1. Profiles", step = 1,
+        desc = "Step 1 of 3: choose who these settings are for. Pick, create, copy or reset the profile "
+            .. "this character uses." },
+    [LAYOUT] = { title = "Layout", nav = "2. Layout", step = 2,
+        desc = "Step 2 of 3: choose where everything sits. Unlock, align, snap and reset the frames of "
+            .. "every installed module at once." },
+    [GENERAL] = { title = "Appearance", nav = "3. Appearance", step = 3,
+        desc = "Step 3 of 3: choose how everything looks. Fonts, bar textures, colors and surfaces shared "
+            .. "by every module that uses the suite appearance." },
     [ADVANCED] = { title = "Advanced tools", nav = "Advanced tools",
         desc = "Module status, conflicts and diagnostics. Not needed for everyday settings." },
 }
@@ -72,6 +76,17 @@ end
 
 O.pages = {}
 O.nav = {}
+
+-- Installed modules in the order users see them: alphabetical by their display title.
+function O.SortedModules()
+    local list = EC:GetModules()
+    table.sort(list, function(a, b)
+        local x, y = EC:GetModuleTitle(a), EC:GetModuleTitle(b)
+        if x ~= y then return x < y end
+        return a.name < b.name
+    end)
+    return list
+end
 
 local function Safe(fn, ...)
     local ok, err = pcall(fn, ...)
