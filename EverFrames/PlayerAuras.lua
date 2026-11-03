@@ -51,8 +51,8 @@ end
 
 local function StyleText(button, size)
     local timeSize = math.max(8, math.min(14, math.floor(size * 0.42)))
-    EC.Media:SetFont(button.time, timeSize, "OUTLINE")
-    EC.Media:SetFont(button.count, math.max(8, timeSize), "OUTLINE")
+    EC.Media:SetNumberFont(button.time, timeSize, "OUTLINE")
+    EC.Media:SetNumberFont(button.count, math.max(8, timeSize), "OUTLINE")
 end
 
 local function Resize(button)

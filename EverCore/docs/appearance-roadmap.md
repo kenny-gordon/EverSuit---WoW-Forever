@@ -34,7 +34,7 @@ geometry in combat.
 | Idea | Status | Notes |
 | --- | --- | --- |
 | Primary font | Have | Appearance > Fonts and bar textures > **Font**. |
-| Secondary (number) font | Planned | Split the media key into `font` and `numberFont`; cooldown, stack, health and meter text read the number font. Barlow Condensed (bundled) is the intended default. |
+| Secondary (number) font | Have | Appearance > Fonts and bar textures > **Number font** (`media.numberFont`). Cooldown, duration, stack, health, power, cast-time and meter values use it through `EC.Media:SetNumberFont`. Defaults to **Same as font** so the existing look is unchanged; Barlow Condensed is a good condensed choice. Overridable per module. |
 | Font outline mode | Have | Appearance > Fonts and bar textures > **Text outline** (Module default, None, Thin, Thick, Monochrome). Overridable per module. EverTips' own **Outline** still applies when the suite is on Module default. |
 | Font shadow | Have | **Text shadow** (Only without an outline, Always, Never). Overridable per module. |
 | Restyle Blizzard fonts | Have | Appearance > Fonts and bar textures > **Restyle Blizzard shared fonts**. It stays suite-wide only, because the shared font objects affect every addon. |

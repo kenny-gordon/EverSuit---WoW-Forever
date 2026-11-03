@@ -216,7 +216,9 @@ Blizzard status-bar textures, and LibSharedMedia choices from any installed
 provider (SharedMedia packs, ElvUI and similar). Bebas Neue is capitals-only and
 Silkscreen looks sharpest at sizes in multiples of 8; the bundled fonts cover
 Latin scripts, so pick a Blizzard font on non-Latin clients. The selected
-font and texture repaint tracked Ever UI live. **Text outline** (Module default,
+font and texture repaint tracked Ever UI live. **Number font** (default: same as
+the main font) is used for cooldowns, durations, stack counts, health and power
+values, cast times and meter amounts. **Text outline** (Module default,
 None, Thin, Thick or Monochrome) and **Text shadow** (only without an outline,
 always or never) restyle all EverUI text; Module default keeps each addon's own
 outline. Both can be overridden in a module's own Appearance section. The
@@ -1148,6 +1150,9 @@ EverCore) into `dist\`. See the [release checklist](docs/release.md).
 - Modules crop icons with `EC.Media:CropIcon(texture)` and style cooldowns with
   `EC.Media:StyleCooldown(cooldown)` instead of fixed texcoords or swipe colors,
   so Icon zoom and Cooldown sweep darkness repaint them live.
+- Numeric text (counts, timers, health/power values) uses
+  `EC.Media:SetNumberFont(fontString, size, flags)` instead of `SetFont`, so it
+  follows the Appearance **Number font**.
 - EverCore registers its bundled fonts and status bar textures with
   LibSharedMedia-3.0, which is embedded in `EverCore\libs` (with LibStub and
   CallbackHandler-1.0) so the bridge always works. LibStub versioning ensures the

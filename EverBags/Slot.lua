@@ -154,7 +154,7 @@ function EB:StyleSlot(s, cfg)
     local size = Px(cfg.slotSize or 36)
     s:SetSize(size, size)
     s.everCfg = cfg
-    EC.Media:SetFont(s.EverCount, cfg.fontSize or 11, "OUTLINE")
+    EC.Media:SetNumberFont(s.EverCount, cfg.fontSize or 11, "OUTLINE")
     EC.Media:SetFont(s.EverLevel, math.max(6, (cfg.fontSize or 11) - 1), "OUTLINE")
 end
 

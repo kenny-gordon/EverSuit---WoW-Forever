@@ -459,7 +459,7 @@ function UF.ConfigureText(frame, cfg)
     cfg = cfg or {}
     frame.details = EC.MergeDefaults(EC.DeepCopy(cfg.details or {}), UF.defaults)
     local d, overlay, missing, nameText = frame.details, frame.textOverlay, frame.missing, frame.name
-    EC.Media:SetFont(missing, cfg.fontSize or 12, cfg.fontFlags or "OUTLINE")
+    EC.Media:SetNumberFont(missing, cfg.fontSize or 12, cfg.fontFlags or "OUTLINE")
     EC.Media:SetFont(nameText, cfg.fontSize or 12, cfg.fontFlags or "OUTLINE")
     missing:ClearAllPoints()
     nameText:ClearAllPoints()
@@ -515,7 +515,7 @@ function UF.ConfigureDetails(frame, cfg)
         row:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", EC.Px(1), 0)
         row:SetSize(EC.Px(cfg.width - 2), EC.Px(height))
         local powerText, info = row.powerText, row.info
-        EC.Media:SetFont(powerText, fontSize, cfg.fontFlags or "")
+        EC.Media:SetNumberFont(powerText, fontSize, cfg.fontFlags or "")
         EC.Media:SetFont(info, fontSize, cfg.fontFlags or "")
         powerText:ClearAllPoints()
         info:ClearAllPoints()

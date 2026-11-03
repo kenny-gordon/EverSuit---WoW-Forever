@@ -39,6 +39,8 @@ M.defaultFontOutline = "auto"
 M.defaultFontShadow = "auto"
 M.defaultIconZoom = 8
 M.defaultCooldownSwipe = 80
+-- "same" draws numbers in the main font.
+M.defaultNumberFont = "same"
 
 M.outlineChoices = {
     { value = "auto", label = "Module default" },
@@ -64,6 +66,11 @@ function M:IsChoice(key, value)
         return type(value) == "number" and value >= 0 and value <= 20
     elseif key == "cooldownSwipe" then
         return type(value) == "number" and value >= 0 and value <= 100
+    elseif key == "numberFont" then
+        for _, choice in ipairs(self:GetNumberFontChoices()) do
+            if choice.value == value then return true end
+        end
+        return false
     end
 end
 
@@ -80,7 +87,8 @@ function M:GetSettings()
         return {font = self.defaultFont, texture = self.defaultTexture,
             styleBlizzardFonts = self.defaultStyleBlizzardFonts,
             fontOutline = self.defaultFontOutline, fontShadow = self.defaultFontShadow,
-            iconZoom = self.defaultIconZoom, cooldownSwipe = self.defaultCooldownSwipe}
+            iconZoom = self.defaultIconZoom, cooldownSwipe = self.defaultCooldownSwipe,
+            numberFont = self.defaultNumberFont}
     end
     return EC:GetModuleDB("EverCore", {
         media = {
@@ -91,6 +99,7 @@ function M:GetSettings()
             fontShadow = self.defaultFontShadow,
             iconZoom = self.defaultIconZoom,
             cooldownSwipe = self.defaultCooldownSwipe,
+            numberFont = self.defaultNumberFont,
         },
     }).media
 end
@@ -178,6 +187,12 @@ function M:GetChoices(mediaType)
     return choices
 end
 
+function M:GetNumberFontChoices()
+    local choices = { { value = "same", label = "Same as font" } }
+    for _, choice in ipairs(self:GetChoices("font")) do choices[#choices + 1] = choice end
+    return choices
+end
+
 function M:GetOptions()
     local settings = self:GetSettings()
     return {
@@ -189,6 +204,17 @@ function M:GetOptions()
             values = function() return M:GetChoices("font") end,
             get = function() return settings.font end,
             set = function(value) settings.font = value end,
+            apply = function() M:Refresh(nil, true) end,
+        },
+        {
+            type = "select",
+            key = "media.numberFont",
+            label = "Number font",
+            desc = "Font for numbers: cooldowns, durations, stack counts, health and power values, meter amounts. "
+                .. "Condensed fonts such as Barlow Condensed fit more digits on small icons.",
+            values = function() return M:GetNumberFontChoices() end,
+            get = function() return settings.numberFont end,
+            set = function(value) settings.numberFont = value end,
             apply = function() M:Refresh(nil, true) end,
         },
         {
@@ -358,7 +384,12 @@ local function ApplyFont(fontString, entry)
     local owner = EC.Appearance:GetOwner(fontString)
     local outline = EC:GetModuleVisual(owner, "fontOutline")
     local flags = OUTLINE_FLAGS[outline] or entry.flags
-    local ok = fontString:SetFont(M:GetFont(entry.name, owner), entry.size, flags)
+    local name = entry.name
+    if not name and entry.number then
+        local numberFont = EC:GetModuleVisual(owner, "numberFont")
+        if numberFont and numberFont ~= "same" then name = numberFont end
+    end
+    local ok = fontString:SetFont(M:GetFont(name, owner), entry.size, flags)
     if not ok then
         fontString:SetFont(STANDARD_TEXT_FONT, entry.size, flags)
     end
@@ -467,6 +498,13 @@ end
 -- Safe SetFont: falls back to the client's default font if the path is rejected.
 function M:SetFont(fontString, size, flags, name)
     local entry = { size = size or 12, flags = flags or "OUTLINE", name = name }
+    fonts[fontString] = entry
+    ApplyFont(fontString, entry)
+end
+
+-- SetFont for numeric text; uses the Appearance number font when one is chosen.
+function M:SetNumberFont(fontString, size, flags)
+    local entry = { size = size or 12, flags = flags or "OUTLINE", number = true }
     fonts[fontString] = entry
     ApplyFont(fontString, entry)
 end
@@ -580,12 +618,14 @@ function M:RegisterAll()
     if type(lsm.RegisterCallback) == "function" then
         lsm.RegisterCallback(M, "LibSharedMedia_Registered", function(_, mediaType, key)
             local settings = M:GetSettings()
-            if (mediaType == "font" and key == settings.font) or (mediaType == "statusbar" and key == settings.texture) then
+            if (mediaType == "font" and (key == settings.font or key == settings.numberFont))
+                or (mediaType == "statusbar" and key == settings.texture) then
                 M:Refresh(nil, mediaType == "font")
             elseif mediaType == "font" or mediaType == "statusbar" then
                 local visualKey = mediaType == "font" and "font" or "texture"
                 for _, info in ipairs(EC:GetModules()) do
-                    if EC:GetModuleVisual(info.name, visualKey) == key then
+                    if EC:GetModuleVisual(info.name, visualKey) == key
+                        or (mediaType == "font" and EC:GetModuleVisual(info.name, "numberFont") == key) then
                         M:Refresh(nil, mediaType == "font")
                         break
                     end

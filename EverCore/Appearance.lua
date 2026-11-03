@@ -10,6 +10,7 @@ local suitePaths = {
     font = {"media", "font"}, texture = {"media", "texture"},
     fontOutline = {"media", "fontOutline"}, fontShadow = {"media", "fontShadow"},
     iconZoom = {"media", "iconZoom"}, cooldownSwipe = {"media", "cooldownSwipe"},
+    numberFont = {"media", "numberFont"},
 }
 
 local function CanEdit(moduleName)
@@ -140,6 +141,7 @@ function A:GetOptions(moduleName)
         {"palette", "Palette", function() return EC.Skin:GetChoices("palette") end},
         {"accent", "Accent", function() return EC.Skin:GetChoices("accent") end},
         {"font", "Font family", function() return EC.Media:GetChoices("font") end},
+        {"numberFont", "Number font", function() return EC.Media:GetNumberFontChoices() end},
         {"fontOutline", "Text outline", EC.Media.outlineChoices},
         {"fontShadow", "Text shadow", EC.Media.shadowChoices},
         {"texture", "Bar texture", function() return EC.Media:GetChoices("statusbar") end},

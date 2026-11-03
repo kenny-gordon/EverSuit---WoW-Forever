@@ -132,7 +132,7 @@ function EM:Layout()
             row.icon:SetSize(height, height)
             row.mark:SetWidth(UI.Snap(2))
             EC.Media:SetFont(row.left, db.fontSize, "")
-            EC.Media:SetFont(row.right, db.fontSize, "")
+            EC.Media:SetNumberFont(row.right, db.fontSize, "")
         elseif row then
             row:Hide()
             row.entry = nil

@@ -85,7 +85,7 @@ function ET:SetupHealth()
     self.healthHeight = bar:GetHeight()
     self.healthColor = { bar:GetStatusBarColor() }
     self.healthText = bar:CreateFontString(nil, "OVERLAY")
-    EC.Media:SetFont(self.healthText, self.db.smallFontSize, self.db.fontFlags)
+    EC.Media:SetNumberFont(self.healthText, self.db.smallFontSize, self.db.fontFlags)
     self.healthText:SetAllPoints(bar)
     self.healthText:SetJustifyH("CENTER")
     self.healthText:SetWordWrap(false)
@@ -121,6 +121,6 @@ function ET:ApplyHealth()
             EC.Media:RestoreNativeStatusBar(self.healthBar)
         end
     end
-    if self.healthText then EC.Media:SetFont(self.healthText, self.db.smallFontSize, self.db.fontFlags) end
+    if self.healthText then EC.Media:SetNumberFont(self.healthText, self.db.smallFontSize, self.db.fontFlags) end
     self:UpdateHealth()
 end

@@ -242,7 +242,7 @@ function A:Configure(owner, unit, cfg, above)
             slot.queryFilter = group[1] == "HARMFUL" and settings.playerDebuffs and "HARMFUL|PLAYER"
                 or group[1] == "HELPFUL" and settings.playerBuffs and "HELPFUL|PLAYER" or nil
             slot.cooldown:SetHideCountdownNumbers(not settings.showDurationText)
-            EC.Media:SetFont(slot.stack, math.max(8, settings.iconSize - 3), "OUTLINE")
+            EC.Media:SetNumberFont(slot.stack, math.max(8, settings.iconSize - 3), "OUTLINE")
             row.slots[#row.slots + 1] = slot
         end
     end

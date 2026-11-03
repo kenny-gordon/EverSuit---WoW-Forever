@@ -201,6 +201,7 @@ const scenarios = [
   { name: 'Text outline and shadow', addons, ui: true, only: ['appearance-text.lua'] },
   { name: 'Icon zoom', addons, ui: true, only: ['appearance-icons.lua'] },
   { name: 'Cooldown sweep darkness', addons, ui: true, only: ['appearance-cooldowns.lua'] },
+  { name: 'Number font', addons, ui: true, only: ['appearance-numbers.lua'] },
   { name: 'AceConfig menu contracts', addons, ui: true, only: ['ace-config.lua'] },
   { name: 'EverUI settings navigation', addons, ui: true, aceUI: true, only: ['menu-styles.lua'] },
   { name: 'Settings journeys', addons, ui: true, aceUI: true, only: ['settings-journeys.lua'] },

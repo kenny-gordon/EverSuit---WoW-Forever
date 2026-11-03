@@ -164,7 +164,7 @@ function EB:RefreshButtonGeometry(button)
         if self.active then EC.Media:SetFont(hotkey, db.hotkeyFontSize, "OUTLINE") end
         UpdateHotkey(hotkey)
     end
-    if count and self.active then EC.Media:SetFont(count, db.countFontSize, "OUTLINE") end
+    if count and self.active then EC.Media:SetNumberFont(count, db.countFontSize, "OUTLINE") end
     if name then
         if self.active then EC.Media:SetFont(name, db.nameFontSize, "OUTLINE") end
         name:SetAlpha((not self.active or db.showMacroNames) and 1 or 0)
@@ -174,7 +174,7 @@ function EB:RefreshButtonGeometry(button)
     if self.active and cooldown and type(cooldown.GetCountdownFontString) == "function" then
         local ok, countdown = pcall(cooldown.GetCountdownFontString, cooldown)
         if ok and countdown and countdown.SetFont then
-            EC.Media:SetFont(countdown, db.cooldownFontSize, "OUTLINE")
+            EC.Media:SetNumberFont(countdown, db.cooldownFontSize, "OUTLINE")
         end
     end
 end
