@@ -178,9 +178,11 @@ local FADE_MODES = {
     { value = "combat", label = "Show in combat or on mouseover" },
     { value = "target", label = "Show with a target, in combat or on mouseover" },
 }
+local BAG_FADE_MODES = { { value = "hidden", label = "Hidden" } }
+for _, mode in ipairs(FADE_MODES) do BAG_FADE_MODES[#BAG_FADE_MODES + 1] = mode end
 EB.FADE_MODES = FADE_MODES
-local function FadeSelect(key, label, desc)
-    return { type = "select", key = "fade." .. key, label = label, values = FADE_MODES, desc = desc,
+local function FadeSelect(key, label, desc, values)
+    return { type = "select", key = "fade." .. key, label = label, values = values or FADE_MODES, desc = desc,
              apply = function() EB:UpdateFade() end }
 end
 local RESTORE_NOTE = "Blizzard's button art returns after a UI reload."
@@ -344,7 +346,9 @@ EC:RegisterModule("EverBars", {
         FadeSelect("petBar", "Pet bar"),
         FadeSelect("stanceBar", "Stance bar"),
         FadeSelect("microMenu", "Micro menu"),
-        FadeSelect("bagBar", "Bag buttons"),
+        FadeSelect("bagBar", "Bag buttons",
+            "Choose whether Blizzard's bag buttons are shown, faded or fully hidden. Hidden-state changes wait until combat ends.",
+            BAG_FADE_MODES),
         { type = "range", key = "fadeOpacity", label = "Faded opacity (%)", min = 0, max = 100,
           default = defaults.fadeOpacity, apply = function() EB:UpdateFade() end },
         { type = "range", key = "fadeIn", label = "Fade-in time (seconds)", min = 0, max = 2, step = 0.05,

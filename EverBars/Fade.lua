@@ -84,6 +84,25 @@ local function InCombat()
     return InCombatLockdown() or (UnitAffectingCombat and UnitAffectingCombat("player")) and true or false
 end
 
+local function SetBagBarHidden(state, hidden)
+    state.visibility = state.visibility or {}
+    if hidden then
+        for _, frame in ipairs(state.frames.all or state.frames) do
+            if frame.IsShown and state.visibility[frame] == nil then
+                state.visibility[frame] = frame:IsShown()
+            end
+        end
+    end
+    if InCombat() then return end
+    for frame, wasShown in pairs(state.visibility) do
+        local shouldShow = not hidden and wasShown
+        if frame.IsShown and frame:IsShown() ~= shouldShow then
+            if shouldShow then frame:Show() else frame:Hide() end
+        end
+        if not hidden then state.visibility[frame] = nil end
+    end
+end
+
 -- Returns the alpha a group should have right now, or nil when it is not faded.
 function EB:FadeTarget(group, frames)
     local mode = self:GetFadeMode(group.key)
@@ -107,7 +126,11 @@ local function Evaluate(animate)
             state = { frames = Discover(group) }
             groups[group.key] = state
         end
-        local target = EB:FadeTarget(group, state.frames)
+        local hidden = group.key == "bagBar" and EB.active
+            and EB:GetFadeMode(group.key) == "hidden" and not EC.Layout.editMode
+        if group.key == "bagBar" then SetBagBarHidden(state, hidden) end
+        local target
+        if not hidden then target = EB:FadeTarget(group, state.frames) end
         if not target then
             for _, frame in ipairs(state.frames) do Restore(frame) end
             state.goal, state.hideAt = nil, nil

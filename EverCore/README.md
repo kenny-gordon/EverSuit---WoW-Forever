@@ -1020,7 +1020,9 @@ values, colors, rested XP, labels and tooltips keep updating normally.
 bar, stance bar, micro menu and bag buttons to **Always shown**, **Show on
 mouseover**, **Show in combat or on mouseover** or **Show with a target, in
 combat or on mouseover**. The micro menu and bag buttons fade by
-default for a cleaner screen; EverPanel's bag readout still opens bags.
+default for a cleaner screen; Blizzard's bag buttons can also be fully hidden
+from the **Bag buttons** control. Visibility changes wait until combat ends.
+EverPanel's bag readout still opens bags.
 Fading only changes opacity, so faded buttons stay clickable and bound, and it
 keeps working in combat. Dragging a spell or item and native Edit Mode show
 every bar. **Faded opacity** sets how visible faded groups remain. Advanced

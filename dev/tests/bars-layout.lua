@@ -681,6 +681,9 @@ nativeManager:Show()
 -- Fading and power tint.
 local side = MultiBarRight or CreateFrame("Frame", "MultiBarRight", UIParent)
 local micro = MicroMenu or CreateFrame("Frame", "MicroMenu", UIParent)
+local bagBar = BagsBar or CreateFrame("Frame", "BagsBar", UIParent)
+local bagBarWasShown = bagBar:IsShown()
+bagBar:Show()
 side:SetAlpha(1); micro:SetAlpha(1)
 db.fade.sideBars, db.fade.microMenu, db.fadeOpacity = "always", "mouseover", 0
 EB:UpdateFade()
@@ -720,6 +723,23 @@ L.editMode = true
 EB:UpdateFade()
 check(side:GetAlpha() == 1 and micro:GetAlpha() == 1, "Edit Mode restores full visibility")
 L.editMode = nil
+set("fade.bagBar", "hidden")
+check(not bagBar:IsShown(), "the Blizzard bag buttons can be fully hidden")
+__inCombat = true
+set("fade.bagBar", "mouseover")
+check(not bagBar:IsShown(), "showing hidden bag buttons is deferred during combat")
+__inCombat = false
+EB:UpdateFade()
+check(bagBar:IsShown(), "deferred bag-button visibility is restored after combat")
+__inCombat = true
+set("fade.bagBar", "hidden")
+check(bagBar:IsShown(), "hiding bag buttons is deferred during combat")
+__inCombat = false
+EB:UpdateFade()
+check(not bagBar:IsShown(), "deferred bag-button hiding is applied after combat")
+set("fade.bagBar", "always")
+check(bagBar:IsShown(), "showing bag buttons restores their prior visibility")
+bagBar:SetShown(bagBarWasShown)
 set("fade.sideBars", "always")
 set("fade.microMenu", "always")
 check(side:GetAlpha() == 1 and micro:GetAlpha() == 1, "always-shown restores the native alpha")
