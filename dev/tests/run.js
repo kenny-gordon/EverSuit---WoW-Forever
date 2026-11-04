@@ -72,6 +72,35 @@ console.log(`Module boundaries: ${modules.length} modules isolated`);
   console.log(`Bundled media: ${bundled} files present`);
 }
 
+{
+  const media = path.join(root, 'EverChat', 'media');
+  const icons = ['menu', 'forum', 'expand_less', 'expand_more', 'keyboard_double_arrow_down'];
+  for (const name of icons) {
+    const bytes = fs.readFileSync(path.join(media, name + '.tga'));
+    if (bytes.length !== 18 + 32 * 32 * 4 || bytes[2] !== 2 ||
+        bytes.readUInt16LE(12) !== 32 || bytes.readUInt16LE(14) !== 32 ||
+        bytes[16] !== 32 || bytes[17] !== 40) throw new Error(`Invalid chat icon TGA: ${name}`);
+    const alpha = [];
+    for (let i = 18; i < bytes.length; i += 4) {
+      alpha.push(bytes[i + 3]);
+      if (bytes[i + 3] && (bytes[i] !== 255 || bytes[i + 1] !== 255 || bytes[i + 2] !== 255)) {
+        throw new Error(`Chat icon must be white for palette tinting: ${name}`);
+      }
+    }
+    if (!alpha.includes(0) || !alpha.includes(255) || !alpha.some(a => a > 0 && a < 255)) {
+      throw new Error(`Chat icon needs transparent, opaque and antialiased pixels: ${name}`);
+    }
+    if (!fs.readFileSync(path.join(media, name + '.svg'), 'utf8').includes('<svg')) {
+      throw new Error(`Missing chat icon SVG source: ${name}`);
+    }
+  }
+  if (!fs.readFileSync(path.join(media, 'LICENSE.txt'), 'utf8').includes('Apache License') ||
+      !fs.readFileSync(path.join(media, 'SOURCES.txt'), 'utf8').includes('Google Material Symbols')) {
+    throw new Error('Chat icons need their upstream license and attribution');
+  }
+  console.log(`Chat icons: ${icons.length} licensed 32x32 textures validated`);
+}
+
 function execute(L, text, name) {
   const status = lauxlib.luaL_loadbuffer(L, to_luastring(text), null, to_luastring('@' + name));
   if (status !== lua.LUA_OK || lua.lua_pcall(L, 0, 0, 0) !== lua.LUA_OK) {

@@ -33,6 +33,13 @@ local function Setup()
     for _, name in ipairs({"FCF_OpenTemporaryWindow", "FCF_OpenNewWindow"}) do
         if type(_G[name]) == "function" then hooksecurefunc(name, function() ECh:Apply() end) end
     end
+    for _, name in ipairs({"FCF_SelectDockFrame", "FCF_DockUpdate", "FCF_Tab_OnClick"}) do
+        if type(_G[name]) == "function" then hooksecurefunc(name, function() ECh:RefreshTabs() end) end
+    end
+    EC.RegisterCallback(ECh, "EverCore_SkinChanged", function()
+        ECh:RefreshTabs()
+        ECh:RefreshButtonSkins()
+    end)
     if type(FCF_SetChatWindowFontSize) == "function" then
         hooksecurefunc("FCF_SetChatWindowFontSize", function(_, frame)
             frame = frame or _G.SELECTED_CHAT_FRAME

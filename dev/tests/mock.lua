@@ -630,6 +630,8 @@ function M:SetUnitAura(unit, index, filter) self.auraTooltip = {unit, index, fil
 function M:SetUnitBuffByAuraInstanceID(unit, id) self.auraTooltip = {unit, id, "HELPFUL"} end
 function M:SetUnitDebuffByAuraInstanceID(unit, id) self.auraTooltip = {unit, id, "HARMFUL"} end
 function M:SetBackdrop() end
+function M:SetVertexColor(...) self.vertexColor = {...} end
+function M:GetVertexColor() return unpack(self.vertexColor or {1, 1, 1, 1}) end
 for name in ([[SetFrameStrata SetToplevel SetClampedToScreen EnableMouse EnableMouseWheel
     SetFixedFrameStrata SetFixedFrameLevel SetNormalFontObject SetHighlightFontObject SetPropagateKeyboardInput
     EnableKeyboard
@@ -637,7 +639,7 @@ for name in ([[SetFrameStrata SetToplevel SetClampedToScreen EnableMouse EnableM
     SetMaxLetters HighlightText SetMultiLine AddLine SetUnit SetHyperlink
     SetOrientation SetThumbTexture SetValueStep SetObeyStepOnDrag SetDrawEdge
     SetBlendMode SetDesaturated
-    SetThickness SetStartPoint SetEndPoint SetVertexColor SetJustifyV
+    SetThickness SetStartPoint SetEndPoint SetJustifyV
     SetResizable StartSizing]]):gmatch("%S+") do M[name] = function() end end
 function M:ClearText() self:SetText("") end
 function M:SetResizeBounds(minW, minH, maxW, maxH) self.resizeBounds = {minW, minH, maxW, maxH} end

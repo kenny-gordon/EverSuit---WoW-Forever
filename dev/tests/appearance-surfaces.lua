@@ -95,7 +95,7 @@ local surfaces = {
         fonts = {EverPanel.widgets.gold.text, EverPanel.widgets.clock.text}},
     EverChat = {roots = {ChatFrame1, ChatFrame1Tab.Text, edit, EverChat.popup},
         colors = {{ChatFrame1.EverChatBG.EverBG, "window", EverChat.db.backgroundAlpha},
-            {edit.EverBG, "window"}, {EverChat.popup.EverBG, "window"}},
+            {edit.EverBG, "control", 0.96}, {EverChat.popup.EverBG, "window"}},
         fonts = {ChatFrame1, ChatFrame1Tab.Text, edit, EverChat.popup.title, EverChat.popup.box}},
 }
 local gameplay = {}

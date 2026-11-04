@@ -695,6 +695,15 @@ Dragging or resizing it with the native chat controls saves the new spot. Use
 **Layout > Reset positions > EverChat** to return to the default, or turn **Dock** off to give
 the window back to Blizzard's layout.
 
+Flat tabs use a muted idle label, accent text and a 2-pixel underline for the
+selected window; native dragging, context menus and unread alerts remain intact.
+The input uses a readable control surface with an accent outline while focused.
+Menu, channel and scroll buttons use monochrome Google Material Symbols with
+hover and disabled states. Voice and social status indicators remain native.
+Turning chat styling off restores native artwork, tab colors and input fonts.
+The bundled symbols are Apache-2.0 licensed; see
+[icon sources and license](../EverChat/media/SOURCES.txt).
+
 Features from Prat and ElvUI chat:
 - **Timestamps** (`15:04` by default). Skipped when Blizzard's own timestamps
   are enabled, and never added to the combat log.

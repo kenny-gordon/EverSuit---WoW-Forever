@@ -53,7 +53,7 @@ local alphaOf, shownOf = {}, {}
 local function SetFaded(region, faded)
     if type(region) ~= "table" or type(region.SetAlpha) ~= "function" then return end
     if faded then
-        if alphaOf[region] == nil then alphaOf[region] = region:GetAlpha() end
+        if alphaOf[region] == nil or region:GetAlpha() ~= 0 then alphaOf[region] = region:GetAlpha() end
         region:SetAlpha(0)
     elseif alphaOf[region] ~= nil then
         region:SetAlpha(alphaOf[region])

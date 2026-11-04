@@ -12,6 +12,135 @@ check(#__errors == 0, table.concat(__errors, "\n"))
 check(chat.ready and chat.active, "chat starts successfully")
 
 do
+    local first, second = ChatFrame1Tab, ChatFrame2Tab
+    local selected, idle = first.EverChatSkin, second.EverChatSkin
+    local colors = EC.Skin:GetColors("EverChat")
+    check(selected and selected:IsShown() and selected.marker:IsShown() and not idle.marker:IsShown(),
+        "flat tabs distinguish the selected chat window")
+    check(selected:GetParent() == first and selected:GetFrameLevel() < first:GetFrameLevel(),
+        "tab surfaces sit behind native text and click handling")
+    check(first.Text:GetTextColor() == colors.accent[1] and second.Text:GetTextColor() == colors.muted[1],
+        "selected and inactive tabs use accent and muted text")
+    FCF_SelectDockFrame(ChatFrame2)
+    check(not selected.marker:IsShown() and idle.marker:IsShown(), "native dock selection updates tab indicators")
+    second:GetScript("OnClick")(second, "RightButton")
+    check(ChatFrame2.nativeMenu, "the native tab context menu is preserved")
+    first:GetScript("OnClick")(first, "LeftButton")
+    check(SELECTED_DOCK_FRAME == cf and selected.marker:IsShown(), "native tab clicks still select chat")
+    option("flatTabs", false)
+    local r, g, b = first.Text:GetTextColor()
+    check(not selected:IsShown() and r == 1 and g == 0.8 and b == 0, "disabling flat tabs restores native text colors")
+    option("flatTabs", true)
+    ChatFrame2.isDocked = nil
+    chat:RefreshTabs()
+    check(idle.marker:IsShown(), "undocked windows retain their own active tab state")
+    ChatFrame2.isDocked = 1
+    chat:RefreshTabs()
+
+    local edit = cf.editBox
+    local input = edit:GetScript("OnEnterPressed")
+    edit.focused = true
+    edit:GetScript("OnEditFocusGained")(edit)
+    check(edit.EverEdges[1].color[1] == colors.accent[1] and edit.EverBG.color[4] == 0.96,
+        "focused input has an accent outline and a readable background")
+    edit.focused = false
+    edit:GetScript("OnEditFocusLost")(edit)
+    check(edit.EverEdges[1].color[1] == colors.border[1] and edit:GetScript("OnEnterPressed") == input,
+        "unfocused input returns to its normal outline without changing submit behavior")
+    check(edit.header:GetFont() == EC.Media:GetFont(nil, "EverChat"),
+        "the input's native channel header uses the shared font")
+    local hr, hg, hb = edit.header:GetTextColor()
+    check(hr == 0.2 and hg == 1 and hb == 0.2, "native channel header colors remain meaningful")
+
+    local menu, channel = ChatFrameMenuButton, ChatFrameChannelButton
+    local view = menu.EverChatSkin
+    check(view and view.icon:IsShown() and menu:GetNormalTexture():GetAlpha() == 0
+        and view.icon:GetTexture() == "Interface\\AddOns\\EverChat\\media\\menu.tga",
+        "native menu artwork is replaced by a flat Material Symbol")
+    check(channel.Icon:GetAlpha() == 0 and channel.EverChatSkin.icon:GetTexture():find("forum.tga", 1, true),
+        "native channel icon fields are flattened too")
+    menu:GetScript("OnClick")(menu)
+    check(menu.nativeClicks == 1, "flat menu buttons retain their native action")
+    menu.mouseOver = true
+    menu:GetScript("OnEnter")(menu)
+    check(view.EverEdges[1].color[1] == colors.accent[1]
+        and view.icon:GetVertexColor() == colors.accent[1], "flat controls have accent hover feedback")
+    menu:Disable()
+    check(view.icon:GetAlpha() == 0.5, "disabled controls are visually distinct")
+    menu:Enable()
+    menu.mouseOver = nil
+    menu:GetScript("OnLeave")(menu)
+    check(view.icon:GetAlpha() == 1 and view.EverEdges[1].color[1] == colors.border[1],
+        "enabled controls restore their normal appearance")
+    cf.buttonFrame.UpButton:GetScript("OnClick")(cf.buttonFrame.UpButton)
+    check(cf.scrolled == "UpButton" and cf.buttonFrame.UpButton.EverChatSkin,
+        "legacy scroll controls keep their native click behavior")
+    cf.ScrollToBottomButton:GetScript("OnClick")(cf.ScrollToBottomButton)
+    check(cf.scrolled == "bottom" and cf.ScrollToBottomButton.EverChatSkin
+        and cf.ScrollToBottomButton.Flash:GetAlpha() == 1, "return-to-bottom keeps its native action and unread flash")
+    check(cf.ScrollToBottomButton.EverChatSkin.EverBG:GetParent() == cf.ScrollToBottomButton
+        and cf.ScrollToBottomButton.EverChatSkin.icon:GetParent() == cf.ScrollToBottomButton
+        and cf.ScrollToBottomButton.EverChatSkin.icon.layer == "ARTWORK"
+        and cf.ScrollToBottomButton.Flash.layer == "OVERLAY",
+        "flat button regions stay beneath the native unread flash in the same frame")
+    local back = cf.ScrollBar.Back
+    check(back.EverChatSkin and back.Texture:GetAlpha() == 0,
+        "modern scrollbar steppers replace their named texture with flat symbols")
+    back:GetScript("OnMouseDown")(back)
+    check(cf.scrolled == "Back", "modern stepper mouse-down scrolling is preserved")
+    back:Disable()
+    check(back.Texture:GetAlpha() == 0 and back.EverChatSkin.icon:GetAlpha() == 0.5,
+        "native stepper state changes do not reveal old artwork")
+    cf.ScrollBar.mouseOver = true
+    chat:UpdateButtons()
+    check(menu:GetAlpha() == 1, "scrollbar hover keeps the chat controls reachable")
+    cf.ScrollBar.mouseOver = nil
+
+    local palette = EC.Skin:GetSettings()
+    local accent = palette.accent
+    palette.accent = "cyan"
+    EC.Skin:Apply()
+    check(first.Text:GetTextColor() == EC.Skin:GetColors("EverChat").accent[1],
+        "open chat tabs follow live accent changes")
+    menu.mouseOver = true
+    menu:GetScript("OnEnter")(menu)
+    check(view.icon:GetVertexColor() == EC.Skin:GetColors("EverChat").accent[1],
+        "Material Symbols are tinted with the current module accent")
+    menu.mouseOver = nil
+    menu:GetScript("OnLeave")(menu)
+    palette.accent = accent
+    EC.Skin:Apply()
+
+    local frameCount = #__frames
+    chat:Apply()
+    chat:Apply()
+    check(#__frames == frameCount, "reapplying chat polish reuses frames and hooks")
+    option("enabled", false)
+    check(not view.icon:IsShown() and not view.EverBG:IsShown()
+        and menu:GetNormalTexture():GetAlpha() == 1 and channel.Icon:GetAlpha() == 1,
+        "disabling styling restores native chat icons")
+    check(edit.header:GetFont() == "Fonts\\ARIALN.TTF" and not selected:IsShown(),
+        "disabling styling restores native input header fonts and tabs")
+    check(back.Texture:GetAlpha() == 0.2, "native disabled stepper alpha restores to its latest state")
+    back:Enable()
+    option("enabled", true)
+    __inCombat = true
+    chat:Apply()
+    check(selected:IsShown() and view.icon:IsShown(), "chat polish can be reapplied in combat")
+    option("flatEditBox", false)
+    edit.focused = true
+    edit:GetScript("OnEditFocusGained")(edit)
+    check(not edit.EverBG:IsShown(), "focus hooks respect the flat input opt-out")
+    edit.focused = false
+    edit:GetScript("OnEditFocusLost")(edit)
+    option("flatEditBox", true)
+    option("sharedFont", false)
+    check(edit.header:GetFont() == "Fonts\\ARIALN.TTF", "input header font respects shared-font opt-out")
+    option("sharedFont", true)
+    __inCombat = false
+end
+
+do
     local media = EC.Media:GetSettings()
     local previous = media.font
     check(cf:GetFont() == EC.Media:GetFont(nil, "EverChat"),

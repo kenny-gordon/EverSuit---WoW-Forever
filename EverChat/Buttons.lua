@@ -7,6 +7,75 @@ local SetFaded, SetHidden, ChatFrames = internal.SetFaded, internal.SetHidden, i
 local BUTTONS = { "ChatFrameMenuButton", "ChatFrameChannelButton", "QuickJoinToastButton",
     "ChatFrameToggleVoiceDeafenButton", "ChatFrameToggleVoiceMuteButton" }
 local STICKY = { "PARTY", "RAID", "GUILD", "OFFICER", "INSTANCE_CHAT", "WHISPER", "BN_WHISPER", "CHANNEL" }
+local ICON_PATH = "Interface\\AddOns\\EverChat\\media\\"
+local skinnedButtons = {}
+
+local function PaintButton(button)
+    local view = button.EverChatSkin
+    if not view then return end
+    for _, kind in ipairs({"Normal", "Pushed", "Highlight", "Disabled"}) do
+        local getter = button["Get" .. kind .. "Texture"]
+        if getter then SetFaded(getter(button), ECh.active) end
+    end
+    for _, key in ipairs({"Icon", "icon", "Texture", "Background", "Border"}) do SetFaded(button[key], ECh.active) end
+    view.icon:SetShown(ECh.active and true or false)
+    if view.EverBG then
+        view.EverBG:SetShown(ECh.active and true or false)
+        for _, edge in ipairs(view.EverEdges) do edge:SetShown(ECh.active and true or false) end
+    end
+    if not ECh.active then return end
+    local enabled, hovered = button:IsEnabled(), button:IsMouseOver()
+    EC.Skin.Flat(button, enabled and hovered and EC.UI.colors.hover or EC.UI.colors.control,
+        enabled and hovered and EC.UI.colors.accent or EC.UI.colors.border, nil, view)
+    local colors = EC.Skin:GetColors("EverChat")
+    local color = not enabled and colors.muted or (hovered and colors.accent or colors.text)
+    view.icon:SetVertexColor(unpack(color))
+    view.icon:SetAlpha(enabled and 1 or 0.5)
+end
+
+local function SkinButton(button, icon)
+    if not (type(button) == "table" and button.GetNormalTexture)
+        or (button.IsForbidden and button:IsForbidden()) then return end
+    local view = button.EverChatSkin
+    if not view then
+        if not ECh.active then return end
+        EC.Appearance:SetOwner(button, "EverChat")
+        view = {}
+        view.icon = button:CreateTexture(nil, "ARTWORK")
+        view.icon:SetSize(EC.Px(16, button), EC.Px(16, button))
+        view.icon:SetPoint("CENTER")
+        view.icon:SetTexture(ICON_PATH .. icon .. ".tga")
+        button.EverChatSkin = view
+        skinnedButtons[button] = true
+        for _, script in ipairs({"OnEnter", "OnLeave", "OnEnable", "OnDisable"}) do
+            button:HookScript(script, function() PaintButton(button) end)
+        end
+    end
+    PaintButton(button)
+end
+
+function ECh:RefreshButtonSkins()
+    for button in pairs(skinnedButtons) do PaintButton(button) end
+end
+
+local function SkinButtons()
+    SkinButton(_G.ChatFrameMenuButton, "menu")
+    SkinButton(_G.ChatFrameChannelButton, "forum")
+    for _, cf in ipairs(ECh.chatFrames or {}) do
+        local name = cf:GetName() or ""
+        local column = cf.buttonFrame or _G[name .. "ButtonFrame"]
+        SkinButton(cf.ScrollToBottomButton, "keyboard_double_arrow_down")
+        SkinButton(cf.ScrollBar and cf.ScrollBar.Back, "expand_less")
+        SkinButton(cf.ScrollBar and cf.ScrollBar.Forward, "expand_more")
+        for _, entry in ipairs({
+            {"UpButton", "expand_less"}, {"DownButton", "expand_more"},
+            {"BottomButton", "keyboard_double_arrow_down"},
+        }) do
+            SkinButton((column and column[entry[1]]) or _G[name .. "ButtonFrame" .. entry[1]]
+                or _G[name .. "Scroll" .. entry[1]], entry[2])
+        end
+    end
+end
 
 ---------------------------------------------------------------------------
 -- Chat buttons: shown, revealed on mouseover (Glass/ElvUI style) or hidden.
@@ -39,7 +108,8 @@ function ECh:ChatHovered(buttons)
     end
     for _, cf in ipairs(self.chatFrames or ChatFrames()) do
         local name = cf.GetName and cf:GetName() or ""
-        if Over(cf) or Over(cf.EverChatBG) or Over(_G[name .. "Tab"]) then return true end
+        if Over(cf) or Over(cf.EverChatBG) or Over(_G[name .. "Tab"])
+            or Over(cf.ScrollBar) or Over(cf.ScrollToBottomButton) then return true end
         local edit = cf.editBox or _G[name .. "EditBox"]
         if type(edit) == "table" and edit.HasFocus and edit:HasFocus() then return true end
     end
@@ -63,6 +133,7 @@ function ECh:UpdateButtons()
 end
 
 function ECh:ApplyButtons()
+    SkinButtons()
     if not buttonDriver then
         buttonDriver = CreateFrame("Frame")
         buttonDriver:Hide()

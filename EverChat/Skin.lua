@@ -15,6 +15,68 @@ local TAB_TEXTURES = { "Left", "Middle", "Right", "ActiveLeft", "ActiveMiddle", 
 local EDIT_TEXTURES = { "Left", "Mid", "Right", "FocusLeft", "FocusMid", "FocusRight",
     "focusLeft", "focusMid", "focusRight" }
 
+function ECh:RefreshTab(cf)
+    local name = cf:GetName() or ""
+    local tab = _G[name .. "Tab"]
+    local view = tab and tab.EverChatSkin
+    if not view then return end
+    local on = self.active and self.db.flatTabs
+    view:SetShown(on)
+    local text = tab.Text or _G[name .. "TabText"]
+    if not on then
+        if view.nativeColor and text then
+            text:SetTextColor(unpack(view.nativeColor))
+            view.nativeColor = nil
+        end
+        return
+    end
+    local colors = EC.Skin:GetColors("EverChat")
+    view.marker:SetHeight(EC.Px(2, tab))
+    local selected = not cf.isDocked or cf == (_G.SELECTED_DOCK_FRAME or _G.SELECTED_CHAT_FRAME)
+    local hovered = tab:IsMouseOver()
+    EC.Skin.Flat(view, selected and UI.colors.control or (hovered and UI.colors.hover or UI.colors.panel),
+        UI.colors.border)
+    view.marker:SetShown(selected)
+    if text then
+        if not view.nativeColor then view.nativeColor = {text:GetTextColor()} end
+        local color = selected and colors.accent or (hovered and colors.text or colors.muted)
+        text:SetTextColor(unpack(color))
+    end
+end
+
+function ECh:RefreshTabs()
+    for _, cf in ipairs(self.chatFrames or {}) do self:RefreshTab(cf) end
+end
+
+local function SkinTab(cf, tab)
+    if tab.EverChatSkin then return end
+    EC.Appearance:SetOwner(tab, "EverChat")
+    local view = CreateFrame("Frame", nil, tab)
+    view:SetFrameLevel(math.max(0, tab:GetFrameLevel() - 1))
+    view:SetPoint("TOPLEFT", tab, "TOPLEFT", UI.Snap(4), -UI.Snap(6))
+    view:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -UI.Snap(4), 0)
+    view:EnableMouse(false)
+    view.marker = view:CreateTexture(nil, "OVERLAY")
+    view.marker:SetPoint("BOTTOMLEFT")
+    view.marker:SetPoint("BOTTOMRIGHT")
+    view.marker:SetHeight(EC.Px(2, tab))
+    UI.SetTextureColor(view.marker, UI.colors.accent)
+    tab.EverChatSkin = view
+    for _, script in ipairs({"OnEnter", "OnLeave", "OnShow"}) do
+        tab:HookScript(script, function() ECh:RefreshTab(cf) end)
+    end
+end
+
+local function PaintEdit(edit)
+    local flat = ECh.active and ECh.db.flatEditBox
+    if not (flat or edit.EverBG) then return end
+    EC.Skin.Flat(edit, UI.colors.control,
+        flat and edit:HasFocus() and UI.colors.accent or UI.colors.border)
+    EC.Skin.ColorTexture(edit.EverBG, UI.colors.control, 0.96)
+    edit.EverBG:SetShown(flat and true or false)
+    for _, edge in ipairs(edit.EverEdges) do edge:SetShown(flat and true or false) end
+end
+
 ---------------------------------------------------------------------------
 -- Skinning
 ---------------------------------------------------------------------------
@@ -77,6 +139,8 @@ function ECh:SkinFrame(cf)
     local tab = _G[name .. "Tab"]
     if tab then
         Each(tab, TAB_TEXTURES, function(t) SetFaded(t, on and db.flatTabs) end)
+        SkinTab(cf, tab)
+        self:RefreshTab(cf)
         local text = tab.Text or _G[name .. "TabText"]
         if text and text.SetFont then
             EC.Appearance:SetOwner(text, "EverChat")
@@ -97,13 +161,21 @@ function ECh:SkinFrame(cf)
         else
             EC.Media:RestoreNativeFont(edit)
         end
+        for _, key in ipairs({"header", "headerSuffix", "languageHeader", "prompt"}) do
+            local label = edit[key]
+            if label and label.GetFont then
+                if on and db.sharedFont then EC.Media:SetNativeFont(label, "EverChat")
+                else EC.Media:RestoreNativeFont(label) end
+            end
+        end
         local flat = on and db.flatEditBox
         Each(edit, EDIT_TEXTURES, function(t) SetFaded(t, flat) end)
-        if flat or edit.EverBG then
-            EC.Skin.Flat(edit, UI.colors.window, UI.colors.border)
-            edit.EverBG:SetShown(flat and true or false)
-            for _, e in ipairs(edit.EverEdges) do e:SetShown(flat and true or false) end
+        if not edit.EverChatFocusHooked then
+            edit.EverChatFocusHooked = true
+            edit:HookScript("OnEditFocusGained", PaintEdit)
+            edit:HookScript("OnEditFocusLost", PaintEdit)
         end
+        PaintEdit(edit)
         if on and db.editBoxTop then
             if not edit.EverChatPoints then
                 edit.EverChatPoints = {}

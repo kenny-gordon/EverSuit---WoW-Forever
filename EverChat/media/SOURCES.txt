@@ -1,0 +1,14 @@
+Google Material Symbols (Outlined, 24px, default weight)
+Copyright Google LLC. Licensed under Apache License 2.0; see LICENSE.txt.
+
+Source repository: https://github.com/google/material-design-icons
+Downloaded from symbols/web/<name>/materialsymbolsoutlined/<name>_24px.svg:
+  menu
+  forum
+  expand_less
+  expand_more
+  keyboard_double_arrow_down
+
+The original SVGs are included. The matching TGA files are white, antialiased
+32x32 rasterizations with straight alpha, converted to uncompressed 32-bit BGRA
+for the WoW texture loader. EverChat tints them with the current module palette.

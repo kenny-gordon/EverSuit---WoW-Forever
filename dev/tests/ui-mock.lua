@@ -91,16 +91,46 @@ local function CreateChatWindow(i)
     function cf:ScrollToBottom() self.scrolled = "bottom" end
     texture(cf, nil, name .. "Background")
     cf.buttonFrame = CreateFrame("Frame", name .. "ButtonFrame", cf)
+    for _, key in ipairs({"UpButton", "DownButton", "BottomButton"}) do
+        local button = CreateFrame("Button", name .. "ButtonFrame" .. key, cf.buttonFrame)
+        cf.buttonFrame[key] = button
+        button:SetNormalTexture("native-" .. key)
+        button:SetScript("OnClick", function() cf.scrolled = key end)
+    end
+    cf.ScrollBar = CreateFrame("Frame", nil, cf)
+    for _, key in ipairs({"Back", "Forward"}) do
+        local button = CreateFrame("Button", nil, cf.ScrollBar)
+        cf.ScrollBar[key] = button
+        button.Texture = button:CreateTexture(nil, "BACKGROUND")
+        button.Texture:SetTexture("native-stepper")
+        button:SetScript("OnDisable", function() button.Texture:SetAlpha(0.2) end)
+        button:SetScript("OnEnable", function() button.Texture:SetAlpha(1) end)
+        button:SetScript("OnMouseDown", function() cf.scrolled = key end)
+    end
+    cf.ScrollToBottomButton = CreateFrame("Button", nil, cf)
+    cf.ScrollToBottomButton:SetNormalTexture("native-return-to-bottom")
+    cf.ScrollToBottomButton.Flash = cf.ScrollToBottomButton:CreateTexture(nil, "OVERLAY")
+    cf.ScrollToBottomButton:SetScript("OnClick", function() cf:ScrollToBottom() end)
     local tab = CreateFrame("Button", name .. "Tab", UIParent)
+    tab:SetSize(90, 32)
     texture(tab, "Left")
     tab.Text = tab:CreateFontString(name .. "TabText")
     tab.Text:SetFont("Fonts\\ARIALN.TTF", 12, "")
+    tab.Text:SetTextColor(1, 0.8, 0, 1)
+    tab.Text:SetText(i == 1 and "General" or "Combat Log")
+    tab:SetScript("OnClick", function(_, key)
+        if key == "RightButton" then cf.nativeMenu = true else FCF_SelectDockFrame(cf) end
+    end)
+    cf.isDocked = 1
     local edit = CreateFrame("EditBox", name .. "EditBox", cf)
     edit:SetFont("Fonts\\ARIALN.TTF", 14, "")
     texture(edit, nil, name .. "EditBoxLeft")
     edit:SetPoint("TOPLEFT", cf, "BOTTOMLEFT", -5, -8)
     edit:SetPoint("TOPRIGHT", cf, "BOTTOMRIGHT", 5, -8)
     cf.editBox = edit
+    edit.header = edit:CreateFontString()
+    edit.header:SetFont("Fonts\\ARIALN.TTF", 14, "")
+    edit.header:SetTextColor(0.2, 1, 0.2, 1)
     cf:SetScript("OnHyperlinkClick", function(self, link, ...)
         self.nativeLink = {link, ...}
     end)
@@ -115,7 +145,16 @@ function FCF_OpenNewWindow()
 end
 function FCF_OpenTemporaryWindow() return FCF_OpenNewWindow() end
 ChatFrameMenuButton = CreateFrame("Button", "ChatFrameMenuButton", UIParent)
+ChatFrameMenuButton:SetSize(20, 20)
+ChatFrameMenuButton:SetNormalTexture("native-chat-menu")
+ChatFrameMenuButton:SetScript("OnClick", function(self) self.nativeClicks = (self.nativeClicks or 0) + 1 end)
+ChatFrameChannelButton = CreateFrame("Button", "ChatFrameChannelButton", UIParent)
+ChatFrameChannelButton.Icon = ChatFrameChannelButton:CreateTexture()
+ChatFrameChannelButton.Icon:SetTexture("native-channel-icon")
 SELECTED_CHAT_FRAME = ChatFrame1
+SELECTED_DOCK_FRAME = ChatFrame1
+function FCF_SelectDockFrame(frame) SELECTED_DOCK_FRAME = frame; SELECTED_CHAT_FRAME = frame end
+function FCF_DockUpdate() end
 function SetItemRef() end
 function IsShiftKeyDown() return __shift and true or false end
 
