@@ -48,16 +48,33 @@ end
 ---------------------------------------------------------------------------
 -- Reversible hiding of Blizzard art (alpha) and buttons (Show hooks)
 ---------------------------------------------------------------------------
-local alphaOf, shownOf = {}, {}
+local alphaOf, shownOf, settingAlpha = {}, {}, {}
+
+-- Blizzard keeps animating native chat art (UIFrameFadeIn/Out on hover), so a
+-- faded region records each requested alpha as its native value and stays at 0.
+local function ForceAlpha(region, alpha)
+    settingAlpha[region] = true
+    region:SetAlpha(alpha)
+    settingAlpha[region] = nil
+end
 
 local function SetFaded(region, faded)
     if type(region) ~= "table" or type(region.SetAlpha) ~= "function" then return end
     if faded then
-        if alphaOf[region] == nil or region:GetAlpha() ~= 0 then alphaOf[region] = region:GetAlpha() end
-        region:SetAlpha(0)
+        if alphaOf[region] == nil then alphaOf[region] = region:GetAlpha() end
+        if not region.EverChatAlphaHooked then
+            region.EverChatAlphaHooked = true
+            hooksecurefunc(region, "SetAlpha", function(self, alpha)
+                if settingAlpha[self] or alphaOf[self] == nil then return end
+                alphaOf[self] = alpha
+                ForceAlpha(self, 0)
+            end)
+        end
+        ForceAlpha(region, 0)
     elseif alphaOf[region] ~= nil then
-        region:SetAlpha(alphaOf[region])
+        local native = alphaOf[region]
         alphaOf[region] = nil
+        ForceAlpha(region, native)
     end
 end
 

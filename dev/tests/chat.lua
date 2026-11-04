@@ -241,6 +241,17 @@ do
     chat:Apply()
     chat:Apply()
     check(#__frames == frameCount, "reapplying chat polish reuses frames and hooks")
+    local nativeBG = _G[cf:GetName() .. "Background"]
+    nativeBG:SetAlpha(0.6)
+    check(nativeBG:GetAlpha() == 0, "Blizzard's hover fade cannot reveal native chat art under the flat panel")
+    nativeBG:SetAlpha(0.25)
+    option("enabled", false)
+    check(nativeBG:GetAlpha() == 0.25, "disabling styling restores the latest native chat background alpha")
+    nativeBG:SetAlpha(0.4)
+    check(nativeBG:GetAlpha() == 0.4, "native chat fades work normally once styling is off")
+    nativeBG:SetAlpha(1)
+    option("enabled", true)
+    check(nativeBG:GetAlpha() == 0, "re-enabling styling fades native chat art again")
     option("enabled", false)
     check(not view.icon:IsShown() and not view.EverBG:IsShown()
         and menu:GetNormalTexture():GetAlpha() == 1 and channel.Icon:GetAlpha() == 1,
