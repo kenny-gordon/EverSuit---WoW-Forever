@@ -467,6 +467,7 @@ function UF.UpdateStatus(self)
     if not self.preview and d.showStatus then
         if read("UnitIsConnected") == false then status = "Offline"
         elseif read("UnitIsGhost") then status = "Ghost"
+        elseif UnitIsFeignDeath and read("UnitIsFeignDeath") then status = "Feign Death"
         elseif read("UnitIsDeadOrGhost") then status = "Dead"
         elseif read("UnitIsAFK") then status = "AFK"
         elseif read("UnitIsDND") then status = "DND"
@@ -989,7 +990,7 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
         }})
     end
     for _, entry in ipairs({
-        {"showStatus", "Offline / dead / AFK / resurrection status"},
+        {"showStatus", "Offline / dead / feign death / AFK / resurrection status"},
         {"showLevel", "Level and classification"}, {"showRole", "Group role text"},
         {"showLeader", "Leader / assistant"}, {"showPvP", "PvP flag"},
         {"showRaidTarget", "Raid target marker"}, {"showThreat", "Threat status"},

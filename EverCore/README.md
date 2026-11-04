@@ -514,7 +514,11 @@ EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frame
 Research: [Grid2](https://github.com/michaelnpsp/Grid2),
 [Cell](https://github.com/enderneko/Cell) and
 [ElvUI](https://github.com/tukui-org/ElvUI). The optional 2D portrait lifecycle
-also draws on [X-Perl's Forever-compatible portrait path](https://github.com/xeropresence/xperl/blob/997a43e2a14570a33beea2d7785dfe94a2cc3652/XPerl.lua#L2275).
+also draws on [X-Perl's Forever-compatible portrait path](https://github.com/xeropresence/xperl/blob/997a43e2a14570a33beea2d7785dfe94a2cc3652/XPerl.lua#L2275);
+its status texts also prompted the **Feign Death** unit status. Dusk UnitFrames
+had no public source to review (CurseForge, Wago, GitHub and Reddit
+searches), so only its visible current/percentage health and role symbols informed
+the optional readout and role badges.
 The code is written
 independently; no code or assets from those reference addons are bundled.
 
@@ -992,7 +996,7 @@ and `/ever plates options`, independently for each owned frame/grid section:
   independent power text and power bars. Names/health and detail fields can be
   stacked instead of sharing a compact line. Widen frames or reduce font size
   for long full numbers; selected stacked fields reserve their own lines.
-- **Status:** optional offline/dead/ghost/AFK/DND/resurrection text, level and
+- **Status:** optional offline/dead/ghost/feign death/AFK/DND/resurrection text, level and
   classification, roles, leadership, PvP, raid markers, threat status, absorption
   and healing amounts, ready checks, summons and other-phase status.
 - **Auras:** 0-40 buffs and 0-40 debuffs per row, with stacks, sweeps and countdown

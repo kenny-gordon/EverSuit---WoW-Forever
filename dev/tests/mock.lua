@@ -65,6 +65,7 @@ function UnitPower(unit) return (__units[unit] or {}).power or 60 end
 function UnitIsConnected(unit) return not (__units[unit] or {}).offline end
 function UnitIsGhost(unit) return (__units[unit] or {}).ghost or false end
 function UnitIsDeadOrGhost(unit) return (__units[unit] or {}).dead or UnitIsGhost(unit) end
+function UnitIsFeignDeath(unit) return (__units[unit] or {}).feign or false end
 function UnitIsAFK(unit) return (__units[unit] or {}).afk or false end
 function UnitIsDND(unit) return (__units[unit] or {}).dnd or false end
 function UnitHasIncomingResurrection(unit) return (__units[unit] or {}).resurrection or false end

@@ -82,7 +82,7 @@ if frame then
     UF.UpdateAll(frame)
     check(frame.name.text == "" and frame.missing.text == "", "name and health text can both be hidden")
     frame.details.showName, frame.details.showStatus, frame.details.healthFormat = true, true, "current"
-    for key, expected in pairs({offline = "Offline", dead = "Dead", ghost = "Ghost", afk = "AFK", dnd = "DND", resurrection = "Resurrecting"}) do
+    for key, expected in pairs({offline = "Offline", dead = "Dead", ghost = "Ghost", feign = "Feign Death", afk = "AFK", dnd = "DND", resurrection = "Resurrecting"}) do
         __units.player[key] = true
         UF.OnEvent(frame, "UNIT_FLAGS")
         check(frame.missing.text == expected and frame.name.text == "Player", key .. " preserves the unit name")
