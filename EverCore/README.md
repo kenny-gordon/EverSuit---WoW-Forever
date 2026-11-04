@@ -522,8 +522,10 @@ A footer shows the bag bar, free/total slots and your money.
   stacks across the bags currently shown.
 - **Junk selling:** a Junk button appears at merchants when you carry
   poor-quality items. Quest items and item IDs protected with `/eb protect`
-  are skipped. It sells one item at a time and stops if the merchant closes or
-  combat starts. *Sell junk automatically* is off by default.
+  are skipped. Items whose quest status cannot be checked are kept, and a
+  sale attempt reports the unavailable information. It sells one item at a
+  time and stops if the merchant closes or combat starts. *Sell junk
+  automatically* is off by default.
 - **Sorting:** uses Blizzard's cleanup, is blocked in combat, and can fill
   bags right to left on clients that support it.
 - **Only the bag windows are replaced.** The native bag bar and micro menu stay;

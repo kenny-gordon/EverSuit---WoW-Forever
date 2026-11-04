@@ -124,7 +124,11 @@ end
 function EB:UpdateHeader()
     local f = EB.window
     if not f then return end
-    local junk = EB.atMerchant and EB:CountJunk() > 0
+    local junk
+    if EB.atMerchant then
+        local count, unknown = EB:CountJunk()
+        junk = count > 0 or unknown
+    end
     f.junk:SetShown(junk and true or false)
     f.sort:SetEnabled(EB:CanSort())
     f.search:ClearAllPoints()
@@ -312,8 +316,13 @@ function EB:CreateWindow()
     junk:SetPoint("RIGHT", sort, "LEFT", -Px(4), 0)
     junk:Hide()
     UI.Tooltip(junk, "Sell junk", function()
+        local count, unknown = EB:CountJunk()
+        if unknown then
+            return string.format("Sells %d eligible poor-quality item%s. Items with unknown quest status are kept.",
+                count, count == 1 and "" or "s")
+        end
         return string.format("Sells %d poor-quality item%s to this merchant.",
-            EB:CountJunk(), EB:CountJunk() == 1 and "" or "s")
+            count, count == 1 and "" or "s")
     end)
 
     local search = UI.EditBox(f, 100, 18, "Search")

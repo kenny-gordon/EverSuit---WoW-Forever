@@ -77,24 +77,36 @@ end
 
 -- Poor-quality items with a vendor value, in bag order.
 function EB:JunkList()
-    local list = {}
+    local list, unknownQuest = {}, false
     for _, bag in ipairs(EB.BAGS) do
         for slot = 1, EB.SlotCount(bag) do
             local info = EB:GetItemInfo(bag, slot)
             if info and info.quality == 0 and not info.hasNoValue and not info.isLocked
-                and not EB:IsJunkProtected(info.itemID) and not EB:MayBeQuestItem(bag, slot) then
-                list[#list + 1] = { bag = bag, slot = slot, itemID = info.itemID, value = SellPrice(info) }
+                and not EB:IsJunkProtected(info.itemID) then
+                local mayBeQuest, unknown = EB:MayBeQuestItem(bag, slot)
+                if unknown then unknownQuest = true end
+                if not mayBeQuest then
+                    list[#list + 1] = { bag = bag, slot = slot, itemID = info.itemID, value = SellPrice(info) }
+                end
             end
         end
     end
-    return list
+    return list, unknownQuest
 end
 
 function EB:CountJunk()
-    return #EB:JunkList()
+    local list, unknownQuest = EB:JunkList()
+    return #list, unknownQuest
 end
 
 local CONFIRM_TRIES = 5
+local QUEST_WARNING = "Some items were kept because quest-item information was unavailable."
+
+local function WarnQuestUnavailable(result)
+    if result and result.warnedQuest then return end
+    EC:PrintAs("EverBags", QUEST_WARNING)
+    if result then result.warnedQuest = true end
+end
 
 -- A sale is only counted once the item has left its slot; UseContainerItem
 -- returns before the server answers, and may do nothing at all.
@@ -145,12 +157,13 @@ function EB:SellJunk(auto)
         if not auto then EC:PrintAs("EverBags", "Junk can be sold after combat.") end
         return 0
     end
-    local list = EB:JunkList()
+    local list, unknownQuest = EB:JunkList()
+    if unknownQuest then WarnQuestUnavailable() end
     if #list == 0 then
-        if not auto then EC:PrintAs("EverBags", "No junk to sell.") end
+        if not auto and not unknownQuest then EC:PrintAs("EverBags", "No junk to sell.") end
         return 0
     end
-    EB.selling = { sold = 0, value = 0, tries = 0, attempted = {} }
+    EB.selling = { sold = 0, value = 0, tries = 0, attempted = {}, warnedQuest = unknownQuest }
     local index = 0
     local function Step()
         index = index + 1
@@ -162,8 +175,10 @@ function EB:SellJunk(auto)
         -- The bag may have changed since the list was made; sell only the same item.
         local info = EB:GetItemInfo(entry.bag, entry.slot)
         if info and info.itemID == entry.itemID and info.quality == 0 and not info.isLocked
-            and not EB:IsJunkProtected(info.itemID) and not EB:MayBeQuestItem(entry.bag, entry.slot) then
-            if pcall(C_Container.UseContainerItem, entry.bag, entry.slot) then
+            and not EB:IsJunkProtected(info.itemID) then
+            local mayBeQuest, unknown = EB:MayBeQuestItem(entry.bag, entry.slot)
+            if unknown then WarnQuestUnavailable(EB.selling) end
+            if not mayBeQuest and pcall(C_Container.UseContainerItem, entry.bag, entry.slot) then
                 local attempted = EB.selling.attempted
                 attempted[#attempted + 1] = entry
             end

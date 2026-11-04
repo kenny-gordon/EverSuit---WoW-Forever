@@ -360,6 +360,40 @@ if EverBags and EverBags.ready and EverBags.window then
     check(Bags:CountJunk() == 1, "quest items are excluded from junk selling")
     C_Container.GetContainerItemQuestInfo = function() error("quest API failed") end
     check(Bags:CountJunk() == 0, "an unknown quest state keeps items out of junk selling")
+    C_Container.GetContainerItemQuestInfo = nil
+    local count, unknown = Bags:CountJunk()
+    check(count == 0 and unknown, "a missing quest API keeps items out of junk selling")
+    Bags:UpdateHeader()
+    check(window.junk:IsShown(), "the junk button remains available to explain unknown quest status")
+    local printBefore, warnings = EC.PrintAs, {}
+    EC.PrintAs = function(_, _, msg) warnings[#warnings + 1] = msg end
+    check(Bags:SellJunk() == 0 and warnings[1]:find("quest-item information was unavailable", 1, true),
+        "a manual sale explains why items with unknown quest status were kept")
+    check(Bags:SellJunk(true) == 0 and warnings[2]:find("quest-item information was unavailable", 1, true),
+        "automatic selling also reports an unavailable quest API")
+    EC.PrintAs = printBefore
+    C_Container.GetContainerItemQuestInfo = function(_, s)
+        if s == 1 then error("quest API failed for one item") end
+    end
+    local candidates, unknownQuest = Bags:JunkList()
+    check(unknownQuest and #candidates == 1 and candidates[1].itemID == 2772,
+        "a failed quest lookup skips only the affected item")
+
+    local questCalls, used = {}, {}
+    local useBefore = C_Container.UseContainerItem
+    C_Container.GetContainerItemQuestInfo = function(_, s)
+        questCalls[s] = (questCalls[s] or 0) + 1
+        if s == 2 and questCalls[s] > 1 then error("quest API stopped working") end
+    end
+    C_Container.UseContainerItem = function(_, s) used[#used + 1] = s end
+    warnings = {}
+    EC.PrintAs = function(_, _, msg) warnings[#warnings + 1] = msg end
+    Bags:SellJunk()
+    for _ = 1, 3 do __advance() end
+    check(#used == 1 and used[1] == 1, "quest status is rechecked before each delayed sale")
+    check(warnings[1] and warnings[1]:find("quest-item information was unavailable", 1, true),
+        "a quest lookup failure during a sale is reported")
+    EC.PrintAs, C_Container.UseContainerItem = printBefore, useBefore
     C_Container.GetContainerItemQuestInfo = questInfo
     -- Sales are counted only once the item leaves its slot.
     local present, sellPrint = {true, true}, EC.PrintAs
