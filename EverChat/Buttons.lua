@@ -15,8 +15,17 @@ local function LayoutButton(button)
     if not view then return end
     local width = math.max(0, math.min(button:GetWidth(), EC.Px(24, button)))
     local height = math.max(0, math.min(button:GetHeight(), EC.Px(24, button)))
+    if view.bare then
+        view.icon:SetSize(math.min(EC.Px(16, button), width, height), math.min(EC.Px(16, button), width, height))
+        return
+    end
     local padding = EC.Px(1, button)
     local size = math.max(0, math.min(EC.Px(16, button), width - 2 * padding, height - 2 * padding))
+    if button == _G.QuickJoinToastButton then
+        -- Leave room for Blizzard's online-friend count under the icon.
+        size = math.min(size, EC.Px(12, button))
+        view.icon:SetPoint("CENTER", button, "CENTER", 0, EC.Px(4, button))
+    end
     view.icon:SetSize(size, size)
     if not view.EverBG then return end
     local bg, edges = view.EverBG, view.EverEdges
@@ -38,7 +47,7 @@ local function PaintButton(button)
         local getter = button["Get" .. kind .. "Texture"]
         if getter then SetFaded(getter(button), ECh.active) end
     end
-    for _, key in ipairs({"Icon", "icon", "Texture", "Background", "Border"}) do
+    for _, key in ipairs({"Icon", "icon", "Texture", "Background", "Border", "FriendsButton"}) do
         SetFaded(button[key], ECh.active and not (key == "Icon" and nativeVoiceIcon))
     end
     view.icon:SetShown(ECh.active and not nativeVoiceIcon and true or false)
@@ -48,8 +57,10 @@ local function PaintButton(button)
     end
     if not ECh.active then return end
     local enabled, hovered = button:IsEnabled(), button:IsMouseOver()
-    EC.Skin.Flat(button, enabled and hovered and EC.UI.colors.hover or EC.UI.colors.control,
-        enabled and hovered and EC.UI.colors.accent or EC.UI.colors.border, nil, view)
+    if not view.bare then
+        EC.Skin.Flat(button, enabled and hovered and EC.UI.colors.hover or EC.UI.colors.control,
+            enabled and hovered and EC.UI.colors.accent or EC.UI.colors.border, nil, view)
+    end
     LayoutButton(button)
     local colors = EC.Skin:GetColors("EverChat")
     local color = not enabled and colors.muted or (hovered and colors.accent or colors.text)
@@ -57,14 +68,14 @@ local function PaintButton(button)
     view.icon:SetAlpha(enabled and 1 or 0.5)
 end
 
-local function SkinButton(button, icon)
+local function SkinButton(button, icon, bare)
     if not (type(button) == "table" and button.GetNormalTexture)
         or (button.IsForbidden and button:IsForbidden()) then return end
     local view = button.EverChatSkin
     if not view then
         if not ECh.active then return end
         EC.Appearance:SetOwner(button, "EverChat")
-        view = {}
+        view = { bare = bare and true or nil }
         view.icon = button:CreateTexture(nil, "ARTWORK")
         view.icon:SetPoint("CENTER")
         view.icon:SetTexture(ICON_PATH .. icon .. ".tga")
@@ -96,12 +107,14 @@ end
 local function SkinButtons()
     SkinButton(_G.ChatFrameMenuButton, "menu")
     SkinButton(_G.ChatFrameChannelButton, "forum")
+    SkinButton(_G.QuickJoinToastButton, "group")
+    SkinButton(_G.CombatLogQuickButtonFrame_CustomAdditionalFilterButton, "expand_more", true)
     for _, cf in ipairs(ECh.chatFrames or {}) do
         local name = cf:GetName() or ""
         local column = cf.buttonFrame or _G[name .. "ButtonFrame"]
         SkinButton(cf.ScrollToBottomButton, "keyboard_double_arrow_down")
-        SkinButton(cf.ScrollBar and cf.ScrollBar.Back, "expand_less")
-        SkinButton(cf.ScrollBar and cf.ScrollBar.Forward, "expand_more")
+        SkinButton(cf.ScrollBar and cf.ScrollBar.Back, "expand_less", true)
+        SkinButton(cf.ScrollBar and cf.ScrollBar.Forward, "expand_more", true)
         for _, entry in ipairs({
             {"UpButton", "expand_less"}, {"DownButton", "expand_more"},
             {"BottomButton", "keyboard_double_arrow_down"},

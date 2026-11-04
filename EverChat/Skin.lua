@@ -14,7 +14,11 @@ local TAB_TEXTURES = { "Left", "Middle", "Right", "ActiveLeft", "ActiveMiddle", 
     "leftHighlightTexture", "middleHighlightTexture", "rightHighlightTexture" }
 local EDIT_TEXTURES = { "Left", "Mid", "Right", "FocusLeft", "FocusMid", "FocusRight",
     "focusLeft", "focusMid", "focusRight" }
+local SCROLL_PIECES = { "Begin", "Middle", "End" }
 local TAB_MIN_ALPHA, TAB_SURFACE_ALPHA = 0.9, 0.96
+-- MinimalScrollBar is 8 px wide and hangs off the frame's right edge; reserve it plus a gap.
+local SCROLLBAR_SPACE = 10
+local TAB_MAX_DROP = 8
 
 local function ApplyTabAlpha(tab, view, on)
     if not on and not view.managingAlpha then return end
@@ -48,6 +52,18 @@ local function TabContrast(color, surface, scene)
     return (math.max(bg, fg) + 0.05) / (math.min(bg, fg) + 0.05)
 end
 
+-- Native tabs float a few pixels above the panel; extend the flat tab down so it sits on it.
+local function TabDrop(tab, cf)
+    local panel = cf.isDocked and (_G.SELECTED_DOCK_FRAME or _G.SELECTED_CHAT_FRAME) or cf
+    local bg = type(panel) == "table" and panel.EverChatBG
+    if not (bg and bg:IsShown() and bg.GetTop and tab.GetBottom) then return 0 end
+    local bottom, top = tab:GetBottom(), bg:GetTop()
+    if type(bottom) ~= "number" or type(top) ~= "number" then return 0 end
+    local gap = bottom - top
+    if gap <= 0 or gap > UI.Snap(TAB_MAX_DROP) then return 0 end
+    return gap
+end
+
 function ECh:RefreshTab(cf)
     local name = cf:GetName() or ""
     local tab = _G[name .. "Tab"]
@@ -66,6 +82,7 @@ function ECh:RefreshTab(cf)
     end
     local colors = EC.Skin:GetColors("EverChat")
     view.marker:SetHeight(EC.Px(2, tab))
+    view:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -UI.Snap(4), -TabDrop(tab, cf))
     local selected = not cf.isDocked or cf == (_G.SELECTED_DOCK_FRAME or _G.SELECTED_CHAT_FRAME)
     local hovered = tab:IsMouseOver()
     local surface = selected and colors.control or (hovered and colors.hover or colors.panel)
@@ -165,6 +182,100 @@ local function ChatFont(cf)
     end
 end
 
+local function QuickBar(cf)
+    local bar = cf.CombatLogQuickButtonFrame
+    if type(bar) == "table" and bar.IsShown and bar:IsShown() then return bar end
+end
+
+-- Mirrors FloatingChatFrame_UpdateBackgroundAnchors: the panel must enclose the
+-- scroll bar and the combat log filter bar, which both sit outside the frame.
+function ECh:LayoutBackground(cf)
+    local bg = cf.EverChatBG
+    if not bg then return end
+    local pad = UI.Snap(self.db.padding)
+    local right, top = pad, pad
+    if cf.ScrollBar then right = right + UI.Snap(SCROLLBAR_SPACE) end
+    local bar = QuickBar(cf)
+    if bar then top = top + UI.Snap(EC.SafeNumber(bar:GetHeight(), 24)) end
+    bg:ClearAllPoints()
+    bg:SetPoint("TOPLEFT", cf, "TOPLEFT", -pad, top)
+    bg:SetPoint("BOTTOMRIGHT", cf, "BOTTOMRIGHT", right, -pad)
+    return pad, right
+end
+
+local function PaintScrollBar(cf)
+    local track = cf.ScrollBar and cf.ScrollBar.Track
+    if type(track) ~= "table" or not track.EverChatFill then return end
+    local thumb, on = track.Thumb, ECh.active and true or false
+    Each(track, SCROLL_PIECES, function(t) SetFaded(t, on) end)
+    track.EverChatFill:SetShown(on)
+    if thumb then
+        Each(thumb, SCROLL_PIECES, function(t) SetFaded(t, on) end)
+        thumb.EverChatFill:SetShown(on)
+    end
+    if not on then return end
+    local colors = EC.Skin:GetColors("EverChat")
+    track.EverChatFill:SetWidth(EC.Px(2, track))
+    EC.Skin.ColorTexture(track.EverChatFill, colors.border, 0.6)
+    if thumb then
+        local hot = thumb:IsMouseOver() or (cf.ScrollBar.IsThumbMouseDown and cf.ScrollBar:IsThumbMouseDown())
+        thumb.EverChatFill:SetWidth(EC.Px(4, thumb))
+        EC.Skin.ColorTexture(thumb.EverChatFill, hot and colors.accent or colors.muted, hot and 1 or 0.8)
+    end
+end
+
+local function SkinScrollBar(cf)
+    local track = cf.ScrollBar and cf.ScrollBar.Track
+    if type(track) ~= "table" or not track.CreateTexture then return end
+    if not track.EverChatFill and ECh.active then
+        EC.Appearance:SetOwner(cf.ScrollBar, "EverChat")
+        track.EverChatFill = track:CreateTexture(nil, "BACKGROUND")
+        track.EverChatFill:SetPoint("TOP")
+        track.EverChatFill:SetPoint("BOTTOM")
+        local thumb = track.Thumb
+        if thumb and thumb.CreateTexture then
+            thumb.EverChatFill = thumb:CreateTexture(nil, "ARTWORK")
+            thumb.EverChatFill:SetPoint("TOP")
+            thumb.EverChatFill:SetPoint("BOTTOM")
+            for _, script in ipairs({"OnEnter", "OnLeave", "OnMouseDown", "OnMouseUp"}) do
+                thumb:HookScript(script, function() PaintScrollBar(cf) end)
+            end
+        end
+    end
+    PaintScrollBar(cf)
+end
+
+function ECh:SkinQuickBar(cf)
+    local bar = cf.CombatLogQuickButtonFrame
+    if type(bar) ~= "table" or not bar.CreateTexture then return end
+    local on = self.active and true or false
+    local name = bar.GetName and bar:GetName()
+    SetFaded(name and _G[name .. "Texture"], on)
+    if not bar.EverChatDivider then
+        if not on then return end
+        EC.Appearance:SetOwner(bar, "EverChat")
+        bar.EverChatDivider = bar:CreateTexture(nil, "BORDER")
+        bar.EverChatDivider:SetPoint("BOTTOMLEFT")
+        bar.EverChatDivider:SetPoint("BOTTOMRIGHT")
+        for _, script in ipairs({"OnShow", "OnHide"}) do
+            bar:HookScript(script, function()
+                ECh:LayoutBackground(cf)
+                ECh:RefreshTabs()
+            end)
+        end
+    end
+    bar.EverChatDivider:SetShown(on)
+    bar.EverChatDivider:SetHeight(EC.Px(1, bar))
+    EC.Skin.ColorTexture(bar.EverChatDivider, UI.colors.border, 1)
+end
+
+function ECh:RefreshScrollBars()
+    for _, cf in ipairs(self.chatFrames or {}) do
+        PaintScrollBar(cf)
+        if cf.CombatLogQuickButtonFrame then self:SkinQuickBar(cf) end
+    end
+end
+
 function ECh:SkinFrame(cf)
     if type(cf) ~= "table" or (cf.IsForbidden and cf:IsForbidden()) then return end
     EC.Appearance:SetOwner(cf, "EverChat")
@@ -180,16 +291,16 @@ function ECh:SkinFrame(cf)
         HookMessages(cf)
         self.frames[#self.frames + 1] = cf
     end
-    local bg, pad = cf.EverChatBG, UI.Snap(db.padding)
-    bg:ClearAllPoints()
-    bg:SetPoint("TOPLEFT", cf, "TOPLEFT", -pad, pad)
-    bg:SetPoint("BOTTOMRIGHT", cf, "BOTTOMRIGHT", pad, -pad)
+    local bg = cf.EverChatBG
+    local pad, right = self:LayoutBackground(cf)
     EC.Skin.Flat(bg, UI.colors.window, UI.colors.border)
     EC.Skin.ColorTexture(bg.EverBG, UI.colors.window, db.backgroundAlpha)
     bg:SetShown(on)
     if cf == _G.ChatFrame1 then EC.Layout:Publish("chatPanel", on and bg or nil) end
 
     ChatFont(cf)
+    SkinScrollBar(cf)
+    self:SkinQuickBar(cf)
 
     local tab = _G[name .. "Tab"]
     if tab then
@@ -239,7 +350,7 @@ function ECh:SkinFrame(cf)
             end
             edit:ClearAllPoints()
             edit:SetPoint("BOTTOMLEFT", cf, "TOPLEFT", -pad, pad + UI.Snap(24))
-            edit:SetPoint("BOTTOMRIGHT", cf, "TOPRIGHT", pad, pad + UI.Snap(24))
+            edit:SetPoint("BOTTOMRIGHT", cf, "TOPRIGHT", right, pad + UI.Snap(24))
         elseif edit.EverChatPoints then
             edit:ClearAllPoints()
             for _, point in ipairs(edit.EverChatPoints) do edit:SetPoint(unpack(point)) end

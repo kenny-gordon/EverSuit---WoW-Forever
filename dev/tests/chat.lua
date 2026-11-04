@@ -153,15 +153,58 @@ do
     check(back.EverChatSkin and back.Texture:GetAlpha() == 0,
         "modern scrollbar steppers replace their named texture with flat symbols")
     local smallView = back.EverChatSkin
-    local padding = 2 * EC.Px(1, back)
-    check(smallView.icon:GetHeight() + padding <= back:GetHeight() + 0.001
-        and smallView.icon:GetWidth() + padding <= back:GetWidth() + 0.001,
-        "stepper icons fit inside the client's 17-by-11 buttons")
+    check(smallView.bare and smallView.EverBG == nil
+        and smallView.icon:GetHeight() <= back:GetHeight() + 0.001
+        and smallView.icon:GetWidth() <= back:GetWidth() + 0.001,
+        "stepper icons are bare symbols that fit the client's 17-by-11 buttons")
     back:SetSize(5, 4)
-    check(smallView.EverBG:GetWidth() <= 5 and smallView.EverBG:GetHeight() <= 4
-        and smallView.icon:GetHeight() + padding <= 4.001,
+    check(smallView.EverBG == nil and smallView.icon:GetHeight() <= 4.001,
         "stepper artwork follows later button-size changes")
     back:SetSize(17, 11)
+    do
+        local pad, colors = EC.UI.Snap(db.padding), EC.Skin:GetColors("EverChat")
+        check(cf.EverChatBG.points.BOTTOMRIGHT.x == pad + EC.UI.Snap(10)
+            and cf.EverChatBG.points.TOPLEFT.x == -pad,
+            "the panel encloses the scroll bar that hangs off the frame's right edge")
+        local track = cf.ScrollBar.Track
+        check(track.Begin:GetAlpha() == 0 and track.Thumb.Middle:GetAlpha() == 0
+            and track.EverChatFill:IsShown() and track.Thumb.EverChatFill:IsShown(),
+            "the scroll track and thumb are flat")
+        track.Thumb.mouseOver = true
+        track.Thumb:GetScript("OnEnter")(track.Thumb)
+        check(track.Thumb.EverChatFill.color[1] == colors.accent[1], "the scroll thumb highlights with the accent")
+        track.Thumb.mouseOver = nil
+        track.Thumb:GetScript("OnLeave")(track.Thumb)
+
+        local log, bar = ChatFrame2, CombatLogQuickButtonFrame_Custom
+        check(log.EverChatBG.points.TOPLEFT.y == pad + EC.UI.Snap(24)
+            and CombatLogQuickButtonFrame_CustomTexture:GetAlpha() == 0 and bar.EverChatDivider:IsShown(),
+            "the combat log filter bar sits inside the flat panel")
+        bar:Hide()
+        check(log.EverChatBG.points.TOPLEFT.y == pad, "the panel shrinks when the filter bar hides")
+        bar:Show()
+        FloatingChatFrame_UpdateBackgroundAnchors(log)
+        check(log.nativeBackgroundAnchored and log.EverChatBG.points.TOPLEFT.y == pad + EC.UI.Snap(24),
+            "Blizzard re-anchoring the combat log keeps the flat panel layout")
+        local filter = CombatLogQuickButtonFrame_CustomAdditionalFilterButton
+        check(filter.EverChatSkin and filter.EverChatSkin.bare and filter:GetNormalTexture():GetAlpha() == 0,
+            "the combat log filter arrow is a flat symbol")
+        local social = QuickJoinToastButton
+        check(social.EverChatSkin and social.FriendsButton:GetAlpha() == 0 and social.FriendCount:GetAlpha() == 1
+            and social.EverChatSkin.icon:GetHeight() <= EC.Px(12, social),
+            "the friends button uses a flat group symbol and keeps its online count")
+
+        local tab, panel = ChatFrame1Tab, SELECTED_DOCK_FRAME.EverChatBG
+        tab.GetBottom = function() return 603 end
+        panel.GetTop = function() return 601 end
+        chat:RefreshTab(ChatFrame1)
+        check(tab.EverChatSkin.points.BOTTOMRIGHT.y == -2, "flat tabs extend down to sit on the panel")
+        tab.GetBottom = function() return 650 end
+        chat:RefreshTab(ChatFrame1)
+        check(tab.EverChatSkin.points.BOTTOMRIGHT.y == 0, "detached tabs are not stretched")
+        tab.GetBottom, panel.GetTop = nil, nil
+        chat:RefreshTab(ChatFrame1)
+    end
     back:GetScript("OnMouseDown")(back)
     check(cf.scrolled == "Back", "modern stepper mouse-down scrolling is preserved")
     back:Disable()
@@ -205,6 +248,11 @@ do
     check(edit.header:GetFont() == "Fonts\\ARIALN.TTF" and not selected:IsShown(),
         "disabling styling restores native input header fonts and tabs")
     check(back.Texture:GetAlpha() == 0.2, "native disabled stepper alpha restores to its latest state")
+    check(cf.ScrollBar.Track.Thumb.Begin:GetAlpha() == 1 and not cf.ScrollBar.Track.EverChatFill:IsShown()
+        and CombatLogQuickButtonFrame_CustomTexture:GetAlpha() == 1
+        and not CombatLogQuickButtonFrame_Custom.EverChatDivider:IsShown()
+        and QuickJoinToastButton.FriendsButton:GetAlpha() == 1,
+        "disabling styling restores the native scroll bar, combat filter bar and friends button")
     back:Enable()
     option("enabled", true)
     __inCombat = true

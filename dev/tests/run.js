@@ -60,11 +60,19 @@ console.log(`Module boundaries: ${modules.length} modules isolated`);
 {
   const media = sources.get('EverCore').find(s => s.file === 'Media.lua').text;
   let bundled = 0;
-  for (const match of media.matchAll(/"Interface\\\\AddOns\\\\EverCore\\\\([^"]+)"/g)) {
-    const file = path.join(root, 'EverCore', ...match[1].split('\\\\'));
-    if (!fs.existsSync(file)) throw new Error(`EverCore media file missing: ${match[1]}`);
+  for (const match of media.matchAll(/\[\[Interface\\AddOns\\EverCore\\([^\]]+)\]\]/g)) {
+    const parts = match[1].split('\\');
+    let dir = path.join(root, 'EverCore');
+    for (const part of parts) {
+      // Windows matches case-insensitively, so compare against the real directory listing.
+      if (!fs.existsSync(dir) || !fs.readdirSync(dir).includes(part)) {
+        throw new Error(`EverCore media path does not match a file on disk (exact case): ${match[1]}`);
+      }
+      dir = path.join(dir, part);
+    }
     bundled++;
   }
+  if (/"Interface\\\\AddOns\\\\EverCore/.test(media)) throw new Error('EverCore media paths must use [[long brackets]]');
   const fontDir = path.join(root, 'EverCore', 'media', 'fonts');
   const licences = fs.readdirSync(fontDir).filter(f => /OFL\.txt$/.test(f));
   const fonts = fs.readdirSync(fontDir).filter(f => /\.ttf$/i.test(f));
@@ -85,7 +93,7 @@ console.log(`Module boundaries: ${modules.length} modules isolated`);
 
 {
   const media = path.join(root, 'EverChat', 'media');
-  const icons = ['menu', 'forum', 'expand_less', 'expand_more', 'keyboard_double_arrow_down'];
+  const icons = ['menu', 'forum', 'expand_less', 'expand_more', 'keyboard_double_arrow_down', 'group'];
   for (const name of icons) {
     const bytes = fs.readFileSync(path.join(media, name + '.tga'));
     if (bytes.length !== 18 + 32 * 32 * 4 || bytes[2] !== 2 ||

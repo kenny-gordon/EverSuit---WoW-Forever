@@ -700,9 +700,13 @@ underline for the selected window. They remain visible at reduced native tab
 opacity, while fully hidden tabs, dragging, context menus and unread alerts keep
 their native behavior. The input surface appears while editing, with an accent
 outline while focused; native inactive prompts remain available.
-Menu, channel and scroll buttons use compact, size-aware Google Material Symbols
-with hover and disabled states. Active voice and social status indicators remain
-native. The chat-shortcut menu and its submenus use the chat palette and shared
+Menu, channel, social and scroll buttons use compact, size-aware Google Material
+Symbols with hover and disabled states; scroll-bar steppers and the combat log
+filter arrow are bare symbols. The scroll track and thumb are flat, and the chat
+panel encloses the scroll bar and the combat log filter bar, so nothing overhangs
+its edges. Flat tabs extend down to sit on the panel. Active voice status remains
+native, and the friends button keeps Blizzard's online count. The chat-shortcut
+menu and its submenus use the chat palette and shared
 font without changing Blizzard's entries, shortcuts, selection or placement.
 Turning chat styling off restores native artwork, tab colors and input fonts.
 The bundled symbols are Apache-2.0 licensed; see
@@ -1224,8 +1228,16 @@ EverCore) into `dev\dist\`. See the [release checklist](https://github.com/kenny
   other providers' fonts and status bar textures into the suite dropdowns, and
   shares EverCore's media with the rest of the UI. Ace3 is also embedded in
   EverCore; no separate Ace3 addon installation is needed.
-- Bundled fonts are listed under their real family names and are unmodified
-  copies from the [Google Fonts repository](https://github.com/google/fonts).
+- Bundled fonts are listed under their real family names and come from the
+  [Google Fonts repository](https://github.com/google/fonts). Inter is shipped as
+  a static Regular instance (weight 400, optical size 14) generated with
+  fontTools from the upstream variable font, because WoW rejects variable fonts;
+  the other fonts are unmodified. Bundled fonts must be static TrueType
+  (`glyf` outlines, no `fvar`/`gvar`), and their `[[long bracket]]` paths in
+  `Media.lua` must match the on-disk file name exactly, including case; the test
+  runner enforces both. WoW only finds newly added media files after a full
+  client restart, and a replaced font may stay cached until one, so restart the
+  client rather than `/reload` after changing fonts.
   The bundled TGA status bar textures are original EverCore assets; the Ever
   textures are regenerated with `node dev\tools\generate-textures.js`.
 - Bundled dependencies retain their own licenses: each font's

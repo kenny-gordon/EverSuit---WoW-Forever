@@ -41,15 +41,28 @@ local function Setup()
     if type(_G.FCFTab_UpdateColors) == "function" then
         hooksecurefunc("FCFTab_UpdateColors", function(tab) ECh:RefreshNativeTabColor(tab) end)
     end
+    -- Blizzard_CombatLog loads on demand and re-anchors ChatFrame2 around its filter bar.
+    if type(_G.FloatingChatFrame_UpdateBackgroundAnchors) == "function" then
+        hooksecurefunc("FloatingChatFrame_UpdateBackgroundAnchors", function(cf)
+            if type(cf) ~= "table" or not cf.EverChatBG then return end
+            ECh:LayoutBackground(cf)
+            ECh:SkinQuickBar(cf)
+            ECh:ApplyButtons()
+            ECh:RefreshTabs()
+        end)
+    end
     EC.RegisterCallback(ECh, "EverCore_SkinChanged", function()
         ECh:RefreshTabs()
         ECh:RefreshButtonSkins()
+        ECh:RefreshScrollBars()
         ECh:RefreshMenus()
     end)
     EC.RegisterCallback(ECh, "EverCore_MediaChanged", function() ECh:RefreshMenus() end)
     for _, event in ipairs({"UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED"}) do
         EC:On(event, function()
             ECh:RefreshButtonSkins()
+            ECh:RefreshScrollBars()
+            ECh:RefreshTabs()
             ECh:RefreshMenus()
         end)
     end

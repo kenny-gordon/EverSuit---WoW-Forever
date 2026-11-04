@@ -117,6 +117,15 @@ local function CreateChatWindow(i)
         button:SetScript("OnClick", function() cf.scrolled = key end)
     end
     cf.ScrollBar = CreateFrame("Frame", nil, cf)
+    cf.ScrollBar.Track = CreateFrame("Frame", nil, cf.ScrollBar)
+    cf.ScrollBar.Track.Thumb = CreateFrame("Button", nil, cf.ScrollBar.Track)
+    for _, owner in ipairs({cf.ScrollBar.Track, cf.ScrollBar.Track.Thumb}) do
+        for _, key in ipairs({"Begin", "Middle", "End"}) do
+            owner[key] = owner:CreateTexture(nil, "ARTWORK")
+            owner[key]:SetTexture("native-minimal-" .. key)
+        end
+    end
+    function cf.ScrollBar:IsThumbMouseDown() return self.thumbDown or false end
     for _, key in ipairs({"Back", "Forward"}) do
         local button = CreateFrame("Button", nil, cf.ScrollBar)
         cf.ScrollBar[key] = button
@@ -184,6 +193,21 @@ function ChatFrameChannelButton:SetIconToState(active)
 end
 ChatFrameChannelButton:SetScript("OnMouseDown", function(self) self.Icon:SetAlpha(0.8) end)
 ChatFrameChannelButton:SetScript("OnMouseUp", function(self) self.Icon:SetAlpha(1) end)
+QuickJoinToastButton = CreateFrame("Button", "QuickJoinToastButton", UIParent)
+QuickJoinToastButton:SetSize(32, 32)
+QuickJoinToastButton.FriendsButton = QuickJoinToastButton:CreateTexture(nil, "BACKGROUND")
+QuickJoinToastButton.FriendsButton:SetTexture("native-friends")
+QuickJoinToastButton.FriendCount = QuickJoinToastButton:CreateFontString(nil, "BORDER")
+QuickJoinToastButton.FriendCount:SetText("0")
+function FloatingChatFrame_UpdateBackgroundAnchors(self) self.nativeBackgroundAnchored = true end
+CombatLogQuickButtonFrame_Custom = CreateFrame("Frame", "CombatLogQuickButtonFrame_Custom", ChatFrame2)
+CombatLogQuickButtonFrame_Custom:SetHeight(24)
+CombatLogQuickButtonFrame_CustomTexture = CombatLogQuickButtonFrame_Custom:CreateTexture(nil, "BACKGROUND")
+CombatLogQuickButtonFrame_CustomAdditionalFilterButton = CreateFrame("Button",
+    "CombatLogQuickButtonFrame_CustomAdditionalFilterButton", CombatLogQuickButtonFrame_Custom)
+CombatLogQuickButtonFrame_CustomAdditionalFilterButton:SetSize(28, 28)
+CombatLogQuickButtonFrame_CustomAdditionalFilterButton:SetNormalTexture("native-filter-arrow")
+ChatFrame2.CombatLogQuickButtonFrame = CombatLogQuickButtonFrame_Custom
 SELECTED_CHAT_FRAME = ChatFrame1
 SELECTED_DOCK_FRAME = ChatFrame1
 function FCFTab_UpdateColors(tab)
