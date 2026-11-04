@@ -33,7 +33,6 @@ local function BuildCastOwner()
         if not EC.Layout:FinishMove(self) then return end
         EC.Layout:Save(self, EF.db.castbar)
         EC.Layout:Place(self, EF.db.castbar, true)
-        EF:ApplyBarClearance()
     end)
     EF.castOwner = owner
     return owner

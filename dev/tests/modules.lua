@@ -944,72 +944,33 @@ if EverMeter then
     if ui then
         local savedDB = EC.DeepCopy(EM.db)
         local chat = ChatFrame1
-        local top, left, right = chat.GetTop, chat.GetLeft, chat.GetRight
-        local savedPhysicalScreen, savedScale = GetPhysicalScreenSize, UIParent:GetScale()
         local savedBottom = EC.Layout.bottom
-        EM.db.point, EM.db.relPoint, EM.db.x, EM.db.y = "BOTTOMLEFT", "BOTTOMLEFT", 12, 240
-        chat.GetLeft = function() return 12 end
-        chat.GetRight = function() return 500 end
-        for _, screen in ipairs({{1280,720,0.64}, {2560,1440,0.64}, {3840,2160,0.8}}) do
-            GetPhysicalScreenSize = function() return screen[1], screen[2] end
-            UIParent:SetScale(screen[3])
-            for _, inset in ipairs({0, 30}) do
-                EC.Layout.bottom = inset
-                local chatTop = inset + 12 + EC.Px(400)
-                chat.GetTop = function() return chatTop end
-                EM:Apply()
-                local _, _, _, _, bottom = EM.frame:GetPoint()
-                check(bottom >= chatTop + EC.Px(60), "stock meter clears chat and its input area at every tested scale")
-                check(EM.db.y == 240, "automatic meter clearance does not modify saved positions")
-                chatTop = chatTop + 40
-                chat:SetHeight(chat:GetHeight())
-                __advance()
-                local _, _, _, _, moved = EM.frame:GetPoint()
-                check(moved >= chatTop + EC.Px(60), "chat geometry changes refresh meter clearance")
-            end
+        local function placed()
+            local point, relative, relPoint, x, y = EM.frame:GetPoint()
+            return point, relative, relPoint, x, y
         end
-        EM:Place()
-        local _, _, _, alignedX = EM.frame:GetPoint()
-        local panelInset = 12 - alignedX
-        check(panelInset >= 0 and panelInset < 20, "stock meter lines up with the chat panel's left edge")
-        local panel = chat.EverChatBG
-        check(EC.Layout:GetShared("chatPanel") == (panel and panel:IsShown() and panel or nil),
-            "the meter reads the chat panel only through EverCore's shared layout value")
-        check(math.abs(EM.frame:GetWidth() - EC.UI.Snap(math.min(480, 488 + 2 * panelInset))) < 0.001,
-            "stock meter width follows the chat panel")
-        EM.db.width = 300
-        EM:Place()
-        check(math.abs(EM.frame:GetWidth() - EC.UI.Snap(300)) < 0.001, "a custom meter width is kept beside chat")
-        EM.db.width = savedDB.width
-        EM.db.x, EM.db.y = 80, 90
-        EM:Place()
-        local _, _, _, x, y = EM.frame:GetPoint()
-        check(x == 80 and y == 90 + EC.Layout.bottom, "custom meter anchors are preserved even beside chat")
-        check(math.abs(EM.frame:GetWidth() - EC.UI.Snap(EM.db.width)) < 0.001,
-            "custom meter anchors use the configured width")
-        EM.db.x, EM.db.y = 12, 240
-        local editTop = chat.editBox.GetTop
-        chat.editBox.GetTop = function() return 1600 end
-        EM:Place()
-        local _, _, _, _, inputClearance = EM.frame:GetPoint()
-        check(inputClearance >= 1600 + EC.Px(8), "meter clears the actual input top when it exceeds the minimum gap")
-        chat.editBox.GetTop = editTop
-        chat.GetLeft, chat.GetRight = function() return 2000 end, function() return 2500 end
-        EM:Place()
-        local _, _, _, _, separated = EM.frame:GetPoint()
-        check(separated == 240 + EC.Layout.bottom, "chat placed elsewhere does not lift the stock meter")
-        chat.GetLeft, chat.GetRight = function() return 12 end, function() return 500 end
-        chat:Hide()
-        __advance()
-        local _, _, _, _, hidden = EM.frame:GetPoint()
-        check(hidden == 240 + EC.Layout.bottom, "hidden chat does not reserve meter clearance")
-        chat:Show()
-        __advance()
-        for key, value in pairs(savedDB) do EM.db[key] = value end
-        chat.GetTop, chat.GetLeft, chat.GetRight = top, left, right
-        GetPhysicalScreenSize = savedPhysicalScreen
-        UIParent:SetScale(savedScale)
+        EM.db.point, EM.db.relPoint, EM.db.x, EM.db.y = "BOTTOMLEFT", "BOTTOMLEFT", 28, 290
+        for _, inset in ipairs({0, 30}) do
+            EC.Layout.bottom = inset
+            EM:Apply()
+            local point, relative, relPoint, x, y = placed()
+            check(point == "BOTTOMLEFT" and relative == UIParent and relPoint == "BOTTOMLEFT" and x == 28
+                and y == 290 + inset, "the meter is placed only from its own saved position")
+            check(math.abs(EM.frame:GetWidth() - EC.UI.Snap(EM.db.width)) < 0.001, "the meter keeps its own width")
+            local before = {placed()}
+            chat:SetHeight(chat:GetHeight() + 40)
+            chat:Hide()
+            if FCF_SelectDockFrame and ChatFrame2 then FCF_SelectDockFrame(ChatFrame2) end
+            __advance()
+            local after = {placed()}
+            check(after[4] == before[4] and after[5] == before[5],
+                "chat size, visibility and tab changes never move the meter")
+            if FCF_SelectDockFrame then FCF_SelectDockFrame(chat) end
+            chat:Show()
+            chat:SetHeight(chat:GetHeight() - 40)
+        end
         EC.Layout.bottom = savedBottom
+        for key, value in pairs(savedDB) do EM.db[key] = value end
         EM:Apply()
         EM:Refresh()
         local rows = EM.rows

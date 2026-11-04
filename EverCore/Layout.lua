@@ -409,9 +409,8 @@ end
 -- Named layout values shared between modules without either reading the
 -- other's globals. A publisher owns its name; nil means the publisher is
 -- absent or inactive, so readers must fall back. Changes fire
--- EverCore_LayoutShared(name, value).
---   barClearance  (number) top of EverBars' stock bar stack, 0 when user-placed
---   chatPanel     (frame)  EverChat's visible panel behind ChatFrame1
+-- EverCore_LayoutShared(name, value). Values coordinate features only; no
+-- module positions itself from another module's geometry.
 --   panelClock    (true)   EverPanel's Time readout is on screen (EverMaps' auto clock)
 --   addonButtons  ("panel") EverMaps asks for the addon menu in the info panel
 --   panelAddons   (true)   EverPanel's Addons readout is on screen, so EverMaps

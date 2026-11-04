@@ -25,7 +25,7 @@ EM.defaults = {
     threatWarning = 90,
     reportLines = 5,
     reportChannel = "auto",
-    point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 12, y = 240,
+    point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 28, y = 290,
 }
 
 local function EnumValue(group, name, fallback)

@@ -63,45 +63,8 @@ end
 local function SavePosition(f, cfg)
     if not EC.Layout:Save(f, cfg) then return false end
     ApplyPosition(f, cfg)
-    EF:ApplyBarClearance()
     return true
 end
-
-local function StockPosition(cfg, stock)
-    return cfg.point == stock.point and (cfg.relPoint or cfg.point) == stock.relPoint
-        and cfg.x == stock.x and cfg.y == stock.y
-end
-
-function EF:ApplyBarClearance()
-    if not self.db then return end
-    local top = tonumber(EC.Layout:GetShared("barClearance")) or 0
-    local lift = 0
-    for unit, stock in pairs(defaults.frames) do
-        local cfg = self.db.frames[unit]
-        if self.frames[unit] and StockPosition(cfg, stock) then
-            local below = EC.UnitFrame.DetailHeight(cfg) + EC.Auras:GetHeight(cfg)
-                + (cfg.cast.above and 0 or EC.CastBar:GetHeight(cfg)) + 1
-            lift = math.max(lift, top + EC.Px(below + 16) - cfg.y)
-        end
-    end
-    for unit, stock in pairs(defaults.frames) do
-        local cfg, frame = self.db.frames[unit], self.frames[unit]
-        if frame and StockPosition(cfg, stock) then
-            local position = EC.DeepCopy(cfg)
-            position.y = cfg.y + lift
-            ApplyPosition(frame, position, cfg)
-        end
-    end
-    if self.castOwner and EC.Layout.owned[self.castOwner] and StockPosition(self.db.castbar, defaults.castbar) then
-        local position = EC.DeepCopy(self.db.castbar)
-        position.y = position.y + lift
-        ApplyPosition(self.castOwner, position, self.db.castbar)
-    end
-end
-
-EC.RegisterCallback(EF, "EverCore_LayoutShared", function(_, name)
-    if name == "barClearance" and EF.ready then EC:ApplyWhenSafe("EverFrames:bar-clearance", function() EF:ApplyBarClearance() end) end
-end)
 
 local function MakeUnits(prefix, count)
     local t = {}
@@ -286,7 +249,6 @@ local function ApplyNow(scope)
     end
     if not scope or scope == "extras" then EF:ApplyExtras() end
     if not scope or scope == "playerAuras" then EF:ApplyPlayerAuras() end
-    EF:ApplyBarClearance()
 end
 
 -- Applies saved settings to live frames. scope: "frames.<unit>", "party", "raid", "boss" or nil (all).
@@ -393,7 +355,6 @@ local function ResetPositions(quiet)
     end
     reset(EF.db.castbar, defaults.castbar, EF.castOwner)
     EF:ResetPlayerAuraPositions(defaults.playerAuras)
-    EF:ApplyBarClearance()
     if not quiet then EC:PrintAs("EverFrames", "Positions reset.") end
 end
 

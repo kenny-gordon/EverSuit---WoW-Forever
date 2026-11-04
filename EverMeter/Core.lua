@@ -65,14 +65,6 @@ local function Setup()
     EM.db = EC:GetModuleDB("EverMeter", EM.defaults)
     EM.inCombat = InCombatLockdown() or nil
     EM:Apply()
-    local chat = _G.ChatFrame1
-    if chat then
-        for _, method in ipairs({"SetPoint", "SetSize", "SetWidth", "SetHeight", "SetScale"}) do
-            hooksecurefunc(chat, method, function() EM:QueuePosition() end)
-        end
-        chat:HookScript("OnShow", function() EM:QueuePosition() end)
-        chat:HookScript("OnHide", function() EM:QueuePosition() end)
-    end
     EM.ready = true
 end
 

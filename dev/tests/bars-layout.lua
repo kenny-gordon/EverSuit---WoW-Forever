@@ -593,63 +593,34 @@ local _, _, _, utilityX = PetActionBar:GetPoint()
 near(utilityX, (width - PetActionBar:GetWidth()) / 2, "utility bar is centered over the action rows")
 if EverFrames and EverFrames.ready then
     local EF = EverFrames
-    local oldScreenSize = GetPhysicalScreenSize
-    local oldScale = UIParent:GetScale()
-    local function clearOfBars()
-        for _, unit in ipairs({"focus", "focustarget"}) do
-            local cfg, frame = EF.db.frames[unit], EF.frames[unit]
-            local bottom = y(frame)
-            if frame.detailRow and frame.detailRow:IsShown() then
-                bottom = math.min(bottom, y(frame) - frame.detailRow:GetHeight())
-            end
-            if frame.auras then
-                local _, _, _, _, auraY = frame.auras:GetPoint()
-                bottom = math.min(bottom, y(frame) + auraY - frame.auras:GetHeight())
-            end
-            if frame.castBar and not cfg.cast.above then
-                bottom = math.min(bottom, y(frame) + y(frame.castBar) - frame.castBar:GetHeight())
-            end
-            check(bottom >= EB.layoutTop + EC.Px(16) - 0.000001,
-                unit .. " including auras and details clears the entire bar stack")
+    -- Unit frames never read the bar stack: stock positions must clear stock bars on their own.
+    local function lowest(unit)
+        local cfg, frame = EF.db.frames[unit], EF.frames[unit]
+        local bottom = y(frame)
+        if frame.detailRow and frame.detailRow:IsShown() then
+            bottom = math.min(bottom, y(frame) - frame.detailRow:GetHeight())
         end
-        check(y(EF.frames.focustarget) < y(EF.frames.focus), "clearance preserves the V vertex order")
+        if frame.auras then
+            local _, _, _, _, auraY = frame.auras:GetPoint()
+            bottom = math.min(bottom, y(frame) + auraY - frame.auras:GetHeight())
+        end
+        if frame.castBar and not cfg.cast.above then
+            bottom = math.min(bottom, y(frame) + y(frame.castBar) - frame.castBar:GetHeight())
+        end
+        return bottom
     end
-    for _, screenHeight in ipairs({720, 1080, 1440, 2160}) do
-        GetPhysicalScreenSize = function() return screenHeight * 16 / 9, screenHeight end
-        UIParent:SetScale(0.8)
-        EB:Apply()
-        EF:ApplySettings()
-        clearOfBars()
+    EB:Apply()
+    EF:ApplySettings()
+    for _, unit in ipairs({"focus", "focustarget"}) do
+        check(lowest(unit) >= EB.layoutTop, unit .. " stock position clears the stock bar stack without coordination")
     end
-    local stockY = EF.db.frames.focus.y
+    check(EC.Layout:GetShared("barClearance") == nil, "EverBars publishes no positional value for other modules")
+    local focusY = y(EF.frames.focus)
     set("bottomOffset", 250)
     set("buttonSize", 48)
-    set("progressHeight", 24)
-    clearOfBars()
-    check(EF.db.frames.focus.y == stockY, "automatic clearance never rewrites saved stock anchors")
-    check(EC.Layout:GetShared("barClearance") == EB.layoutTop and EB.layoutTop > 0,
-        "EverBars publishes its stock stack clearance through EverCore")
-    local liftedY = y(EF.frames.focus)
-    EB.db.position = {point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 40}
-    EB:Apply()
-    check(EC.Layout:GetShared("barClearance") == 0, "a user-placed bar stack publishes no clearance")
-    check(y(EF.frames.focus) < liftedY, "unit frames drop their lift once the bars are user-placed")
-    EB.db.position = nil
-    EB:Apply()
-    near(y(EF.frames.focus), liftedY, "unit frames lift again when the bars return to the stock stack")
-    local customY = 123
-    EF.db.frames.focus.y = customY
-    EF:ApplySettings("frames.focus")
-    set("bottomOffset", 240)
-    near(y(EF.frames.focus), customY, "a manually positioned focus is not moved by bar clearance")
-    EF.db.frames.focus.y = stockY
-    GetPhysicalScreenSize = oldScreenSize
-    UIParent:SetScale(oldScale)
+    near(y(EF.frames.focus), focusY, "bar stack changes never move unit frames")
     set("bottomOffset", 40)
     set("buttonSize", 32)
-    set("progressHeight", 12)
-    EF:ApplySettings()
-    clearOfBars()
 end
 set("cleanLayout", false)
 near(PetActionButton1:GetWidth(), 45, "utility buttons restore native size when layout is disabled")

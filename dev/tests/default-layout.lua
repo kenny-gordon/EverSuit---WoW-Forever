@@ -32,8 +32,8 @@ check(L.owned[EverBars.layoutAnchor].x == 0 and EverBars.db.bottomOffset == 40,
 
 position(EverChat.db.layout, "BOTTOMLEFT", 32, 64, "chat defaults to the bottom-left")
 check(EverChat.db.dock, "chat uses its saved default dock")
-position(EverMeter.db, "BOTTOMLEFT", 12, 240, "meter uses its above-chat stock position")
-check(L.owned[EverMeter.frame].y >= EverMeter.db.y, "live meter layout preserves chat clearance")
+position(EverMeter.db, "BOTTOMLEFT", 28, 290, "meter's own stock position sits above stock chat")
+check(L.owned[EverMeter.frame].y == EverMeter.db.y, "the meter is placed from its own settings only")
 position(EverBags.db, "BOTTOMRIGHT", -32, 40, "bags default to the bottom-right")
 local point, relative, relativePoint, x, y = EverBags.window:GetPoint()
 check(point == "BOTTOMRIGHT" and relative == UIParent and relativePoint == "BOTTOMRIGHT",

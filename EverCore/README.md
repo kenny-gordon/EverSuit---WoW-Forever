@@ -196,10 +196,10 @@ Ever modules never read each other's globals, saved settings or frames (the
 test runner rejects it). They coordinate through these events, capability
 ownership, and named layout values: `EC.Layout:Publish(name, value)` stores a
 value and fires `EverCore_LayoutShared` when it changes; `EC.Layout:GetShared(name)`
-reads it, and nil means the publisher is absent. EverBars publishes
-`barClearance` (the top of its stock bar stack, 0 when user-placed), which
-EverFrames clears; EverChat publishes `chatPanel` (its panel behind
-`ChatFrame1`), which EverMeter lines up with. EverPanel publishes `panelClock`
+reads it, and nil means the publisher is absent. Shared values coordinate
+features, never positions: no module anchors to or offsets itself from another
+module's frames, so each works the same standalone or bundled, and stock
+positions are chosen to clear each other. EverPanel publishes `panelClock`
 (true while its Time readout is on screen), which EverMaps' automatic minimap
 clock gives way to, and `panelAddons` (true while its Addons readout is on
 screen). EverMaps publishes `addonButtons` (`"panel"` when its addon button is

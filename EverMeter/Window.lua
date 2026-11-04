@@ -15,57 +15,15 @@ local function RowHeight() return UI.Snap(EM.db.barHeight) end
 local function RowStep() return RowHeight() + UI.Snap(EM.db.spacing) end
 
 ---------------------------------------------------------------------------
--- Placement. The stock position sits above chat on the left, lifts itself
--- clear of the visible chat window and lines up with the chat panel's left
--- edge (and its width while the meter width is stock) without changing
--- saved settings.
+-- Placement. The meter only uses its own saved position, so it behaves the
+-- same standalone or bundled; the stock position already clears stock chat.
 ---------------------------------------------------------------------------
--- Horizontal padding between the chat frame and its visible flat panel.
-local function ChatPanelInset(chat)
-    local bg = EC.Layout:GetShared("chatPanel")
-    if not (bg and bg.IsShown and bg:IsShown() and bg.GetPoint) then return 0 end
-    local _, relative, _, x = bg:GetPoint(1)
-    if relative ~= chat or type(x) ~= "number" then return 0 end
-    return -x
-end
-
 function EM:Place()
     if not self.frame or not self.db then return end
     if not self.db.enabled then EC.Layout:Forget(self.frame); return end
-    local db, cfg, defaults = self.db, self.db, self.defaults
-    local width = UI.Snap(db.width)
-    local chat = _G.ChatFrame1
-    if db.point == defaults.point and (db.relPoint or db.point) == defaults.relPoint
-        and db.x == defaults.x and db.y == defaults.y and chat
-        and not (chat.IsForbidden and chat:IsForbidden()) and chat:IsShown()
-        and chat.GetTop and chat.GetLeft and chat.GetRight then
-        local top, left, right = chat:GetTop(), chat:GetLeft(), chat:GetRight()
-        if top and left and right then
-            local scale = chat:GetEffectiveScale() / UIParent:GetEffectiveScale()
-            local meterLeft, meterRight = db.x, db.x + self.frame:GetWidth()
-            if meterLeft < right * scale and meterRight > left * scale then
-                local clearanceTop = top * scale + EC.Px(60)
-                for _, surface in pairs({tab = _G.ChatFrame1Tab, input = chat.editBox or _G.ChatFrame1EditBox}) do
-                    if surface and surface.GetTop and not (surface.IsForbidden and surface:IsForbidden()) then
-                        local surfaceTop = surface:GetTop()
-                        if surfaceTop then
-                            clearanceTop = math.max(clearanceTop,
-                                surfaceTop * surface:GetEffectiveScale() / UIParent:GetEffectiveScale() + EC.Px(8))
-                        end
-                    end
-                end
-                cfg = EC.DeepCopy(db)
-                cfg.y = math.max(db.y, clearanceTop - EC.Layout.bottom)
-                local inset = ChatPanelInset(chat) * scale
-                cfg.x = UI.Snap(left * scale - inset)
-                if db.width == defaults.width then
-                    width = UI.Snap(math.max(140, math.min(480, (right - left) * scale + 2 * inset)))
-                end
-            end
-        end
-    end
+    local width = UI.Snap(self.db.width)
     if math.abs(self.frame:GetWidth() - width) > 0.001 then self.frame:SetWidth(width) end
-    EC.Layout:Place(self.frame, cfg)
+    EC.Layout:Place(self.frame, self.db)
 end
 
 function EM:QueuePosition()
@@ -146,10 +104,6 @@ function EM:Layout()
         self.frame:SetResizeBounds(140, minH, 480, UI.Snap(HEADER) + 25 * step + px)
     end
 end
-
-EC.RegisterCallback(EM, "EverCore_LayoutShared", function(_, name)
-    if name == "chatPanel" and EM.frame and not EM.unlocked then EM:QueuePosition() end
-end)
 
 EC.RegisterCallback(EM, "EverCore_GeometryChanged", function(_, moduleName)
     if moduleName and moduleName ~= "EverMeter" then return end
