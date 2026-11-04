@@ -69,6 +69,17 @@ console.log(`Module boundaries: ${modules.length} modules isolated`);
   const licences = fs.readdirSync(fontDir).filter(f => /OFL\.txt$/.test(f));
   const fonts = fs.readdirSync(fontDir).filter(f => /\.ttf$/i.test(f));
   if (licences.length < fonts.length) throw new Error('every bundled font needs its OFL licence text');
+  // WoW's font loader rejects variable fonts and CFF/WOFF containers; only static TrueType loads.
+  for (const name of fonts) {
+    const bytes = fs.readFileSync(path.join(fontDir, name));
+    if (bytes.readUInt32BE(0) !== 0x00010000) throw new Error(`Bundled font is not TrueType: ${name}`);
+    const tables = new Set();
+    for (let i = 0, n = bytes.readUInt16BE(4); i < n; i++) tables.add(bytes.toString('latin1', 12 + i * 16, 16 + i * 16));
+    if (!tables.has('glyf')) throw new Error(`Bundled font has no TrueType outlines: ${name}`);
+    for (const tag of ['fvar', 'gvar']) {
+      if (tables.has(tag)) throw new Error(`Bundled font is a variable font (${tag}); WoW rejects it: ${name}`);
+    }
+  }
   console.log(`Bundled media: ${bundled} files present`);
 }
 
