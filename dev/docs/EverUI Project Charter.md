@@ -23,6 +23,7 @@ Every feature must serve at least one of these, and none may be compromised for 
 5. **Stability.** A small number of solid modules beats a large number of buggy ones.
 6. **Configurable information.** Clean styling must not force less information. Each replacement must offer settings ranging from a minimal display to the information available in the corresponding Blizzard UI, within the client's API restrictions. This is a completion requirement, not a claim that the current modules already have full parity.
 7. **Weighted ownership.** Overlapping features have one owner, chosen by a per-capability weight in EverCore. The stronger provider does the work for that surface, including its buffs/debuffs; lighter modules retain their standalone fallback.
+8. **Native baseline and useful parity.** Preserve Blizzard gameplay information, controls and behavior without regression. Assess each module against relevant comparable-addon options and workflows; implement useful parity within Forever's API constraints, retaining native functionality where an equivalent replacement is unavailable.
 
 ## 3. Visual Contract
 
@@ -62,9 +63,11 @@ do not present a partial replacement as full information parity.
 
 Implemented controls include per-section Ever/Blizzard/Both/Hidden display,
 name visibility, health/power formats, optional stacked detail, aura density,
-cast/channel bars, and status/healing indicators. Native-only resources,
-private auras and empowered stages remain accessible through Blizzard/Both
-mode; API failures restore native frames outside combat. EverPanel reserves
+cast/channel bars, portraits, health prediction and status/healing indicators.
+Native group private-aura anchors are available on supported clients, with
+dedicated footprint and size/count controls. Native-only resources and empowered
+stages remain accessible through native preservation or Blizzard/Both mode;
+API failures request native restoration, deferred where combat requires it. EverPanel reserves
 reversible edge space rather than covering existing UI. These behaviors have
 automated simulator regression coverage; current totals are maintained in the
 [README](../../EverCore/README.md#development-checks). Mocked checks do not replace

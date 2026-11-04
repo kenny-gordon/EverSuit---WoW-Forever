@@ -38,8 +38,20 @@ assets from the reference addons are bundled.
 | 14 | Auras | Boss and dispellable debuffs had no priority treatment | Optional accent border uses only non-secret `isBossAura` and `dispelName` metadata exposed by the aura record; no spell-ID lists are guessed |
 | 15 | Quest objectives | Quest targets had no marker | An optional marker appears only when `C_QuestLog.IsUnitOnQuest` or `UnitIsQuestBoss` is available and returns true; missing or restricted results stay unmarked |
 | 16 | Blizzard parity | Native level, elite dragon, rare and boss skull art was suppressed; Ever only offered opt-in detail text such as "60 elite" in a separate row | A level badge (on by default) sits beside the name: level colored by difficulty, `+` elite, grey `R` rare, red `??` boss. Restricted levels hide it and give the name full width |
-| 17 | Blizzard parity | Native absorb shields and heal prediction on the health bar were suppressed; Ever only offered them as numbers | Incoming heals, absorb shields and healing absorbs draw on the health bar from the fill edge (on by default). Values pass straight to the bars, so restricted amounts still display; a missing API hides only its overlay |
-| 18 | Clarity | The quest marker and the raid marker shared the left edge and overlapped | Raid marker stays left of the bar; quest marker moved to the right |
+| 17 | Blizzard parity | Native absorb shields and heal prediction on the health bar were suppressed; the initial custom shields could clip away at full health | Shared unit-frame prediction renders bounded incoming healing, an independent top-edge shield strip, healing absorbs and temporary max-health loss. Restricted values use the native calculator; failed replacement restores native information with a warning |
+| 18 | Clarity | Quest, raid and native control markers could overlap | Raid marker stays left; quest marker sits above the right edge, clear of native control icons |
+| 19 | Blizzard parity | Replacing native aura/classification artwork also suppressed crowd control, loss of control and PvP objective information | Retain native control subframes independently of regular aura lists; preserve native PvP-classification, soft-target, offscreen and special level-difference indicators when supplied by the client |
+| 20 | Layout | Target resizing could misalign prediction and text; name-only plates could retain bar decorations | Overlay geometry, missing-health text width and execute position follow the actual usable health area; name-only mode clears health and side-marker decoration |
+| 21 | Scaling | Level badges used unscaled level | Prefer effective level when supported and refresh on effective-level changes |
+| 22 | Native discovery | Native components exposed as siblings of `UnitFrame` could escape suppression, leaving ordinary level boxes alongside Ever text | Discover named components on both roots, without walking or hiding the Ever overlay; preserve sibling PvP objectives and special level differences |
+| 23 | Cast parity | Retaining only one cast bar could suppress auxiliary/empowered indicators in the native cast container | Retain the entire cast container while casts are enabled; explicit opt-out still hides it |
+| 24 | Lifecycle | Overlay visibility could outlive native hide/show; a recycled root could leave the overlay anchored to the previous health bar | Follow native visibility and rebind replacement roots; obsolete root hooks cannot affect the new binding |
+| 25 | Lifecycle | Two plates assigned the same unit token could leave the previous overlay active and its native art suppressed | Retire the prior token owner, restore native artwork and remove its events before assigning the new owner |
+| 26 | Restrictions | The outer plate was not checked for forbidden access; widget-only query failures could be treated as ordinary units | Guard the outer frame before reading its unit frame; retain native presentation for failed/restricted widget-only decisions |
+| 27 | Aura parity | A generic count-limited aura row does not reproduce Blizzard's nameplate-only and priority filtering | Default new profiles to native aura display, preserving saved custom-row choices; document the distinction rather than claiming exact filtering parity |
+| 28 | Aura priority | Priority borders covered harmful effects only | Also highlight helpful buffs marked `isStealable`; restricted metadata never implies priority |
+| 29 | Live updates | Soft-interact transitions and suite reaction-color changes could leave stale presentation or name colors | Refresh plates on soft-interact changes and repaint both names and bars on palette changes |
+| 30 | Error handling | Optional threat and color queries could raise errors or fail silently | Log failed queries and keep reaction/class-color presentation where readable, without discarding valid health information |
 
 ## Blizzard plate parity
 
@@ -47,11 +59,12 @@ assets from the reference addons are bundled.
 | --- | --- |
 | Name, health bar, reaction/class color | Ever overlay |
 | Level, elite, rare, boss skull | Ever level badge |
-| Absorb shield, heal prediction, heal absorb | Ever bar overlays |
+| Absorb shield, heal prediction, heal absorb, max-health loss | Shared Ever health overlays; native fallback on unavailable prediction |
 | Raid target icon | Ever icon |
 | Selection highlight, aggro/threat state | Target border, focus border, role-aware threat colors |
 | Buffs and debuffs | Ever aura row or native (option) |
 | Cast bar, widgets, class resources | Native, retained |
+| Crowd control, loss of control, PvP objectives, soft target, offscreen | Native, retained when exposed |
 | Health text | Shared health text formats (off by default, as Blizzard) |
 
 ## Not adopted
@@ -97,3 +110,26 @@ Regression checks in `dev/tests/nameplates.lua` cover:
 - heal, absorb and heal-absorb overlays, including restricted and missing APIs
 - quest and raid markers on opposite sides
 - widget-only plates staying native
+- complete cast-container preservation, including auxiliary indicators
+- sibling level-box suppression and native PvP/special-level preservation
+- native hide/show, replaced unit-frame roots and duplicate-token retirement
+- forbidden outer frames and failed/restricted widget-only decisions
+- helpful stealable-aura priority and live reaction-name recoloring
+- soft-interact transitions and explicitly reported threat-query failures
+
+`dev/tests/nameplate-parity.lua` additionally verifies native control indicators
+without duplicate aura rows, PvP classification transitions, full-health shields,
+bounded legacy and restricted native prediction, max-health-loss events and
+resizing, prediction failure/recovery, effective levels, name-only decorations,
+and recycled-frame cleanup. Both tests run in full-suite and standalone
+EverPlates scenarios.
+
+Release validation still requires the actual Forever client: native control
+indicators, battleground objectives, restricted combat updates and final visual
+spacing cannot be certified by the mock harness alone.
+
+The native level box remains intentional during a full native safety fallback:
+removing it while hiding Ever's failed replacement would lose information.
+The [Blizzard nameplate XML](https://github.com/Gethe/wow-ui-source/blob/live/Interface/AddOns/Blizzard_NamePlates/Blizzard_NamePlates.xml)
+also distinguishes ordinary `LevelFrame` from `PlayerLevelDiffFrame`, a separate
+special-mode indicator. Suppressing both indiscriminately is not parity.

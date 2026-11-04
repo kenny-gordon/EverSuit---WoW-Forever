@@ -1,4 +1,69 @@
-# EverUI 0.1.0 baseline audit
+# EverUI suite audit
+
+## Current parity and polish review (5 November 2026)
+
+This review covers all eleven addon folders and the shared settings, saved-data,
+ownership and native-restoration mechanisms. Blizzard information and controls
+are the baseline; flat artwork is not a reason to remove gameplay functionality.
+Comparable addons inform relevant controls and workflows, not copied code or a
+claim that every optional feature of every comparator is implemented.
+
+### Module inventory and outcome
+
+| Module | Native functionality and comparable-addon coverage | Review outcome |
+| --- | --- | --- |
+| EverCore | Profiles, module ownership, shared media/skin, native restoration, combat deferral, settings search, layout and Edit Mode handoff | Added discrete scale controls, font-load diagnostics, readable stock sizing with schema-12 migration, and shared native private-aura registration. Saved custom sizes/positions remain intact. |
+| EverFrames | Solo/party/raid/boss frames, SUF/ElvUI-style information controls, health/power formats, portraits, casts, auras, resources and vehicle switching | Shared heal/absorb/max-health-loss overlays and PvP/portrait feedback; native class-resource preservation; private encounter auras for group frames when supported. Standalone cast query/timer failures now stop the broken custom bar, restore native casting and recover on subsequent cast events. |
+| EverHeals | Secure Grid2/Cell/HealBot-style grids and bindings, range/status/role indicators and dispel/aggro/target/hover highlights | Roomier stock cells and auras; private encounter auras rendered by Blizzard without inspecting their identity; group row spacing reserves their footprint. Dispel scans now explicitly reject secret records and report query failures. |
+| EverBars | Native secure actions, paging/bindings/vehicle/pet bars, Bartender/Dominos-style compact geometry/fades, Masque integration and native keybinding access | Larger stock buttons/readouts; clear native-scale ownership. Settled fades now sleep and hover transitions wake the driver instead of continuously polling. Native secure action ownership remains unchanged. |
+| EverPlates | Level/classification, role-aware threat, target/focus/mouseover, unit styles, execute marker, quest/raid indicators, prediction and configurable/native auras | Repaired sibling native artwork discovery, complete cast-container retention, native hide/show, replaced pooled roots and duplicate unit tokens. Preserve CC/PvP/special indicators and native safety fallback. Stealable-buff priority, soft-interact refresh and live name-color repaint covered. |
+| EverBags | Native item buttons/actions, Bagnon/Baganator-style combined inventory, search, sort, slot compression, item/quest/quality cues and merchant junk selling | Existing narrow geometry reflow retained; dedicated audit corrected. Native bank remains available rather than being replaced incompletely. Native bag-window restoration is reload-required, not falsely advertised as live. |
+| EverMeter | Native damage/threat data, Details-style modes, segments, row scrolling, spell breakdown and reports | Larger stock rows/text. Combat ticker stops in threat mode and resumes for native meter displays; snapshot regression covers the transition. No combat-log parser or unsupported detailed data is invented. |
+| EverTips | Native tooltip content with TipTac-style anchoring, unit/item details, health text and quality/reaction borders | Reviewed native color/skin restore and load-on-demand coverage; no additional confirmed runtime defect found in this pass. |
+| EverPanel | Native-window click actions, Titan/ElvUI-style information widgets and optional LibDataBroker feeds | Larger stock text; reviewed equipped-bag counting, native click-through actions, disabled/late startup and standalone minimap/menu coordination. |
+| EverMaps | Native minimap behavior, BasicMinimap/HidingBar-style square map, wheel zoom, coordinates, difficulty, ping labels and button drawer | Reviewed visibility restoration and native addon/clock menu coordination. Collected addon-button restoration remains explicitly reload-required. |
+| EverChat | Native chat/voice/combat-log behavior, Glass/Prat-style shortening, timestamps, links, history/copy, alerts and shortcut menus | Reviewed secret-text bypass, native voice headset, late startup and pooled-menu ownership; no additional confirmed runtime defect found in this pass. |
+
+### New encounter-information behavior
+
+Group-frame private auras use `C_UnitAuras.AddPrivateAuraAnchor` and
+`RemovePrivateAuraAnchor`. Blizzard owns the aura identity, artwork and cooldown;
+Ever registers unit/index anchors only. Settings expose enable, size and slot
+count. Native registrations are released on hide/deactivation, rebound on unit
+change and recreated on show; preview never displays private encounter data.
+Failures are reported and request native restoration rather than silently
+discarding the mechanic. Unsupported clients reserve no blank private-aura row.
+The [native API contract](https://warcraft.wiki.gg/wiki/API_C_UnitAuras.AddPrivateAuraAnchor)
+is the reference, not a reconstruction of restricted aura records.
+
+### Verification and remaining release gates
+
+Full suite: **129 scenarios / 437,638 passing checks**, with **108** runtime and
+embedded-library Lua files passing Lua 5.1 parsing. Release suite and all ten
+standalone-module package checks pass. Coverage includes standalone modules, reversed load order,
+module conflicts, native display restoration, combat deferrals, saved-choice
+preservation, scale/resolution changes, AceConfig and custom settings, native
+cast recovery and private-anchor cleanup/failure.
+An additional focused run passed **3 scenarios / 681 checks** after extending
+combat-time private-anchor, empowered-cast preservation and deferred native-cast
+restoration assertions; runtime code was unchanged after the full run.
+
+These are source/mock results, not a live Forever certification. Remaining
+release gates are actual-client combat/taint, native private-aura rendering,
+vehicle/possess/pet transitions, battleground objectives, persisted profiles after
+full logout, and visual inspection at supported resolutions. The simulator's
+bundled-font asset rejection is tracked separately; no speculative font replacement
+is included. Native secure restoration can wait until combat ends.
+
+Deliberate boundaries: bank/cross-character inventory caches, combat-log parsing,
+arbitrary plate scripting/designers, and complete third-party addon feature sets
+are not claimed. Native functionality remains accessible where Ever does not
+replace it. The [comparison matrix](addon-comparison-matrix.md) distinguishes
+documented coverage from unmeasured competitor parity.
+
+---
+
+# Historical EverUI 0.1.0 baseline audit
 
 ## 1. Scope and verdict
 

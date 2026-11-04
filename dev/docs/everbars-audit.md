@@ -26,7 +26,7 @@ preset for Bartender4 only changes defaults.
 | 1 | Layout | Pet and stance bars hidden at login were only laid out after another layout event, so a pet summoned later kept native placement | Utility bars are watched (`OnShow`/`OnHide`) from the first layout, and `UNIT_PET` queues a layout |
 | 2 | Layout | The stance bar was sized and centered on 10 slots regardless of the class's forms | Centering uses `GetNumShapeshiftForms()` when it returns a usable, non-secret number |
 | 3 | Performance | Every XP, rest, faction and form event re-skinned roughly 116 buttons | Layout-only refreshes (`EB:Apply(true)`) move frames without restyling; full restyles are reserved for bar, scale, media and settings changes. Layout-only work uses its own deferral key so it cannot override a pending full apply |
-| 4 | Performance | The fade timer rebuilt frame lists on every 0.1s tick | Frames are cached per group and rediscovered only on settings/state changes. The driver stops when nothing fades |
+| 4 | Performance | The fade timer rebuilt frame lists on every 0.1s tick, then kept polling even when every fade was settled | Frames are cached per group and rediscovered only on settings/state changes. Hover hooks wake the driver; it sleeps when fades and mouse-out delays are settled |
 | 5 | Visuals | The flat skin hid Blizzard's `Border`, so equipped items lost their marker | Border visibility is hooked and the flat 1px border turns green (option) |
 | 6 | Visuals | Unbound buttons showed Blizzard's range dot as a "hotkey" | Hidden by default (option) |
 | 7 | Hotkeys | Abbreviations were English-only and missed stacked client modifiers (`c-s-1`), numpad keys, wheel and navigation keys | Rules come from localized `KEY_*` globals with English fallbacks. Rules are applied longest-first with plain-text replacement and memoized |
@@ -62,7 +62,7 @@ Regression checks in `dev/tests/bars-layout.lua` cover:
 - layout-only progress updates
 - late pet and stance bars, including form-count centering
 - bottom-bar and target fading
-- eased fades with delays, and the driver stopping
+- eased fades with delays, hover-event wake-up, and the idle driver stopping
 
 Run `node run.js` in `dev/tests/`.
 For the all-bars/saved-scale regression alone, run

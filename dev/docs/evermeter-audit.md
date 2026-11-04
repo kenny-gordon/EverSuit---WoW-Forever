@@ -79,7 +79,8 @@ Event routing after the refactor:
 | `DAMAGE_METER_*` | Coalesced refresh, only for meter displays. `DAMAGE_METER_RESET` also leaves history and resets scrolling. |
 | `PLAYER_TARGET_CHANGED`, `UNIT_THREAT_*`, `UNIT_TARGET` (target only) | Coalesced refresh, only for the threat display. |
 | `GROUP_ROSTER_UPDATE`, `PLAYER_ENTERING_WORLD`, `ZONE_CHANGED_NEW_AREA` | Visibility check and refresh. |
-| `PLAYER_REGEN_DISABLED` / `_ENABLED` | Combat visibility (8 s linger), 1 s tick while in combat. |
+| `PLAYER_REGEN_DISABLED` / `_ENABLED` | Combat visibility (8 s linger), 1 s tick for visible meter modes while in combat. |
+| 1 s ticker | Stops in threat mode, which refreshes from target/threat events; switching back to a meter mode during combat resumes it. |
 
 New options: *Show* (always, in a group, in instances, in combat), *Show share
 of total*, *Show specialization icons*, *Always show yourself*, *Warn at threat
@@ -134,3 +135,7 @@ refresh during combat does not allocate a list per tick.
 
 Writing these tests found one bug in the new code, which is fixed:
 `FormatTime` passed fractional minutes to `%d`.
+
+`dev/tests/meter-snapshot.lua` also verifies that refresh/report reads do not
+mutate displayed row snapshots, and that the combat ticker stops in threat mode
+and resumes when a meter display is selected.

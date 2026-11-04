@@ -19,8 +19,10 @@ classic container API rather than retail.
 | 8 | Features | No special-bag awareness, keyring, item level, junk selling, bag bar or empty-slot collapsing. | These are the features players value most in bag addons (see Research). |
 | 9 | Structure | Model, scan, actions and window lived in two files. | Hard to test or extend. |
 
-Out of scope, noted for later: `EverPanel/Data.lua` (`BagCounts`) has the same
-`0..NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5` range as finding 1.
+Related follow-up: `EverPanel/Data.lua` now uses the same classic-safe equipped
+bag count fallback as EverBags, so the bank bag at ID 5 is excluded on Forever.
+`dev/tests/panel.lua` covers the classic range and the explicitly advertised
+retail reagent-bag slot.
 
 ## Research
 
