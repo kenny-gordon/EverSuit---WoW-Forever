@@ -62,7 +62,7 @@ local function StyleRow(frame, description, menu)
         frame.highlight:SetColorTexture(colors.hover[1], colors.hover[2], colors.hover[3], 1)
     end
     if frame.arrow then
-        frame.arrow:SetTexture("Interface\\AddOns\\EverChat\\media\\expand_more.tga")
+        frame.arrow:SetTexture("Interface\\AddOns\\EverChat\\Media\\expand_more.tga")
         frame.arrow:SetRotation(math.pi / 2)
         frame.arrow:SetVertexColor(unpack(colors.muted))
     end

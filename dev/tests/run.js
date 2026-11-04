@@ -73,7 +73,7 @@ console.log(`Module boundaries: ${modules.length} modules isolated`);
     bundled++;
   }
   if (/"Interface\\\\AddOns\\\\EverCore/.test(media)) throw new Error('EverCore media paths must use [[long brackets]]');
-  const fontDir = path.join(root, 'EverCore', 'media', 'fonts');
+  const fontDir = path.join(root, 'EverCore', 'Media', 'Fonts');
   const licences = fs.readdirSync(fontDir).filter(f => /OFL\.txt$/.test(f));
   const fonts = fs.readdirSync(fontDir).filter(f => /\.ttf$/i.test(f));
   if (licences.length < fonts.length) throw new Error('every bundled font needs its OFL licence text');
@@ -92,7 +92,7 @@ console.log(`Module boundaries: ${modules.length} modules isolated`);
 }
 
 {
-  const media = path.join(root, 'EverChat', 'media');
+  const media = path.join(root, 'EverChat', 'Media');
   const icons = ['menu', 'forum', 'expand_less', 'expand_more', 'keyboard_double_arrow_down', 'group'];
   for (const name of icons) {
     const bytes = fs.readFileSync(path.join(media, name + '.tga'));

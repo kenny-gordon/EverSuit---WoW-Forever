@@ -710,7 +710,7 @@ menu and its submenus use the chat palette and shared
 font without changing Blizzard's entries, shortcuts, selection or placement.
 Turning chat styling off restores native artwork, tab colors and input fonts.
 The bundled symbols are Apache-2.0 licensed; see
-[icon sources and license](../EverChat/media/SOURCES.txt).
+[icon sources and license](../EverChat/Media/SOURCES.txt).
 
 Features from Prat and ElvUI chat:
 - **Timestamps** (`15:04` by default). Skipped when Blizzard's own timestamps
@@ -1241,11 +1241,11 @@ EverCore) into `dev\dist\`. See the [release checklist](https://github.com/kenny
   The bundled TGA status bar textures are original EverCore assets; the Ever
   textures are regenerated with `node dev\tools\generate-textures.js`.
 - Bundled dependencies retain their own licenses: each font's
-  SIL Open Font License sits beside it in `media/fonts` (Inter's is
-  [OFL.txt](media/fonts/OFL.txt); the others are `<Family>-OFL.txt`), LibSharedMedia's
-  [LGPL 2.1](libs/LibSharedMedia-3.0/LICENSE.txt), and CallbackHandler's
-  [redistribution license](libs/CallbackHandler-1.0/LICENSE.txt), plus the new
-  [Ace3 license](libs/Ace3/LICENSE.txt) and [pinned source provenance](libs/Ace3/UPSTREAM.md).
+  SIL Open Font License sits beside it in `Media/Fonts` (Inter's is
+  [OFL.txt](Media/Fonts/OFL.txt); the others are `<Family>-OFL.txt`), LibSharedMedia's
+  [LGPL 2.1](Libs/LibSharedMedia-3.0/LICENSE.txt), and CallbackHandler's
+  [redistribution license](Libs/CallbackHandler-1.0/LICENSE.txt), plus the new
+  [Ace3 license](Libs/Ace3/LICENSE.txt) and [pinned source provenance](Libs/Ace3/UPSTREAM.md).
   LibStub's public-domain dedication is retained in its source header.
   Library sources are included under `libs`; the LGPL text is reproduced from
   the [SPDX license catalogue](https://github.com/spdx/license-list-data/blob/main/text/LGPL-2.1-only.txt).

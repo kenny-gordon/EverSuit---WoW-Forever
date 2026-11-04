@@ -5,7 +5,7 @@ const path = require('path');
 
 const WIDTH = 128;
 const HEIGHT = 32;
-const OUT = path.join(__dirname, '..', '..', 'EverCore', 'media', 'textures');
+const OUT = path.join(__dirname, '..', '..', 'EverCore', 'Media', 'Textures');
 
 // Each shader returns brightness 0..1 for a pixel; v runs 0 (top) to 1 (bottom).
 const textures = {

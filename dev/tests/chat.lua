@@ -105,7 +105,7 @@ do
     local menu, channel = ChatFrameMenuButton, ChatFrameChannelButton
     local view = menu.EverChatSkin
     check(view and view.icon:IsShown() and menu:GetNormalTexture():GetAlpha() == 0
-        and view.icon:GetTexture() == "Interface\\AddOns\\EverChat\\media\\menu.tga",
+        and view.icon:GetTexture() == "Interface\\AddOns\\EverChat\\Media\\menu.tga",
         "native menu artwork is replaced by a flat Material Symbol")
     check(channel.Icon:GetAlpha() == 0 and channel.EverChatSkin.icon:GetTexture():find("forum.tga", 1, true),
         "native channel icon fields are flattened too")

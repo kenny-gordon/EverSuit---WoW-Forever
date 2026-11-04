@@ -7,7 +7,7 @@ local SetFaded, SetHidden, ChatFrames = internal.SetFaded, internal.SetHidden, i
 local BUTTONS = { "ChatFrameMenuButton", "ChatFrameChannelButton", "QuickJoinToastButton",
     "ChatFrameToggleVoiceDeafenButton", "ChatFrameToggleVoiceMuteButton" }
 local STICKY = { "PARTY", "RAID", "GUILD", "OFFICER", "INSTANCE_CHAT", "WHISPER", "BN_WHISPER", "CHANNEL" }
-local ICON_PATH = "Interface\\AddOns\\EverChat\\media\\"
+local ICON_PATH = "Interface\\AddOns\\EverChat\\Media\\"
 local skinnedButtons = {}
 
 local function LayoutButton(button)

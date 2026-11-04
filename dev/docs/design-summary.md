@@ -86,7 +86,7 @@ replaceable later without code changes.
 
 ```
 EverCore (engine)
-├─ libs: LibStub, CallbackHandler, LibSharedMedia-3.0, Ace3 (pinned)
+├─ Libs: LibStub, CallbackHandler, LibSharedMedia-3.0, Ace3 (pinned)
 ├─ Database   AceDB profiles, module DBs, baseline schema guard, reload lock
 ├─ Media      shared font / status-bar / sound catalog via LibSharedMedia
 ├─ Skin       palettes, accents, flat frames; Appearance owners per module
