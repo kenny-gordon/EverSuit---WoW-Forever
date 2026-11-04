@@ -240,6 +240,8 @@ Every module uses `EC.Media` for its own fonts and status-bar fills, including
 auras, cast bars and option widgets. Native tooltip health fills and styled
 XP/reputation labels also follow the catalogue and return to native media when
 their styling is disabled. Media providers loaded later update existing surfaces.
+If a selected font asset is missing or rejected, EverUI reports the problem and
+uses the Blizzard default without changing the saved selection.
 Module-specific font sizes/outlines and gameplay colors remain independent.
 Retained native widgets (such as class-resource artwork and nameplate cast bars),
 icons, and Masque-owned button artwork keep their native/provider presentation.

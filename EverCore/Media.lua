@@ -305,6 +305,40 @@ local function SameValues(a, b)
     return true
 end
 
+local fontFailures = {}
+local function TryFont(object, path, size, flags)
+    local ok, result = pcall(object.SetFont, object, path, size, flags)
+    if not ok then return false, EC.SafeString(result, "restricted error") end
+    if result == false then return false, "font was rejected" end
+    if result == nil then
+        local applied = object:GetFont()
+        if type(applied) ~= "string"
+            or applied:lower():gsub("/", "\\") ~= path:lower():gsub("/", "\\") then
+            return false, "font was not applied"
+        end
+    end
+    return true
+end
+
+local function SetFontWithFallback(object, path, size, flags)
+    local ok, reason = TryFont(object, path, size, flags)
+    if ok then return true end
+    if not fontFailures[path] then
+        fontFailures[path] = true
+        EC:Print("Media: could not apply font '" .. path .. "' (" .. reason
+            .. "). Using the Blizzard default.")
+    end
+    if type(STANDARD_TEXT_FONT) ~= "string" or STANDARD_TEXT_FONT == "" then
+        geterrorhandler()("EverCore: the Blizzard default font is unavailable.")
+        return false
+    end
+    local fallbackOK, fallbackError = TryFont(object, STANDARD_TEXT_FONT, size, flags)
+    if not fallbackOK then
+        geterrorhandler()("EverCore: could not apply the Blizzard default font: " .. fallbackError)
+    end
+    return fallbackOK
+end
+
 local function IsBlizzardFontObject(name, object)
     local objectType = type(object)
     if type(name) ~= "string" or (objectType ~= "table" and objectType ~= "userdata")
@@ -339,11 +373,11 @@ local function ApplyNativeFonts()
                     and not SameFont(font, size, flags, entry.appliedFont, entry.appliedSize, entry.appliedFlags) then
                     entry.font, entry.size, entry.flags = font, size, flags
                 end
-                local applied = object:SetFont(selectedPath, size or entry.size, flags or entry.flags)
-                if applied == false then
-                    object:SetFont(STANDARD_TEXT_FONT, size or entry.size, flags or entry.flags)
+                if SetFontWithFallback(object, selectedPath, size or entry.size, flags or entry.flags) then
+                    entry.appliedFont, entry.appliedSize, entry.appliedFlags = object:GetFont()
+                else
+                    entry.appliedFont, entry.appliedSize, entry.appliedFlags = nil, nil, nil
                 end
-                entry.appliedFont, entry.appliedSize, entry.appliedFlags = object:GetFont()
             end)
             if not success then
                 geterrorhandler()(("EverCore could not update a Blizzard shared font: %s"):format(tostring(err)))
@@ -390,10 +424,7 @@ local function ApplyFont(fontString, entry)
         local numberFont = EC:GetModuleVisual(owner, "numberFont")
         if numberFont and numberFont ~= "same" then name = numberFont end
     end
-    local ok = fontString:SetFont(M:GetFont(name, owner), entry.size, flags)
-    if not ok then
-        fontString:SetFont(STANDARD_TEXT_FONT, entry.size, flags)
-    end
+    if not SetFontWithFallback(fontString, M:GetFont(name, owner), entry.size, flags) then return end
     local shadowMode = EC:GetModuleVisual(owner, "fontShadow")
     local shadowed = shadowMode == "on" or (shadowMode ~= "off" and not flags:find("OUTLINE", 1, true))
     local shadow = shadowed and EC.Px(1) or 0

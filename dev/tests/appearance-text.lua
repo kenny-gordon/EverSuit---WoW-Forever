@@ -16,6 +16,38 @@ local text = root:CreateFontString(nil, "OVERLAY")
 M:SetFont(text, 12, "OUTLINE")
 local plain = root:CreateFontString(nil, "OVERLAY")
 M:SetFont(plain, 12, "")
+
+-- A rejected or invalid asset falls back, but a successful no-return setter does not.
+do
+    local brokenPath, failed = "Fonts\\Invalid-EverUI-Test.ttf", root:CreateFontString(nil, "OVERLAY")
+    M.font["Invalid test"] = brokenPath
+    local messages = #__out
+    for _, failure in ipairs({"false", "nil", "error"}) do
+        __fontFailures[brokenPath] = failure
+        M:SetFont(failed, 12, "", "Invalid test")
+        check(failed:GetFont() == STANDARD_TEXT_FONT, failure .. " font failure uses the default")
+    end
+    check(#__out == messages + 1 and __out[#__out]:find("could not apply font", 1, true),
+        "invalid assets report the fallback without flooding the chat")
+    local errors = #__errors
+    __fontFailures[STANDARD_TEXT_FONT] = "error"
+    M:SetFont(failed, 12, "", "Invalid test")
+    check(#__errors == errors + 1 and __errors[#__errors]:find("default font", 1, true),
+        "failure of the fallback font is reported explicitly")
+    __errors[#__errors], __fontFailures[STANDARD_TEXT_FONT] = nil, nil
+    M:Untrack(failed)
+
+    local nativeFont = GameFontNormal:GetFont()
+    media.font, media.styleBlizzardFonts = "Invalid test", true
+    M:RefreshNativeFonts()
+    check(GameFontNormal:GetFont() == STANDARD_TEXT_FONT, "shared Blizzard fonts also fall back after an error")
+    media.styleBlizzardFonts = false
+    M:RefreshNativeFonts()
+    check(GameFontNormal:GetFont() == nativeFont, "disabling native restyling restores the original font")
+    media.font, media.styleBlizzardFonts = baseline.font, baseline.styleBlizzardFonts
+    __fontFailures[brokenPath], M.font["Invalid test"] = nil, nil
+end
+
 local _, _, flags = text:GetFont()
 check(flags == "OUTLINE" and text:GetShadowOffset() == 0, "module default keeps the requested outline, no shadow")
 check(select(3, plain:GetFont()) == "" and plain:GetShadowOffset() > 0, "plain text keeps its readability shadow")

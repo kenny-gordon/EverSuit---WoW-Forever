@@ -1,5 +1,5 @@
 unpack = table.unpack
-__namespaces, __frames, __errors, __out = {}, {}, {}, {}
+__namespaces, __frames, __errors, __out, __fontFailures = {}, {}, {}, {}, {}
 __inCombat, __checks, __secureTemplates = false, 0, 0
 __moneyReads, __fpsReads, __money = 0, 0, 123456
 __units = { player = {name = "Player", health = 80}, target = {name = "Target", health = 65} }
@@ -555,7 +555,14 @@ function M:GetAttribute(key) return self.attributes[key] end
 function M:RegisterEvent(event) self.events[event] = true end
 function M:RegisterUnitEvent(event, unit) self.events[event], self.unitEvents[event] = true, unit end
 function M:UnregisterAllEvents() self.events, self.unitEvents = {}, {} end
-function M:SetFont(font, size, flags) self.font, self.fontSize, self.fontFlags = font, size, flags; return true end
+function M:SetFont(font, size, flags)
+    local failure = __fontFailures[font]
+    if failure == "error" then error("invalid font: " .. font) end
+    if failure == "false" then return false end
+    if failure == "nil" then return nil end
+    self.font, self.fontSize, self.fontFlags = font, size, flags
+    if self.kind ~= "Font" and self.kind ~= "ScrollingMessageFrame" then return true end
+end
 function M:SetFontObject(font) self.fontObject = font end
 function M:SetShadowColor(...) self.shadowColor = {...} end
 function M:SetShadowOffset(x, y) self.shadowX, self.shadowY = x, y end
@@ -716,7 +723,7 @@ CreateFrame("Frame", "MinimapCluster", UIParent):SetPoint("TOPRIGHT", UIParent, 
 BuffFrame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -180, -8)
 CreateFrame("Frame", "MainActionBar", UIParent):SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 0)
 MainActionBar.template = "SecureHandlerStateTemplate"
-CreateFrame("Frame", "ChatFrame1", UIParent):SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 30)
+CreateFrame("ScrollingMessageFrame", "ChatFrame1", UIParent):SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 30)
 
 function __seedDetails(mode)
     __detailMode = mode

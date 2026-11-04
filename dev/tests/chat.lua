@@ -11,6 +11,19 @@ local T, cf, db = chat.Transform, ChatFrame1, chat.db
 check(#__errors == 0, table.concat(__errors, "\n"))
 check(chat.ready and chat.active, "chat starts successfully")
 
+do
+    local media = EC.Media:GetSettings()
+    local previous = media.font
+    check(cf:GetFont() == EC.Media:GetFont(nil, "EverChat"),
+        "chat uses the selected shared font when SetFont has no return value")
+    media.font = "Lato"
+    EC.Media:Refresh()
+    check(cf:GetFont() == EC.Media.font.Lato and ChatFrame2:GetFont() == EC.Media.font.Lato,
+        "changing the shared font updates existing chat windows")
+    media.font = previous
+    EC.Media:Refresh()
+end
+
 db.timestamps, db.keywords = "", "boss, BOSS, world boss, 50%, a.b"
 local color = T("boss"):match("^(|c%x%x%x%x%x%x%x%x)")
 check(color ~= nil, "keyword accent is present")
@@ -151,6 +164,7 @@ CHAT_FRAMES = {"ChatFrame1", "MissingChatFrame", "ChatFrame2"}
 FCF_OpenNewWindow()
 local newest = _G["ChatFrame" .. NUM_CHAT_WINDOWS]
 check(newest.EverChatAddMessage and newest.EverChatBG:IsShown(), "new permanent windows are skinned and hooked")
+check(newest:GetFont() == EC.Media:GetFont(nil, "EverChat"), "new chat windows use the selected font")
 newest:AddMessage("https://example.invalid/new")
 check(contains(newest.lines[1], prefix), "new windows transform messages")
 FCF_OpenTemporaryWindow()
