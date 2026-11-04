@@ -122,7 +122,7 @@ end
 
 function ECli:BindingProfile()
     if self.db.useSpecializationBindings and self.specializationKey then
-        return self.db.specializations[self.specializationKey]
+        return self.db.specializations[self.specializationKey] or self.db
     end
     return self.db
 end
@@ -131,25 +131,17 @@ function ECli:UpdateSpecialization()
     if not self.db then return false end
     local key, label
     if self.db.useSpecializationBindings then
-        local index = GetSpecialization and GetSpecialization()
-        if not EC.IsSecret(index) and type(index) == "number" and GetSpecializationInfo then
-            local id, name = GetSpecializationInfo(index)
-            if not EC.IsSecret(id) and type(id) == "number" then
-                key = "spec:" .. id
-                label = not EC.IsSecret(name) and type(name) == "string" and name or key
-            end
-        elseif GetActiveTalentGroup then
-            local group = GetActiveTalentGroup()
-            if not EC.IsSecret(group) and type(group) == "number" then
-                key, label = "talent:" .. group, "Talent group " .. group
-            end
-        end
+        key, label = EC.Specialization:Active()
         if not key then
-            self.db.useSpecializationBindings = false
-            EC:PrintAs("EverClick", "No active specialization/talent group is available. Separate bindings were disabled; shared bindings remain selected.")
+            if not self.specializationWarning then
+                EC:PrintAs("EverClick", "No active specialization/talent group is available yet. Keeping the current bindings; selection will retry when talents load.")
+                self.specializationWarning = true
+            end
+            return false
         elseif not self.db.specializations[key] then
             self.db.specializations[key] = self.ClickCast:NewBindingProfile()
         end
+        self.specializationWarning = nil
     end
     local changed = self.specializationKey ~= key
     self.specializationKey, self.specializationLabel = key, label

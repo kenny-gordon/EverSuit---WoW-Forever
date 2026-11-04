@@ -75,10 +75,102 @@ function DB:Init()
     db.profileKeys[self.charKey] = self.profile
     db.profiles[self.profile] = self.ace.profile
 
-    self.pendingReload = nil
+    self.pendingReload, self.specializationMissing = nil, nil
     self.ready = true
+    self:SyncSpecialization(true)
     return true
 end
+
+function DB:SpecializationSettings()
+    if not self:Init() then return nil end
+    local char = self.ace.char
+    char.specializationProfiles = char.specializationProfiles or { enabled = false, profiles = {} }
+    EC.MergeDefaults(char.specializationProfiles, { enabled = false, profiles = {} })
+    return char.specializationProfiles
+end
+
+local function AssignProfile(name)
+    EverUIDB.profileKeys[DB.charKey] = name
+    EverUIDB.profileKeys[DB.aceCharKey] = name
+end
+
+function DB:SyncSpecialization(initial)
+    local settings = self:SpecializationSettings()
+    if not settings or not settings.enabled then return false end
+    local key, label = EC.Specialization:Active()
+    if not key then return false end -- Talent data may arrive after login.
+    local target = settings.profiles[key] or settings.sharedProfile
+    if not target or not EverUIDB.profiles[target] then
+        if self.specializationMissing ~= tostring(target) then
+            EC:Print("Specialization profile '" .. tostring(target) .. "' is unavailable. Current settings were kept; choose an existing profile in Profiles.")
+            self.specializationMissing = tostring(target)
+        end
+        return false
+    end
+    self.specializationMissing = nil
+    if initial then
+        self.ace:SetProfile(target)
+        self.profile = self.ace:GetCurrentProfile()
+        AssignProfile(self.profile)
+    elseif self:AssignedProfile() ~= target then
+        AssignProfile(target)
+        EC:Print(label .. " selected profile '" .. target .. "'. "
+            .. (target == self.profile and "The active settings already match." or "Type /reload to apply; current settings stay active until then."))
+        if EC.Options then EC.Options:Refresh() end
+    end
+    return true
+end
+
+function DB:SetSpecializationEnabled(enabled)
+    local settings = self:SpecializationSettings()
+    if not settings then return false end
+    if self.pendingReload or InCombatLockdown() then
+        EC:Print("Change specialization profiles outside combat and after any required reload.")
+        return false
+    end
+    enabled = enabled and true or false
+    if settings.enabled == enabled then return true end
+    if enabled and not EC.Specialization:Active() then
+        EC:Print("No active specialization/talent group is available yet. Try again after talents load.")
+        return false
+    end
+    if enabled then
+        settings.sharedProfile = self:AssignedProfile()
+        settings.enabled = true
+        self:SyncSpecialization()
+    else
+        settings.enabled = false
+        if settings.sharedProfile and EverUIDB.profiles[settings.sharedProfile] then
+            AssignProfile(settings.sharedProfile)
+            EC:Print("Specialization profiles disabled. Shared profile selected; type /reload if it differs from the active profile.")
+        else
+            EC:Print("Specialization profiles disabled, but the original shared profile is unavailable. Current assignment kept; choose an existing profile.")
+        end
+    end
+    return true
+end
+
+function DB:SetSpecializationProfile(key, name)
+    local settings = self:SpecializationSettings()
+    if not settings then return false end
+    if self.pendingReload or InCombatLockdown() then
+        EC:Print("Change specialization profiles outside combat and after any required reload.")
+        return false
+    end
+    local found = false
+    for _, choice in ipairs(EC.Specialization:Choices()) do if choice.value == key then found = true; break end end
+    if not found or (name ~= "" and (type(name) ~= "string" or not EverUIDB.profiles[name])) then
+        EC:Print("Choose an available specialization and an existing profile.")
+        return false
+    end
+    settings.profiles[key] = name ~= "" and name or nil
+    self:SyncSpecialization()
+    return true
+end
+
+EC.RegisterCallback(DB, "EverCore_SpecializationChanged", function()
+    if DB.ready then DB:SyncSpecialization() end
+end)
 
 -- Returns the saved table for a module, with defaults merged in.
 -- scope: "profile" (default, per-character profile) or "global" (account-wide).
@@ -114,7 +206,7 @@ function DB:ResetModule(name)
     return true
 end
 
--- Number of characters assigned to a profile.
+-- Include inactive spec assignments when warning that edits affect other characters.
 function DB:CountUsers(name)
     if not self:Init() then return 0 end
     local count, seen = 0, {}
@@ -124,6 +216,19 @@ function DB:CountUsers(name)
         profile = EverUIDB.profileKeys[canonical] or profile
         if profile == name and not seen[character] then
             seen[character], count = true, count + 1
+        end
+    end
+    for key, char in pairs(EverUIDB.char or {}) do
+        local settings = char.specializationProfiles
+        if settings and settings.enabled then
+            local uses = settings.sharedProfile == name
+            for _, profile in pairs(settings.profiles or {}) do
+                if profile == name then uses = true; break end
+            end
+            local character = key:gsub(" %- ", "-")
+            if uses and not seen[character] then
+                seen[character], count = true, count + 1
+            end
         end
     end
     return count
@@ -164,12 +269,18 @@ function DB:UseProfile(name, copyCurrent)
         EC:Print("This character already uses profile '" .. name .. "'.")
         return false
     end
+    local settings = self:SpecializationSettings()
+    local key = settings.enabled and EC.Specialization:Active()
+    if settings.enabled and not key then
+        EC:Print("Wait for talents to load before assigning a specialization profile.")
+        return false
+    end
     local profiles = EverUIDB.profiles
     if not profiles[name] then
         profiles[name] = copyCurrent and EC.DeepCopy(self.ace.profile) or {}
     end
-    EverUIDB.profileKeys[self.charKey] = name
-    EverUIDB.profileKeys[self.aceCharKey] = name
+    if key then settings.profiles[key] = name end
+    AssignProfile(name)
     EC:Print("This character will use profile '" .. name .. "'. Type /reload to apply.")
     return true
 end

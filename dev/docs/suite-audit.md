@@ -1,5 +1,57 @@
 # EverUI suite audit
 
+## Standalone and integration audit (5 November 2026)
+
+Reviewed all ten functional modules plus EverCore, including dependency
+declarations, module boundaries, shared settings, native restoration, combat
+deferral, late startup and optional third-party interfaces. The bounded
+module-by-module pass found no additional high-confidence standalone runtime
+defect in EverBags/Bars/Chat/Frames/Maps/Meter/Panel/Plates/Tips. Each functional
+module still needs EverCore, but no sibling Ever module is required; release
+module archives bundle that core automatically. Standalone does not mean
+duplicating the shared engine in each module.
+
+Confirmed and fixed specialization integration gaps:
+
+| Gap | Resolution |
+|---|---|
+| Suite profiles had no dual-spec assignments | Optional character-scoped mappings under Profiles > Specialization / dual spec, shared by native settings and AceConfig/search. |
+| A present but unready modern talent API prevented legacy fallback | Shared API-3 specialization resolver validates positive IDs and uses working legacy talent groups where appropriate. |
+| Two talent groups could collapse into the same modern specialization | Hybrid clients with multiple talent groups use independent `talent:<group>` identities. Loading group data never falls into an unrelated modern set. |
+| Temporary missing talent data disabled EverClick's saved preference | Keep the current binding set and opt-in setting, report the pending state once, retry talent events and world entry. |
+| Other units' specialization events could affect binding selection | Ignore non-player specialization events. |
+
+Suite-wide profile changes select the next-login/reload profile, rather than
+replacing live module tables or forcing a reload. Switching back before reload
+cancels the queued selection; disabling restores the original shared assignment.
+Missing mapped/shared profiles are reported without creating fake empty
+profiles or claiming a successful selection. EverClick's binding-only sets
+continue switching immediately outside combat, or safely after combat.
+Reload indicators clear when switching back, without clearing unrelated
+reload-required changes. Sharing warnings include inactive specialization
+assignments once per character. Delayed first-run talent data cannot populate
+healing presets into shared bindings while a specialization set is pending.
+
+[LibDualSpec-1.0's published API](https://www.wowace.com/projects/libdualspec-1-0/pages/api-reference)
+was evaluated. Its automatic AceDB profile swap does not reinitialize EverUI's
+module references, protected frames or native restoration snapshots. A small
+shared resolver and reload-aware assignment layer fits the existing lifecycle;
+adding the library alone would not make live suite switching safe.
+
+New regression coverage includes mapped standalone/suite startup, legacy and
+modern APIs, hybrid clients, transient talent data, independent binding sets,
+combat deferral, shared-profile restoration, missing-profile diagnostics and both
+settings adapters. These automated checks are not a certification of every
+third-party addon version or real-client taint behavior; the [release checklist](release.md)
+retains those Forever-client sign-off gates.
+
+Validation: the full runner passed **156 scenarios / 425,268 checks**. Final
+reload-indicator, profile-sharing and delayed-preset refinements additionally
+passed **19 focused scenarios / 2,224 checks**. All **115 Lua files** passed
+Lua 5.1 parsing, all ten module-boundary checks passed, and the suite plus ten
+standalone-module release manifests passed packaging validation. Public method
+scope and `git diff --check` also passed. No third-party addon folders were changed.
+
 ## 0.2.0 architecture and release candidate
 
 EverFrames now owns all solo/party/raid/boss frames, group geometry and healing

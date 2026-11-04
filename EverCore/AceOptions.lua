@@ -86,8 +86,7 @@ local function AddState(group, info)
         type = "execute", name = "Reload UI", order = -19,
         desc = "Apply queued profile changes and any settings that require a reload.",
         hidden = function()
-            return not (O.reloadPending or ProfilePending()
-                or EC.Database:AssignedProfile() ~= EC.Database.profile)
+            return not O:NeedsReload()
         end,
         disabled = function() return InCombatLockdown() end,
         func = function() if not InCombatLockdown() then ReloadUI() end end,
@@ -277,7 +276,7 @@ local function Profiles()
     }
     group.args.use = {
         type = "select", name = "Use an existing profile", order = 1, width = "full",
-        desc = "Assign this character to a saved profile after reload. Until then, edits affect the active profile.",
+        desc = "Assign this character (or the active spec when specialization profiles are enabled) to a saved profile after reload.",
         values = function() return names(false) end, get = function() return DB:AssignedProfile() end,
         disabled = blocked,
         set = function(_, value)
@@ -348,7 +347,7 @@ local function Profiles()
     }
     group.args.character = {
         type = "execute", name = "Character profile", order = 9,
-        desc = "Copies the active settings into a profile for this character only, used after /reload.",
+        desc = "Copies active settings into a character profile, used after /reload. With specialization profiles enabled, assigns only the active spec.",
         disabled = blocked,
         func = function()
             P.Use(DB.charKey, true)
@@ -357,7 +356,7 @@ local function Profiles()
     }
     group.args.shared = {
         type = "execute", name = "Shared profile", order = 10,
-        desc = "Returns this character to the shared 'Default' profile after /reload.",
+        desc = "Selects 'Default' after /reload. With specialization profiles enabled, assigns only the active spec.",
         disabled = blocked,
         func = function()
             P.Use("Default", false)
@@ -414,6 +413,12 @@ function O:BuildAceOptions()
     end
     context.page = nil
     root.args.profiles = Profiles()
+    context.page = "Profiles"
+    local specProfiles = { type = "group", name = "Specialization / dual spec", order = 11, args = {} }
+    local specOptions = O.SpecializationProfileOptions()
+    table.remove(specOptions, 1) -- The adapter already supplies the section heading.
+    AddOptions(specProfiles, specOptions, nil, context, "Profiles")
+    root.args.profiles.args.specialization = specProfiles
     for _, key in ipairs({"use", "newName", "copyCurrent", "create", "source", "copy", "reset"}) do
         local entry = root.args.profiles.args[key]
         context.page = "Profiles"

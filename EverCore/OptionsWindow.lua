@@ -339,20 +339,26 @@ function O:UpdateScrollBar()
 end
 
 -- One status line instead of chat spam: the latest change, then any pending reload or combat queue.
+function O:NeedsReload()
+    local DB = EC.Database
+    return self.reloadPending or DB.pendingReload
+        or (DB.ready and DB:AssignedProfile() ~= DB.profile)
+end
+
 function O:UpdateFooter()
     local footer = self.footer
     if footer then
         local text, color = self:StatusText()
         footer.text:SetText(text)
         UI.SetColor(footer.text, color)
-        footer.reload:SetShown(self.reloadPending and true or false)
+        footer.reload:SetShown(self:NeedsReload() and true or false)
     end
 end
 
 function O:StatusText()
     local parts, color = {}, C.muted
     if self.notice then parts[#parts + 1] = self.notice; color = C.accent end
-    if self.reloadPending then
+    if self:NeedsReload() then
         parts[#parts + 1] = "Some saved changes apply after a UI reload."
         color = C.accent
     end

@@ -87,6 +87,10 @@ end
 
 function ECli:ApplyClassPreset(manual)
     if not self.db then return false, "EverClick is not ready yet." end
+    if self.db.useSpecializationBindings and (not self.specializationKey
+        or not self.db.specializations[self.specializationKey]) then
+        return false, "Waiting for the active specialization/talent group. Class healing presets are unchanged."
+    end
     local className, class = UnitClass("player")
     local preset = not EC.IsSecret(class) and PRESETS[class]
     if not preset then return false, "No healing starter preset for this class. Your bindings are unchanged." end

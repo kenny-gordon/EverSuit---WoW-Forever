@@ -7,7 +7,7 @@ EC.name = ADDON
 local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 EC.version = (GetMeta and GetMeta(ADDON, "Version")) or "dev"
 -- Raise when the module-facing API gains something modules may require.
-EC.apiVersion = 2
+EC.apiVersion = 3
 EC.modules = {}
 local databaseInitializationAttempted = false
 
@@ -22,6 +22,7 @@ local databaseInitializationAttempted = false
 --   EverCore_ModulePaused  (moduleName, competingAddon)
 --   EverCore_ClickFrameRegistered / EverCore_ClickFrameUnregistered (frame)
 --   EverCore_MoverSaved    (frame)            a move-mode drag was saved
+--   EverCore_SpecializationChanged (key, label)  spec:<id> or talent:<group>
 --   EverCore_LayoutShared  (name, value)      see EC.Layout:Publish
 -- Modules communicate only through these events, capability ownership and
 -- EC.Layout shared values, never by reading another module's globals.

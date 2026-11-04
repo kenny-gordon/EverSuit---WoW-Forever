@@ -106,6 +106,29 @@ Profile switching/copy/reset still requires a reload because active modules hold
 their configuration tables. An unsupported future schema stops initialization
 with a diagnostic rather than overwriting the saved version.
 
+**Profiles > Specialization / dual spec** optionally assigns existing suite
+profiles to each specialization or legacy talent group, separately per character.
+Create the profiles, enable **Use specialization profiles**, choose a spec/group,
+then select its profile. Unmapped specs use the profile selected before enabling
+the feature; disabling restores that shared assignment. Ordinary profile selection
+while enabled assigns the active spec only. These controls are also available
+through the AceConfig adapter and settings search.
+
+The matching profile is selected before module setup at login. Changing spec
+while playing queues that profile for **/reload**, including during combat;
+current settings stay active and no reload is forced. This is intentionally not
+an unsafe live AceDB table swap: secure frames, native restoration snapshots and
+module configuration references must initialize together. [LibDualSpec-1.0](https://www.wowace.com/projects/libdualspec-1-0/pages/api-reference)
+provides automatic AceDB profile switching, but does not solve those lifecycle
+requirements, so it is not embedded just to replace this small adapter.
+
+For immediate spec-dependent healing bindings without reloading the suite, use
+EverClick's **Separate bindings per specialization** instead. The shared
+`EverCore.Specialization:Active()` / `:Choices()` service (core API 3) supports
+modern IDs and legacy talent groups, prefers independent dual talent groups on
+hybrid clients, and announces `EverCore_SpecializationChanged` when selection
+changes. Unavailable/loading talent data never disables a saved preference.
+
 The settings window separates **Profiles**, **Layout**, **Appearance**,
 each installed addon and **Advanced tools** (installed modules,
 diagnostics). The AceConfig adapter remains available for integrations, but
@@ -299,9 +322,8 @@ from the shared sound catalogue. **Default** retains the whisper alert and
 than silently substituting another alert. Other modules do not add sounds.
 
 ### Readability presets
-**Comfortable** sizes are the defaults for new profiles. Schema 12 upgrades each
-saved size still equal to its previous stock value, across active and inactive
-profiles; custom sizes and all positions are preserved. **Appearance > Readability
+**Comfortable** sizes are the defaults for new baseline profiles. Existing
+baseline custom sizes and positions remain unchanged. **Appearance > Readability
 presets** also offers **Compact** for a denser layout.
 Selecting a preview changes no saved settings; the sample raid cell uses
 the selected pixel dimensions. **Apply selected density** requires confirmation,
@@ -778,6 +800,10 @@ EverFrames supports all five mouse buttons on release.
   including when combat changes while the cursor stays over the same frame.
   **Separate bindings per specialization** optionally selects an independent
   binding set automatically (or the active talent group on older clients).
+  Hybrid clients exposing two talent groups keep those groups distinct even
+  when both report the same modern specialization. Temporarily missing/invalid
+  talent data keeps the last set and retries on talent events or world entry;
+  another unit's specialization event cannot change your bindings.
   Each new empty specialization receives learned class starter heals while
   preserving Target / Unit menu defaults; disabling
   separation returns to the unchanged shared bindings. Changing specialization

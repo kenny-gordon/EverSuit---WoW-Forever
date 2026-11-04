@@ -485,6 +485,13 @@ end
 
 local everProfile = { name = "", copyCurrent = false, copyFrom = nil }
 
+local function SelectedSpecialization()
+    for _, choice in ipairs(EC.Specialization:Choices()) do
+        if choice.value == everProfile.specialization then return choice.value end
+    end
+    return EC.Specialization:Active()
+end
+
 local function BuildProfileCreator(parent, width)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(width, S(40))
@@ -523,9 +530,44 @@ local function BuildProfileCreator(parent, width)
     return f
 end
 
-local function ProfileOptions()
+function O.SpecializationProfileOptions()
     local DB = EC.Database
     return {
+        { type = "header", label = "Specialization / dual spec" },
+        { type = "text", text = "Optional per-character profile assignments for each specialization or talent group. "
+            .. "Create your profiles above, enable this, then choose a profile for each spec. "
+            .. "The matching profile loads at login. Changing spec selects it for the next /reload; "
+            .. "EverUI never forces a reload or replaces live protected frames. "
+            .. "EverClick can also switch just its bindings automatically without reloading. "
+            .. "Disabling this restores the profile used before enabling it." },
+        { type = "toggle", label = "Use specialization profiles", disabled = P.Blocked,
+          get = function() return DB:SpecializationSettings().enabled end,
+          set = function(value) DB:SetSpecializationEnabled(value) end },
+        { type = "select", label = "Specialization / talent group",
+          values = function() return EC.Specialization:Choices() end,
+          get = SelectedSpecialization,
+          set = function(value) everProfile.specialization = value end,
+          disabled = function() return P.Blocked() or not DB:SpecializationSettings().enabled end },
+        { type = "select", label = "Profile for this specialization",
+          values = function()
+              local list = { { value = "", label = "Use shared profile" } }
+              for _, choice in ipairs(P.Choices(false)) do list[#list + 1] = choice end
+              return list
+          end,
+          get = function()
+              local key = SelectedSpecialization()
+              return key and DB:SpecializationSettings().profiles[key] or ""
+          end,
+          set = function(value) DB:SetSpecializationProfile(SelectedSpecialization(), value) end,
+          disabled = function()
+              return P.Blocked() or not DB:SpecializationSettings().enabled or not SelectedSpecialization()
+          end },
+    }
+end
+
+local function ProfileOptions()
+    local DB = EC.Database
+    local options = {
         { type = "text", text = P.State },
         { type = "text", text = "Profiles hold every Ever setting, including appearance and layout. Characters "
             .. "assigned to the same profile share edits. Switches, copies and resets apply after /reload. "
@@ -534,14 +576,14 @@ local function ProfileOptions()
         { type = "select", label = "Use an existing profile", values = function() return P.Choices(false) end,
           get = function() return DB:AssignedProfile() end, set = function(value) P.Use(value) end,
           disabled = P.Blocked,
-          desc = "Assigns this character to a saved profile after reload. Until then, edits affect the active profile." },
+          desc = "Assigns this character (or the active spec when specialization profiles are enabled) to a saved profile after reload." },
         { type = "buttons", buttons = {
             { label = "Character profile", width = 160, disabled = P.Blocked,
               func = function() P.Use(DB.charKey, true) end,
-              desc = "Copies the active settings into a profile for this character only, used after /reload." },
+              desc = "Copies active settings into a character profile, used after /reload. With specialization profiles enabled, assigns only the active spec." },
             { label = "Shared profile", width = 160, disabled = P.Blocked,
               func = function() P.Use("Default", false) end,
-              desc = "Returns this character to the shared 'Default' profile after /reload." },
+              desc = "Selects 'Default' after /reload. With specialization profiles enabled, assigns only the active spec." },
         } },
         { type = "header", label = "New profile" },
         { type = "custom", label = "New profile name", build = BuildProfileCreator },
@@ -549,6 +591,9 @@ local function ProfileOptions()
           get = function() return everProfile.copyCurrent end,
           set = function(value) everProfile.copyCurrent = value and true or false end,
           desc = "Otherwise the new profile starts with suite and module defaults." },
+    }
+    for _, opt in ipairs(O.SpecializationProfileOptions()) do options[#options + 1] = opt end
+    local replace = {
         { type = "header", label = "Copy or reset" },
         { type = "select", label = "Copy settings from", values = function() return P.Choices(true) end,
           get = function() return everProfile.copyFrom end,
@@ -569,6 +614,8 @@ local function ProfileOptions()
         { type = "text", hidden = function() return DB:AssignedProfile() == DB.profile end,
           text = "Reload or select the active profile again before copying or resetting it." },
     }
+    for _, opt in ipairs(replace) do options[#options + 1] = opt end
+    return options
 end
 O.ProfileOptions = ProfileOptions
 

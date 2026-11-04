@@ -42,6 +42,7 @@ Libs\Ace3\AceConfig-3.0\AceConfig-3.0.lua
 
 Core.lua
 Util.lua
+Specialization.lua
 ClickFrames.lua
 Database.lua
 Appearance.lua

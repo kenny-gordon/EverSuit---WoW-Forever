@@ -115,6 +115,19 @@ CC:Clear("shift-left", "friendly")
 Click:ApplySettings()
 check(not CC:Get("shift-left", "friendly"), "switching settings does not reinstall removed specialization bindings")
 GetSpecialization, GetSpecializationInfo = oldSpec, oldInfo
+Fresh()
+Click.db.useSpecializationBindings = true
+GetSpecialization = function() return nil end
+GetSpecializationInfo = function() return nil end
+Click:ApplySettings()
+check(Click.db.useSpecializationBindings and not Click.db.classPresetApplied and #CC:Entries("friendly") == 0,
+    "pending first-run specialization data cannot seed class presets into the unrelated shared bindings")
+GetSpecialization = function() return 1 end
+GetSpecializationInfo = function() return 1000, "Delayed healing spec" end
+__fire("PLAYER_TALENT_UPDATE")
+check(Click.db.specializations["spec:1000"].classPresetApplied and not Click.db.classPresetApplied,
+    "delayed talent data initializes only the selected specialization's class preset")
+GetSpecialization, GetSpecializationInfo = oldSpec, oldInfo
 Click.db, Click.specializationKey = original, nil
 Click:ApplySettings()
 local oldClass = UnitClass

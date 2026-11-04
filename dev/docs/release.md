@@ -46,6 +46,13 @@ Archives are deterministic, so rebuilding the same tree produces byte-identical 
   reaction rules keep their documented priority, inactive keys retain normal
   bindings, specialization/talent-group sets persist independently, and shared
   bindings return unchanged when specialization separation is turned off.
+- In Profiles, assign different suite profiles to both talent groups/specs.
+  Verify matching startup settings, per-character isolation, switching back
+  before reload, restoring the shared assignment on disable, and explicit
+  next-reload selection without changing live module references in combat.
+  Test legacy and hybrid Forever APIs, nil/loading talent data, and ignoring
+  other units' specialization changes. EverClick binding-only switching must
+  recover without reload and keep both talent groups independent.
 - On fresh Priest/Druid/Paladin/Shaman profiles, verify class healing presets
   are populated only with learned spells, use current highest legacy ranks,
   preserve plain targeting/menu and restrict resurrection to its intended

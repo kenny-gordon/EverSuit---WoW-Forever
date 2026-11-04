@@ -155,8 +155,9 @@ for _, event in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD", "ADDON_
     end)
 end
 
-for _, event in ipairs({ "PLAYER_SPECIALIZATION_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE" }) do
-    EC:On(event, function()
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_SPECIALIZATION_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE" }) do
+    EC:On(event, function(_, unit)
+        if event == "PLAYER_SPECIALIZATION_CHANGED" and unit and unit ~= "player" then return end
         if ECli.ready then
             local changed = ECli:UpdateSpecialization()
             ECli:ApplyClassPreset()
@@ -191,7 +192,7 @@ local function CmdUnbind(combo)
 end
 
 EC:RegisterModule(ADDON, {
-    minCoreApi = 2,
+    minCoreApi = 3,
     title = "Click casting",
     category = "Frames",
     order = 25,

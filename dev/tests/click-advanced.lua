@@ -191,8 +191,10 @@ Click:ApplySettings()
 GetActiveTalentGroup = nil
 Click.db.useSpecializationBindings = true
 Click:ApplySettings()
-check(not Click.db.useSpecializationBindings and not Click.specializationKey,
-    "unsupported specialization APIs produce an explicit shared-mode reset instead of a hidden fallback")
+check(Click.db.useSpecializationBindings and not Click.specializationKey,
+    "temporarily unavailable talent APIs preserve the opt-in setting and report pending selection")
+Click.db.useSpecializationBindings = false
+Click:ApplySettings()
 GetSpecialization, GetSpecializationInfo, GetActiveTalentGroup = oldSpec, oldSpecInfo, oldTalentGroup
 check(CC:Bind("alt-middle", "spell", "Base mode"), "fallback combat test action is accepted")
 check(CC:Bind("alt-middle", "spell", "Rest heal", nil, "ooc"), "out-of-combat rules are accepted")

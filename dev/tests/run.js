@@ -154,6 +154,22 @@ const masqueSetup = `
   end
 `;
 const scenarios = [
+  ...[['EverCore', 'EverClick'], addons].map((installed, i) => ({
+    name: i === 0 ? 'Dual-spec mapped standalone startup' : 'Dual-spec mapped suite startup',
+    addons: installed, ui: true, only: ['dual-spec-startup.lua'], setup: `
+      __specIndex = 1
+      GetSpecialization = function() return __specIndex end
+      GetSpecializationInfo = function(index) return index == 1 and 501 or 502, "Spec " .. index end
+      EverUIDB = {baseline = "EverUI", schema = 1,
+        profiles = {Default = {}, Healing = {}, Damage = {}},
+        char = {["Player - TestRealm"] = {specializationProfiles = {
+          enabled = true, sharedProfile = "Default", profiles = {["spec:501"] = "Healing", ["spec:502"] = "Damage"}
+        }}}}
+    `,
+  })),
+  { name: 'Dual-spec profiles', addons: ['EverCore'], ui: true, only: ['dual-spec.lua'] },
+  { name: 'Dual-spec casting standalone', addons: ['EverCore', 'EverClick'], ui: true, only: ['click-dual-spec.lua'] },
+  { name: 'Dual-spec casting full suite', addons, ui: true, only: ['click-dual-spec.lua'] },
   { name: 'Clean saved-data baseline', addons: ['EverCore'], only: ['database-baseline.lua'] },
   { name: 'Split registry core only', addons: ['EverCore'], only: ['frame-click-split.lua'] },
   { name: 'Split frames standalone', addons: ['EverCore', 'EverFrames'], only: ['frame-click-split.lua'] },
