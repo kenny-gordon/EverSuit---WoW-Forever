@@ -635,7 +635,8 @@ replacing it, and each one depends only on EverCore. Settings live under
   instances, or in combat, and resizes from its corner while unlocked.
   `/emeter report [count] [channel|whisper name]` posts readable values; the
   default channel picks instance, raid or party chat and prints locally when
-  solo. See [the audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/evermeter-audit.md).
+  solo. Meter availability and session API failures are shown in the window
+  rather than reported as an empty fight. See [the audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/evermeter-audit.md).
 - **EverBags** opens to the left of the right-side group frames by default.
   Large inventories, custom sizes, or smaller displays may still need a
   different position.

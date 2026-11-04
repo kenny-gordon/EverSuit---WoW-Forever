@@ -203,7 +203,13 @@ function EM:IsAvailable()
     end
     if api.IsDamageMeterAvailable then
         local ok, available, reason = pcall(api.IsDamageMeterAvailable)
-        if ok and available == false then
+        if not ok then
+            return false, "Could not check meter availability: " .. EC.SafeString(available, "restricted error detail")
+        end
+        if EC.IsSecret(available) or type(available) ~= "boolean" then
+            return false, "The damage meter availability could not be determined."
+        end
+        if not available then
             return false, EC.SafeString(reason, "The damage meter is unavailable right now.")
         end
     end
@@ -268,7 +274,11 @@ function EM:ReadMeter(mode)
     local ok, reason = self:IsAvailable()
     if not ok then return nil, reason end
     local called, session = CallSession(self, mode)
-    if not called or type(session) ~= "table" then return nil, "No meter data for this segment." end
+    if not called then
+        return nil, "Could not read meter data: " .. EC.SafeString(session, "restricted error detail")
+    end
+    if EC.IsSecret(session) then return nil, "Meter session data is restricted right now." end
+    if type(session) ~= "table" then return nil, "No meter data for this segment." end
     local count = 0
     for _, source in ipairs(session.combatSources or {}) do
         count = count + 1

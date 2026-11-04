@@ -50,4 +50,18 @@ sources = {{name = "Readable-Realm", totalAmount = 20}}
 EM:BuildReport(1)
 check(row.entry == restrictedSnapshot and row.entry.name == __secret and row.entry.value == __secret,
     "restricted row values remain attached to their display after a report")
+
+C_DamageMeter.IsDamageMeterAvailable = function() error("synthetic availability failure") end
+EM:Refresh()
+check(EM.empty:GetText():find("synthetic availability failure", 1, true) and not row:IsShown(),
+    "availability API errors are displayed instead of treated as success")
+C_DamageMeter.IsDamageMeterAvailable = function() return __secret end
+EM:Refresh()
+check(EM.empty:GetText():find("availability", 1, true) and not row:IsShown(),
+    "restricted availability is not interpreted as success")
+C_DamageMeter.IsDamageMeterAvailable = function() return true end
+C_DamageMeter.GetCombatSessionFromType = function() error("synthetic session failure") end
+EM:Refresh()
+check(EM.empty:GetText():find("synthetic session failure", 1, true) and not row:IsShown(),
+    "session API errors are displayed instead of reported as missing data")
 check(#__errors == 0, table.concat(__errors, "\n"))
