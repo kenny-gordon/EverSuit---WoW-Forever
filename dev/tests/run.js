@@ -128,6 +128,8 @@ const scenarios = [
   { name: 'Full suite', addons },
   { name: 'EverPanel functionality regressions', addons: ['EverCore', 'EverPanel'], ui: true,
     only: ['interop.lua', 'panel.lua'] },
+  { name: 'Meter row snapshots', addons: ['EverCore', 'EverMeter'], ui: true,
+    only: ['meter-snapshot.lua'] },
   { name: 'EverPanel full-suite regressions', addons, ui: true,
     only: ['interop.lua', 'panel.lua'] },
   { name: 'EverPanel disabled login', addons: ['EverCore', 'EverPanel'], ui: true, only: ['panel.lua'],

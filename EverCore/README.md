@@ -627,7 +627,8 @@ replacing it, and each one depends only on EverCore. Settings live under
   alter saved positions; custom meter anchors are left alone.
   Click or wheel the header to change display; wheel over the bars to scroll.
   Your own bar stays visible when you are below the shown rows. Bar tooltips
-  show share, per-second and the top spells (after combat). Threat follows
+  show share, per-second and the top spells (after combat), and stay attached
+  to the displayed row when a report reads newer data. Threat follows
   your target or your target's target, includes pets, marks the tank and warns
   you before you pull aggro. The window can show always, only in a group, in
   instances, or in combat, and resizes from its corner while unlocked.

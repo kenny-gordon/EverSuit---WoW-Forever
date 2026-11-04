@@ -203,7 +203,11 @@ local function VisibleEntries(self, list)
 end
 
 function EM:UpdateRow(row, entry, mode, info, maximum)
-    row.entry = entry
+    local snapshot = row.entrySnapshot or {}
+    row.entrySnapshot = snapshot
+    for key in pairs(snapshot) do snapshot[key] = nil end
+    for key, value in pairs(entry) do snapshot[key] = value end
+    row.entry = snapshot
     local r, g, b = 0.6, 0.6, 0.6
     if entry.class then r, g, b = EC.ClassColor(entry.class) end
     row:SetStatusBarColor(r, g, b, 1)
