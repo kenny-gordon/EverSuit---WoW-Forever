@@ -142,7 +142,7 @@ This is not a claim of feature parity with Z-Perl, SUF or Platynator.
 ## Shared ownership and group placement
 Modules declare weighted capabilities in EverCore. For `partyFrames` and
 `raidFrames`, EverHeals has weight 100 and EverFrames has weight 10. Only the
-highest-weight installed provider builds each grid, handles its auras and hides
+highest-weight compatible provider builds each grid, handles its auras and hides
 the corresponding Blizzard frames. EverFrames retains its standalone fallback.
 Ownership is determined from module registration before login, not from which
 module finishes setup first; install/enable changes require a reload.
@@ -1161,8 +1161,9 @@ Event handlers registered at load time must therefore tolerate a module that
 never set up. `EC:On(event, fn)` adds a handler, and `EC:Off(event, fn)`
 removes it.
 
-`EC:GetProvider(capability)` returns the highest-weight registered module
-descriptor; equal weights are resolved by module name. Use
+`EC:GetProvider(capability)` returns the highest-weight compatible registered
+module descriptor; equal weights are resolved by module name. Modules requiring
+a newer EverCore are excluded because they cannot initialize. Use
 `EC:OwnsCapability(moduleName, capability)` before building or hiding a shared
 surface. Capabilities cover the whole surface, including its aura display.
 Optional `aliases = { "oldCommand" }` entries retain older command names.

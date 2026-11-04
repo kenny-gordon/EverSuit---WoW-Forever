@@ -222,11 +222,11 @@ function EC:GetModuleTitle(name)
     return info and (info.title or info.name) or tostring(name)
 end
 
--- Resolve registered providers, not setup order: every addon registers before login.
+-- Resolve compatible registered providers, not setup order: every addon registers before login.
 function EC:GetProvider(capability)
     local winner, best
     for _, info in pairs(self.modules) do
-        local weight = info.provides and info.provides[capability]
+        local weight = not info.incompatible and info.provides and info.provides[capability]
         if weight and (not best or weight > best
             or (weight == best and info.name < winner.name)) then
             winner, best = info, weight

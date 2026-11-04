@@ -157,6 +157,7 @@ const scenarios = [
   { name: 'Module API contract', addons, ui: true, only: ['module-api.lua'], beforeLogin: `
       __futureSetups = 0
       EverCore:RegisterModule("FutureModule", { minCoreApi = EverCore.apiVersion + 1,
+          provides = { partyFrames = 999, futureOnly = 1 },
           setup = function() __futureSetups = __futureSetups + 1 end,
           setMoveMode = function() __futureSetups = __futureSetups + 1 end,
           commands = { { name = "go", run = function() __futureSetups = __futureSetups + 1 end } } })
