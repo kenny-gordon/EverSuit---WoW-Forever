@@ -13,7 +13,8 @@ EM.defaults = {
     segment = "current",
     visibility = "always",
     rows = 8,
-    width = 240,
+    -- Same width as EverChat's default docked panel (420 chat + 2 x 4 padding + 10 scroll bar).
+    width = 438,
     barHeight = 18,
     spacing = 1,
     fontSize = 11,

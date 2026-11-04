@@ -117,6 +117,13 @@ check(init(polished) and EC:GetModuleDB("EverFrames").frames.player.x == -315
     and EC:GetModuleDB("EverPanel").position == "TOP" and EC:GetModuleDB("EverMaps").hideDiel == false,
     "a later reload at schema 9 preserves new moves and visibility choices")
 
+local meterWidths = {
+    schema = 9, profiles = {Default = {EverMeter = {width = 240}}, Custom = {EverMeter = {width = 300}}},
+}
+check(init(meterWidths) and meterWidths.profiles.Default.EverMeter.width == nil
+    and meterWidths.profiles.Custom.EverMeter.width == 300,
+    "schema 10 moves the old default meter width to the new default and keeps custom widths")
+
 for _, saved in ipairs({false, "invalid", 42}) do
     check(not init(saved) and type(DB.error) == "string" and DB.error:find(type(saved), 1, true),
         "non-table saved values fail with a type diagnostic")

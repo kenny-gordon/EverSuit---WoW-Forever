@@ -5,7 +5,12 @@ local function position(cfg, point, x, y, message)
 end
 local function near(a, b, message) check(math.abs(a - b) < 0.001, message) end
 
-check(EC.Database.schema == 9 and EverUIDB.schema == 9, "polished layout uses schema 9")
+check(EC.Database.schema == 10 and EverUIDB.schema == 10, "polished layout uses schema 10")
+if EverMeter and EverChat then
+    local chat = EverChat.defaults
+    check(EverMeter.db.width == chat.layout.width + 2 * chat.padding + 10 and EverMeter.db.x == chat.layout.x - chat.padding,
+        "the meter's default width and left edge match the default chat panel")
+end
 check(EverPanel.db.position == "BOTTOM" and EverPanel.active.position == "BOTTOM",
     "information panel defaults to the bottom")
 check(L.top == 0 and L.bottom > 0, "bottom panel reserves space without pushing the minimap down")

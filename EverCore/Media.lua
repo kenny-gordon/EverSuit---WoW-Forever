@@ -325,7 +325,24 @@ local function SameValues(a, b)
     return true
 end
 
+-- A cold client start can reject an addon font file it has not streamed in yet;
+-- the same path works after /reload. Retry a few times before warning.
+local FONT_RETRY_DELAYS = { 0.5, 2, 5 }
 local fontFailures = {}
+local fontRetry = { attempt = 0 }
+
+local function ScheduleFontRetry()
+    if fontRetry.pending then return true end
+    if fontRetry.attempt >= #FONT_RETRY_DELAYS or not (C_Timer and C_Timer.After) then return false end
+    fontRetry.attempt = fontRetry.attempt + 1
+    fontRetry.pending = true
+    C_Timer.After(FONT_RETRY_DELAYS[fontRetry.attempt], function()
+        fontRetry.pending = nil
+        M:Refresh(nil, true)
+    end)
+    return true
+end
+
 local function TryFont(object, path, size, flags)
     local ok, result = pcall(object.SetFont, object, path, size, flags)
     if not ok then return false, EC.SafeString(result, "restricted error") end
@@ -342,11 +359,18 @@ end
 
 local function SetFontWithFallback(object, path, size, flags)
     local ok, reason = TryFont(object, path, size, flags)
-    if ok then return true end
-    if not fontFailures[path] then
-        fontFailures[path] = true
-        EC:Print("Media: could not apply font '" .. path .. "' (" .. reason
-            .. "). Using the Blizzard default.")
+    if ok then
+        if fontFailures[path] == "pending" then fontFailures[path] = nil end
+        return true
+    end
+    if fontFailures[path] ~= "reported" then
+        if ScheduleFontRetry() then
+            fontFailures[path] = "pending"
+        else
+            fontFailures[path] = "reported"
+            EC:Print("Media: could not apply font '" .. path .. "' (" .. reason
+                .. "). Using the Blizzard default.")
+        end
     end
     if type(STANDARD_TEXT_FONT) ~= "string" or STANDARD_TEXT_FONT == "" then
         geterrorhandler()("EverCore: the Blizzard default font is unavailable.")
@@ -692,6 +716,35 @@ EC:On("ADDON_LOADED", function()
     M:RegisterAll()
 end)
 EC:On("PLAYER_LOGIN", function() M:RefreshNativeFonts() end)
+
+-- Ask the client to load the bundled font files while addons are still loading.
+if type(CreateFont) == "function" then
+    local index = 0
+    for _, path in pairs(M.font) do
+        if path:find("^Interface\\AddOns\\EverCore\\") then
+            index = index + 1
+            local preload = CreateFont("EverCoreFontPreload" .. index)
+            if preload then pcall(preload.SetFont, preload, path, 12, "") end
+        end
+    end
+end
+
+-- Text laid out while a font file was still streaming in can keep the wrong
+-- metrics (truncated chat lines); repaint once after the first world load.
+EC:On("PLAYER_ENTERING_WORLD", function()
+    if M.settled or not (C_Timer and C_Timer.After) then return end
+    M.settled = true
+    C_Timer.After(1, function() M:RefreshFonts() end)
+end)
+
+-- Re-applies fonts only, so text is re-measured without a full media change.
+function M:RefreshFonts()
+    for fontString, entry in pairs(fonts) do
+        local ok, err = pcall(ApplyFont, fontString, entry)
+        if not ok then geterrorhandler()(err) end
+    end
+    self:RefreshNativeFonts()
+end
 
 function M:RefreshNativeFonts()
     local ok, err = pcall(ApplyNativeFonts)

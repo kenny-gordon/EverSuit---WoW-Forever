@@ -103,7 +103,7 @@ do
     local fontPath, texturePath = media:GetFont(), media:GetTexture()
     local texts, fills = {}, {}
     local function collect(object)
-        if object.mediaReleased then return end
+        if object.mediaReleased or tostring(object.objectName or ""):find("^EverCoreFontPreload") then return end
         if object.GetFont and object:GetFont() == fontPath then
             texts[#texts + 1] = {object = object, size = object.fontSize, flags = object.fontFlags}
         end

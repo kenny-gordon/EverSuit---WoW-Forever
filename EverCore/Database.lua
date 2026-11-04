@@ -6,7 +6,7 @@ local DB = {}
 EC.Database = DB
 
 -- Schema 8 is the development baseline; later migrations apply to every profile.
-local SCHEMA = 9
+local SCHEMA = 10
 DB.schema = SCHEMA
 
 -- Add migrations for changes after the baseline: [n] = function(db, context) ... end
@@ -65,6 +65,13 @@ local migrations = {
         end
         if updated > 0 then
             EC:Print("Updated saved profiles to the default EverUI layout. Appearance and other settings were preserved.")
+        end
+    end,
+    -- EverMeter's default width now matches the default chat panel; keep custom widths.
+    [10] = function(db)
+        for _, profile in pairs(db.profiles) do
+            local meter = type(profile) == "table" and profile.EverMeter
+            if type(meter) == "table" and meter.width == 240 then meter.width = nil end
         end
     end,
 }

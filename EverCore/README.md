@@ -1237,7 +1237,11 @@ EverCore) into `dev\dist\`. See the [release checklist](https://github.com/kenny
   `Media.lua` must match the on-disk file name exactly, including case; the test
   runner enforces both. WoW only finds newly added media files after a full
   client restart, and a replaced font may stay cached until one, so restart the
-  client rather than `/reload` after changing fonts.
+  client rather than `/reload` after changing fonts. EverCore starts loading the
+  bundled fonts while addons load. A rejected font uses the Blizzard default and
+  is retried after 0.5, 2 and 5 seconds; the warning appears only if it still
+  fails. One second after the first world load, every font is re-applied so text
+  measured while a file was still loading wraps correctly.
   The bundled TGA status bar textures are original EverCore assets; the Ever
   textures are regenerated with `node dev\tools\generate-textures.js`.
 - Bundled dependencies retain their own licenses: each font's

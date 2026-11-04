@@ -19,16 +19,31 @@ M:SetFont(plain, 12, "")
 
 -- A rejected or invalid asset falls back, but a successful no-return setter does not.
 do
+    -- A cold start can reject a font the client has not loaded yet; the retry repaints quietly.
+    local slowPath, slow = "Fonts\\Slow-EverUI-Test.ttf", root:CreateFontString(nil, "OVERLAY")
+    M.font["Slow test"] = slowPath
+    local messages = #__out
+    __fontFailures[slowPath] = "false"
+    M:SetFont(slow, 12, "", "Slow test")
+    check(slow:GetFont() == STANDARD_TEXT_FONT and #__out == messages,
+        "a first rejection uses the default without warning yet")
+    __fontFailures[slowPath] = nil
+    __advance()
+    check(slow:GetFont() == slowPath and #__out == messages, "the retry applies the font once it loads")
+    M:Untrack(slow)
+    M.font["Slow test"] = nil
+
     local brokenPath, failed = "Fonts\\Invalid-EverUI-Test.ttf", root:CreateFontString(nil, "OVERLAY")
     M.font["Invalid test"] = brokenPath
-    local messages = #__out
     for _, failure in ipairs({"false", "nil", "error"}) do
         __fontFailures[brokenPath] = failure
         M:SetFont(failed, 12, "", "Invalid test")
         check(failed:GetFont() == STANDARD_TEXT_FONT, failure .. " font failure uses the default")
     end
+    check(#__out == messages, "rejections retry before warning")
+    for _ = 1, 4 do __advance() end
     check(#__out == messages + 1 and __out[#__out]:find("could not apply font", 1, true),
-        "invalid assets report the fallback without flooding the chat")
+        "invalid assets report the fallback once after the retries, without flooding the chat")
     local errors = #__errors
     __fontFailures[STANDARD_TEXT_FONT] = "error"
     M:SetFont(failed, 12, "", "Invalid test")
