@@ -458,8 +458,12 @@ Target resizing keeps these overlays and the static execute marker aligned.
 Native crowd-control/loss-of-control displays remain visible even with Ever's
 custom aura row, without duplicating ordinary native buffs/debuffs. Native PvP
 classification (flag/orb/cart carriers and bounties), soft-target indicators,
-offscreen indicators and special player-level differences are retained when the
-client supplies them. In native PvP-classification mode, the Ever level badge
+offscreen indicators are retained when the client supplies them. Native effective-
+level badges (`PlayerLevelDiffFrame` as well as `LevelFrame`) are suppressed when
+Ever supplies the level, including artwork attached beside the native unit frame.
+An unreadable effective level retains the client's difficulty display when
+available; native mode and safety fallback restore native badge artwork.
+In native PvP-classification mode, the Ever level badge
 omits its rarity suffix rather than duplicating native classification art.
 These native elements keep their original positions and behavior; Ever does not
 decode restricted classifications or aura identities.

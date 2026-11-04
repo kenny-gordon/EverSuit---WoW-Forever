@@ -104,6 +104,8 @@ end
 
 function Visit(region, root)
     if not region or visitedSet[region] then return end
+    if region == walkFrame then return end
+    if region ~= walkFrame.nativeUnit and walkFrame.nativeRoots and walkFrame.nativeRoots[region] then return end
     visitedSet[region] = true
     if region.IsForbidden and region:IsForbidden() then
         UF.Warn("nameplate-region", "A forbidden nameplate region cannot be styled.")
@@ -146,7 +148,9 @@ function EP:SyncNative(f)
         Keep(f, Component(f, "WidgetContainer"))
         Keep(f, Component(f, "ClassPowerBar"))
         Keep(f, Component(f, "SoftTargetFrame"))
-        Keep(f, Component(f, "PlayerLevelDiffFrame"))
+        if cfg.showLevelBadge and not f.nameOnly and (not f.levelLabel or f.levelLabel == "") then
+            Keep(f, Component(f, "PlayerLevelDiffFrame"))
+        end
         Keep(f, Component(f, "behindCameraIcon"))
         if f.keepClassification then Keep(f, Component(f, "ClassificationFrame")) end
         local auras = Component(f, "AurasFrame")
@@ -163,6 +167,8 @@ function EP:SyncNative(f)
             Visit(uf[key])
             Visit(f:GetParent()[key])
         end
+        -- Client variants can attach unnamed badge artwork beside UnitFrame.
+        Visit(f:GetParent(), true)
         walkFrame, walkHiding = nil, nil
     end
     for _, entry in ipairs(f.nativeRegions) do
@@ -401,6 +407,7 @@ function EP:UpdatePlate(f, scope)
         RefreshStatus(f)
     elseif scope == "level" then
         UpdateLevel(f)
+        self:SyncNative(f)
     else
         UF.UpdateName(f)
         UpdateTarget(f)

@@ -40,10 +40,10 @@ assets from the reference addons are bundled.
 | 16 | Blizzard parity | Native level, elite dragon, rare and boss skull art was suppressed; Ever only offered opt-in detail text such as "60 elite" in a separate row | A level badge (on by default) sits beside the name: level colored by difficulty, `+` elite, grey `R` rare, red `??` boss. Restricted levels hide it and give the name full width |
 | 17 | Blizzard parity | Native absorb shields and heal prediction on the health bar were suppressed; the initial custom shields could clip away at full health | Shared unit-frame prediction renders bounded incoming healing, an independent top-edge shield strip, healing absorbs and temporary max-health loss. Restricted values use the native calculator; failed replacement restores native information with a warning |
 | 18 | Clarity | Quest, raid and native control markers could overlap | Raid marker stays left; quest marker sits above the right edge, clear of native control icons |
-| 19 | Blizzard parity | Replacing native aura/classification artwork also suppressed crowd control, loss of control and PvP objective information | Retain native control subframes independently of regular aura lists; preserve native PvP-classification, soft-target, offscreen and special level-difference indicators when supplied by the client |
+| 19 | Blizzard parity | Replacing native aura/classification artwork also suppressed crowd control, loss of control and PvP objective information | Retain native control subframes independently of regular aura lists; preserve native PvP-classification, soft-target and offscreen indicators when supplied by the client |
 | 20 | Layout | Target resizing could misalign prediction and text; name-only plates could retain bar decorations | Overlay geometry, missing-health text width and execute position follow the actual usable health area; name-only mode clears health and side-marker decoration |
 | 21 | Scaling | Level badges used unscaled level | Prefer effective level when supported and refresh on effective-level changes |
-| 22 | Native discovery | Native components exposed as siblings of `UnitFrame` could escape suppression, leaving ordinary level boxes alongside Ever text | Discover named components on both roots, without walking or hiding the Ever overlay; preserve sibling PvP objectives and special level differences |
+| 22 | Native discovery | Native components exposed as siblings of `UnitFrame` could escape suppression, leaving ordinary level boxes alongside Ever text | Discover artwork on both roots, excluding Ever's overlay and obsolete native roots. Replace native effective-level badges when Ever supplies the level; preserve sibling PvP objectives |
 | 23 | Cast parity | Retaining only one cast bar could suppress auxiliary/empowered indicators in the native cast container | Retain the entire cast container while casts are enabled; explicit opt-out still hides it |
 | 24 | Lifecycle | Overlay visibility could outlive native hide/show; a recycled root could leave the overlay anchored to the previous health bar | Follow native visibility and rebind replacement roots; obsolete root hooks cannot affect the new binding |
 | 25 | Lifecycle | Two plates assigned the same unit token could leave the previous overlay active and its native art suppressed | Retire the prior token owner, restore native artwork and remove its events before assigning the new owner |
@@ -111,7 +111,8 @@ Regression checks in `dev/tests/nameplates.lua` cover:
 - quest and raid markers on opposite sides
 - widget-only plates staying native
 - complete cast-container preservation, including auxiliary indicators
-- sibling level-box suppression and native PvP/special-level preservation
+- nested/sibling effective-level and unnamed badge suppression, including late-created artwork and combat alpha/show updates
+- native PvP preservation, unreadable-level handling and complete native badge restoration on safety fallback
 - native hide/show, replaced unit-frame roots and duplicate-token retirement
 - forbidden outer frames and failed/restricted widget-only decisions
 - helpful stealable-aura priority and live reaction-name recoloring
@@ -130,6 +131,13 @@ spacing cannot be certified by the mock harness alone.
 
 The native level box remains intentional during a full native safety fallback:
 removing it while hiding Ever's failed replacement would lose information.
-The [Blizzard nameplate XML](https://github.com/Gethe/wow-ui-source/blob/live/Interface/AddOns/Blizzard_NamePlates/Blizzard_NamePlates.xml)
-also distinguishes ordinary `LevelFrame` from `PlayerLevelDiffFrame`, a separate
-special-mode indicator. Suppressing both indiscriminately is not parity.
+The earlier audit incorrectly treated `PlayerLevelDiffFrame` as additional
+information that must always survive replacement. Blizzard's
+[`CompactUnitFrame_UpdatePlayerLevelDiff`](https://github.com/Gethe/wow-ui-source/blob/live/Interface/AddOns/Blizzard_UnitFrame/Shared/CompactUnitFrame.lua)
+sets its text to `UnitEffectiveLevel` and colors it by relative difficulty:
+Ever already supplies that effective-level information. Retaining it unconditionally
+can duplicate Ever's flat level text. It is now retained only when Ever cannot
+read the effective level and the level display is enabled. Both native mode
+and full safety fallback restore native artwork. The suppression walk also
+discovers unnamed direct siblings, but never walks Ever's overlay or obsolete
+native unit-frame roots.

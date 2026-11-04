@@ -147,6 +147,8 @@ EP:ReleasePlate("target")
 local siblingPlate = CreateFrame("Frame", nil, UIParent)
 siblingPlate.UnitFrame = CreateFrame("Frame", nil, siblingPlate)
 siblingPlate.UnitFrame.healthBar = CreateFrame("StatusBar", nil, siblingPlate.UnitFrame)
+siblingPlate.UnitFrame.PlayerLevelDiffFrame = CreateFrame("Frame", nil, siblingPlate.UnitFrame)
+local nestedLevel = siblingPlate.UnitFrame.PlayerLevelDiffFrame
 siblingPlate.LevelFrame = CreateFrame("Frame", nil, siblingPlate)
 siblingPlate.LevelFrame:SetAlpha(0.65)
 local levelIcon = siblingPlate.LevelFrame:CreateTexture()
@@ -157,6 +159,10 @@ local empower = CreateFrame("Frame", nil, siblingPlate.CastBarsContainer)
 local empowerIcon = empower:CreateTexture()
 siblingPlate.PlayerLevelDiffFrame = CreateFrame("Frame", nil, siblingPlate)
 local specialLevel = siblingPlate.PlayerLevelDiffFrame:CreateFontString()
+local externalBadge = CreateFrame("Frame", nil, siblingPlate)
+externalBadge:SetAlpha(0.7)
+local externalLevel = externalBadge:CreateFontString()
+externalLevel:SetText("60")
 siblingPlate.AurasFrame = CreateFrame("Frame", nil, siblingPlate)
 local nativeAura = siblingPlate.AurasFrame:CreateTexture()
 EP:SkinPlate(siblingPlate, "target")
@@ -175,8 +181,48 @@ __fire("UNIT_AURA", "target")
 check(siblingPlate.ClassificationFrame:GetAlpha() == 0, "sibling PvP classification returns to flat rarity after its aura ends")
 check(empower:GetAlpha() == 1 and empowerIcon:GetAlpha() == 1,
     "entire native cast container preserves empowered and auxiliary cast indicators")
-check(siblingPlate.PlayerLevelDiffFrame:GetAlpha() == 1 and specialLevel:GetAlpha() == 1,
-    "special player level-difference information is not mistaken for ordinary level artwork")
+check(siblingPlate.PlayerLevelDiffFrame:GetAlpha() == 0 and specialLevel:GetAlpha() == 0,
+    "native effective-level badges do not duplicate Ever's effective-level text")
+check(nestedLevel:GetAlpha() == 0, "nested effective-level badges are suppressed as well as sibling badges")
+check(externalBadge:GetAlpha() == 0 and externalLevel:GetAlpha() == 0 and sf:GetAlpha() > 0,
+    "unnamed sibling badge artwork is suppressed without walking Ever's overlay")
+__inCombat = true
+siblingPlate.PlayerLevelDiffFrame:SetAlpha(0.55)
+siblingPlate.PlayerLevelDiffFrame:Show()
+externalBadge:SetAlpha(0.6)
+externalBadge:Show()
+check(siblingPlate.PlayerLevelDiffFrame:GetAlpha() == 0 and externalBadge:GetAlpha() == 0,
+    "native alpha and visibility updates cannot revive either duplicate badge")
+__inCombat = false
+local lateBadge = CreateFrame("Frame", nil, siblingPlate)
+lateBadge:SetAlpha(0.8)
+__fire("UNIT_AURA", "target")
+check(lateBadge:GetAlpha() == 0, "full refresh discovers a sibling badge created after initial skinning")
+local effectiveLevel = UnitEffectiveLevel
+UnitEffectiveLevel = function() return __secret end
+__fire("UNIT_LEVEL", "target")
+check(not sf.levelText:IsShown() and nestedLevel:GetAlpha() == 1,
+    "unreadable effective levels preserve the client's native difficulty display")
+UnitEffectiveLevel = effectiveLevel
+__fire("UNIT_LEVEL", "target")
+check(sf.levelText:IsShown() and siblingPlate.PlayerLevelDiffFrame:GetAlpha() == 0,
+    "readable level recovery suppresses the native duplicate again")
+EP.db.showLevelBadge = false
+EP:ApplySettings()
+check(not sf.levelText:IsShown() and siblingPlate.PlayerLevelDiffFrame:GetAlpha() == 0,
+    "level badge opt-out does not leave a native duplicate")
+EP.db.showLevelBadge = true
+EP:ApplySettings()
+local healthUpdater = EC.UnitFrame.UpdateHealth
+EC.UnitFrame.UpdateHealth = function(frame) EC.UnitFrame.Unavailable(frame, "synthetic badge fallback") end
+__fire("UNIT_HEALTH", "target")
+check(not sf:IsShown() and siblingPlate.PlayerLevelDiffFrame:GetAlpha() == 0.55
+    and nestedLevel:GetAlpha() == 1 and externalBadge:GetAlpha() == 0.6 and lateBadge:GetAlpha() == 0.8,
+    "native safety fallback restores every badge instead of removing the only remaining level display")
+EC.UnitFrame.UpdateHealth = healthUpdater
+__fire("UNIT_HEALTH", "target")
+check(sf:IsShown() and nestedLevel:GetAlpha() == 0 and externalBadge:GetAlpha() == 0,
+    "successful health recovery replaces native badge artwork again")
 siblingPlate.LevelFrame:SetAlpha(0.45)
 check(siblingPlate.LevelFrame:GetAlpha() == 0, "native updates cannot revive sibling level artwork")
 EP.db.showCast = false
@@ -185,7 +231,9 @@ check(empower:GetAlpha() == 0 and empowerIcon:GetAlpha() == 0, "cast opt-out sup
 EP.db.display = "native"
 EP:ApplySettings()
 check(siblingPlate.LevelFrame:GetAlpha() == 0.45 and levelIcon:GetAlpha() == 1
-    and empower:GetAlpha() == 1 and not sf:IsShown(), "native mode restores sibling artwork and full casts")
+    and empower:GetAlpha() == 1 and siblingPlate.PlayerLevelDiffFrame:GetAlpha() == 0.55
+    and externalBadge:GetAlpha() == 0.6 and externalLevel:GetAlpha() == 1
+    and not sf:IsShown(), "native mode restores sibling artwork and full casts")
 EP.db.display, EP.db.showCast, EP.db.nativeAuras = "ever", true, true
 EP:ApplySettings()
 check(siblingPlate.AurasFrame:GetAlpha() == 1 and nativeAura:GetAlpha() == 1 and not sf.auras,
