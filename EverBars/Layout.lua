@@ -138,6 +138,12 @@ local function Hook(object, method)
 end
 
 local function ClaimPosition(frame, entry)
+    -- Retail consumes this record in secure Edit Mode code shared with unit frames.
+    if canaccesstable or issecrettable then
+        Warn("secure-edit-mode-layout",
+            "This client retains Blizzard's secure Edit Mode metadata. Native combat layout can reposition bars; EverBars reapplies its layout after combat.")
+        return
+    end
     if type(frame.systemInfo) ~= "table" then return end
     if not entry.positionClaimed then
         entry.ignoreFramePositionManager = frame.ignoreFramePositionManager

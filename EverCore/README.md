@@ -1270,12 +1270,17 @@ once, and the stance bar is centered on the class's real form count.
 Native Edit Mode temporarily releases EverBars' geometry and optional-bar
 visibility, then resumes the configured Ever layout after the editor exits.
 Native edits are retained for returning to Blizzard layout. EverBars never writes
-a native Edit Mode preset. While compact layout owns a bar, it uses a private
+a native Edit Mode preset. On legacy clients, while compact layout owns a bar, it uses a private
 runtime copy of the native system record with default positioning disabled, so
 Blizzard's combat/visibility layout passes do not put it back in the default split
 stack. Edit Mode, disabling compact layout or disabling EverBars restores the
 original native record and frame-manager flag. Button labels are anchored to
 their own buttons rather than retaining native offsets.
+On restricted-table clients (Midnight), EverBars and the shared native position
+editor leave `systemInfo` and `ignoreFramePositionManager` untouched: native Edit
+Mode consumes these records in secure code shared with unit frames. Native
+combat layout can therefore reposition bars; EverBars reconciles its configured
+layout after combat. A one-time notice explains this compatibility limitation.
 To move the compact action/progress/pet/stance stack, use `/ever layout` outside
 combat. Its labeled selection covers the full stack and saves a profile-backed
 anchor; refreshes and native layout changes do not recenter it. **Layout >

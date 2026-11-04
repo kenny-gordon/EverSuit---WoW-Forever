@@ -206,7 +206,12 @@ for _, group in ipairs({"solo", "party", "raid"}) do
     __nativeActionBarLayout()
     for _, bar in ipairs({MainActionBar, MultiBarBottomLeft, MultiBarBottomRight}) do
         local _, relative = bar:GetPoint()
-        check(relative == holder, "native combat layout does not split compact rows in " .. group)
+        if canaccesstable or issecrettable then
+            check(relative ~= holder and bar.systemInfo == bar.savedSystemInfo,
+                "Retail combat layout retains native ownership without tainting secure metadata in " .. group)
+        else
+            check(relative == holder, "native combat layout does not split compact rows in " .. group)
+        end
         check(bar.savedSystemInfo.isInDefaultPosition, "compact ownership never edits the saved native layout")
     end
     __inCombat = false
@@ -218,8 +223,9 @@ __advance()
 local nativeInfo = {isInDefaultPosition = true, layoutIndex = 99}
 MultiBarBottomRight:UpdateSystem(nativeInfo)
 __advance()
-check(not MultiBarBottomRight:IsInDefaultPosition() and MultiBarBottomRight.systemInfo.layoutIndex == 99,
-    "native layout updates are reacquired without losing their other settings")
+check(MultiBarBottomRight:IsInDefaultPosition() == not not (canaccesstable or issecrettable)
+    and MultiBarBottomRight.systemInfo.layoutIndex == 99,
+    "native layout updates preserve secure Retail ownership and legacy compact ownership")
 check(nativeInfo.isInDefaultPosition and MultiBarBottomRight.savedSystemInfo == nativeInfo,
     "reacquiring native layouts leaves the supplied preset untouched")
 near(y(holder), EC.Px(40) + L.bottom, "holder respects bottom panel reservation exactly once")

@@ -1,5 +1,86 @@
 # EverUI suite audit
 
+## 0.2.1 dual-client Midnight candidate
+
+The shared manifests now accept Forever 16001 and Retail Midnight
+120000 / 120105. The public Retail API snapshot checked was 12.1.5.70783.
+EverCore API 4 adds guarded table access, consumed by the frame, click, bar,
+meter and tooltip modules. This prevents a readable table reference with
+inaccessible contents from reaching indexing or traversal.
+
+Aura stack text uses the native application-display formatter when available,
+including opaque text and suppression of single applications. Action cooldown
+queries prefer the Retail namespace; restricted query results clear optional
+stale tints, while clients without a query API retain timings supplied by native
+widget hooks. Native font discovery skips restricted globals. The modern
+spellbook reports inaccessible records explicitly instead of indexing them.
+No combat restriction is bypassed.
+
+The three Midnight scenarios run standard suite/standalone regressions with
+legacy spell, spellbook, container and action APIs absent. They passed
+**26,683 checks**, including inaccessible records, native stack text, cooldown
+recovery and independent secure bindings. Focused Forever styling and
+spell-picker regressions also passed after correcting the no-query cooldown
+path. All **115 runtime Lua files** parse as Lua 5.1 and all ten module
+boundaries remain isolated.
+
+The complete run passed 157 scenarios / 451,951 checks. Its two remaining
+failures were obsolete exact API-3 assertions in the dual-spec test, not runtime
+failures. The assertion now accepts newer required APIs, and both affected
+scenarios passed on focused rerun (22 checks). Combined coverage is all
+**159 scenarios / 451,973 checks**; a single clean full invocation after that
+test-only correction has not been run.
+
+All eleven 0.2.1 archives build successfully, decompress successfully and
+rebuild with identical SHA-256 hashes. Actual Retail and Forever client
+combat/taint verification remains required by the [release checklist](release.md);
+these are compatibility candidates, not an in-game certification.
+
+### Live Midnight findings
+
+The 12.1.5.70783 probe confirmed that health, missing health, power and absorbs
+can be secret even out of combat. FontString width measured after rendering
+secret health text also became secret. Prediction layout now retains dimensions
+from the addon configuration instead of reading text or health-widget geometry,
+including scaled nameplates and portrait/power-bar insets. Regressions exercise
+secret geometry during reconfiguration, health loss, cleanup and media refresh.
+The readability preview now assigns its numeric font before its first SetText.
+The targeted Midnight, frame/plate parity, density, portrait, contrast and
+appearance run passed **11 scenarios / 35,879 checks**, with all 115 runtime Lua
+files parsing as Lua 5.1. All eleven candidate archives were checked and rebuilt.
+These reproductions still require confirmation after reloading the live client.
+An additional live report showed that the cached text width also needs checking
+at the arithmetic site, not only during configuration. Restricted cached widths
+now trigger a reported rebuild from configuration; no restricted width enters
+Lua multiplication. Role-icon layout uses the configured fitted font size
+rather than querying rendered font regions. Tests inject a restricted cache
+immediately before health updates, cleanup and media refresh; seven focused
+scenarios passed **17,912 checks**.
+
+A subsequent Edit Mode party-frame error reported execution tainted by EverBars.
+EverBars and shared native positioning now leave native Edit Mode metadata
+(`systemInfo` and the frame-position-manager flag) untouched on restricted-table
+clients. Legacy private runtime records remain unchanged. The Midnight combat
+compatibility fallback permits native bar repositioning and reapplies EverBars
+layout after combat, with a one-time notice. Six Midnight/legacy layout and
+Edit Mode scenarios passed **41,378 checks**. This verifies metadata ownership
+and geometry behavior, not Blizzard runtime taint; live Edit Mode retesting is
+still required after reloading.
+
+The next client screenshot exposed an invalid one-argument `IsUnitOnQuest` call.
+Quest badges now use `C_QuestLog.UnitIsRelatedToActiveQuest(unit)`; the former API
+requires both unit and quest ID. Shared aura rows, tooltips and group dispel
+inspection now preflight `C_Secrets.ShouldUnitAuraIndexBeSecret` where available
+and retain native fallback instead of attempting restricted queries. Inspection
+resumes when restrictions clear. Six Midnight, nameplate and native-parity
+scenarios passed **27,337 checks**. Cast-interruptibility fallback notices remain
+intentional when the client does not expose that information.
+
+The same probe accepted Inter and the four client fonts but rejected the seven
+other bundled families. Asset validation alone does not establish client font
+support; use Inter or a client font on that installation pending further live
+testing. No bundled font has been declared fixed by simulator results.
+
 ## Standalone and integration audit (5 November 2026)
 
 Reviewed all ten functional modules plus EverCore, including dependency

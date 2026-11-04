@@ -346,8 +346,11 @@ function L:ReleaseNative(frame, owner)
                 function() L:ReleaseNative(frame, owner) end)
         end
         self:Forget(frame)
-        frame.ignoreFramePositionManager = state.ignoreFramePositionManager
-        if frame.systemInfo == state.layoutInfo then frame.systemInfo = state.nativeInfo end
+        if state.layoutMetadataManaged then
+            frame.ignoreFramePositionManager = state.ignoreFramePositionManager
+            if frame.systemInfo == state.layoutInfo then frame.systemInfo = state.nativeInfo end
+            state.layoutMetadataManaged = nil
+        end
         state.positionManaged, state.layoutInfo, state.nativeInfo = nil, nil, nil
     end
     state.owner = nil
@@ -365,10 +368,13 @@ function L:PlaceNative(frame, cfg, owner, independent)
     if not state then return false end
     if not state.positionManaged then
         state.positionManaged = true
-        state.ignoreFramePositionManager = frame.ignoreFramePositionManager
-        frame.ignoreFramePositionManager = true
+        if not (canaccesstable or issecrettable) then
+            state.layoutMetadataManaged = true
+            state.ignoreFramePositionManager = frame.ignoreFramePositionManager
+            frame.ignoreFramePositionManager = true
+        end
     end
-    if type(frame.systemInfo) == "table" and frame.systemInfo ~= state.layoutInfo then
+    if state.layoutMetadataManaged and type(frame.systemInfo) == "table" and frame.systemInfo ~= state.layoutInfo then
         state.nativeInfo, state.layoutInfo = frame.systemInfo, EC.DeepCopy(frame.systemInfo)
         state.layoutInfo.isInDefaultPosition = false
         frame.systemInfo = state.layoutInfo
