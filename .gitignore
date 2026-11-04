@@ -1,3 +1,17 @@
+/*/
+!/EverBags/
+!/EverBars/
+!/EverChat/
+!/EverClick/
+!/EverCore/
+!/EverFrames/
+!/EverMaps/
+!/EverMeter/
+!/EverPanel/
+!/EverPlates/
+!/EverTips/
+!/dev/
+
 dev/tests/node_modules/
 .playwright-mcp/
 dev/dist/
