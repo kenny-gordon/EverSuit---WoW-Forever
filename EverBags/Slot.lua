@@ -299,13 +299,15 @@ function EB:UpdateCooldown(s)
     end
 end
 
--- Returns the quest info, or nil plus true when the client API failed and the
--- quest state is unknown.
+-- Returns the quest info, or nil plus true when the quest state is unknown.
 function EB:QuestInfo(bag, slot)
     if type(C_Container.GetContainerItemQuestInfo) ~= "function" then return nil, true end
     local ok, qi = pcall(C_Container.GetContainerItemQuestInfo, bag, slot)
-    if not ok then return nil, true end
-    if type(qi) ~= "table" or not (qi.isQuestItem or qi.questID) then return nil end
+    if not ok or EC.IsSecret(qi) then return nil, true end
+    if qi == nil then return nil end
+    if type(qi) ~= "table" or EC.IsSecret(qi.isQuestItem) or EC.IsSecret(qi.questID)
+        or EC.IsSecret(qi.isActive) then return nil, true end
+    if not (qi.isQuestItem or qi.questID) then return nil end
     return qi
 end
 

@@ -360,6 +360,13 @@ if EverBags and EverBags.ready and EverBags.window then
     check(Bags:CountJunk() == 1, "quest items are excluded from junk selling")
     C_Container.GetContainerItemQuestInfo = function() error("quest API failed") end
     check(Bags:CountJunk() == 0, "an unknown quest state keeps items out of junk selling")
+    for _, invalid in ipairs({true, false, 17, "invalid", __secret, {isQuestItem = __secret},
+        {questID = __secret}, {isQuestItem = true, isActive = __secret}}) do
+        C_Container.GetContainerItemQuestInfo = function() return invalid end
+        local invalidCount, invalidUnknown = Bags:CountJunk()
+        check(invalidCount == 0 and invalidUnknown,
+            "malformed or restricted quest information keeps items out of junk selling")
+    end
     C_Container.GetContainerItemQuestInfo = nil
     local count, unknown = Bags:CountJunk()
     check(count == 0 and unknown, "a missing quest API keeps items out of junk selling")
