@@ -702,7 +702,8 @@ their native behavior. The input surface appears while editing, with an accent
 outline while focused; native inactive prompts remain available.
 Menu, channel and scroll buttons use compact, size-aware Google Material Symbols
 with hover and disabled states. Active voice and social status indicators remain
-native.
+native. The chat-shortcut menu and its submenus use the chat palette and shared
+font without changing Blizzard's entries, shortcuts, selection or placement.
 Turning chat styling off restores native artwork, tab colors and input fonts.
 The bundled symbols are Apache-2.0 licensed; see
 [icon sources and license](../EverChat/media/SOURCES.txt).

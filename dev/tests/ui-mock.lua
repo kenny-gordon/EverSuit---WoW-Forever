@@ -4,6 +4,18 @@
 local M = getmetatable(UIParent).__index
 local nativeSecureTemplates = __secureTemplates
 function M:GetChildren() return unpack(self.children) end
+function M:SetAtlas(atlas) self.atlas = atlas end
+function M:GetAtlas() return self.atlas end
+function M:SetDrawLayer(layer, sublevel) self.layer, self.sublevel = layer, sublevel end
+function M:SetRotation(rotation) self.rotation = rotation end
+function M:SetBlendMode(mode) self.blendMode = mode end
+function M:GetFontObject() return self.fontObject end
+function M:SetTextToFit(text)
+    self:SetText(text)
+    self:SetWidth(self:GetStringWidth())
+    self.fitCount = (self.fitCount or 0) + 1
+end
+function CreateFont(name) return CreateFrame("Font", name) end
 
 local function texture(parent, key, name)
     local t = parent:CreateTexture(name)
@@ -69,6 +81,12 @@ C_Map = {
 }
 
 -- Chat
+NORMAL_FONT_COLOR = NORMAL_FONT_COLOR or {r = 1, g = 0.8, b = 0}
+__menuModifiers = {}
+Menu = {ModifyMenu = function(tag, callback)
+    __menuModifiers[tag] = __menuModifiers[tag] or {}
+    table.insert(__menuModifiers[tag], callback)
+end}
 NUM_CHAT_WINDOWS, CHAT_MSG_GUILD = 2, "Guild"
 ChatTypeInfo = { GUILD = { sticky = 0 }, OFFICER = { sticky = 0 }, WHISPER = { sticky = 0 }, SAY = {} }
 function date(fmt) return ({["%H:%M"] = "15:04", ["%H:%M:%S"] = "15:04:05"})[fmt] or "03:04 PM" end

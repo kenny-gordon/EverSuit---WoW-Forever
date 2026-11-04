@@ -21,6 +21,7 @@ function ECh:Apply()
         if not ok then geterrorhandler()(err) end
     end
     self:ApplyButtons()
+    self:RefreshMenus()
     ApplySticky()
     if self.ApplyExtras then self:ApplyExtras(frames) end
     if not self.active and self.popup then self.popup:Hide() end
@@ -29,6 +30,7 @@ end
 local function Setup()
     ECh.db = EC:GetModuleDB("EverChat", defaults)
     ECh:Apply()
+    ECh:SetupMenus()
     if ECh.ReplayHistory then ECh:ReplayHistory() end
     for _, name in ipairs({"FCF_OpenTemporaryWindow", "FCF_OpenNewWindow"}) do
         if type(_G[name]) == "function" then hooksecurefunc(name, function() ECh:Apply() end) end
@@ -42,9 +44,14 @@ local function Setup()
     EC.RegisterCallback(ECh, "EverCore_SkinChanged", function()
         ECh:RefreshTabs()
         ECh:RefreshButtonSkins()
+        ECh:RefreshMenus()
     end)
+    EC.RegisterCallback(ECh, "EverCore_MediaChanged", function() ECh:RefreshMenus() end)
     for _, event in ipairs({"UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED"}) do
-        EC:On(event, function() ECh:RefreshButtonSkins() end)
+        EC:On(event, function()
+            ECh:RefreshButtonSkins()
+            ECh:RefreshMenus()
+        end)
     end
     if type(FCF_SetChatWindowFontSize) == "function" then
         hooksecurefunc("FCF_SetChatWindowFontSize", function(_, frame)
