@@ -96,6 +96,7 @@ const scenarios = [
           tt:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -20, 20)
       end
     ` },
+  { name: 'Cleaner pending visibility', addons: ['EverCore'], only: ['cleaner-pending.lua'] },
   { name: 'Mover lifecycle', addons, ui: true, only: ['movers.lua'] },
   { name: 'Global layout and alignment aids', addons, ui: true, only: ['global-layout.lua'] },
   { name: 'EverFrames player auras', addons, ui: true, only: ['player-auras.lua'] },

@@ -74,6 +74,7 @@ local function Process(name, action)
         pending[name] = action
         return false
     end
+    pending[name] = nil
     if action == "hide" then
         local child = name == "TargetFrame" and _G.TargetFrameToT or name == "FocusFrame" and _G.FocusFrameToT
         if child and not child.EverKilled then

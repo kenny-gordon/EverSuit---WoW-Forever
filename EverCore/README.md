@@ -306,8 +306,9 @@ meter headings reserve room for the segment switch.
 WoW does not allow secure unit frames and healing grids to be resized, moved,
 shown or hidden by addon code during combat. These changes save immediately,
 one chat line per module confirms it, and the footer reads "Saved. Frame changes
-apply when combat ends." The latest values apply once combat ends. Bag layout
-and compression settings also wait; inventory refreshes and reopening bags keep
+apply when combat ends." The latest values apply once combat ends, including
+whether replaced Blizzard frames are hidden or restored. Bag layout and
+compression settings also wait; inventory refreshes and reopening bags keep
 using the active settings until then. Nameplates and tooltips update during combat.
 
 Reloads are still needed for:
