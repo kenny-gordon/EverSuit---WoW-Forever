@@ -249,6 +249,8 @@ local function ApplySize(f)
     scale = math.min(2, math.max(0.5, scale))
     local width, height = (cfg.width or 110) * scale, (cfg.height or 10) * scale
     f:SetSize(EC.Px(width), EC.Px(height))
+    local inset = EC.Px(1, f)
+    f.healthLayoutWidth, f.healthLayoutHeight = EC.Px(width) - 2 * inset, EC.Px(height) - 2 * inset
     if f.detailRow then f.detailRow:SetWidth(EC.Px(math.max(0, width - 2))) end
     f.predictionTextWidth = EC.Px(math.max(0, width - 4))
     f.missing:SetWidth(f.predictionTextWidth)

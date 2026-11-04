@@ -38,6 +38,9 @@ native.SoftTargetFrame = CreateFrame("Frame", nil, native)
 native.behindCameraIcon = native:CreateTexture()
 EP:SkinPlate(plate, "target")
 local f, prediction = plate.EverFrame, plate.EverFrame.prediction
+check(near(f.healthLayoutWidth, f.healthBounds:GetWidth())
+    and near(f.healthLayoutHeight, f.healthBounds:GetHeight()),
+    "prediction bounds match the scaled nameplate interior")
 check(f.points.CENTER.relative == native.HealthBarsContainer.healthBar, "nested health containers anchor the overlay")
 check(auras:GetAlpha() == 1 and cc:GetAlpha() == 1 and loc:GetAlpha() == 1,
     "native crowd control and loss of control survive custom aura suppression")

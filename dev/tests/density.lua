@@ -22,7 +22,24 @@ for module, saved in pairs(snapshots) do
     local comfortable = D:Config(module, "comfortable")
     if comfortable then matches(saved, comfortable, module) end
 end
+local widgetMethods = getmetatable(UIParent).__index
+local createFontString = widgetMethods.CreateFontString
+local previewAmounts = 0
+widgetMethods.CreateFontString = function(self, ...)
+    local text = createFontString(self, ...)
+    local setText = text.SetText
+    text.SetText = function(target, value)
+        if value == "-2.4k" then
+            check(target:GetFont() ~= nil, "preview amounts have a font before SetText")
+            previewAmounts = previewAmounts + 1
+        end
+        return setText(target, value)
+    end
+    return text
+end
 local preview = D:Preview(UIParent, 500)
+widgetMethods.CreateFontString = createFontString
+check(previewAmounts == 1, "density preview initializes its numeric sample")
 D.selected = "compact"
 preview:Refresh()
 D.selected = "comfortable"

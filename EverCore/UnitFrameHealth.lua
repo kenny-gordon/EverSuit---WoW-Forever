@@ -12,15 +12,23 @@ local colors = {
 
 local function HealthLoss(frame, loss)
     local bounds = frame.healthBounds
-    if not bounds then return end
-    local width, height = bounds:GetWidth(), bounds:GetHeight()
-    if frame.appliedHealthLoss ~= loss or frame.appliedHealthLossWidth ~= width then
+    if not bounds or not frame.healthLayoutWidth then return end
+    local width, height = frame.healthLayoutWidth, frame.healthLayoutHeight
+    if EC.SafeNumber(frame.appliedHealthLoss) ~= loss or EC.SafeNumber(frame.appliedHealthLossWidth) ~= width then
         frame.health:SetPoint("BOTTOMRIGHT", bounds, "BOTTOMRIGHT", -width * loss, 0)
         frame.appliedHealthLoss = loss
         frame.appliedHealthLossWidth = width
     end
-    if frame.predictionTextWidth then
-        frame.missing:SetWidth(frame.predictionTextWidth * (1 - loss))
+    local textWidth = EC.SafeNumber(frame.predictionTextWidth)
+    if not textWidth and EC.IsSecret(frame.predictionTextWidth) then
+        UF.Warn("restricted-prediction-text-width",
+            "Restricted health-text layout detected; rebuilding its configured width.")
+        UF.ConfigureText(frame, frame.cfg or frame.layoutCfg)
+        textWidth = EC.SafeNumber(frame.predictionTextWidth)
+        if not textWidth then UF.Unavailable(frame, "Health-text layout") end
+    end
+    if textWidth then
+        frame.missing:SetWidth(textWidth * (1 - loss))
     end
     local layer = frame.prediction
     if layer then
@@ -43,7 +51,6 @@ end
 function UF.ConfigurePrediction(frame, cfg)
     local owner = EC.Appearance:GetOwner(frame)
     if owner ~= "EverFrames" and owner ~= "EverPlates" then return end
-    frame.predictionTextWidth = frame.missing:GetWidth()
     frame.predictionSettings = EC.MergeDefaults(EC.DeepCopy(cfg.prediction or {}), UF.predictionDefaults)
     if not frame.predictionSettings.enabled then UF.ClearPrediction(frame); return end
     local layer = frame.prediction
@@ -64,7 +71,7 @@ function UF.ConfigurePrediction(frame, cfg)
         layer.maxHealthLoss:SetReverseFill(true)
         layer.maxHealthLoss:SetParent(frame.healthBounds)
     end
-    local width, height = frame.health:GetWidth(), frame.health:GetHeight()
+    local width, height = frame.healthLayoutWidth, frame.healthLayoutHeight
     local edge = frame.health:GetStatusBarTexture()
     for key in pairs(colors) do
         local bar = layer[key]

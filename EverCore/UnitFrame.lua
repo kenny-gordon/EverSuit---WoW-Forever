@@ -771,7 +771,8 @@ function UF.TextSizeSummary(cfg, owner)
 end
 
 function UF.ConfigureBars(frame, cfg)
-    local _, _, powerHeight, portraitSize = BarGeometry(frame, cfg)
+    local healthWidth, healthHeight, powerHeight, portraitSize = BarGeometry(frame, cfg)
+    frame.healthLayoutWidth, frame.healthLayoutHeight = EC.Px(healthWidth - 2), EC.Px(healthHeight)
     local inset = portraitSize > 0 and portraitSize + 1 or 0
     local b = EC.Px(1)
     if not frame.healthBounds then frame.healthBounds = CreateFrame("Frame", nil, frame) end
@@ -823,21 +824,18 @@ function UF.ConfigureBars(frame, cfg)
     end
 end
 
-local function ConfigureRoleIcon(frame, cfg)
+local function ConfigureRoleIcon(frame, cfg, fontSize)
     local d = frame.details
     frame.roleIconActive = false
     if not d.showRoleIcon then
         HideRoleIcon(frame)
         return 0
     end
-    local fontSize = cfg.fontSize or cfg.nameFontSize or 12
     local width, healthHeight = BarGeometry(frame, cfg)
     local size = math.min(12, math.max(0, healthHeight - 2))
-    local _, nameSize = frame.name:GetFont()
-    local _, missingSize = frame.missing:GetFont()
-    local textHeight = math.max(nameSize or fontSize, missingSize or fontSize)
+    local textHeight = fontSize
     if frame.stackedText and d.showName then
-        local room = healthHeight - 4 - (nameSize or fontSize) / EC.Px(1)
+        local room = healthHeight - 4 - fontSize / EC.Px(1)
         size = math.min(size, math.max(0, math.floor(room + 0.000001)))
     end
     -- Font sizes are UI units; the configured frame and icon sizes are pixels.
@@ -909,9 +907,10 @@ function UF.ConfigureText(frame, cfg)
     nameText:ClearAllPoints()
     local missingWidth = math.max(0, width - 8) * (d.showName and not frame.stackedText and 0.5 or 1)
     if not frame.stackedText and d.healthFormat == "none" and not d.showStatus then missingWidth = 0 end
-    local roleInset = ConfigureRoleIcon(frame, cfg)
+    local roleInset = ConfigureRoleIcon(frame, cfg, fontSize)
     if roleInset > 0 then missingWidth = math.max(0, missingWidth - roleInset) end
-    missing:SetWidth(EC.Px(missingWidth))
+    frame.predictionTextWidth = EC.Px(missingWidth)
+    missing:SetWidth(frame.predictionTextWidth)
     if frame.stackedText then
         nameText:SetPoint("TOPLEFT", overlay, "TOPLEFT", EC.Px(4), -EC.Px(1))
         nameText:SetPoint("TOPRIGHT", overlay, "TOPRIGHT", -EC.Px(4), -EC.Px(1))

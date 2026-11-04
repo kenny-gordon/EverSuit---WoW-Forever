@@ -21,6 +21,41 @@ check(layer.absorbs.points.TOPRIGHT.relative == frame.health and layer.absorbs.r
     "absorbs use a right-aligned shield strip rather than pretending to be current health")
 check(layer.healAbsorbs.reverseFill and layer.healAbsorbs.points.RIGHT.relative == frame.health:GetStatusBarTexture(),
     "healing absorbs extend backwards from current health")
+check(near(frame.healthLayoutWidth, frame.healthBounds:GetWidth())
+    and near(frame.healthLayoutHeight, frame.healthBounds:GetHeight()),
+    "configured prediction bounds match the portrait and power-bar layout")
+local getters = {}
+for _, region in ipairs({frame.missing, frame.health, frame.healthBounds}) do
+    getters[region] = {width = region.GetWidth, height = region.GetHeight}
+    region.GetWidth = function() return __secret end
+    region.GetHeight = function() return __secret end
+end
+frame.predictionTextWidth = __secret
+configure()
+check(not EC.IsSecret(frame.predictionTextWidth),
+    "reconfiguration replaces restricted text measurements with configured layout width")
+check(not EC.IsSecret(frame.healthLayoutWidth) and not EC.IsSecret(frame.healthLayoutHeight),
+    "prediction geometry comes from addon-owned layout dimensions, not widget getters")
+local unitData = EC.DeepCopy(__units[frame.unit])
+__units[frame.unit].maxHealthLoss = 0.25
+frame.predictionTextWidth = __secret
+UF.UpdateHealth(frame)
+check(near(frame.missing.width, frame.predictionTextWidth * 0.75)
+    and near(layer.incoming.width, frame.healthLayoutWidth * 0.75),
+    "health loss scales text and overlays without measuring restricted regions")
+frame.predictionTextWidth = __secret
+UF.ClearPrediction(frame)
+check(near(frame.missing.width, frame.predictionTextWidth)
+    and near(layer.incoming.width, frame.healthLayoutWidth),
+    "prediction cleanup restores configured widths without restricted arithmetic")
+frame.predictionTextWidth = __secret
+EC.Media:Refresh(nil, true)
+check(#__errors == 0, table.concat(__errors, "; "))
+for region, methods in pairs(getters) do
+    region.GetWidth, region.GetHeight = methods.width, methods.height
+end
+__units[frame.unit] = unitData
+configure()
 local unit = frame.unit
 local savedUnit = EC.DeepCopy(__units[unit])
 local incomingAPI, absorbAPI, healAbsorbAPI = UnitGetIncomingHeals, UnitGetTotalAbsorbs, UnitGetTotalHealAbsorbs

@@ -147,7 +147,6 @@ function D:Preview(parent, width)
     label:SetPoint("TOPLEFT", cell, "TOPLEFT", EC.Px(4), -EC.Px(2))
     local amount = cell:CreateFontString(nil, "OVERLAY")
     amount:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -EC.Px(4), EC.Px(2))
-    amount:SetText("-2.4k")
     local icons = {}
     for i = 1, 3 do
         icons[i] = cell:CreateTexture(nil, "ARTWORK")
@@ -170,6 +169,7 @@ function D:Preview(parent, width)
         frame:SetHeight(24 + EC.Px(h + icon + 6))
     end
     frame:Refresh()
+    amount:SetText("-2.4k")
     return frame
 end
 
