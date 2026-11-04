@@ -68,6 +68,42 @@ for _, label in ipairs(O.navGroups) do
 end
 check(table.concat(groups, ",") == "SETUP,FRAMES,COMBAT,INTERFACE,TOOLS",
     "navigation separates setup, module categories and tools")
+check(O.searchBox:GetParent() == O.sidebar and O.nav.EverFrames:GetParent() == O.navContent,
+    "search stays fixed while module navigation scrolls")
+local navScroll, originalHeight = O.navScroll, O.navScroll:GetHeight()
+navScroll:SetHeight(130)
+O:UpdateNavScrollBar()
+check(navScroll:GetVerticalScrollRange() > 0 and O.navScrollBar:IsShown(),
+    "a short window exposes a scrollbar for the navigation")
+O:Select("Advanced")
+local bottom = O.nav.Advanced.navTop + EC.UI.Snap(O.internal.NAV_H)
+check(bottom <= navScroll:GetVerticalScroll() + navScroll:GetHeight(),
+    "selecting a lower page brings its navigation entry into view")
+local wheel = navScroll:GetScript("OnMouseWheel")
+wheel(navScroll, 100)
+check(navScroll:GetVerticalScroll() == 0, "navigation scrolling clamps at the top")
+wheel(navScroll, -100)
+check(navScroll:GetVerticalScroll() == navScroll:GetVerticalScrollRange(),
+    "navigation scrolling clamps at the bottom")
+
+local owners, oldSetOwner = 0, GameTooltip.SetOwner
+GameTooltip.SetOwner = function(self, ...) owners = owners + 1; return oldSetOwner(self, ...) end
+O:BuildNav(); O:BuildNav()
+O.nav.EverFrames:GetScript("OnEnter")(O.nav.EverFrames)
+check(owners == 1, "rebuilding the sidebar does not accumulate tooltip hooks")
+O.nav.EverFrames:GetScript("OnLeave")(O.nav.EverFrames)
+GameTooltip.SetOwner = oldSetOwner
+
+EC.modules.__NavTest = {name = "__NavTest", title = "Extra module", order = 200}
+O:BuildNav()
+check(O.nav.__NavTest:IsShown(), "uncategorized late modules receive a navigation entry")
+EC.modules.__NavTest = nil
+O:BuildNav()
+check(not O.nav.__NavTest:IsShown() and navScroll:GetVerticalScroll() <= navScroll:GetVerticalScrollRange(),
+    "removed entries hide and the scroll position remains in range")
+navScroll:SetHeight(originalHeight)
+O:UpdateNavScrollBar()
+O:Select("General")
 local _, _, _, _, layoutY = O.nav.Layout:GetPoint()
 local _, _, _, _, advancedY = O.nav.Advanced:GetPoint()
 local _, _, _, _, bagsY = O.nav.EverBags:GetPoint()

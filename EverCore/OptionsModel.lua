@@ -32,7 +32,7 @@ local S = UI.Snap
 local O = {}
 EC.Options = O
 
-local DEFAULT_W, DEFAULT_H, MIN_W, MIN_H = 980, 660, 800, 620
+local DEFAULT_W, DEFAULT_H, MIN_W, MIN_H = 980, 660, 800, 580
 local TITLE_H, FOOTER_H, SIDEBAR_W, SCROLLBAR_W, CATEGORY_W = 36, 40, 200, 14, 176
 local PAD, ROW_GAP, COL_GAP, NAV_H, GROUP_H = 22, 12, 28, 28, 22
 local GENERAL, LAYOUT, PROFILES, ADVANCED, SEARCH = "General", "Layout", "Profiles", "Advanced", "Search"

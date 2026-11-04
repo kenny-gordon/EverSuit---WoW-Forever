@@ -65,7 +65,8 @@ category — **Frames** (Unit frames, Group frames, Nameplates), **Combat**
 (Action bars, Combat meter) and **Interface** (Minimap, Info panel, Chat,
 Bags, Tooltips) — each shown with its TOC `IconTexture` and ordered by the
 module's declared `order`, and finally **Tools** (Advanced tools). Modules
-without a known `category` are listed under **Modules**.
+without a known `category` are listed under **Modules**. Search stays fixed
+above the sidebar; scroll the module list when it does not fit the window.
 
 The window opens on Profiles. The Setup pages are:
 

@@ -125,6 +125,40 @@ function O:Build()
             .. "Press Enter to open the first match; Escape clears the search.")
     self.searchBox = search
 
+    local navScroll = CreateFrame("ScrollFrame", nil, side)
+    navScroll:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -(S(10) + S(SEARCH_H) + S(10)))
+    navScroll:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -S(10), 0)
+    navScroll:EnableMouseWheel(true)
+    local navContent = CreateFrame("Frame", nil, navScroll)
+    navContent:SetSize(S(SIDEBAR_W - 10), 1)
+    navScroll:SetScrollChild(navContent)
+    self.navScroll, self.navContent = navScroll, navContent
+
+    local navBar = CreateFrame("Slider", nil, side)
+    navBar:SetOrientation("VERTICAL")
+    navBar:SetPoint("TOPLEFT", navScroll, "TOPRIGHT", S(3), -S(6))
+    navBar:SetPoint("BOTTOMLEFT", navScroll, "BOTTOMRIGHT", S(3), S(6))
+    navBar:SetWidth(S(4))
+    navBar:EnableMouse(true)
+    Fill(navBar, C.control)
+    navBar.thumb = navBar:CreateTexture(nil, "OVERLAY")
+    navBar.thumb:SetSize(S(4), S(40))
+    UI.SetTextureColor(navBar.thumb, C.accent)
+    navBar:SetThumbTexture(navBar.thumb)
+    navBar:SetMinMaxValues(0, 1)
+    navBar:SetScript("OnValueChanged", function(_, value)
+        if not O.syncingNav then navScroll:SetVerticalScroll(value) end
+    end)
+    navBar:Hide()
+    self.navScrollBar = navBar
+    navScroll:SetScript("OnMouseWheel", function(selfScroll, delta)
+        local range = selfScroll:GetVerticalScrollRange() or 0
+        local value = selfScroll:GetVerticalScroll() - delta * S(48)
+        selfScroll:SetVerticalScroll(math.max(0, math.min(range, value)))
+        O:UpdateNavScrollBar()
+    end)
+    navScroll:SetScript("OnScrollRangeChanged", function() O:UpdateNavScrollBar() end)
+
     -- Category column for module pages with several sections.
     local cats = CreateFrame("Frame", nil, f)
     cats:SetPoint("TOPLEFT", side, "TOPRIGHT", 0, 0)
@@ -239,6 +273,7 @@ end
 -- Pages are sized when built, so a resize rebuilds them and returns to the same place.
 function O:FinishResize()
     self:SnapPosition()
+    self:UpdateNavScrollBar()
     local page, current = self.currentPage, self.current
     local category = page and page.category
     for _, p in pairs(self.pages) do
@@ -250,6 +285,39 @@ function O:FinishResize()
         self:Select(current)
         if category and self.currentPage.categories then self:SelectCategory(category) end
     end
+end
+
+function O:UpdateNavScrollBar()
+    local scroll, bar = self.navScroll, self.navScrollBar
+    if not scroll or not bar then return end
+    local range = scroll:GetVerticalScrollRange() or 0
+    if range < 1 then
+        bar:Hide()
+        if scroll:GetVerticalScroll() ~= 0 then scroll:SetVerticalScroll(0) end
+        return
+    end
+    local value = math.max(0, math.min(range, scroll:GetVerticalScroll()))
+    if value ~= scroll:GetVerticalScroll() then scroll:SetVerticalScroll(value) end
+    local view = scroll:GetHeight()
+    bar.thumb:SetHeight(math.max(S(24), bar:GetHeight() * view / (view + range)))
+    self.syncingNav = true
+    bar:SetMinMaxValues(0, range)
+    bar:SetValue(value)
+    self.syncingNav = false
+    bar:Show()
+end
+
+function O:RevealNav(key)
+    local button, scroll = self.nav[key], self.navScroll
+    if not button or not button.navTop or not scroll then return end
+    local view = scroll:GetHeight()
+    if not view or view <= 0 then return end
+    local value = scroll:GetVerticalScroll()
+    if button.navTop < value then value = button.navTop
+    elseif button.navTop + S(NAV_H) > value + view then value = button.navTop + S(NAV_H) - view end
+    local range = scroll:GetVerticalScrollRange() or 0
+    scroll:SetVerticalScroll(math.max(0, math.min(range, value)))
+    self:UpdateNavScrollBar()
 end
 
 function O:UpdateScrollBar()
@@ -383,24 +451,24 @@ function O:BuildNav()
     entries[#entries + 1] = { key = ADVANCED, icon = GEAR_ICON }
 
     self.navGroups = self.navGroups or {}
-    local y, groups = S(10) + S(SEARCH_H) + S(10), 0
+    local y, groups, seen = 0, 0, {}
     for _, e in ipairs(entries) do
         if e.group then
             groups = groups + 1
             local g = self.navGroups[groups]
             if not g then
-                g = UI.Text(self.sidebar, "", 11, C.muted)
+                g = UI.Text(self.navContent, "", 11, C.muted)
                 self.navGroups[groups] = g
             end
             g:SetText(e.group:upper())
             g:ClearAllPoints()
-            g:SetPoint("TOPLEFT", self.sidebar, "TOPLEFT", S(14), -(y + S(8)))
+            g:SetPoint("TOPLEFT", self.navContent, "TOPLEFT", S(14), -(y + S(8)))
             g:Show()
             y = y + S(GROUP_H)
         else
             local b = self.nav[e.key]
             if not b then
-                b = CreateFrame("Button", nil, self.sidebar)
+                b = CreateFrame("Button", nil, self.navContent)
                 b:SetHeight(S(NAV_H))
                 b.bg = Fill(b, { 0, 0, 0, 0 })
                 b.marker = b:CreateTexture(nil, "ARTWORK")
@@ -418,29 +486,35 @@ function O:BuildNav()
                 b.text:SetPoint("LEFT", b.icon, "RIGHT", S(8), 0)
                 b.text:SetPoint("RIGHT", b.state, "LEFT", -S(4), 0)
                 b.text:SetWordWrap(false)
-                b:SetScript("OnClick", function() O:ClearSearch(); O:Select(e.key) end)
+                b:SetScript("OnClick", function(selfButton) O:ClearSearch(); O:Select(selfButton.navKey) end)
                 b:SetScript("OnEnter", function(selfButton)
-                    if O.current ~= e.key then
+                    if O.current ~= selfButton.navKey then
                         UI.SetTextureColor(selfButton.bg, C.hover, 0.6)
                     end
                 end)
                 b:SetScript("OnLeave", function() O:UpdateNav() end)
+                UI.Tooltip(b, function() return NavLabel(b.navKey, b.info) end, function()
+                    if b.info then return (b.info.desc or "") .. "\nAddon: " .. b.info.name end
+                    return SUITE_PAGES[b.navKey] and SUITE_PAGES[b.navKey].desc
+                end)
                 self.nav[e.key] = b
             end
-            b.info = e.info
+            seen[e.key] = true
+            b.info, b.navKey, b.navTop = e.info, e.key, y
             b.icon:SetTexture(e.icon)
             b.text:SetText(NavLabel(e.key, e.info))
-            local tip = e.info and ((e.info.desc or "") .. "\nAddon: " .. e.info.name)
-                or (SUITE_PAGES[e.key] and SUITE_PAGES[e.key].desc)
-            UI.Tooltip(b, NavLabel(e.key, e.info), tip)
             b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", self.sidebar, "TOPLEFT", 0, -y)
-            b:SetPoint("TOPRIGHT", self.sidebar, "TOPRIGHT", -EC.Px(1), -y)
+            b:SetPoint("TOPLEFT", self.navContent, "TOPLEFT", 0, -y)
+            b:SetPoint("TOPRIGHT", self.navContent, "TOPRIGHT", 0, -y)
+            b:Show()
             y = y + S(NAV_H)
         end
     end
     -- Group labels are reused across rebuilds; hide any left over from a longer list.
     for i = groups + 1, #self.navGroups do self.navGroups[i]:Hide() end
+    for key, button in pairs(self.nav) do if not seen[key] then button:Hide() end end
+    self.navContent:SetHeight(math.max(1, y))
+    self:UpdateNavScrollBar()
     self:UpdateNav()
 end
 
@@ -568,6 +642,7 @@ function O:Select(key)
     self.scroll:SetVerticalScroll(0)
     self:UpdateScrollBar()
     self:UpdateNav()
+    self:RevealNav(key)
 end
 
 function O:SelectCategory(index)
