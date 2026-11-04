@@ -43,6 +43,7 @@ function EH:ConfigureCell(f, cfg)
     UF.ConfigureBars(f, cfg)
 
     UF.Configure(f, cfg)
+    self:LayoutIndicators(f)
     f.highlights = EC.MergeDefaults(EC.DeepCopy(cfg.highlights or {}), EH.highlightDefaults)
     if f:IsShown() then EH.UpdateCell(f) end
     return f

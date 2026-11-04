@@ -505,6 +505,13 @@ instead of leaving a stale duplicate. Protected restoration can wait until
 combat ends.
 
 ## EverFrames
+Shared unit/group-frame accessories use matching inner-edge anchors. Cast icons
+stay inside their borders, cast labels reserve the interruptibility slot, and
+pixel offsets and healing highlights reflow with UI scale changes. Health/detail
+text is clipped to its own surface; stacked PvP badges align to the first detail
+line rather than the center of the whole block. These corrections preserve saved
+frame positions and sizes.
+
 The default layout places player and target at the upper left/right of a V,
 with pet directly below player and target-of-target directly below target.
 Focus forms the lower central vertex, with focus-target below it. Party/raid

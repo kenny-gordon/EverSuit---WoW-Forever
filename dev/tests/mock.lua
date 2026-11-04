@@ -682,6 +682,7 @@ end
 function M:SetStatusBarColor(...) self.barColor = {...} end
 function M:SetReverseFill(value) self.reverseFill = value end
 function M:SetClipsChildren(value) self.clipsChildren = value end
+function M:SetDrawLayer(layer, sublevel) self.layer, self.sublevel = layer, sublevel end
 function M:SetStatusBarTexture(value) self.barTexture = self.barTexture or self:CreateTexture(); self.barTexture.texture = value end
 function M:GetStatusBarTexture() return self.barTexture end
 function M:SetMinMaxValues(minimum, maximum) self.minimum, self.maximum = minimum, maximum end

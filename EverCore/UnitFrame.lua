@@ -941,6 +941,7 @@ function UF.BuildTextOverlay(frame, health, cfg)
 
     local owner = EC.Appearance:GetOwner(frame)
     if owner == "EverFrames" or owner == "EverHeals" then
+        overlay:SetClipsChildren(true)
         frame.textContrast = overlay:CreateTexture(nil, "BACKGROUND")
         frame.contrastColors = {}
         frame.textContrast:SetColorTexture(0, 0, 0, 0)
@@ -976,7 +977,9 @@ function UF.ConfigureDetails(frame, cfg)
         end
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", EC.Px(1), 0)
-        row:SetSize(EC.Px(cfg.width - 2), EC.Px(height))
+        row:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", -EC.Px(1), 0)
+        row:SetHeight(EC.Px(height))
+        row:SetClipsChildren(true)
         local powerText, info = row.powerText, row.info
         EC.Media:SetNumberFont(powerText, fontSize, cfg.fontFlags or "")
         EC.Media:SetFont(info, fontSize, cfg.fontFlags or "")

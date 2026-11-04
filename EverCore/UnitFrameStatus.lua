@@ -123,7 +123,11 @@ function UF.ConfigureStatus(frame, cfg)
         local size = cfg.fontSize or cfg.nameFontSize or 12
         indicator:SetSize(size, size)
         indicator:ClearAllPoints()
-        indicator:SetPoint("LEFT", row, "LEFT", EC.Px(2), 0)
+        if frame.details.stackDetails then
+            indicator:SetPoint("TOPLEFT", row, "TOPLEFT", EC.Px(2), -EC.Px(1))
+        else
+            indicator:SetPoint("LEFT", row, "LEFT", EC.Px(2), 0)
+        end
         indicator.pvpIcon:SetAllPoints(indicator)
         indicator.prestigeBadge:SetAllPoints(indicator)
         if frame.details.stackDetails then

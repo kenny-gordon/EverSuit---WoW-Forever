@@ -35,17 +35,23 @@ function EH:BuildIndicators(f)
     layer.hover:Hide()
 
     layer.edges = {}
-    local size = EC.Px(2)
     for i = 1, 4 do
         local t = layer:CreateTexture(nil, "OVERLAY", nil, 7)
         layer.edges[i] = t
         t:Hide()
     end
     local e = layer.edges
-    e[1]:SetPoint("TOPLEFT"); e[1]:SetPoint("TOPRIGHT"); e[1]:SetHeight(size)
-    e[2]:SetPoint("BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT"); e[2]:SetHeight(size)
-    e[3]:SetPoint("TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT"); e[3]:SetWidth(size)
-    e[4]:SetPoint("TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT"); e[4]:SetWidth(size)
+    e[1]:SetPoint("TOPLEFT"); e[1]:SetPoint("TOPRIGHT")
+    e[2]:SetPoint("BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT")
+    e[3]:SetPoint("TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT")
+    e[4]:SetPoint("TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT")
+    self:LayoutIndicators(f)
+end
+
+function EH:LayoutIndicators(f)
+    local e, size = f.indicators.edges, EC.Px(2)
+    e[1]:SetHeight(size); e[2]:SetHeight(size)
+    e[3]:SetWidth(size); e[4]:SetWidth(size)
 end
 
 local function SetBorder(layer, color)

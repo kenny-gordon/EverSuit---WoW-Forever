@@ -1,0 +1,43 @@
+local EC, UF = EverCore, EverCore.UnitFrame
+local function check(value, message) __checks = __checks + 1; assert(value, message) end
+local function near(a, b, message) check(math.abs(a - b) < 0.00001, message) end
+local cases = {}
+if EverFrames then cases[#cases + 1] = {frame = EverFrames.frames.target, configure = function(f, cfg) EverFrames:ConfigureUnitFrame(f, cfg) end} end
+if EverHeals then cases[#cases + 1] = {frame = EverHeals.partyContainer.cells[1], configure = function(f, cfg) EverHeals:ConfigureCell(f, cfg) end} end
+local scale = UIParent:GetScale()
+for _, case in ipairs(cases) do
+    local f, original = case.frame, EC.DeepCopy(case.frame.cfg)
+    for _, s in ipairs({0.6, 1, 1.5}) do
+        UIParent:SetScale(s)
+        local cfg = EC.DeepCopy(original)
+        cfg.details.showPvP, cfg.details.showLeader, cfg.details.stackDetails, cfg.details.showPortrait = true, true, true, true
+        cfg.cast = {enabled = true, height = 14, showIcon = true, showTime = true, above = true}
+        case.configure(f, cfg)
+        local b, cast = EC.Px(1), f.castBar
+        check(f.textOverlay.clipsChildren and f.detailRow.clipsChildren, "text stays within its own surface")
+        near(f.detailRow:GetWidth(), f:GetWidth() - 2 * b, "detail row matches the main frame's inner edges")
+        near(cast:GetWidth(), f:GetWidth() - 2 * b, "cast bar matches the detail row")
+        near(cast.icon.points.LEFT.x, b, "cast icon leaves its one-pixel border")
+        near(cast.icon:GetWidth(), cast:GetHeight() - 2 * b, "cast icon fits inside both borders")
+        for _, edge in ipairs(cast.EverEdges) do check(edge.layer == "OVERLAY", "cast border stays above status-bar fill") end
+        check(cast.label.points.RIGHT.relative == cast.shield, "cast label respects the interruptibility slot")
+        check(f.pvpIndicator.points.TOPLEFT and not f.pvpIndicator.points.LEFT,
+            "stacked PvP badge aligns with the first detail line")
+        if f.indicators and f.indicators.edges then
+            near(f.indicators.edges[1]:GetHeight(), 2 * b, "healing highlight borders reflow at the current pixel scale")
+            near(f.indicators.edges[3]:GetWidth(), 2 * b, "healing vertical highlights match horizontal ones")
+        end
+        near(f.power and f.power.points.BOTTOMLEFT.x or f.healthBounds.points.TOPLEFT.x,
+            f.healthBounds.points.TOPLEFT.x, "power and health share the portrait inset")
+        cfg.cast.above = false
+        case.configure(f, cfg)
+        near(cast.points.TOPLEFT.y, -EC.Px(UF.DetailHeight(cfg) + 1), "bottom cast clears the detail block")
+        check(cast.points.TOPRIGHT.relative == f, "bottom cast keeps its right-edge anchor")
+        near(f.auras.points.TOPLEFT.y, -EC.Px(1 + UF.DetailHeight(cfg) + UF.PrivateAuraHeight(cfg) + EC.CastBar:GetHeight(cfg)),
+            "auras clear details, cast and private auras")
+    end
+    UIParent:SetScale(scale)
+    case.configure(f, original)
+end
+__fire("UI_SCALE_CHANGED")
+check(#__errors == 0, table.concat(__errors, "\n"))
