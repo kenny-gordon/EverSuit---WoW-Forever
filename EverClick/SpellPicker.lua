@@ -8,7 +8,7 @@ local function Number(value)
     return value
 end
 
-local function ReadSpells()
+function ECli:ReadKnownSpells()
     local spells, seen = {}, {}
     local modern = C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines
         and C_SpellBook.GetSpellBookSkillLineInfo and C_SpellBook.GetSpellBookItemInfo
@@ -164,7 +164,7 @@ function ECli:BuildSpellPicker(parent, width, onBind)
 
     function f:Render()
         local filtered, query = {}, self.search:GetText():lower()
-        local bindings = ECli.ClickCast:Entries()
+        local bindings = ECli.ClickCast:Entries(self.scope)
         for _, spell in ipairs(self.spells) do
             if spell.name:lower():find(query, 1, true) or tostring(spell.id):find(query, 1, true) then
                 filtered[#filtered + 1] = spell
@@ -199,7 +199,7 @@ function ECli:BuildSpellPicker(parent, width, onBind)
     end
 
     function f:RefreshSpells()
-        local ok, result = pcall(ReadSpells)
+        local ok, result = pcall(ECli.ReadKnownSpells, ECli)
         self.spells, self.error = ok and result or {}, not ok and tostring(result) or nil
         self:Render()
         if self.onChanged then self.onChanged() end

@@ -9,6 +9,8 @@ local BUTTONS = {
     { value = "middle", label = "Middle click" },
     { value = "button4", label = "Mouse 4" },
     { value = "button5", label = "Mouse 5" },
+    { value = "wheelup", label = "Wheel up" },
+    { value = "wheeldown", label = "Wheel down" },
 }
 
 local TYPES = {
@@ -18,6 +20,9 @@ local TYPES = {
     { value = "macrotext",  label = "Macro text" },
     { value = "target",     label = "Target unit" },
     { value = "togglemenu", label = "Unit menu" },
+    { value = "focus",      label = "Set focus" },
+    { value = "assist",     label = "Assist unit" },
+    { value = "none",       label = "Do nothing" },
 }
 
 local PLACEHOLDER = {
@@ -31,11 +36,30 @@ function ECli:BuildBindingEditor(parent, width)
     local UI = EC.UI
     local C, S = UI.colors, UI.Snap
     local gap = S(8)
-    local state = { shift = false, ctrl = false, alt = false, button = "left", atype = "spell" }
+    local initialScope = ECli:BindingProfile().classPresetApplied
+        and next(ECli.ClickCast:BindingTable("friendly")) and "friendly" or "general"
+    local state = { shift = false, ctrl = false, alt = false, button = "left", atype = "spell", scope = initialScope }
     local modifiers = {}
 
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(width, S(100))
+    local scope = UI.Cycle(f, 210, 24, {
+        { value = "general", label = "All units (fallback)" },
+        { value = "friendly", label = "Friendly units" },
+        { value = "hostile", label = "Hostile units" },
+        { value = "combat", label = "In combat" },
+        { value = "ooc", label = "Out of combat" },
+    }, function() return state.scope end, function(v)
+        state.scope, state.pending = v, nil
+        f.picker.scope = v
+        f:SelectionChanged()
+        f:Refresh()
+        if EC.Options then EC.Options:Relayout() end
+    end)
+    scope:SetPoint("TOPLEFT")
+    f.scope = scope
+    UI.Tooltip(scope, "When to use these bindings",
+        "Friendly/Hostile rules take priority over combat rules, which take priority over All units. Removing an override returns to the next matching rule.")
     local controls = CreateFrame("Frame", nil, f)
     controls:SetSize(width, S(88))
     controls:Hide()
@@ -56,7 +80,14 @@ function ECli:BuildBindingEditor(parent, width)
     end
     x = x + S(2)
 
-    local button = UI.Cycle(controls, 120, 24, BUTTONS,
+    local button = UI.Cycle(controls, 120, 24, function()
+        local choices = {}
+        for _, entry in ipairs(BUTTONS) do choices[#choices + 1] = entry end
+        if state.button:sub(1, 4) == "key-" then
+            choices[#choices + 1] = { value = state.button, label = state.button:sub(5):upper() }
+        end
+        return choices
+    end,
         function() return state.button end,
         function(v) state.button = v; f:SelectionChanged() end)
     button:SetPoint("TOPLEFT", controls, "TOPLEFT", x, 0)
@@ -79,10 +110,14 @@ function ECli:BuildBindingEditor(parent, width)
     local capture = UI.Button(controls, "Click here with your binding", 280, 24)
     capture:SetPoint("TOPLEFT", controls, "TOPLEFT", 0, rowY)
     capture:RegisterForClicks("AnyUp")
-    UI.Tooltip(capture, "Capture a click", "Hold Shift, Ctrl and/or Alt and click here with mouse buttons 1-5. This only selects the combination; it never casts or saves.")
+    UI.Tooltip(capture, "Capture a click or wheel",
+        "Hold Shift, Ctrl and/or Alt and click or scroll here. For a keyboard key, use Record key. Capture never casts or saves.")
     local cancel = UI.Button(controls, "Cancel edit", 100, 24)
     cancel:SetPoint("TOPRIGHT", controls, "TOPRIGHT", 0, rowY)
     cancel:Hide()
+    local record = UI.Button(controls, "Record key...", 120, 24)
+    record:SetPoint("LEFT", capture, "RIGHT", gap, 0)
+    f.record = record
 
     -- Value + Save
     rowY = rowY - S(24) - gap
@@ -140,7 +175,7 @@ function ECli:BuildBindingEditor(parent, width)
     end
 
     local function SaveSpell(spell, combo)
-        local ok, message = ECli.ClickCast:Bind(combo, "spell", spell.id)
+        local ok, message = ECli.ClickCast:Bind(combo, "spell", spell.id, nil, state.scope)
         state.pending = nil
         Feedback(ok and (spell.name .. " bound to " .. combo .. "."
             .. (InCombatLockdown() and " Applies after combat." or "")) or message, ok)
@@ -148,29 +183,33 @@ function ECli:BuildBindingEditor(parent, width)
     end
 
     f.picker = ECli:BuildSpellPicker(f, width, function(spell, mouseButton)
-        local combo = ECli.ClickCast:ComboFromClick(mouseButton)
+        local combo = state.spellCombo or ECli.ClickCast:ComboFromClick(mouseButton)
+        state.spellCombo = nil
         if not combo then Feedback("Use mouse buttons 1-5.", false); return end
-        local existing = ECli.ClickCast:Get(combo)
-        state.editing, state.pending = nil, nil
+        local existing = ECli.ClickCast:Get(combo, state.scope)
+        state.editing, state.editingScope, state.pending = nil, nil, nil
         value:SetText("")
         controls:Hide()
         if existing and not (existing.type == "spell" and existing.spell == spell.id) then
-            state.pending = {spell = spell, combo = combo, previous = EC.DeepCopy(existing), db = ECli.db}
+            state.pending = {spell = spell, combo = combo, previous = EC.DeepCopy(existing),
+                db = ECli.db, profile = ECli:BindingProfile(), scope = state.scope}
             Feedback("Replace " .. combo .. " (" .. ECli.ClickCast:Describe(existing) .. ") with " .. spell.name .. "?")
             Relayout()
         else
             SaveSpell(spell, combo)
         end
     end)
-    f.picker:SetPoint("TOPLEFT")
+    f.picker.scope = state.scope
+    f.picker:SetPoint("TOPLEFT", 0, -S(32))
     local replace = UI.Button(f, "Replace binding", 130, 24)
     local keep = UI.Button(f, "Keep existing", 120, 24)
     f.replace, f.keep = replace, keep
     replace.onClick = function()
         local pending = state.pending
         if not pending then return end
-        local current = ECli.ClickCast:Get(pending.combo)
-        local unchanged = pending.db == ECli.db and current ~= nil
+        local current = ECli.ClickCast:Get(pending.combo, pending.scope)
+        local unchanged = pending.db == ECli.db and pending.profile == ECli:BindingProfile()
+            and pending.scope == state.scope and current ~= nil
         for _, key in ipairs({"type", "spell", "item", "macro", "macrotext"}) do
             if not current or current[key] ~= pending.previous[key] then unchanged = false end
         end
@@ -192,7 +231,7 @@ function ECli:BuildBindingEditor(parent, width)
     custom.onClick = function()
         controls:SetShown(not controls:IsShown())
         state.pending = nil
-        if not controls:IsShown() then value:ClearFocus() end
+        if not controls:IsShown() then state.spellCombo = nil; value:ClearFocus() end
         Feedback(controls:IsShown() and "Choose a combination and action, then Add or Save." or "")
         Relayout()
     end
@@ -239,32 +278,75 @@ function ECli:BuildBindingEditor(parent, width)
         typeCycle:Refresh()
         f:UpdateValueBox()
         cancel:SetShown(state.editing ~= nil)
-        add.label:SetText(state.editing and "Save" or (ECli.db.bindings[Combo()] and "Replace" or "Add"))
+        local bindings = ECli.ClickCast:BindingTable(state.scope)
+        add.label:SetText(state.editing and "Save" or (bindings[Combo()] and "Replace" or "Add"))
     end
 
     function f:SelectionChanged()
         RefreshControls()
-        local existing = ECli.ClickCast:Get(Combo())
-        Feedback(existing and (Combo() .. " currently uses " .. ECli.ClickCast:Describe(existing) .. ". Saving replaces it.")
+        local _, suffix = ECli.ClickCast:ParseCombo(Combo())
+        state.spellCombo = controls:IsShown() and type(suffix) == "string" and Combo() or nil
+        local existing = ECli.ClickCast:Get(Combo(), state.scope)
+        Feedback((existing and (Combo() .. " currently uses " .. ECli.ClickCast:Describe(existing) .. ". Saving replaces it.")
             or ("Selected " .. Combo() .. "."))
+            .. (state.spellCombo and " Click a spell above to bind it, or enter/drop a custom action and Save." or ""))
     end
 
-    capture.onClick = function(_, mouseButton)
-        local combo = ECli.ClickCast:ComboFromClick(mouseButton)
+    local function SelectCombo(combo)
         if not combo then
-            Feedback("Use mouse buttons 1-5.", false)
+            Feedback("Use mouse buttons 1-5, the wheel or Record key.", false)
             return
         end
         local _, _, name = ECli.ClickCast:ParseCombo(combo)
         state.button = name
-        state.shift = IsShiftKeyDown()
-        state.ctrl = IsControlKeyDown()
-        state.alt = IsAltKeyDown()
+        local prefix = ECli.ClickCast:ParseCombo(combo)
+        state.shift = prefix:find("shift-", 1, true) ~= nil
+        state.ctrl = prefix:find("ctrl-", 1, true) ~= nil
+        state.alt = prefix:find("alt-", 1, true) ~= nil
         f:SelectionChanged()
     end
+    capture.onClick = function(_, mouseButton) SelectCombo(ECli.ClickCast:ComboFromClick(mouseButton)) end
+    capture:EnableMouseWheel(true)
+    capture:SetScript("OnMouseWheel", function(_, delta)
+        local prefix = (IsShiftKeyDown() and "shift-" or "") .. (IsControlKeyDown() and "ctrl-" or "")
+            .. (IsAltKeyDown() and "alt-" or "")
+        SelectCombo(prefix .. (delta > 0 and "wheelup" or "wheeldown"))
+    end)
+    UI.Tooltip(record, "Record a keyboard binding",
+        "Click, then press a key with optional modifiers. Escape cancels. Normal key bindings return when you leave a registered unit frame.")
+    local function StopRecording()
+        record:EnableKeyboard(false)
+        state.recording = nil
+        record.label:SetText("Record key...")
+    end
+    record:EnableKeyboard(false)
+    record.onClick = function()
+        if InCombatLockdown() then Feedback("Record keyboard bindings outside combat.", false); return end
+        if not ECli.ClickCast:HoverSupported() then
+            Feedback("Secure keyboard/wheel handlers are unavailable on this client.", false)
+            return
+        end
+        value:ClearFocus()
+        f.picker.search:ClearFocus()
+        state.recording = true
+        record:EnableKeyboard(true)
+        record:SetPropagateKeyboardInput(false)
+        record.label:SetText("Press a key...")
+        Feedback("Press your key and modifiers. Escape cancels; this never casts or saves.")
+    end
+    record:SetScript("OnKeyDown", function(_, key)
+        if not state.recording then return end
+        if key == "ESCAPE" then StopRecording(); Feedback("Key capture cancelled."); return end
+        local combo = ECli.ClickCast:ComboFromKey(key)
+        if not combo then Feedback("Choose a letter, number, function or navigation key; Escape cancels.", false); return end
+        StopRecording()
+        SelectCombo(combo)
+    end)
+    controls:HookScript("OnHide", StopRecording)
 
     cancel.onClick = function()
-        state.editing = nil
+        state.editing, state.editingScope, state.spellCombo = nil, nil, nil
+        StopRecording()
         value:SetText("")
         value:ClearFocus()
         RefreshControls()
@@ -272,11 +354,16 @@ function ECli:BuildBindingEditor(parent, width)
     end
 
     function f:Edit(entry)
+        StopRecording()
         controls:Show()
         state.pending = nil
         local prefix, _, name = ECli.ClickCast:ParseCombo(entry.combo)
         for _, mod in ipairs({"shift", "ctrl", "alt"}) do state[mod] = prefix:find(mod .. "-", 1, true) ~= nil end
         state.button, state.editing = name, entry.combo
+        state.scope, state.editingScope = entry.scope or state.scope, entry.scope or state.scope
+        state.editingProfile = ECli:BindingProfile()
+        f.picker.scope = state.scope
+        scope:Refresh()
         local action = entry.action
         state.atype = action.macrotext and "macrotext" or action.type
         value:SetText(tostring(action.spell or action.item or action.macro or action.macrotext or ""))
@@ -286,10 +373,16 @@ function ECli:BuildBindingEditor(parent, width)
     end
 
     local function Add()
-        local ok, msg = ECli.ClickCast:Bind(Combo(), state.atype, value:GetText(), state.editing)
+        StopRecording()
+        state.spellCombo = nil
+        if state.editing and state.editingProfile ~= ECli:BindingProfile() then
+            Feedback("The active specialization/profile changed. Choose the binding again before editing.", false)
+            return
+        end
+        local ok, msg = ECli.ClickCast:Bind(Combo(), state.atype, value:GetText(), state.editing, state.scope, state.editingScope)
         Feedback(msg, ok)
         if ok then
-            state.editing = nil
+            state.editing, state.editingScope = nil, nil
             value:SetText("")
             value:ClearFocus()
             RefreshControls()
@@ -362,7 +455,8 @@ function ECli:BuildBindingEditor(parent, width)
         row.edit:SetPoint("RIGHT", row.remove, "LEFT", -S(4), 0)
         UI.Tooltip(row.edit, function() return row.entry.combo end,
             function() return ECli.ClickCast:Describe(row.entry.action) end)
-        UI.Tooltip(row.remove, "Remove binding", "Removes the custom binding. Plain left/right click returns to Target unit / Unit menu.")
+        UI.Tooltip(row.remove, "Remove binding",
+            "Removes this custom binding and returns to the next matching rule. Resetting All units left/right restores Target unit / Unit menu.")
         row.default = UI.Text(row, "default", 12, C.muted)
         row.default:SetPoint("RIGHT", row, "RIGHT", -S(8), 0)
         row.desc = UI.Text(row, "")
@@ -374,9 +468,9 @@ function ECli:BuildBindingEditor(parent, width)
     end
 
     function f:Refresh()
-        local entries = ECli.ClickCast:Entries()
+        local entries = ECli.ClickCast:Entries(state.scope)
         self.picker:Render()
-        local top = -self.picker:GetHeight() - gap
+        local top = -S(32) - self.picker:GetHeight() - gap
         custom:ClearAllPoints()
         custom:SetPoint("TOPLEFT", f, "TOPLEFT", 0, top)
         custom.label:SetText(controls:IsShown() and "Hide custom action" or "Custom action...")
@@ -399,7 +493,10 @@ function ECli:BuildBindingEditor(parent, width)
         local pending = false
         for _, cell in ipairs(ECli.cells) do if cell.EverClickPending then pending = true; break end end
         listHeader:SetText(pending and "Saved bindings - applies after combat"
-            or (ECli.db.enabled == false and "Saved bindings - click-casting disabled" or "Active bindings"))
+            or (ECli.db.enabled == false and "Saved bindings - click-casting disabled"
+                or ECli.nativeConflict and "Saved bindings - paused for Blizzard click casting"
+                or "Active bindings"))
+        if ECli.specializationLabel then listHeader:SetText(listHeader:GetText() .. " - " .. ECli.specializationLabel) end
         RefreshControls()
         for i, e in ipairs(entries) do
             local row = GetRow(i)
@@ -416,11 +513,11 @@ function ECli:BuildBindingEditor(parent, width)
             end
             row.desc:SetText(description)
             row.edit.onClick = function() self:Edit(e) end
-            row.remove.label:SetText((e.combo == "left" or e.combo == "right") and "Reset" or "Remove")
+            row.remove.label:SetText(state.scope == "general" and (e.combo == "left" or e.combo == "right") and "Reset" or "Remove")
             row.remove:SetShown(not e.isDefault)
             row.default:SetShown(e.isDefault)
             row.remove.onClick = function()
-                if ECli.ClickCast:Clear(e.combo) then
+                if ECli.ClickCast:Clear(e.combo, e.scope) then
                     if state.editing == e.combo then
                         state.editing = nil
                         value:SetText("")
@@ -439,11 +536,19 @@ function ECli:BuildBindingEditor(parent, width)
     end
 
     f:RegisterEvent("PLAYER_REGEN_ENABLED")
-    f:SetScript("OnEvent", function() f:Refresh() end)
-    f:SetScript("OnShow", function() f:RegisterEvent("PLAYER_REGEN_ENABLED"); f:Refresh() end)
+    f:RegisterEvent("PLAYER_REGEN_DISABLED")
+    f:SetScript("OnEvent", function() StopRecording(); f:Refresh() end)
+    f:SetScript("OnShow", function()
+        f:RegisterEvent("PLAYER_REGEN_ENABLED")
+        f:RegisterEvent("PLAYER_REGEN_DISABLED")
+        f:Refresh()
+    end)
     f:SetScript("OnHide", function()
         f:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        f:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        StopRecording()
         state.pending = nil
+        state.spellCombo = nil
         value:ClearFocus()
     end)
     f.picker.onChanged = function() f:Refresh() end

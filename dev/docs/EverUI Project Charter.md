@@ -101,8 +101,8 @@ the features described here and in their current documentation.
 
 EverFrames owns all party and raid grids. EverClick attaches through EverCore's
 frame registry without taking layout ownership. Shared aura rendering belongs
-to EverCore. Schema 13 migrates legacy EverHeals grid settings to EverFrames and
-bindings to EverClick; remove the retired EverHeals directory during upgrade.
+to EverCore. The collection starts from a clean schema-1 baseline without importing
+legacy profiles or bindings; remove the retired EverHeals directory during upgrade.
 
 **Licensing rule:** modules are written from scratch to the visual contract. Existing addons are architectural references only, and no code is copied without checking the license and meeting its attribution requirements.
 

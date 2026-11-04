@@ -307,7 +307,7 @@ do
     local savedDB, ready, profile, charKey, prior = EverUIDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions
     local ace, aceCharKey, pendingReload = DB.ace, DB.aceCharKey, DB.pendingReload
     DB.ready = nil
-    EverUIDB = { schema = 6, profileKeys = { ["Alt-Realm"] = "Default" },
+    EverUIDB = { baseline = DB.baseline, schema = DB.schema, profileKeys = { ["Alt-Realm"] = "Default" },
         profiles = { Default = { EverBars = { scale = 0.9 } }, Raid = { EverBars = { scale = 1.2 } } } }
     DB:Init()
     local key = DB.charKey

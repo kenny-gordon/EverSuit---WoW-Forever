@@ -20,11 +20,11 @@ These versions do not require AceEvent, AceTimer, AceAddon, or AceHook.
 
 ## Database compatibility
 
-EverUIDB schema 8 uses `profiles`, `profileKeys`, `global`, and the persistence
-probe. Versions 0–7 of this database run the existing versioned layout migrations
-before the AceDB adapter is initialized. Module tables remain directly inside
-their profile/global scope, not AceDB namespaces; `GetModuleDB` retains the
-legacy module-name aliases and default merging.
+EverUIDB uses baseline `EverUI`, schema 1, with `profiles`, `profileKeys`,
+`global`, and the persistence probe. Pre-baseline development data resets before
+AceDB is initialized; no versioned migration chain or backup tables are retained.
+Module tables remain directly inside their profile/global scope, not AceDB
+namespaces; `GetModuleDB` merges module defaults.
 
 AceDB's `Name - Realm` character keys are added without deleting the former
 `Name-Realm` keys. Current-character assignments update both; character counts

@@ -8,11 +8,10 @@ layer. The two communicate through `EverCore.ClickFrames`, never through another
 module's global or geometry. EverClick has no frame-provider capability or move
 mode. New secure unit registrations and unregisters have explicit callbacks.
 
-Schema 13 preserves legacy profiles, migrates formerly active group settings to
-EverFrames and bindings to EverClick, and backs up shadowed frame settings.
-Disabled legacy group modules do not overwrite existing frame layouts. Existing
-destination click bindings win conflicts. Consolidating frames also consolidates
-their appearance policy; existing EverFrames appearance takes precedence.
+The collection now starts at baseline `EverUI`, schema 1. Earlier development
+profiles, globals, assignments and bindings reset completely; there is no legacy
+migration chain or stored backup. New baseline profiles persist normally.
+EverFrames owns frame appearance and EverClick owns editor appearance.
 
 The previously pending spell picker, item/macro drag-and-drop editor and native
 bag-bar positioning work are retained. Updated suite and standalone packages
@@ -33,7 +32,8 @@ Full automated validation after consolidation passed: **143 scenarios and
 423,613 checks**, with **111 Lua files parsed as Lua 5.1** and ten module
 boundaries validated. Coverage includes independent installs, both load orders,
 late native registration, exact attribute restoration, combat queues, group
-highlight refresh, spell selection and schema 13 migration across profiles.
+highlight refresh and spell selection. These totals predate the clean-baseline
+reset; current reset/persistence coverage replaces the migration scenarios.
 
 ## Current parity and polish review (5 November 2026)
 

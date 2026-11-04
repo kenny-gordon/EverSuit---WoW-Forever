@@ -3,7 +3,9 @@ local ADDON, ECli = ...
 local EC = _G.EverCore
 _G.EverClick = ECli
 
-local defaults = { enabled = true, bindings = {} }
+local defaults = ECli.ClickCast:NewBindingProfile()
+defaults.enabled, defaults.disabledFrames = true, {}
+defaults.useSpecializationBindings, defaults.specializations = false, {}
 ECli.defaults = defaults
 
 local function Eligible(frame)
@@ -14,17 +16,14 @@ local function Eligible(frame)
 end
 
 local function Registered(frame)
-    if not Eligible(frame) or ECli.frames[frame] then return end
-    ECli.frames[frame] = true
-    ECli.cells[#ECli.cells + 1] = frame
-    if ECli.ready and not ECli.discovering then ECli.ClickCast:ApplyAll() end
+    ECli:RegisterFrame(frame, "core")
 end
 
 EC.RegisterCallback(ECli, "EverCore_ClickFrameRegistered", function(_, frame)
     Registered(frame)
 end)
 EC.RegisterCallback(ECli, "EverCore_ClickFrameUnregistered", function(_, frame)
-    ECli.ClickCast:Restore(frame)
+    ECli:UnregisterFrame(frame, "core")
 end)
 EC.RegisterCallback(ECli, "EverCore_ModulePaused", function(_, name)
     if name == ADDON then ECli.ClickCast:ApplyAll() end
@@ -46,6 +45,9 @@ local function NativeHook(frame)
     if type(name) ~= "string" then return end
     if name == "PlayerFrame" or name == "TargetFrame" or name == "FocusFrame"
         or name == "PetFrame" or name:match("^PartyMemberFrame%d+$")
+        or name == "TargetFrameToT" or name == "FocusFrameToT"
+        or name:match("^Boss%d+TargetFrame$") or name:match("^ArenaEnemyFrame%d+$")
+        or name:match("^PartyMemberFrame%d+PetFrame$") or name:match("^ArenaEnemyFrame%d+PetFrame$")
         or name:match("^PartyFrameMemberFrame%d+$")
         or name:match("^CompactRaidFrame%d+$")
         or name:match("^CompactRaidGroup%d+Member%d+$")
@@ -57,15 +59,16 @@ local function NativeHook(frame)
     end
 end
 
--- Only Blizzard's known frame globals and exposed party/raid collections are
--- discovered. Other addons explicitly opt in through EC.ClickFrames:Register.
+-- Discover Blizzard's supported unit buttons; standard addon registrations are
+-- consumed separately, without scanning arbitrary protected frames.
 function ECli:DiscoverFrames()
     if not self.ready then return false end
     if InCombatLockdown() then
         return EC:ApplyWhenSafe("EverClick:discovery", function() self:DiscoverFrames() end)
     end
     self.discovering = true
-    for _, name in ipairs({ "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame" }) do
+    for _, name in ipairs({ "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame",
+        "TargetFrameToT", "FocusFrameToT", "TargetFrameToTTarget", "FocusFrameToTTarget" }) do
         Native(_G[name])
     end
     local party = _G.PartyFrame
@@ -80,10 +83,16 @@ function ECli:DiscoverFrames()
     end
     for i = 1, 5 do
         Native(_G["PartyMemberFrame" .. i])
+        Native(_G["PartyMemberFrame" .. i .. "PetFrame"])
         Native(_G["PartyFrameMemberFrame" .. i])
         Native(_G["CompactPartyFrameMember" .. i])
     end
     for i = 1, 80 do Native(_G["CompactRaidFrame" .. i]) end
+    for i = 1, 5 do
+        Native(_G["Boss" .. i .. "TargetFrame"])
+        Native(_G["ArenaEnemyFrame" .. i])
+        Native(_G["ArenaEnemyFrame" .. i .. "PetFrame"])
+    end
     for group = 1, 8 do
         local root = _G["CompactRaidGroup" .. group]
         for member = 1, 5 do
@@ -101,11 +110,22 @@ function ECli:DiscoverFrames()
             hooks[name] = true
         end
     end
+    if _G.C_ClickBindings and hooksecurefunc then
+        for _, name in ipairs({ "SetProfileByInfo", "ResetCurrentProfile" }) do
+            if not hooks[name] and type(C_ClickBindings[name]) == "function" then
+                hooksecurefunc(C_ClickBindings, name, function() ECli:ApplySettings() end)
+                hooks[name] = true
+            end
+        end
+    end
+    self:SyncStandardFrames()
     self.discovering = nil
     return self.ClickCast:ApplyAll()
 end
 
 function ECli:ApplySettings()
+    self:UpdateSpecialization()
+    self:ApplyClassPreset()
     return self.ClickCast:ApplyAll()
 end
 
@@ -119,7 +139,9 @@ end
 
 local function Setup()
     ECli.db = EC:GetModuleDB(ADDON, defaults)
+    ECli:UpdateSpecialization()
     ECli.ClickCast:Normalize()
+    ECli:ApplyClassPreset()
     ECli.discovering = true
     EC.ClickFrames:Each(Registered)
     ECli.discovering = nil
@@ -133,13 +155,28 @@ for _, event in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD", "ADDON_
     end)
 end
 
+for _, event in ipairs({ "PLAYER_SPECIALIZATION_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE" }) do
+    EC:On(event, function()
+        if ECli.ready then
+            local changed = ECli:UpdateSpecialization()
+            ECli:ApplyClassPreset()
+            if changed then ECli.ClickCast:ApplyAll() end
+        end
+    end)
+end
+
+EC:On("SPELLS_CHANGED", function()
+    if ECli.ready then ECli:ApplyClassPreset() end
+end)
+
 local function CmdBind(rest)
     local combo, atype, value = rest:match("^(%S+)%s+(%S+)%s*(.*)$")
     if not combo then
-        EC:PrintAs(ADDON, "Usage: /eclick bind <combo> <target|togglemenu|spell|item|macro|macrotext> [value]")
+        EC:PrintAs(ADDON, "Usage: /eclick bind [friendly:|hostile:|combat:|ooc:]<combo> <target|togglemenu|focus|assist|none|spell|item|macro|macrotext> [value]")
         return
     end
-    local _, message = ECli.ClickCast:Bind(combo, atype, value)
+    local scope, scoped = combo:match("^(%a+):(.+)$")
+    local _, message = ECli.ClickCast:Bind(scoped or combo, atype, value, nil, scope)
     EC:PrintAs(ADDON, message)
 end
 
@@ -148,7 +185,8 @@ local function CmdUnbind(combo)
         EC:PrintAs(ADDON, "Usage: /eclick unbind <combo>")
         return
     end
-    EC:PrintAs(ADDON, ECli.ClickCast:Clear(combo) and ("Cleared " .. combo .. ".")
+    local scope, scoped = combo:match("^(%a+):(.+)$")
+    EC:PrintAs(ADDON, ECli.ClickCast:Clear(scoped or combo, scope) and ("Cleared " .. combo .. ".")
         or ("No custom binding on " .. combo .. "."))
 end
 
@@ -162,7 +200,7 @@ EC:RegisterModule(ADDON, {
     secure = true,
     setup = Setup,
     conflicts = { "Clique", "ClickCast", "ClickCasting", "Clicked", "VuhDo", "HealBot", "Cell" },
-    desc = "Click-casting on registered unit frames, including Blizzard unit frames.",
+    desc = "Mouse, keyboard and wheel click-casting on Blizzard and registered addon unit frames.",
     isReady = function() return ECli.ready end,
     db = function() return ECli.db end,
     commands = {
@@ -177,15 +215,41 @@ EC:RegisterModule(ADDON, {
         { type = "toggle", key = "enabled", label = "Enable click-casting",
             desc = "Turning this off restores the original unit-button attributes after combat.",
             apply = function() ECli:ApplySettings() end },
+        { type = "toggle", key = "useSpecializationBindings", label = "Separate bindings per specialization",
+            desc = "Automatically selects this specialization's bindings. New empty sets get learned class healing presets; Target / Unit menu stay unchanged. Turning this off returns to your unchanged shared bindings.",
+            apply = function() ECli:ApplySettings() end },
+        { type = "text", text = "New empty healing-class bindings get learned-spell starter presets automatically. "
+            .. "Shift-left: quick heal; Ctrl-left: direct heal; Shift-right: HoT/support; Ctrl-right: cleanse; "
+            .. "Middle: shield/cooldown; Alt-left: class heal; Alt-right: resurrection when available. "
+            .. "Only learned spells are added. Target and Unit menu stay on plain left/right. "
+            .. "Review Friendly units and Out of combat in the editor. Add missing class heals fills only unused slots; it never replaces your actions." },
+        { type = "buttons", buttons = {
+            { label = "Add missing class heals", desc = "Add learned class starter heals to free slots in the active shared/specialization set. Existing actions are never replaced.",
+                func = function()
+                    local _, message = ECli:ApplyClassPreset(true)
+                    EC:PrintAs(ADDON, message)
+                end },
+        } },
         { type = "text", text = "Find a spell, then click it with the mouse button and modifiers you want. "
             .. "Confirm Replace to replace an existing binding, or use Custom action for items and macros. "
             .. "Bindings use the active profile and apply after combat on registered unit frames. "
-            .. "Blizzard player, target, focus, pet, party and compact raid buttons are discovered automatically. "
-            .. "Other addons must opt in through EverCore's click-frame registry. "
+            .. "Choose All units, Friendly, Hostile, In combat or Out of combat. Reaction rules override combat rules, which override All units. "
+            .. "Use Custom action to record a keyboard key or mouse wheel. Keys only override normal bindings while hovering a registered frame. "
+            .. "Blizzard unit buttons and addons using ClickCastFrames are discovered automatically. "
+            .. "Clear Cell's click bindings and automatic targeting before allowing it alongside EverClick in Compatibility. "
+            .. "Blizzard custom click bindings pause EverClick until spells/macros are cleared and default left Target / right Unit menu are restored; native settings are never overwritten. "
             .. "Click timing and accepted mouse buttons remain those registered by the frame owner; "
             .. "EverClick does not force mouse-up casting or enable mouse buttons the frame does not accept." },
         { type = "custom", label = "Click-casting bindings", build = function(parent, width)
             return ECli:BuildBindingEditor(parent, width)
+        end },
+        { type = "header", label = "Unit-frame integration" },
+        { type = "text", text = "Refresh to inspect registered unit buttons. Click a named frame to exclude it or enable it again. "
+            .. "Standard ClickCastFrames registrations are checked every second; unregistered frames are never guessed. "
+            .. "Published ElvUI/oUF, Grid2 and Cell frame collections are supported where available. "
+            .. "A custom addon can also call EverClick:RegisterFrame(frame) / :UnregisterFrame(frame)." },
+        { type = "custom", label = "Registered unit frames", build = function(parent, width)
+            return ECli:BuildFrameManager(parent, width)
         end },
     },
 })

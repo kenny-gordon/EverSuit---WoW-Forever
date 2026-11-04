@@ -153,47 +153,8 @@ const masqueSetup = `
       return {AddButton = function(_, button) __masque.buttons[#__masque.buttons + 1] = button end}
   end
 `;
-const splitMigrationSetup = `
-  local function copy(value)
-      if type(value) ~= "table" then return value end
-      local result = {}
-      for key, child in pairs(value) do result[key] = copy(child) end
-      return result
-  end
-  local function legacy()
-      return {enabled = true, hideBlizzard = false, appearance = {palette = "slate"},
-          bindings = {left = {type = "spell", spell = "Legacy heal"},
-              ["shift-left"] = {type = "spell", spell = "Legacy shift heal"}},
-          partyGrid = {width = 151, height = 43, x = -127, y = 31, showSolo = true,
-              orientation = "horizontal", growth = "up", perColumn = 3,
-              details = {healthFormat = "missing"}},
-          grid = {width = 109, height = 41, x = -129, y = 32,
-              orientation = "vertical", growth = "down", perColumn = 8,
-              details = {healthFormat = "current"}}}
-  end
-  local function destination()
-      return {hideBlizzard = true, frames = {player = {width = 333}},
-          appearance = {palette = "midnight"},
-          party = {width = 190, x = -200, details = {showPortrait = true}},
-          raid = {width = 120, x = -220, details = {showPortrait = false}}}
-  end
-  local profiles = {
-      Default = {EverHeals = legacy(), EverFrames = destination(),
-          EverClick = {enabled = false, appearance = {palette = "charcoal"},
-              bindings = {left = {type = "spell", spell = "Destination heal"}}}},
-      Inactive = {EverHeals = legacy()},
-      DisabledLegacy = {EverHeals = legacy(), EverFrames = destination()},
-      DisabledFrames = {EverHeals = legacy(), EverFrames = {enabled = false}},
-      SparseLegacy = {EverHeals = legacy(), EverFrames = destination()},
-      NoLegacy = {EverFrames = destination()},
-  }
-  profiles.DisabledLegacy.EverHeals.enabled = false
-  profiles.SparseLegacy.EverHeals.partyGrid, profiles.SparseLegacy.EverHeals.grid = nil, nil
-  __splitProfiles = copy(profiles)
-  EverUIDB = {schema = 12, profiles = profiles}
-`;
 const scenarios = [
-  { name: 'Split migration all profiles', addons: ['EverCore'], only: ['split-migration.lua'], setup: splitMigrationSetup },
+  { name: 'Clean saved-data baseline', addons: ['EverCore'], only: ['database-baseline.lua'] },
   { name: 'Split registry core only', addons: ['EverCore'], only: ['frame-click-split.lua'] },
   { name: 'Split frames standalone', addons: ['EverCore', 'EverFrames'], only: ['frame-click-split.lua'] },
   { name: 'Split frames before click', addons: ['EverCore', 'EverFrames', 'EverClick'], only: ['frame-click-split.lua'],
@@ -231,50 +192,15 @@ const scenarios = [
   { name: 'Global layout and alignment aids', addons, ui: true, only: ['global-layout.lua'] },
   { name: 'EverFrames player auras', addons, ui: true, only: ['player-auras.lua'] },
   { name: 'Screenshot layout defaults', addons, ui: true, only: ['default-layout.lua'], setup: 'EverUIDB = nil' },
-  { name: 'Raised V layout migration', addons, ui: true, only: ['default-layout.lua'], setup: `
-      local function profile()
-          local frames = {}
-          for unit, pos in pairs({
-              player = {-260, 385}, target = {260, 385}, pet = {-260, 330},
-              targettarget = {260, 330}, focus = {0, 285}, focustarget = {0, 232},
-          }) do
-              frames[unit] = {point = "BOTTOM", relPoint = "BOTTOM", x = pos[1], y = pos[2]}
-          end
-          return {EverFrames = {frames = frames,
-              castbar = {point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 440}}}
-      end
-      local inactive, custom = profile(), profile()
-      inactive.EverFrames.frames.player.width = 333
-      custom.EverFrames.frames.player.x = -300
-      custom.EverFrames.frames.target.y = 400
-      custom.EverFrames.frames.focus.point = "CENTER"
-      custom.EverFrames.frames.pet.relPoint = "TOP"
-      custom.EverFrames.castbar.y = 460
-      EverUIDB = {schema = 10, profiles = {Default = profile(), Inactive = inactive, Custom = custom}}
-      __raisedLayout = true
-    ` },
-  { name: 'Screenshot layout migration', addons, ui: true, only: ['default-layout.lua'], setup: `
-      local function profile()
-          return {
-              EverPanel = {position = "TOP", fontSize = 13},
-              EverMaps = {managePosition = false, hideDiel = false,
-                  position = {point = "CENTER", x = 10, y = 20}},
-              EverBags = {point = "CENTER", x = 10, y = 20, perRow = 8},
-              EverFrames = {
-                  frames = {player = {point = "CENTER", x = 10, y = 20, width = 333}},
-                  boss = {point = "CENTER", x = 10, y = 20},
-                  playerAuras = {buffs = {docked = false, point = "CENTER", x = 10, y = 20}},
-              },
-              EverHeals = {grid = {point = "CENTER", x = 10, y = 20, fontSize = 12}},
-              EverChat = {dock = false, padding = 6, layout = {point = "CENTER", x = 10, y = 20}},
-              EverMeter = {point = "CENTER", x = 10, y = 20, mode = "healing"},
-              EverBars = {cleanLayout = false, bottomOffset = 100, buttonSize = 34,
-                  position = {point = "CENTER", x = 10, y = 20}},
-              custom = {kept = true},
-          }
-      end
-      EverUIDB = {schema = 8, profiles = {Default = profile(), Inactive = profile()}}
-      __layoutMigrated = true
+  { name: 'Pre-baseline saved settings reset', addons, ui: true, only: ['default-layout.lua'], setup: `
+      EverUIDB = {schema = 13, profileKeys = {["Player - TestRealm"] = "Development"},
+          global = {old = true}, probe = {sessions = 99}, profiles = {
+              Development = {EverHeals = {bindings = {left = {type = "spell", spell = "Old heal"}}},
+                  EverClick = {enabled = false}, EverPanel = {position = "TOP"},
+                  EverFrames = {enabled = false, legacyGroupBackup = {raid = {width = 999}}}},
+              Inactive = {EverFrames = {frames = {player = {x = 999}}}},
+          }}
+      __preBaselineDatabase = EverUIDB
     ` },
   { name: 'Missing player aura container API', addons: ['EverCore', 'EverFrames'], only: ['suite.lua'],
     setup: 'C_AuraContainerUtil = nil' },
@@ -283,6 +209,34 @@ const scenarios = [
   { name: 'Click-casting full suite', addons, ui: true, only: ['click-casting.lua'] },
   { name: 'Click-casting spell picker standalone', addons: ['EverCore', 'EverClick'], ui: true, only: ['click-casting-spells.lua'] },
   { name: 'Click-casting spell picker full suite', addons, ui: true, only: ['click-casting-spells.lua'] },
+  { name: 'Click-casting advanced standalone', addons: ['EverCore', 'EverClick'], ui: true,
+    only: ['click-advanced.lua'], setup: fs.readFileSync(path.join(__dirname, 'click-secure-mock.lua'), 'utf8') },
+  { name: 'Click-casting advanced full suite', addons, ui: true,
+    only: ['click-advanced.lua'], setup: fs.readFileSync(path.join(__dirname, 'click-secure-mock.lua'), 'utf8') },
+  { name: 'Click-casting saved specialization', addons: ['EverCore', 'EverClick'], ui: true,
+    only: ['click-advanced.lua'], setup: fs.readFileSync(path.join(__dirname, 'click-secure-mock.lua'), 'utf8') + `
+      __savedSpecFixture = true
+      function GetSpecialization() return 1 end
+      function GetSpecializationInfo() return 101, "Saved spec" end
+      EverUIDB = {baseline = "EverUI", schema = 1, profiles = {Default = {EverClick = {
+          useSpecializationBindings = true,
+          bindings = {["ctrl-left"] = {type = "spell", spell = "Saved shared heal"}},
+          specializations = {["spec:101"] = {
+              bindings = {["ctrl-left"] = {type = "spell", spell = "Saved specialization heal"}},
+              bindingSets = {friendly = {["ctrl-left"] = {type = "spell", spell = "Saved reaction heal"}},
+                  hostile = {}, combat = {}, ooc = {}},
+          }},
+      }}}}
+    ` },
+  ...['PRIEST', 'DRUID', 'PALADIN', 'SHAMAN', 'MONK', 'EVOKER'].map(className => ({
+    name: `Click-casting class preset ${className}`, addons: ['EverCore', 'EverClick'], ui: true,
+    only: ['click-presets.lua'], setup: fs.readFileSync(path.join(__dirname, 'click-secure-mock.lua'), 'utf8') +
+      `\n__presetClass = "${className}"\n` +
+      fs.readFileSync(path.join(__dirname, 'click-presets-setup.lua'), 'utf8'),
+  })),
+  { name: 'Click-casting class preset full suite', addons, ui: true,
+    only: ['click-presets.lua'], setup: fs.readFileSync(path.join(__dirname, 'click-secure-mock.lua'), 'utf8') + '\n' +
+      fs.readFileSync(path.join(__dirname, 'click-presets-setup.lua'), 'utf8') },
   { name: 'Raid sizes full suite', addons, ui: true, only: ['raid-sizes.lua'] },
   { name: 'Raid sizes standalone frames', addons: ['EverCore', 'EverFrames'], ui: true, only: ['raid-sizes.lua'] },
   { name: 'EverPanel functionality regressions', addons: ['EverCore', 'EverPanel'], ui: true,
@@ -298,7 +252,7 @@ const scenarios = [
   { name: 'EverPanel full-suite regressions', addons, ui: true,
     only: ['interop.lua', 'panel.lua'] },
   { name: 'EverPanel disabled login', addons: ['EverCore', 'EverPanel'], ui: true, only: ['panel.lua'],
-    setup: `_G[__tocMeta.EverCore.SavedVariables] = {schema = 2, profiles = {Default = {EverPanel = {enabled = false, gold = false}}}}
+    setup: `_G[__tocMeta.EverCore.SavedVariables] = {baseline = "EverUI", schema = 1, profiles = {Default = {EverPanel = {enabled = false, gold = false}}}}
       __panelDisabledLogin = true` },
   { name: 'EverPanel loaded after login', addons: ['EverCore', 'EverPanel'], ui: true,
     only: ['interop.lua', 'panel.lua'], loginBefore: 'EverPanel' },
@@ -310,7 +264,7 @@ const scenarios = [
     only: ['database-first-run.lua'], setup: 'EverUIDB = nil' },
   { name: 'Future schema safe startup', addons, only: ['database-startup.lua'], setup: `
       EverUIDB = {
-          schema = 99, profileKeys = {["Player-TestRealm"] = "Future"},
+          baseline = "EverUI", schema = 99, profileKeys = {["Player-TestRealm"] = "Future"},
           profiles = {Future = {custom = {anchor = 123}}},
           global = {sentinel = 42, EverCoreMenu = {style = "blizzard", advanced = true}},
           probe = {sessions = 91},
@@ -353,7 +307,7 @@ const scenarios = [
       __mixedTarget = true
     ` },
   { name: 'Optional solo healing frame', addons, setup: `
-      EverUIDB = {schema = 13, profiles = {Default = {EverFrames = {party = {showSolo = true}}}}}
+      EverUIDB = {baseline = "EverUI", schema = 1, profiles = {Default = {EverFrames = {party = {showSolo = true}}}}}
     ` },
   { name: 'Native Edit Mode events', addons, setup: '__createEditMode(true)' },
   { name: 'Native Edit Mode frame fallback', addons, setup: '__createEditMode(false, true)' },
@@ -370,26 +324,6 @@ const scenarios = [
   { name: 'Scale standalone bags', addons: ['EverCore', 'EverBags'], ui: true, only: ['scale-controls.lua'] },
   { name: 'Scale standalone plates', addons: ['EverCore', 'EverPlates'], ui: true, only: ['scale-controls.lua'] },
   { name: 'Density presets and clearance', addons, ui: true, only: ['density.lua'] },
-  { name: 'Readable stock sizing migration', addons, ui: true, only: ['density.lua'], setup: `
-      local function profile()
-          return {
-              EverHeals = {grid = {width = 80, height = 34, fontSize = 10, auras = {iconSize = 10}},
-                  partyGrid = {width = 120, height = 36, fontSize = 10, auras = {iconSize = 10}}},
-              EverFrames = {raid = {width = 96, height = 38, fontSize = 10, auras = {iconSize = 12}},
-                  party = {width = 170, height = 40, fontSize = 11, auras = {iconSize = 12}},
-                  castbar = {fontSize = 0}, playerAuras = {perRow = 7}},
-              EverBars = {buttonSize = 32, hotkeyFontSize = 10, countFontSize = 11},
-              EverPanel = {fontSize = 11}, EverMeter = {fontSize = 11, barHeight = 18},
-          }
-      end
-      local custom = profile()
-      custom.EverHeals.grid.width, custom.EverHeals.grid.fontSize = 111, 13
-      custom.EverHeals.grid.x, custom.EverHeals.grid.y = -71, 29
-      custom.EverBars.buttonSize, custom.EverMeter.barHeight = 34, 24
-      custom.EverFrames.playerAuras.perRow, custom.EverFrames.castbar.fontSize = 9, 15
-      EverUIDB = {schema = 11, profiles = {Default = profile(), Inactive = profile(), Custom = custom}}
-      __readableMigration = true
-    ` },
   { name: 'Density standalone frames', addons: ['EverCore', 'EverFrames'], ui: true, only: ['density.lua'] },
   { name: 'Unit-frame text contrast', addons, ui: true, only: ['text-contrast.lua'] },
   { name: 'Unit-frame Blizzard parity', addons, ui: true, only: ['unit-frame-parity.lua'] },
@@ -401,20 +335,20 @@ const scenarios = [
     only: ['nameplates.lua', 'nameplate-parity.lua'] },
   { name: 'Nameplate saved aura preference', addons: ['EverCore', 'EverPlates'], ui: true,
     only: ['nameplates.lua', 'nameplate-parity.lua'], setup: `
-      EverUIDB = {schema = 12, profiles = {Default = {EverPlates = {nativeAuras = false}}}}
+      EverUIDB = {baseline = "EverUI", schema = 1, profiles = {Default = {EverPlates = {nativeAuras = false}}}}
       __savedPlateAuras = true
     ` },
   { name: 'Unit role and state icons', addons, ui: true, only: ['unit-role-icons.lua'] },
   { name: 'Unit role icons standalone frames', addons: ['EverCore', 'EverFrames'], ui: true,
     only: ['unit-role-icons.lua'] },
   { name: 'Player indicators enabled after login', addons, ui: true, only: ['unit-role-icons.lua'], setup: `
-      EverUIDB = {schema = 10, profiles = {Default = {EverFrames = {
+      EverUIDB = {baseline = "EverUI", schema = 1, profiles = {Default = {EverFrames = {
           frames = {player = {display = "native"}},
       }}}}
       __playerInitiallyNative = true
     ` },
   { name: 'Unit role icons saved options', addons, ui: true, only: ['unit-role-icons.lua'], setup: `
-      EverUIDB = {schema = 13, profiles = {Default = {EverFrames = {
+      EverUIDB = {baseline = "EverUI", schema = 1, profiles = {Default = {EverFrames = {
           party = {details = {showRoleIcon = false}}, raid = {details = {}},
       }}}}
       __savedRoleOption = true
@@ -423,7 +357,7 @@ const scenarios = [
   { name: 'Readable standalone frames', addons: ['EverCore', 'EverFrames'], ui: true,
     only: ['unit-frame-layout.lua'] },
   { name: 'Readable layout saved preferences', addons, ui: true, only: ['unit-frame-layout.lua'], setup: `
-      EverUIDB = {schema = 13, profiles = {Default = {EverFrames = {
+      EverUIDB = {baseline = "EverUI", schema = 1, profiles = {Default = {EverFrames = {
           party = {details = {autoStackText = false, stackText = false}},
           raid = {details = {autoStackText = false, stackText = true}},
       }}}}
@@ -433,7 +367,7 @@ const scenarios = [
   { name: 'Portraits standalone frames', addons: ['EverCore', 'EverFrames'], ui: true,
     only: ['unit-frame-portraits.lua'] },
   { name: 'Portraits saved profile', addons, ui: true, only: ['unit-frame-portraits.lua'], setup: `
-      EverUIDB = {schema = 13, profiles = {Default = {
+      EverUIDB = {baseline = "EverUI", schema = 1, profiles = {Default = {
           EverFrames = {frames = {player = {width = 240, details = {showPortrait = true, healthFormat = "currentPercent"}}},
               party = {details = {showPortrait = true}}, raid = {details = {showPortrait = false}}},
       }}}
@@ -441,7 +375,7 @@ const scenarios = [
     ` },
   { name: 'Portrait API unavailable', addons: ['EverCore', 'EverFrames'], ui: true,
     only: ['unit-frame-portraits.lua'], setup: `
-      EverUIDB = {schema = 10, profiles = {Default = {EverFrames = {
+      EverUIDB = {baseline = "EverUI", schema = 1, profiles = {Default = {EverFrames = {
           frames = {player = {details = {showPortrait = true}}},
       }}}}
       SetPortraitTexture, __noPortraitAPI = nil, true
@@ -469,7 +403,7 @@ const scenarios = [
   { name: 'Minimap clock saved setting migration', addons: ['EverCore', 'EverMaps'], ui: true,
     only: ['minimap-addons.lua'], setup: `
       __clockMigrated = true
-      EverUIDB = {schema = 2, profiles = {Default = {EverMaps = {hideClock = true}}}}
+      EverUIDB = {baseline = "EverUI", schema = 1, profiles = {Default = {EverMaps = {hideClock = true}}}}
     ` },
   { name: 'EverTips refresh regressions', addons: ['EverCore', 'EverTips'], only: ['tooltips.lua'] },
   { name: 'EverChat functionality regressions', addons: ['EverCore', 'EverChat'], ui: true, only: ['chat.lua'] },
@@ -493,7 +427,7 @@ const scenarios = [
   ...['EverBars', 'EverMeter', 'EverMaps', 'EverChat'].map(addon => ({ name: addon + ' styled standalone', addons: ['EverCore', addon], ui: true })),
   { name: 'EverBars native layout opt-out', addons: ['EverCore', 'EverBars'], ui: true, setup: `
       __barsOptOut = true
-      EverUIDB = {schema = 9, profiles = {Default = {EverBars = {
+      EverUIDB = {baseline = "EverUI", schema = 1, profiles = {Default = {EverBars = {
           cleanLayout = false, manageProgress = false, buttonSize = 40
       }}}}
     ` },
@@ -534,7 +468,7 @@ const scenarios = [
     ` },
   { name: 'Saved shared skin', addons, compatOnly: true, setup: `
       __expectedSkin = true
-      EverUIDB = {schema = 2, profileKeys = {["Player - TestRealm"] = "Styled"}, profiles = {
+      EverUIDB = {baseline = "EverUI", schema = 1, profileKeys = {["Player - TestRealm"] = "Styled"}, profiles = {
           Default = {EverCore = {skin = {palette = "midnight", accent = "violet"}}},
           Styled = {EverCore = {skin = {palette = "charcoal", accent = "cyan"}}},
       }}
@@ -548,7 +482,7 @@ const scenarios = [
     ` },
   { name: 'Competing addon allowed in saved settings', addons, only: ['conflicts.lua'], setup: `
       __loadedAddons.Plater, __conflictAllowed = true, true
-      EverUIDB = {schema = 2, profiles = {Default = {EverCore = {compat = {allow = {EverPlates = true}}}}}}
+      EverUIDB = {baseline = "EverUI", schema = 1, profiles = {Default = {EverCore = {compat = {allow = {EverPlates = true}}}}}}
     ` },
   { name: 'Masque skins action buttons', addons, ui: true, only: ['interop.lua'], beforeLogin: masqueSetup },
   { name: 'EverUI Masque standalone', addons: ['EverCore', 'EverBars'], ui: true,

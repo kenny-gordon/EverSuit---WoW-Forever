@@ -5,171 +5,9 @@ local ADDON, EC = ...
 local DB = {}
 EC.Database = DB
 
--- Schema 8 is the development baseline; later migrations apply to every profile.
-local SCHEMA = 13
-DB.schema = SCHEMA
-
--- Add migrations for changes after the baseline: [n] = function(db, context) ... end
-local function ClearPosition(cfg)
-    if type(cfg) ~= "table" then return end
-    cfg.point, cfg.relPoint, cfg.x, cfg.y = nil, nil, nil, nil
-end
-
-local migrations = {
-    [9] = function(db)
-        local updated = 0
-        for _, profile in pairs(db.profiles) do
-            if type(profile) == "table" then
-                local frames = profile.EverFrames
-                if type(frames) == "table" then
-                    if type(frames.frames) == "table" then
-                        for _, unit in ipairs({"player", "target", "targettarget", "pet", "focus", "focustarget"}) do
-                            ClearPosition(frames.frames[unit])
-                        end
-                    end
-                    for _, key in ipairs({"party", "raid", "boss", "castbar"}) do ClearPosition(frames[key]) end
-                    if type(frames.playerAuras) == "table" then
-                        for _, key in ipairs({"buffs", "debuffs"}) do
-                            local cfg = frames.playerAuras[key]
-                            ClearPosition(cfg)
-                            if type(cfg) == "table" then cfg.docked = true end
-                        end
-                    end
-                end
-                local heals = profile.EverHeals
-                if type(heals) == "table" then
-                    ClearPosition(heals.partyGrid)
-                    ClearPosition(heals.grid)
-                end
-                ClearPosition(profile.EverBags)
-                ClearPosition(profile.EverMeter)
-                local chat = profile.EverChat
-                if type(chat) == "table" then
-                    ClearPosition(chat.layout)
-                    chat.dock = true
-                end
-                local bars = profile.EverBars
-                if type(bars) == "table" then
-                    bars.position, bars.barPositions, bars.bottomOffset = nil, nil, nil
-                    bars.cleanLayout = true
-                end
-                local maps = profile.EverMaps
-                if type(maps) == "table" then
-                    maps.position, maps.hideDiel = nil, nil
-                    maps.managePosition = true
-                end
-                local panel = profile.EverPanel
-                if type(panel) == "table" then panel.position = nil end
-                updated = updated + 1
-            end
-        end
-        if updated > 0 then
-            EC:Print("Updated saved profiles to the default EverUI layout. Appearance and other settings were preserved.")
-        end
-    end,
-    -- EverMeter's default width now matches the default chat panel; keep custom widths.
-    [10] = function(db)
-        for _, profile in pairs(db.profiles) do
-            local meter = type(profile) == "table" and profile.EverMeter
-            if type(meter) == "table" and meter.width == 240 then meter.width = nil end
-        end
-    end,
-    [11] = function(db)
-        local positions = {
-            player = {-260, 385}, target = {260, 385},
-            pet = {-260, 330}, targettarget = {260, 330},
-            focus = {0, 285}, focustarget = {0, 232}, castbar = {0, 440},
-        }
-        for _, profile in pairs(db.profiles) do
-            local frames = type(profile) == "table" and profile.EverFrames
-            if type(frames) == "table" then
-                for unit, old in pairs(positions) do
-                    local cfg
-                    if unit == "castbar" then cfg = frames.castbar
-                    elseif type(frames.frames) == "table" then cfg = frames.frames[unit] end
-                    if type(cfg) == "table" and cfg.point == "BOTTOM" and cfg.relPoint == "BOTTOM"
-                        and cfg.x == old[1] and cfg.y == old[2] then
-                        cfg.y = cfg.y + 64
-                    end
-                end
-            end
-        end
-    end,
-    [12] = function(db)
-        local changes = {
-            EverHeals = {
-                ["grid.width"] = {80, 104}, ["grid.height"] = {34, 40},
-                ["grid.fontSize"] = {10, 12}, ["grid.auras.iconSize"] = {10, 14},
-                ["partyGrid.width"] = {120, 136}, ["partyGrid.height"] = {36, 40},
-                ["partyGrid.fontSize"] = {10, 12}, ["partyGrid.auras.iconSize"] = {10, 14},
-            },
-            EverFrames = {
-                ["raid.width"] = {96, 104}, ["raid.height"] = {38, 42},
-                ["raid.fontSize"] = {10, 12}, ["raid.auras.iconSize"] = {12, 14},
-                ["party.width"] = {170, 184}, ["party.height"] = {40, 44},
-                ["party.fontSize"] = {11, 12}, ["party.auras.iconSize"] = {12, 14},
-                ["playerAuras.perRow"] = {7, 6}, ["castbar.fontSize"] = {0, 12},
-            },
-            EverBars = {buttonSize = {32, 36}, hotkeyFontSize = {10, 12}, countFontSize = {11, 12}},
-            EverPanel = {fontSize = {11, 12}},
-            EverMeter = {fontSize = {11, 12}, barHeight = {18, 22}},
-        }
-        for _, profile in pairs(db.profiles) do
-            if type(profile) == "table" then
-                for module, fields in pairs(changes) do
-                    for path, values in pairs(fields) do
-                        local parent, key = profile[module], nil
-                        for part in path:gmatch("[^%.]+") do
-                            if key then parent = type(parent) == "table" and parent[key] or nil end
-                            key = part
-                        end
-                        if type(parent) == "table" and parent[key] == values[1] then
-                            parent[key] = values[2]
-                        end
-                    end
-                end
-            end
-        end
-        EC:Print("Updated stock sizes for readability. Custom sizes and all saved positions were preserved; Compact remains available in Appearance.")
-    end,
-    [13] = function(db)
-        for _, profile in pairs(db.profiles) do
-            local legacy = type(profile) == "table" and profile.EverHeals
-            if type(legacy) == "table" then
-                local click = profile.EverClick
-                if type(click) ~= "table" then click = {}; profile.EverClick = click end
-                EC.MergeDefaults(click, {bindings = EC.DeepCopy(legacy.bindings or {})})
-                if click.appearance == nil and legacy.appearance then click.appearance = EC.DeepCopy(legacy.appearance) end
-                if click.enabled == nil then click.enabled = legacy.enabled ~= false end
-                if legacy.enabled ~= false then
-                    local frames = profile.EverFrames
-                    if type(frames) ~= "table" then frames = {}; profile.EverFrames = frames end
-                    if frames.appearance == nil and legacy.appearance then frames.appearance = EC.DeepCopy(legacy.appearance) end
-                    if not frames.legacyGroupBackup then
-                        frames.legacyGroupBackup = {party = EC.DeepCopy(frames.party or {}), raid = EC.DeepCopy(frames.raid or {})}
-                    end
-                    for old, new in pairs({partyGrid = "party", grid = "raid"}) do
-                        frames[new] = EC.DeepCopy(type(legacy[old]) == "table" and legacy[old] or {})
-                        if legacy.hideBlizzard ~= nil then frames[new].hideBlizzard = legacy.hideBlizzard end
-                    end
-                    if frames.enabled == false then
-                        frames.enabled = true
-                        frames.frames = frames.frames or {}
-                        for _, unit in ipairs({"player", "target", "focus", "pet", "targettarget", "focustarget"}) do
-                            frames.frames[unit] = frames.frames[unit] or {}
-                            frames.frames[unit].display = "native"
-                        end
-                        frames.boss = frames.boss or {}; frames.boss.display = "native"
-                        frames.castbar = frames.castbar or {}; frames.castbar.enabled = false
-                        frames.playerAuras = frames.playerAuras or {}; frames.playerAuras.enabled = false
-                        frames.classResources = frames.classResources or {}; frames.classResources.enabled = false
-                    end
-                end
-            end
-        end
-        EC:Print("Moved group frames into EverFrames and click bindings into EverClick. Legacy settings remain as a backup.")
-    end,
-}
+local BASELINE = "EverUI"
+local SCHEMA = 1
+DB.schema, DB.baseline = SCHEMA, BASELINE
 
 local function Fail(message)
     DB.error, EC.databaseError = message, message
@@ -191,14 +29,23 @@ function DB:Init()
     if version ~= nil and (type(version) ~= "number" or version < 0 or version % 1 ~= 0) then
         return Fail("Invalid EverUIDB schema " .. tostring(version) .. ".")
     end
-    if version and version > SCHEMA then
+    local current = type(EverUIDB) == "table" and EverUIDB.baseline == BASELINE
+    if type(EverUIDB) == "table" and EverUIDB.baseline ~= nil and not current then
+        return Fail("Unknown EverUIDB baseline " .. tostring(EverUIDB.baseline) .. ".")
+    end
+    if current and version and version > SCHEMA then
         return Fail("EverUIDB schema " .. version .. " is newer than supported schema " .. SCHEMA
             .. "; install a compatible EverCore version before logging in again.")
     end
     local AceDB = LibStub and LibStub("AceDB-3.0", true)
     if not AceDB then return Fail("Required library AceDB-3.0 is missing.") end
 
-    if type(EverUIDB) ~= "table" then EverUIDB = {} end
+    if type(EverUIDB) ~= "table" then
+        EverUIDB = {}
+    elseif not current and next(EverUIDB) ~= nil then
+        EverUIDB = {}
+        EC:Print("Reset pre-release EverUI settings to the clean baseline. Profiles, positions and click bindings now use defaults.")
+    end
     local db = EverUIDB
 
     -- Persistence canary: if data from a previous session is present, saved
@@ -206,17 +53,14 @@ function DB:Init()
     EC.priorSessions = (type(db.probe) == "table" and tonumber(db.probe.sessions)) or 0
 
     EC.MergeDefaults(db, {
-        schema = 0,
+        baseline = BASELINE,
+        schema = SCHEMA,
         global = {},
         profiles = {},
         profileKeys = {},
         probe = { sessions = 0 },
     })
 
-    local context = { fromVersion = db.schema or 0 }
-    for v = context.fromVersion + 1, SCHEMA do
-        if migrations[v] then migrations[v](db, context) end
-    end
     db.schema = SCHEMA
 
     db.probe.sessions = EC.priorSessions + 1

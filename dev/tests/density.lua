@@ -22,32 +22,6 @@ for module, saved in pairs(snapshots) do
     local comfortable = D:Config(module, "comfortable")
     if comfortable then matches(saved, comfortable, module) end
 end
-if __readableMigration then
-    check(EverUIDB.schema == 13, "stock readability migration persists the split schema")
-    local inactive = EverUIDB.profiles.Inactive
-    for module, saved in pairs(inactive) do
-        if snapshots[module] then
-            -- Sparse inactive profiles have not had module defaults merged yet.
-            local function verify(fields, live)
-                for key, value in pairs(fields) do
-                    if type(value) == "table" then verify(value, live[key])
-                    else check(value == live[key], "inactive stock sizing migrates with active sizing") end
-                end
-            end
-            verify(saved, snapshots[module])
-        end
-    end
-    local custom = EverUIDB.profiles.Custom
-    check(custom.EverFrames.raid.width == 111 and custom.EverFrames.raid.fontSize == 13
-        and custom.EverFrames.raid.x == -71 and custom.EverFrames.raid.y == 29,
-        "custom group sizing and saved position survive migration")
-    check(custom.EverBars.buttonSize == 34 and custom.EverMeter.barHeight == 24
-        and custom.EverFrames.playerAuras.perRow == 9 and custom.EverFrames.castbar.fontSize == 15,
-        "custom button, meter, aura and cast sizing survive migration")
-    check(custom.EverFrames.raid.height == 40 and custom.EverBars.hotkeyFontSize == 12,
-        "unchanged stock fields upgrade even beside custom fields")
-end
-
 local preview = D:Preview(UIParent, 500)
 D.selected = "compact"
 preview:Refresh()

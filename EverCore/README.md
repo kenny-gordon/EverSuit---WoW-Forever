@@ -18,15 +18,13 @@ directly into `AddOns`.
 ### Development baseline
 EverUI stores settings in `EverUIDB` and uses the `EverUI > Action Bars` Masque
 group. Settings saved under earlier development names are not imported.
-Schema 8 is the 0.1.0 baseline. Schema 9 applies the polished default layout
-once to every saved profile, including profiles used with standalone modules.
-It resets saved module positions, re-docks chat and player auras, places the
-information panel at the bottom and hides the minimap's day/night badge.
-Appearance, sizes and unrelated settings are preserved. Later moves and setting
-changes remain saved; this migration does not repeat.
-Schema 11 raises the stock unit-frame V and player cast bar by 64 layout pixels
-to leave more room above the action bars. It updates only exact old stock
-positions in each profile, preserving custom placements and other settings.
+The collection starts at schema 1 with an explicit `baseline = "EverUI"` marker.
+Earlier development data without that marker is discarded on initialization:
+profiles, assignments, global settings, positions, bindings and legacy backups
+start clean. A reset notification is shown; no migration or backup tables are
+created. Settings saved after this baseline persist normally across reloads.
+Unknown baseline markers and unsupported future schemas are rejected without
+overwriting their data.
 
 The default layout puts the minimap at the top-right with buffs/debuffs to its
 left; party/raid frames sit at the right and boss frames at the left. Player and
@@ -103,8 +101,7 @@ changes queued until combat ends and operations that need a reload, with a
 
 EverCore embeds AceDB-3.0, AceConfig-3.0 and AceGUI-3.0 alongside the shared
 LibSharedMedia catalog. AceDB manages `EverUIDB` profiles and account-wide
-stores; schema 8 is the baseline and schema 9 applies the layout migration
-described above.
+stores using the clean schema-1 baseline described above.
 Profile switching/copy/reset still requires a reload because active modules hold
 their configuration tables. An unsupported future schema stops initialization
 with a diagnostic rather than overwriting the saved version.
@@ -146,17 +143,11 @@ This is not a claim of feature parity with Z-Perl, SUF or Platynator.
 ## Upgrading to 0.2.0
 Install the matching 0.2.0 suite together, replacing the old addon directories.
 Remove the obsolete **EverHeals** folder; it must not coexist with EverFrames and
-EverClick. Back up `EverUIDB` before upgrading. EverCore schema 13 migrates every
-saved profile: the formerly active EverHeals grids become EverFrames' party/raid
-settings, while bindings move into EverClick. The legacy table and previously
-shadowed EverFrames group settings remain as backups. Existing EverClick
-bindings win key conflicts. A disabled legacy EverHeals does not overwrite
-EverFrames' layouts. Solo frame sizes and positions remain unchanged.
-
-Appearance overrides now share one frame-module policy: an existing EverFrames
-override takes precedence; otherwise the legacy group override is carried over.
-EverClick keeps the legacy editor appearance. Keep the saved-variable backup if
-you need to return to an older release; do not downgrade against schema 13 data.
+EverClick. This is a fresh collection baseline, not an upgrade migration:
+pre-baseline profiles and bindings are reset to defaults, not transferred.
+Back up `EverUIDB` externally before loading if you want to retain old development
+settings for reference. EverFrames owns all frame appearance; EverClick has its
+own editor appearance.
 
 ## Shared ownership and group placement
 EverFrames owns all solo, party, raid and boss frames. EverClick owns only
@@ -725,17 +716,73 @@ no code or assets from those reference addons are bundled.
 EverClick depends only on EverCore; it works without EverFrames. It is an
 independently implemented, Clique-style binding layer, not a frame addon.
 Supported Blizzard unit buttons and registered EverFrames/third-party secure
-unit buttons receive bindings. Arbitrary third-party frames are opt-in, not
-assumed compatible. Another addon can call `EverCore.ClickFrames:Register(frame)`
-and `:Unregister(frame)` as its secure buttons activate/deactivate.
+unit buttons receive bindings. The standard `ClickCastFrames[frame] = true`
+interface is consumed, including registrations made before EverClick loads,
+late registrations, `false`/`nil` opt-outs and replacement tables. Existing
+tables and metatables are not replaced. Published `Grid2Frame.registeredFrames`,
+oUF/ElvUI `objects`, and Cell's `funcs.IterateAllUnitButtons` are also consumed
+when those interfaces exist. These collections are checked every second;
+arbitrary protected frames are never scanned or assumed compatible.
+Another addon can call `EverCore.ClickFrames:Register(frame)` / `:Unregister(frame)`
+or `EverClick:RegisterFrame(frame)` / `:UnregisterFrame(frame)` as its secure
+buttons activate/deactivate. Independent registration sources are tracked, so
+removing one does not remove another source's registration.
 EverClick snapshots the attributes it changes and restores them on unregister;
 secure changes wait until combat ends. Native actions and unit/vehicle tokens
 remain owned by the frame provider.
+**Unit-frame integration** lists registered frames with search and paging.
+Click a named frame to exclude it or enable it again; exclusions are saved in
+the active profile. Unnamed frames can participate but cannot have persistent
+name-based exclusions.
 EverClick does not change a host button's registered clicks or press/release
 timing. A binding can fire only for buttons/timing accepted by that host;
 EverFrames supports all five mouse buttons on release.
 
+- **Ready-to-use healing presets:** new empty binding sets automatically receive
+  learned class spells for Priest, Druid, Paladin and Shaman, plus Monk and Evoker
+  on clients exposing those classes/spells. No unlearned or off-spec spells are
+  added. The existing spell picker supplies the learned-spell inventory; localized
+  spell names also handle higher legacy ranks without downranking.
+
+  | Combination | Starter role |
+  |---|---|
+  | Shift-left | Quick heal |
+  | Ctrl-left | Direct/efficient heal |
+  | Shift-right | HoT or class support heal |
+  | Ctrl-right | Cleanse/dispel |
+  | Middle | Shield or defensive healing cooldown |
+  | Alt-left | Additional class heal |
+  | Alt-right, out of combat | Resurrection, when learned |
+  | Alt-right, in combat (Druid) | Rebirth, when learned |
+
+  Healing actions use **Friendly units**; plain left Target and right Unit menu
+  are untouched. Preset users initially see **Friendly units** in the editor.
+  Bindings are saved once per shared/specialization set, not reapplied every
+  login: existing custom setups are never automatically changed, and deleted
+  preset actions stay deleted. After learning more spells, **Add missing class
+  heals** fills free slots without overwriting existing actions or masking
+  custom combat rules. Spellbook-loading failures are reported and retried on
+  `SPELLS_CHANGED`; no unavailable spell is silently guessed. Resurrection
+  condition presets require secure state-driver support. Presets selected
+  during combat save immediately and apply after combat.
+
 - **Click-casting:** open **Click-casting bindings** on the Click casting page.
+  Choose **All units (fallback)**, **Friendly units**, **Hostile units**,
+  **In combat** or **Out of combat**.
+  Friendly/hostile actions can share the same combination and override the
+  combat rule, which in turn overrides the fallback. Blizzard's secure help/harm remapping
+  determines this at click time, including in combat; EverClick never caches
+  or insecurely tests a unit's reaction.
+  Secure state drivers switch combat rules without insecure protected writes.
+  Inactive combat-only keyboard/wheel overrides release their normal bindings,
+  including when combat changes while the cursor stays over the same frame.
+  **Separate bindings per specialization** optionally selects an independent
+  binding set automatically (or the active talent group on older clients).
+  Each new empty specialization receives learned class starter heals while
+  preserving Target / Unit menu defaults; disabling
+  separation returns to the unchanged shared bindings. Changing specialization
+  in combat queues the switch, and stale editor/replacement actions cannot
+  write into a newly selected specialization.
   Find a spell in the searchable spell list, then click it with the combination
   you want to use on a unit frame. Bind left, right, middle, Mouse 4 or Mouse 5
   with any Shift/Ctrl/Alt combination. This saves the binding without casting;
@@ -748,13 +795,28 @@ EverFrames supports all five mouse buttons on release.
   The list does not hook or alter Blizzard's spellbook.
   **Custom action** is collapsed by default. Expand it to enter a spell name/ID,
   item name/ID, saved macro name or macro text,
-  or choose Target unit / Unit menu. **Replace** indicates an existing custom
+  or choose Target unit / Unit menu / Set focus / Assist unit / Do nothing.
+  **Do nothing** explicitly blocks an action rather than removing its binding.
+  **Replace** indicates an existing custom
   binding; **Edit** loads its combination and action for **Save/Cancel**.
   Its capture area only selects a combination; Add/Save commits custom actions.
+  Scroll over the capture area to choose Wheel up/down. **Record key** records
+  a letter, digit, function, numpad or navigation key with modifiers; Escape
+  cancels. Keyboard recording is unavailable during combat and automatically
+  stops when the controls close. After recording a key or wheel, click a spell
+  above to bind it directly (with replacement confirmation), or enter/drop a
+  custom action and Add/Save.
+  Keyboard/wheel bindings temporarily override normal bindings **only while
+  hovering a registered unit frame**. Secure enter/leave/hide handlers install
+  and clear them even in combat. Actions inherit the host's current unit and
+  unit suffix, not a saved mouseover/roster token. Dedicated action buttons use
+  release timing without changing the host's mouse registration. Clients
+  lacking the secure-handler APIs receive an explicit error for these inputs;
+  ordinary mouse bindings remain available.
   Drop a spell, item or saved macro into its value field instead of typing;
   dropping only selects the action and never saves it. Macro text expands to a
   multiline input where Enter adds a line; use Add/Save to commit.
-  Changing the combination while editing moves that binding. **Reset** on plain
+  Changing the combination or context while editing moves that binding. **Reset** on plain
   left/right click restores Target unit / Unit menu; other bindings use
   **Remove**. Changes are profile-specific and apply to registered unit buttons.
   Combat edits are saved immediately but the
@@ -762,6 +824,31 @@ EverFrames supports all five mouse buttons on release.
   on the client's secure macro support; named macros use Blizzard's macro slots.
   `/eclick bind shift-button4 spell Flash Heal`, `/eclick unbind shift-button4` and
   `/eclick bindings` offer the same operations through chat.
+  Context prefixes are supported, for example
+  `/eclick bind friendly:ctrl-left spell Flash Heal`,
+  `/eclick bind hostile:ctrl-left spell Smite`,
+  `/eclick bind key-f spell Renew`, `/eclick bind shift-wheelup item 5512` and
+  `/eclick bind ooc:middle spell Resurrection`.
+
+**One casting engine at a time:** Clique and other click-casting engines pause
+EverClick. Cell is also guarded by Compatibility: clear its own click bindings
+and automatic targeting before explicitly allowing EverClick alongside it.
+Do not run two active binding engines on the same buttons. Where Blizzard's
+native click-binding API exposes saved spell/macro/pet actions or remapped
+interactions, EverClick pauses with a warning until those custom actions are
+cleared and default left Target / right Unit menu are restored in Blizzard
+settings. Native profiles are never reset or rewritten by EverClick.
+The native profile save/reset APIs are observed when present, so clearing
+the conflict reapplies EverClick's saved bindings.
+
+**Comparison boundaries:** these additions go beyond native basic click casting,
+but do not establish complete Clique parity. Global/3D-world hovercasting is not
+implemented: EverClick intentionally scopes overrides to registered unit frames.
+Integration depends on the listed public interfaces and a compatible
+secure click handler; a frame with its own custom casting engine is not made
+compatible by registration alone. Real Forever testing with the installed addon
+versions, including combat, vehicle/recycled frames and taint logging, remains
+required before a production compatibility claim.
 
 ## EverBags
 EverBags is a one-window bag view in the style of
@@ -1196,7 +1283,7 @@ Browser simulator results do not establish game-client font compatibility.
 
 ### Automated regression tests
 From the repository root, run `node dev\tests\run.js`. The simulator exercises
-standalone modules, module combinations, settings migrations, combat deferrals,
+standalone modules, module combinations, baseline reset/persistence, combat deferrals,
 Edit Mode, information display modes, selected missing-API cases, competing
 addons, and LibDataBroker and Masque integration. The runner also validates
 Lua 5.1 syntax for every addon and embedded-library file
@@ -1522,7 +1609,7 @@ From the repository root, run `npm --prefix dev/tests ci`, then
 `npm --prefix dev/tests test`. Development dependencies are not loaded by WoW.
 The runner parses all addon Lua as Lua 5.1, validates every TOC's `Version`
 (0.2.0, the same in every addon) and `IconTexture` metadata, and checks module combinations,
-load order, migrations, ownership, aura rendering, preview layouts, text formats,
+load order, baseline reset/persistence, ownership, aura rendering, preview layouts, text formats,
 status/casts, native fallbacks, settings navigation and panel updates/edge
 offsets in a mocked client.
 The 5 November 2026 suite audit passed **129 scenarios / 437,638 checks**, plus

@@ -130,8 +130,9 @@ that way:
    `<module> standalone` test scenario; a feature that depends on another
    module degrades quietly when that module is absent.
 5. **Settings are data.** Modules declare option tables; EverCore renders them.
-   Schema 8 is the 0.1.0 baseline, and any later saved-data change ships with
-   a migration starting at schema 9.
+   The collection starts at baseline `EverUI`, schema 1. Pre-baseline development
+   settings reset rather than migrate; subsequent saved-data changes require an
+   explicit compatibility policy.
 
 ## Layout
 

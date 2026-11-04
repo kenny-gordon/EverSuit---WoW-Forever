@@ -5,7 +5,17 @@ local function position(cfg, point, x, y, message)
 end
 local function near(a, b, message) check(math.abs(a - b) < 0.001, message) end
 
-check(EC.Database.schema == 13 and EverUIDB.schema == 13, "split frame and click layout uses schema 13")
+check(EC.Database.schema == 1 and EverUIDB.schema == 1 and EverUIDB.baseline == EC.Database.baseline, "fresh baseline uses schema 1")
+if __preBaselineDatabase then
+    check(EverUIDB ~= __preBaselineDatabase and EC.Database.profile == "Default",
+        "old saved database is replaced before modules initialize")
+    check(EverUIDB.profiles.Development == nil and EverUIDB.profiles.Inactive == nil
+        and EverUIDB.global.old == nil, "old active/inactive profiles and global settings are discarded")
+    check(EverUIDB.profiles.Default.EverHeals == nil and EverFrames.db.legacyGroupBackup == nil
+        and next(EverClick.db.bindings) == nil, "retired module data and legacy binding backups are not imported")
+    check(EverUIDB.probe.sessions == 1 and EC.priorSessions == 0,
+        "reset startup begins a fresh persistence history")
+end
 if EverMeter and EverChat then
     local chat = EverChat.defaults
     check(EverMeter.db.width == chat.layout.width + 2 * chat.padding + 10 and EverMeter.db.x == chat.layout.x - chat.padding,
@@ -58,41 +68,6 @@ check(point == "BOTTOMRIGHT" and relative == UIParent and relativePoint == "BOTT
     "bag window is rendered against the bottom-right screen edge")
 near(x, -32, "bag window keeps its right-edge padding")
 near(y, 40 + L.bottom, "bag window clears the bottom information panel")
-
-if __layoutMigrated then
-    check(EverPanel.db.fontSize == 13 and EverBags.db.perRow == 8 and EverFrames.db.frames.player.width == 333,
-        "migration preserves font sizes, bag density and unit-frame sizes")
-    check(EverFrames.db.raid.fontSize == 12 and EverChat.db.padding == 6 and EverMeter.db.mode == "healing"
-        and EverBars.db.buttonSize == 34, "migration preserves unrelated appearance and behavior settings")
-    local inactive = EverUIDB.profiles.Inactive
-    check(inactive.EverFrames.frames.player.point == nil and inactive.EverFrames.boss.x == nil
-        and inactive.EverHeals.grid.x == nil and inactive.EverBags.point == nil and inactive.EverMeter.y == nil,
-        "inactive profiles have old positions cleared for module defaults too")
-    check(inactive.EverPanel.position == nil and inactive.EverMaps.position == nil and inactive.EverMaps.hideDiel == nil
-        and inactive.EverMaps.managePosition and inactive.EverFrames.playerAuras.buffs.docked and inactive.EverChat.dock,
-        "inactive profiles adopt panel, minimap and docking defaults when loaded")
-    check(inactive.EverBars.position == nil and inactive.EverBars.bottomOffset == nil and inactive.EverBars.cleanLayout
-        and inactive.custom.kept and inactive.EverFrames.frames.player.width == 333,
-        "inactive profiles retain unrelated saved data")
-end
-
-if __raisedLayout then
-    local inactive = EverUIDB.profiles.Inactive.EverFrames
-    for unit, cfg in pairs(EverFrames.db.frames) do
-        check(inactive.frames[unit].y == cfg.y, "inactive stock " .. unit .. " moves up too")
-    end
-    check(inactive.castbar.y == 504 and inactive.frames.player.width == 333,
-        "stock migration keeps dimensions and moves the inactive cast bar")
-    local custom = EverUIDB.profiles.Custom.EverFrames
-    check(custom.frames.player.x == -300 and custom.frames.player.y == 385,
-        "a custom horizontal position is not moved")
-    check(custom.frames.target.y == 400, "a custom vertical position is not moved")
-    check(custom.frames.focus.point == "CENTER" and custom.frames.focus.y == 285,
-        "a custom anchor is not moved")
-    check(custom.frames.pet.relPoint == "TOP" and custom.frames.pet.y == 330,
-        "a custom relative anchor is not moved")
-    check(custom.castbar.y == 460, "a custom cast bar is not moved")
-end
 
 local savedX = EverFrames.db.frames.player.x
 EverFrames.db.frames.player.x = -315

@@ -253,7 +253,7 @@ SlashCmdList, UISpecialFrames = {}, {}
 RAID_CLASS_COLORS = { MAGE = {r = 0.25, g = 0.78, b = 0.92} }
 FACTION_BAR_COLORS = { [2] = {r = 1, g = 0.1, b = 0.1} }
 PowerBarColor = { MANA = {r = 0.1, g = 0.3, b = 1} }
-EverUIDB = {schema = 1, probe = {sessions = 1}}
+EverUIDB = {baseline = "EverUI", schema = 1, probe = {sessions = 1}}
 __loadedAddons = {}
 C_AddOns = {
     GetAddOnMetadata = function(name, field)
@@ -836,7 +836,7 @@ function __seedDetails(mode)
     for _, unit in ipairs({"player", "target", "targettarget", "pet", "focus", "focustarget"}) do frames[unit] = cfg() end
     local plate = cfg()
     plate.details.powerFormat, plate.details.stackText = "none", false
-    EverUIDB = {schema = 13, profiles = {Default = {
+    EverUIDB = {baseline = "EverUI", schema = 1, profiles = {Default = {
         EverFrames = {frames = frames, party = cfg(), raid = cfg(), boss = cfg()},
         EverPlates = plate,
         EverTips = {healthFormat = mode == "detailed" and "currentMax" or "none", showHealthBar = mode ~= "minimal"},

@@ -28,16 +28,36 @@ Archives are deterministic, so rebuilding the same tree produces byte-identical 
 
 - Replace addon folders as a set; remove the obsolete `EverHeals` directory.
   The new `EverClick` package depends only on EverCore, not EverFrames.
-- Back up SavedVariables. Schema 13 migrates active legacy group geometry into
-  EverFrames and bindings into EverClick across active/inactive profiles.
-  The legacy table and shadowed destination group settings are retained.
-- Test upgrades from an enabled and disabled EverHeals, EverFrames disabled
-  with EverHeals enabled, and already-customized EverClick bindings.
+- Start from the clean schema-1 baseline (`baseline = "EverUI"`). Old development
+  settings reset completely; no profile migration or legacy backups are stored.
+  Keep an external SavedVariables backup if old development settings are needed.
+- Verify old development profiles reset once and new baseline settings persist
+  on subsequent logins, including click bindings and inactive profiles.
 - Verify EverFrames without EverClick, EverClick without EverFrames, both load
   orders, native compact frame recycling and late-loaded frame registration.
 - In the actual Forever client, test combat roster/vehicle changes, every mouse
   button/modifier combination, unregister/restoration and Clique conflict
   behavior with taint logging enabled. Mock tests do not certify these.
+- Test EverClick friendly/hostile/fallback actions on changing unit reactions,
+  key/wheel hover entry/exit/hide in combat, UI reload/profile persistence and
+  per-frame exclusions. Normal key/wheel bindings must return after leaving,
+  hiding, excluding or disabling a frame.
+- Verify combat/out-of-combat rules switch while hovering without re-entering,
+  reaction rules keep their documented priority, inactive keys retain normal
+  bindings, specialization/talent-group sets persist independently, and shared
+  bindings return unchanged when specialization separation is turned off.
+- On fresh Priest/Druid/Paladin/Shaman profiles, verify class healing presets
+  are populated only with learned spells, use current highest legacy ranks,
+  preserve plain targeting/menu and restrict resurrection to its intended
+  combat state. Test low-level characters, newly learned spells via Add missing
+  class heals, deleted preset bindings staying deleted after reload, untouched
+  custom setups and separate specialization sets. Monk/Evoker presets are
+  feature-dependent and require equivalent testing on clients with those classes.
+- Test the installed Forever versions of ElvUI/oUF, Grid2 and Cell with both
+  load orders and recycled frames. Cell must have its own click actions and
+  automatic targeting cleared before allowing EverClick in Compatibility.
+  Confirm native spell/macro click bindings pause EverClick without modifying
+  the Blizzard profile, and clearing them resumes it.
 - Do not publish or tag until those client checks are signed off.
 
 1. Start from a clean tree (`git status` shows nothing) on the commit you are releasing.
@@ -47,8 +67,9 @@ Archives are deterministic, so rebuilding the same tree produces byte-identical 
 3. If a module now needs a newer EverCore API, raise `EC.apiVersion` in `EverCore/Core.lua` and
    that module's `minCoreApi`. Modules built against an older EverCore will then report
    "needs a newer EverCore" instead of loading half-working.
-4. If saved-variable shapes changed, add a migration in `EverCore/Database.lua` and bump `SCHEMA`.
-   Schema 8 is the 0.1.0 baseline, and there are no migrations before it.
+4. The current saved-data contract is baseline `EverUI`, schema 1. Do not restore
+   pre-release migration chains. Any future incompatible change needs an explicit
+   compatibility/reset policy and tests; newer baseline schemas are rejected safely.
 5. Run the full mock suite: `npm --prefix dev/tests test`. It must report every scenario passing.
 6. Run `node dev\tools\package.js` and smoke-test `dev\dist\EverUI-<version>.zip` and one module zip in a
    clean `Interface\AddOns` folder: log in, run `/ever`, and check for Lua errors.

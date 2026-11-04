@@ -11,6 +11,20 @@ local active = {}
 ---------------------------------------------------------------------------
 local BUTTON_NUM = { left = 1, right = 2, middle = 3, button4 = 4, button5 = 5 }
 local MOD_ORDER  = { "shift", "ctrl", "alt" }
+local SCOPES = { general = true, friendly = true, hostile = true, combat = true, ooc = true }
+local KEYS = { space = true, tab = true, enter = true, backspace = true,
+    insert = true, delete = true, home = true, ["end"] = true, pageup = true, pagedown = true,
+    up = true, down = true, left = true, right = true, minus = true, equals = true,
+    comma = true, period = true, slash = true, semicolon = true, apostrophe = true,
+    leftbracket = true, rightbracket = true, backslash = true, grave = true,
+    numpadplus = true, numpadminus = true, numpadmultiply = true, numpaddivide = true,
+    numpaddecimal = true, numpadenter = true }
+local KEY_CODES = { minus = "-", equals = "=", comma = ",", period = ".", slash = "/",
+    semicolon = ";", apostrophe = "'", leftbracket = "[", rightbracket = "]",
+    backslash = "\\", grave = "`" }
+for i = 0, 9 do KEYS[tostring(i)], KEYS["numpad" .. i] = true, true end
+for i = 1, 24 do KEYS["f" .. i] = true end
+for i = string.byte("a"), string.byte("z") do KEYS[string.char(i)] = true end
 
 local ALL_PREFIXES = {
     "",
@@ -36,7 +50,7 @@ local SECURE_PREFIX = {
 
 local ACTION_TYPES = {
     target = true, togglemenu = true,
-    spell = true, item = true, macro = true,
+    spell = true, item = true, macro = true, focus = true, assist = true, none = true,
 }
 
 -- Defaults applied first, then user bindings override.
@@ -55,31 +69,45 @@ function ECli.ClickCast:ParseCombo(combo)
         return nil
     end
 
-    local partsIn = {}
-    for part in combo:gmatch("([^-]+)") do
-        partsIn[#partsIn + 1] = part
-    end
-    if table.concat(partsIn, "-") ~= combo then return nil end
-
-    local btnName = partsIn[#partsIn]
-    local num = BUTTON_NUM[btnName]
-    if not num then return nil end
-
     local mods = {}
-    for i = 1, #partsIn - 1 do
-        local modifier = partsIn[i]
-        if not (modifier == "shift" or modifier == "ctrl" or modifier == "alt")
-            or mods[modifier] then
-            return nil
-        end
+    while true do
+        local modifier, rest = combo:match("^(%a+)%-(.+)$")
+        if modifier ~= "shift" and modifier ~= "ctrl" and modifier ~= "alt" then break end
+        if mods[modifier] then return nil end
         mods[modifier] = true
+        combo = rest
     end
+    local btnName, num = combo, BUTTON_NUM[combo]
+    if combo == "wheelup" or combo == "wheeldown" then
+        num = "-ec" .. combo
+    elseif combo:sub(1, 4) == "key-" and KEYS[combo:sub(5)] then
+        num = "-ec" .. combo:sub(5)
+    end
+    if not num then return nil end
     local parts = {}
     for _, m in ipairs(MOD_ORDER) do
         if mods[m] then parts[#parts + 1] = m end
     end
     local prefix = #parts > 0 and (table.concat(parts, "-") .. "-") or ""
     return prefix, num, btnName, prefix .. btnName
+end
+
+function ECli.ClickCast:ComboFromKey(key)
+    if type(key) ~= "string" then return nil end
+    key = key:lower()
+    for name, code in pairs(KEY_CODES) do if key == code then key = name; break end end
+    if not KEYS[key] then return nil end
+    return (IsShiftKeyDown() and "shift-" or "") .. (IsControlKeyDown() and "ctrl-" or "")
+        .. (IsAltKeyDown() and "alt-" or "") .. "key-" .. key
+end
+
+function ECli.ClickCast:HoverKey(combo)
+    local prefix, suffix, button = self:ParseCombo(combo)
+    if not prefix or type(suffix) ~= "string" then return nil end
+    local key = button == "wheelup" and "MOUSEWHEELUP"
+        or button == "wheeldown" and "MOUSEWHEELDOWN"
+        or (KEY_CODES[button:sub(5)] or button:sub(5):upper())
+    return (SECURE_PREFIX[prefix] or prefix):upper() .. key, suffix:sub(2)
 end
 
 function ECli.ClickCast:ComboFromClick(mouseButton)
@@ -101,6 +129,10 @@ local function Eligible(frame)
 end
 
 local function Write(frame, state, attribute, value)
+    if state.collect then
+        state.collect[attribute] = { value = value }
+        return
+    end
     if not state.attributes[attribute] then
         state.attributes[attribute] = { value = frame:GetAttribute(attribute) }
     end
@@ -137,13 +169,23 @@ local function IsValidAction(action)
     return true
 end
 
-local function ApplyOne(cell, state, combo, action)
+local function ApplyOne(cell, state, combo, action, scope)
     if not IsValidAction(action) then return end
     local prefix, num = ECli.ClickCast:ParseCombo(combo)
     if not prefix then return end
     prefix = SECURE_PREFIX[prefix] or prefix
+    -- Secure help/harm remapping is evaluated by Blizzard at click time, including
+    -- in combat. No insecure unit-reaction checks or cached unit tokens are used.
+    if scope == "friendly" or scope == "hostile" then
+        local suffix = "ec" .. scope .. tostring(num):gsub("%-", "")
+        Write(cell, state, prefix .. (scope == "friendly" and "helpbutton" or "harmbutton") .. num, suffix)
+        num = "-" .. suffix
+    else
+        Write(cell, state, prefix .. "helpbutton" .. num, false)
+        Write(cell, state, prefix .. "harmbutton" .. num, false)
+    end
 
-    Write(cell, state, prefix .. "type" .. num, action.type)
+    Write(cell, state, prefix .. "type" .. num, action.type == "none" and "" or action.type)
 
     if action.type == "spell" and action.spell then
         Write(cell, state, prefix .. "spell" .. num, action.spell)
@@ -159,6 +201,35 @@ local function ApplyOne(cell, state, combo, action)
         end
     end
     -- "target" and "togglemenu" use the cell's "unit" attribute; no value needed.
+end
+
+function ECli.ClickCast:ApplyEntries(frame, state, hover, mode)
+    local scopes = { "general" }
+    if mode then scopes[#scopes + 1] = mode end
+    scopes[#scopes + 1], scopes[#scopes + 2] = "friendly", "hostile"
+    for _, scope in ipairs(scopes) do
+        for _, entry in ipairs(self:Entries(scope)) do
+            local _, suffix = self:ParseCombo(entry.combo)
+            if (type(suffix) == "string") == hover then
+                ApplyOne(frame, state, entry.combo, entry.action, scope)
+            end
+        end
+    end
+end
+
+function ECli.ClickCast:BindingTable(scope)
+    if not ECli.db or not SCOPES[scope or "general"] then return nil end
+    local profile = ECli:BindingProfile()
+    if not scope or scope == "general" then return profile.bindings end
+    return profile.bindingSets and profile.bindingSets[scope]
+end
+
+function ECli.ClickCast:NewBindingProfile()
+    local profile = { bindings = {}, bindingSets = {} }
+    for scope in pairs(SCOPES) do
+        if scope ~= "general" then profile.bindingSets[scope] = {} end
+    end
+    return profile
 end
 
 ---------------------------------------------------------------------------
@@ -180,26 +251,28 @@ end
 function ECli.ClickCast:Sync()
     if InCombatLockdown() then return self:ApplyAll() end
     for frame, state in pairs(active) do
+        self:RestoreConditions(state)
         Restore(frame, state)
+        if self.RestoreHover then self:RestoreHover(frame) end
         if Eligible(frame) then frame.EverClickPending = nil end
-        if not ECli.frames[frame] then active[frame] = nil end
+        if not ECli.frames[frame] and Eligible(frame) then active[frame] = nil end
     end
     for frame in pairs(ECli.frames) do
         if Eligible(frame) then frame.EverClickPending = nil end
     end
     local info = EC:GetModule("EverClick")
+    local nativeConflict = ECli:CheckNativeBindings()
     if not ECli.ready or not ECli.db or ECli.db.enabled == false
-        or (info and (info.paused or EC:GetConflict(info))) then return end
+        or nativeConflict or (info and (info.paused or EC:GetConflict(info))) then return end
     for frame in pairs(ECli.frames) do
-        if Eligible(frame) then
+        if Eligible(frame) and not ECli:IsFrameDisabled(frame) then
             local state = active[frame] or { attributes = {} }
             active[frame] = state
             frame.EverClickPending = nil
             -- Click registrations have no portable snapshot API. Keep the host's
             -- timing/buttons intact; opt-in frame owners register their clicks.
-            for _, entry in ipairs(self:Entries()) do
-                ApplyOne(frame, state, entry.combo, entry.action)
-            end
+            self:ApplyConfigured(frame, state, false)
+            if self.ApplyHover then self:ApplyHover(frame) end
         end
     end
 end
@@ -211,11 +284,15 @@ function ECli.ClickCast:Restore(frame)
         if ECli.cells[i] == frame then table.remove(ECli.cells, i) end
     end
     if Eligible(frame) then frame.EverClickPending = active[frame] and InCombatLockdown() or nil end
+    if ECli.discovering then return true end
     return self:ApplyAll()
 end
 
-function ECli.ClickCast:Set(combo, action, previousCombo)
+function ECli.ClickCast:Set(combo, action, previousCombo, scope, previousScope)
     if not ECli.db then return false end
+    local bindings = self:BindingTable(scope)
+    local oldBindings = self:BindingTable(previousScope or scope)
+    if not bindings or not oldBindings then return false end
     local _, _, _, normalized = self:ParseCombo(combo)
     if not normalized or not IsValidAction(action) then return false end
     local previous
@@ -224,26 +301,31 @@ function ECli.ClickCast:Set(combo, action, previousCombo)
         previous = normalizedPrevious
         if not previous then return false end
     end
-    if previous and previous ~= normalized then ECli.db.bindings[previous] = nil end
-    ECli.db.bindings[normalized] = EC.DeepCopy(action)
+    if previous and (previous ~= normalized or oldBindings ~= bindings) then oldBindings[previous] = nil end
+    bindings[normalized] = EC.DeepCopy(action)
     self:ApplyAll()
     if EC.Options then EC.Options:Refresh() end
     return true
 end
 
-function ECli.ClickCast:Clear(combo)
+function ECli.ClickCast:Clear(combo, scope)
     if not ECli.db then return false end
     local _, _, _, normalized = self:ParseCombo(combo)
-    if not normalized or not ECli.db.bindings[normalized] then return false end
-    ECli.db.bindings[normalized] = nil
+    local bindings = self:BindingTable(scope)
+    if not normalized or not bindings or not bindings[normalized] then return false end
+    bindings[normalized] = nil
     self:ApplyAll()
     if EC.Options then EC.Options:Refresh() end
     return true
 end
 
 -- Canonical entries win over legacy aliases, independent of pairs() order.
-function ECli.ClickCast:Normalize()
-    local db = ECli.db and ECli.db.bindings
+function ECli.ClickCast:Normalize(scope)
+    if not scope then
+        for _, name in ipairs({ "general", "friendly", "hostile", "combat", "ooc" }) do self:Normalize(name) end
+        return
+    end
+    local db = self:BindingTable(scope)
     if not db then return end
     local clean, keys, discarded = {}, {}, 0
     for combo in pairs(db) do
@@ -271,23 +353,33 @@ end
 -- Returns ok, message. `atype` may also be "macrotext" (stored as a macro action).
 local BIND_TYPES = {
     target = true, togglemenu = true,
-    spell = true, item = true, macro = true, macrotext = true,
+    spell = true, item = true, macro = true, macrotext = true, focus = true, assist = true, none = true,
 }
 local NEEDS_VALUE = { spell = true, item = true, macro = true, macrotext = true }
 
-function ECli.ClickCast:Bind(combo, atype, value, previousCombo)
+function ECli.ClickCast:Bind(combo, atype, value, previousCombo, scope, previousScope)
+    if not SCOPES[scope or "general"] or not SCOPES[previousScope or scope or "general"] then
+        return false, "Choose All units, Friendly, Hostile, In combat or Out of combat."
+    end
+    if (scope == "combat" or scope == "ooc") and not self:ConditionsSupported() then
+        return false, "Combat conditions require secure state drivers on this client."
+    end
     if type(atype) ~= "string" then return false, "Choose an action type." end
     atype = atype:lower()
     if type(value) == "string" then value = value:match("^%s*(.-)%s*$") end
     if value == "" then value = nil end
     if not BIND_TYPES[atype] then
         return false, "Unknown type '" .. atype
-            .. "'. Use target, togglemenu, spell, item, macro or macrotext."
+            .. "'. Use target, togglemenu, focus, assist, none, spell, item, macro or macrotext."
     end
     local _, _, _, normalized = self:ParseCombo(combo)
     if not normalized then
         return false, "Invalid click combo '" .. tostring(combo)
-            .. "'. Use left, right, middle, button4 or button5 with optional shift-, ctrl- and alt-."
+            .. "'. Use left/right/middle/button4/button5, wheelup/wheeldown or key-f, with optional shift-, ctrl- and alt-."
+    end
+    local key = self:HoverKey(normalized)
+    if key and not self:HoverSupported() then
+        return false, "Keyboard and wheel bindings require secure hover handlers on this client."
     end
     if NEEDS_VALUE[atype] and not ValidValue(value) then
         return false, "'" .. atype .. "' needs a non-empty name, ID or macro text."
@@ -309,19 +401,21 @@ function ECli.ClickCast:Bind(combo, atype, value, previousCombo)
     elseif value then
         action[atype] = value
     end
-    if not self:Set(normalized, action, previousCombo) then
+    if not self:Set(normalized, action, previousCombo, scope, previousScope) then
         return false, "EverClick isn't ready yet."
     end
-    local msg = "Bound " .. normalized .. " -> " .. self:Describe(action) .. "."
+    local msg = "Bound " .. normalized .. " -> " .. self:Describe(action)
+        .. (scope and scope ~= "general" and (" (" .. scope .. ")") or "") .. "."
     if InCombatLockdown() then msg = msg .. " Applies after combat." end
     return true, msg
 end
 
-function ECli.ClickCast:Get(combo)
+function ECli.ClickCast:Get(combo, scope)
     if not ECli.db then return nil end
     local _, _, _, normalized = self:ParseCombo(combo)
     if not normalized then return nil end
-    return ECli.db.bindings[normalized] or DEFAULTS[normalized]
+    local bindings = self:BindingTable(scope)
+    return bindings and (bindings[normalized] or ((not scope or scope == "general") and DEFAULTS[normalized] or nil))
 end
 
 -- "spell Flash Heal", "macrotext /cast ...", "target"
@@ -335,13 +429,15 @@ end
 
 -- Active bindings sorted by button, then modifiers:
 -- { { combo = "shift-left", action = {...}, isDefault = false }, ... }
-function ECli.ClickCast:Entries()
+function ECli.ClickCast:Entries(scope)
     local bindings, defaults = {}, {}
-    for combo, action in pairs(DEFAULTS) do
-        bindings[combo] = action
-        defaults[combo] = true
+    if not scope or scope == "general" then
+        for combo, action in pairs(DEFAULTS) do
+            bindings[combo] = action
+            defaults[combo] = true
+        end
     end
-    local db = ECli.db and ECli.db.bindings
+    local db = self:BindingTable(scope)
     if db then
         for combo, action in pairs(db) do
             local _, _, _, normalized = self:ParseCombo(combo)
@@ -358,18 +454,24 @@ function ECli.ClickCast:Entries()
     for combo, action in pairs(bindings) do
         local prefix, num = self:ParseCombo(combo)
         out[#out + 1] = { combo = combo, action = action, isDefault = defaults[combo] or false,
-                          rank = num * 100 + (prefixRank[prefix] or 99) }
+                          scope = scope or "general",
+                          rank = (type(num) == "number" and num or 10) * 100 + (prefixRank[prefix] or 99) }
     end
-    table.sort(out, function(a, b) return a.rank < b.rank end)
+    table.sort(out, function(a, b)
+        if a.rank == b.rank then return a.combo < b.combo end
+        return a.rank < b.rank
+    end)
     return out
 end
 
 -- Human-readable list of active bindings, used by /eclick bindings.
 function ECli.ClickCast:List()
     local out = {}
-    for _, e in ipairs(self:Entries()) do
-        out[#out + 1] = string.format("%-16s -> %s%s", e.combo, self:Describe(e.action),
-            e.isDefault and "  (default)" or "")
+    for _, scope in ipairs({ "general", "friendly", "hostile", "combat", "ooc" }) do
+        for _, e in ipairs(self:Entries(scope)) do
+            out[#out + 1] = string.format("[%s] %-16s -> %s%s", scope, e.combo, self:Describe(e.action),
+                e.isDefault and "  (default)" or "")
+        end
     end
     return out
 end
