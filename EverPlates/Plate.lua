@@ -496,8 +496,8 @@ local function ApplyPlateLayout(f)
     f.health:SetPoint("TOPLEFT", f, "TOPLEFT", inset, -inset)
     f.health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
     EC.Media:SetFont(f.name, fontSize, "OUTLINE")
-    EC.Media:SetFont(f.missing, fontSize, "OUTLINE")
-    if f.levelText then EC.Media:SetFont(f.levelText, fontSize, "OUTLINE") end
+    EC.Media:SetNumberFont(f.missing, fontSize, "OUTLINE")
+    if f.levelText then EC.Media:SetNumberFont(f.levelText, fontSize, "OUTLINE") end
     f.missing:SetWidth(EC.Px(cfg.width - 4))
     if f.detailRow and f.info then
         f.detailRow:ClearAllPoints()

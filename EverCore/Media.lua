@@ -219,7 +219,7 @@ function M:GetOptions()
             type = "select",
             key = "media.numberFont",
             label = "Number font",
-            desc = "Font for numbers: cooldowns, durations, stack counts, health and power values, meter amounts. "
+            desc = "Font for numbers: cooldowns, durations, stack counts, levels, coordinates, health and power values, meter amounts. "
                 .. "Condensed fonts such as Barlow Condensed fit more digits on small icons.",
             values = function() return M:GetNumberFontChoices() end,
             get = function() return settings.numberFont end,

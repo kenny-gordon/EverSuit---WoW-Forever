@@ -155,7 +155,7 @@ function EB:StyleSlot(s, cfg)
     s:SetSize(size, size)
     s.everCfg = cfg
     EC.Media:SetNumberFont(s.EverCount, cfg.fontSize or 11, "OUTLINE")
-    EC.Media:SetFont(s.EverLevel, math.max(6, (cfg.fontSize or 11) - 1), "OUTLINE")
+    EC.Media:SetNumberFont(s.EverLevel, math.max(6, (cfg.fontSize or 11) - 1), "OUTLINE")
 end
 
 -- Each bag gets an ID-carrying parent so the template resolves its bag.

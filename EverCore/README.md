@@ -221,8 +221,8 @@ provider (SharedMedia packs, ElvUI and similar). Bebas Neue is capitals-only and
 Silkscreen looks sharpest at sizes in multiples of 8; the bundled fonts cover
 Latin scripts, so pick a Blizzard font on non-Latin clients. The selected
 font and texture repaint tracked Ever UI live. **Number font** (default: same as
-the main font) is used for cooldowns, durations, stack counts, health and power
-values, cast times and meter amounts. **Text outline** (Module default,
+the main font) is used for cooldowns, durations, stack counts, levels,
+coordinates, health and power values, cast times and meter amounts. **Text outline** (Module default,
 None, Thin, Thick or Monochrome) and **Text shadow** (only without an outline,
 always or never) restyle all EverUI text; Module default keeps each addon's own
 outline. Both can be overridden in a module's own Appearance section. The

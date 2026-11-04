@@ -4,6 +4,8 @@ local function check(value, message) __checks = __checks + 1; assert(value, mess
 local media = M:GetSettings()
 local baseline = EC.DeepCopy(media)
 local savedFrames = EC.DeepCopy(A:GetSettings("EverFrames"))
+local savedPlates = EC.DeepCopy(A:GetSettings("EverPlates"))
+local savedMaps = EC.DeepCopy(A:GetSettings("EverMaps"))
 
 local suite = {}
 for _, option in ipairs(M:GetOptions()) do suite[option.key] = option end
@@ -53,8 +55,64 @@ local player = EverFrames.frames.player
 check(player.missing:GetFont() == M.font.Silkscreen, "unit frame health text uses the number font")
 check(player.name:GetFont() == M.font.Lato, "unit frame names keep the main font")
 
+local plate = CreateFrame("Frame", nil, UIParent)
+plate.UnitFrame = CreateFrame("Frame", nil, plate)
+plate.UnitFrame.healthBar = CreateFrame("StatusBar", nil, plate.UnitFrame)
+EverPlates:SkinPlate(plate, "target")
+local plateFrame = plate.EverFrame
+check(plateFrame.missing:GetFont() == M.font.Silkscreen, "nameplate health text uses the number font")
+check(plateFrame.levelText:GetFont() == M.font.Silkscreen, "nameplate levels use the number font")
+check(plateFrame.name:GetFont() == M.font.Lato, "nameplate names keep the main font")
+EverPlates:ApplyLayout()
+check(plateFrame.missing:GetFont() == M.font.Silkscreen, "nameplate layout preserves the number font")
+
+local slot = EverBags.window.pool[0][1]
+check(slot.EverLevel:GetFont() == M.font.Silkscreen, "bag item levels use the number font")
+EverBags:Restyle()
+check(slot.EverLevel:GetFont() == M.font.Silkscreen, "bag restyling preserves the number font")
+check(EverMaps.coords.text:GetFont() == M.font.Silkscreen, "minimap coordinates use the number font")
+check(EverMaps.difficulty.text:GetFont() == M.font.Silkscreen, "instance difficulty uses the number font")
+EverMaps:ApplyInfo(EverMaps.db)
+check(EverMaps.coords.text:GetFont() == M.font.Silkscreen, "minimap settings preserve the number font")
+check(EverMaps.zone.text:GetFont() == M.font.Lato, "minimap zone names keep the main font")
+
+A:SetOverride("EverPlates", true)
+check(A:GetSettings("EverPlates").overrideSuite, "nameplate appearance override is enabled")
+check(A:Set("EverPlates", "numberFont", "Bebas Neue"), "nameplate number font override is accepted")
+EverPlates:ApplyLayout()
+check(plateFrame.missing:GetFont() == M.font["Bebas Neue"]
+    and plateFrame.levelText:GetFont() == M.font["Bebas Neue"],
+    "nameplate number font override survives layout updates")
+check(slot.EverLevel:GetFont() == M.font.Silkscreen, "nameplate override does not affect bags")
+
+local badge = EverMaps.difficulty
+local getWidth, wasShown = badge.text.GetStringWidth, badge:IsShown()
+badge.text.GetStringWidth = function(self)
+    return self:GetFont() == M.font["Bebas Neue"] and 75 or 20
+end
+badge.text:SetText("40H")
+badge:Show()
+A:SetOverride("EverMaps", true)
+check(A:Set("EverMaps", "numberFont", "Bebas Neue"), "minimap number font override is accepted")
+check(EverMaps.coords.text:GetFont() == M.font["Bebas Neue"]
+    and badge.text:GetFont() == M.font["Bebas Neue"], "minimap numeric text uses its override")
+check(badge:GetWidth() >= EC.UI.Snap(83), "difficulty badge resizes after a font change")
+check(A:Set("EverMaps", "numberFont", "Barlow Condensed"), "minimap can choose another number font")
+local narrowWidth = badge:GetWidth()
+__inCombat = true
+check(A:Set("EverMaps", "numberFont", "Bebas Neue"), "minimap font choice can change during combat")
+check(badge:GetWidth() == narrowWidth, "difficulty badge geometry waits for combat to end")
+__inCombat = false
+__fire("PLAYER_REGEN_ENABLED")
+check(badge:GetWidth() >= EC.UI.Snap(83), "deferred difficulty badge resizing applies after combat")
+badge.text.GetStringWidth = getWidth
+badge:SetShown(wasShown)
+EverPlates:ReleasePlate("target")
+
 A:GetSettings("EverFrames", true)
 EC:GetModuleDB("EverFrames").appearance = savedFrames
+EC:GetModuleDB("EverPlates").appearance = savedPlates
+EC:GetModuleDB("EverMaps").appearance = savedMaps
 for key, value in pairs(baseline) do media[key] = value end
 A:Refresh()
 check(#__errors == 0, table.concat(__errors, "\n"))

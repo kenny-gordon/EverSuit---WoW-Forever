@@ -123,6 +123,10 @@ end
 ---------------------------------------------------------------------------
 local DIFFICULTY_COLORS = { normal = { 1, 1, 1 }, heroic = { 1, 0.5, 0.1 }, mythic = { 0.75, 0.4, 1 } }
 
+local function ResizeDifficulty(badge)
+    badge:SetWidth(UI.Snap(math.max(18, (badge.text:GetStringWidth() or 12) + 8)))
+end
+
 function EM.DifficultyInfo()
     if type(GetInstanceInfo) ~= "function" then return nil end
     local ok, _, instanceType, difficultyID, difficultyName, maxPlayers, _, _, _, groupSize = pcall(GetInstanceInfo)
@@ -156,9 +160,17 @@ function EM:UpdateDifficulty()
     badge.text:SetText(text)
     badge.text:SetTextColor(color[1], color[2], color[3], 1)
     badge.name = name
-    badge:SetWidth(UI.Snap(math.max(18, (badge.text:GetStringWidth() or 12) + 8)))
+    ResizeDifficulty(badge)
     badge:Show()
 end
+
+EC.RegisterCallback(EM, "EverCore_MediaChanged", function(_, _, _, _, _, owner)
+    if owner and owner ~= "EverMaps" then return end
+    if not (EM.difficulty and EM.difficulty:IsShown()) then return end
+    EC:ApplyWhenSafe("EverMaps:difficulty-font", function()
+        if EM.difficulty and EM.difficulty:IsShown() then ResizeDifficulty(EM.difficulty) end
+    end)
+end)
 
 local function SetupDifficulty()
     local f = CreateFrame("Frame", nil, Minimap)
@@ -168,6 +180,7 @@ local function SetupDifficulty()
     f:SetFrameLevel(Minimap:GetFrameLevel() + 5)
     EC.Skin.Flat(f, UI.colors.window, UI.colors.border)
     f.text = UI.Text(f, "", 10)
+    EC.Media:SetNumberFont(f.text, 10, "")
     f.text:SetPoint("CENTER", f, "CENTER", 0, 0)
     f:EnableMouse(true)
     f:SetScript("OnEnter", function(self)
@@ -246,7 +259,7 @@ function EM:ApplyInfo(db)
     EM.SetAllHidden(NATIVE_COORDS, on and db.coords)
     local size = db.zoneFontSize or 12
     EC.Media:SetFont(self.zone.text, size, "OUTLINE")
-    EC.Media:SetFont(self.coords.text, math.max(8, size - 1), "OUTLINE")
+    EC.Media:SetNumberFont(self.coords.text, math.max(8, size - 1), "OUTLINE")
     self.coordsText = nil
     self:UpdateZone()
     self:UpdateCoords()
