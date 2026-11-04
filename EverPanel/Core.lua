@@ -11,6 +11,7 @@ local defaults = {
     gold = true, bags = true, durability = true, performance = true, clock = true, addons = false,
     showLabels = true, valueColor = "accent", clockSource = "local", clock24 = true,
     reserveSpace = true, edgePadding = 4, sizing = "equal",
+    xpBar = false, repBar = false, progressHeight = 5,
     brokers = {},
 }
 
@@ -29,7 +30,8 @@ local nativeFrames = {
 
 function EP:ReserveSpace()
     local active = self.active
-    local inset = active.reserveSpace and self.frame:IsShown() and (self.frame:GetHeight() + active.edgePadding) or 0
+    local inset = active.reserveSpace and self.frame:IsShown()
+        and (self.frame:GetHeight() + (self.progressHeight or 0) + active.edgePadding) or 0
     EC.Layout:SetInsets(active.position == "TOP" and inset or 0, active.position == "BOTTOM" and inset or 0)
 end
 
@@ -181,7 +183,8 @@ function EP:Layout()
     local db = self.active
     local count = 0
     for _, spec in ipairs(items) do if self:Shown(spec) then count = count + 1 end end
-    self.frame:SetShown(db.enabled and count > 0 and not self.editModeSuspended)
+    self:LayoutProgress()
+    self.frame:SetShown(db.enabled and (count > 0 or self.progressHeight > 0) and not self.editModeSuspended)
     self:ReserveSpace()
     self:PublishShared()
     if count == 0 then
@@ -243,6 +246,7 @@ function EP:Apply()
     self.pendingApply = nil
     self.editModeSuspended = EC.Layout.editMode
     self.active = EC.DeepCopy(self.db)
+    self.active.progressHeight = math.max(3, math.min(16, tonumber(self.active.progressHeight) or 5))
     self.applying = true
     self.frame:ClearAllPoints()
     local top = self.db.position == "TOP"
@@ -250,6 +254,7 @@ function EP:Apply()
     self.frame:SetPoint(top and "TOPRIGHT" or "BOTTOMRIGHT", UIParent, top and "TOPRIGHT" or "BOTTOMRIGHT", 0, 0)
     self.frame:SetHeight(UI.Snap(self.db.height))
     self.applying = nil
+    self:RefreshProgress()
     self:Layout()
     self:Refresh()
     self:Schedule()
@@ -304,6 +309,9 @@ local function Setup()
     EP.frame = f
     f:Hide()
     f:SetScript("OnHide", function()
+        for _, bar in pairs(EP.progress or {}) do
+            if GameTooltip:GetOwner() == bar then GameTooltip:Hide() end
+        end
         if EP.hovered then
             local widget = EP.widgets[EP.hovered.id]
             widget:GetScript("OnLeave")(widget)
@@ -312,6 +320,7 @@ local function Setup()
     f:SetFrameStrata("LOW")
     local colors = Colors()
     EC.Skin.Flat(f, colors.window, colors.border)
+    EP:CreateProgress()
     for _, spec in ipairs(items) do CreateWidget(spec) end
     EP:UpdateGold()
     f:SetScript("OnSizeChanged", function() if not EP.applying and EP.active then EP:Layout() end end)
@@ -359,6 +368,12 @@ local options = {
     { type = "select", key = "clockSource", label = "Clock", apply = Apply,
       values = { { value = "local", label = "Local time" }, { value = "realm", label = "Realm time" } } },
     { type = "toggle", key = "clock24", label = "24-hour clock", apply = Apply },
+    { type = "header", label = "Progress bars" },
+    { type = "toggle", key = "xpBar", label = "XP strip", apply = Apply,
+      desc = "Stacks a thin experience bar above a bottom panel (below a top panel), including rested XP. Hidden at level cap or with XP gain disabled. Native tracking bars are unchanged." },
+    { type = "toggle", key = "repBar", label = "Watched reputation strip", apply = Apply,
+      desc = "Stacks another strip for the faction watched in Blizzard's Reputation panel. Supports reputation, renown, friendship and paragon when available. Hover for details." },
+    { type = "range", key = "progressHeight", label = "Progress strip height", min = 3, max = 16, step = 1, apply = Apply },
     { type = "header", label = "Readouts" },
 }
 for _, spec in ipairs(items) do

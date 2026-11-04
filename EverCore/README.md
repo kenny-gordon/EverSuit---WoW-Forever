@@ -773,6 +773,20 @@ height, font size, labels, value color (accent, class or white) and clock
 Equal-width columns remain the default; **Readout widths > Fit content** gives
 longer values more room without overflowing the bar.
 
+**Progress bars** offers independent **XP strip** and **Watched reputation
+strip** toggles (both off by default). These thin, full-width bars stack above
+a bottom panel or below a top panel, toward the screen interior; XP is nearest
+the panel. **Progress strip height** controls each strip in physical pixels.
+XP includes a blue rested extension and hides at level cap or when XP gain is
+disabled. Reputation follows the faction watched in Blizzard's Reputation
+window, including renown, friendship and paragon where those APIs are available.
+Hover for values, remaining progress, rested XP or pending rewards.
+The panel's reserved space includes the visible strips; empty/disabled strips
+leave no gap. Updates are event-driven, settings keep the existing combat queue,
+and unavailable/restricted values are reported rather than shown as invented
+progress. These are independent readouts: native tracking bars and EverBars'
+layout are not moved or disabled, and EverPanel works on its own with EverCore.
+
 | Readout | Tooltip | Click |
 |---|---|---|
 | Zone (PvP colored) | zone, subzone, coordinates | world map |
