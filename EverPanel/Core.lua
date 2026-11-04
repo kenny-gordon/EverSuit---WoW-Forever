@@ -7,7 +7,7 @@ local function Colors() return EC.Skin:GetColors("EverPanel") end
 
 local defaults = {
     enabled = true, position = "BOTTOM", height = 24, fontSize = 12,
-    location = true, xp = false, friends = true, guild = true,
+    location = true, xp = false, friends = true, guild = true, microMenu = false,
     gold = true, bags = true, durability = true, performance = true, clock = true, addons = false,
     showLabels = true, valueColor = "accent", clockSource = "local", clock24 = true,
     reserveSpace = true, edgePadding = 4, sizing = "equal",
@@ -246,6 +246,7 @@ function EP:Apply()
     self.pendingApply = nil
     self.editModeSuspended = EC.Layout.editMode
     self.active = EC.DeepCopy(self.db)
+    if (not self.active.enabled or not self.active.microMenu) and self.microMenu then self.microMenu:Hide() end
     self.active.progressHeight = math.max(3, math.min(16, tonumber(self.active.progressHeight) or 5))
     self.applying = true
     self.frame:ClearAllPoints()
@@ -256,6 +257,7 @@ function EP:Apply()
     self.applying = nil
     self:RefreshProgress()
     self:Layout()
+    if not self.frame:IsShown() and self.microMenu then self.microMenu:Hide() end
     self:Refresh()
     self:Schedule()
 end

@@ -84,7 +84,7 @@ local function InCombat()
     return InCombatLockdown() or (UnitAffectingCombat and UnitAffectingCombat("player")) and true or false
 end
 
-local function SetBagBarHidden(state, hidden)
+local function SetGroupHidden(state, hidden)
     state.visibility = state.visibility or {}
     if hidden then
         for _, frame in ipairs(state.frames.all or state.frames) do
@@ -126,9 +126,10 @@ local function Evaluate(animate)
             state = { frames = Discover(group) }
             groups[group.key] = state
         end
-        local hidden = group.key == "bagBar" and EB.active
+        local visibilityGroup = group.key == "bagBar" or group.key == "microMenu"
+        local hidden = visibilityGroup and EB.active
             and EB:GetFadeMode(group.key) == "hidden" and not EC.Layout.editMode
-        if group.key == "bagBar" then SetBagBarHidden(state, hidden) end
+        if visibilityGroup then SetGroupHidden(state, hidden) end
         local target
         if not hidden then target = EB:FadeTarget(group, state.frames) end
         if not target then

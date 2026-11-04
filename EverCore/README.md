@@ -812,7 +812,12 @@ layout are not moved or disabled, and EverPanel works on its own with EverCore.
 | Durability (green/yellow/red) | every equipped slot | character window |
 | Performance (green/yellow/red) | home and world latency, frame rate, addon memory | free addon memory |
 | Time | local and realm time | calendar; right-click stopwatch and alarm |
+| Menu (off by default) | Blizzard's available micro buttons | opens the selected native button |
 | Addons (off by default) | addon menu entries and launchers, with icons | menu that launches each one |
+
+The **Menu** readout opens a compact panel-owned list of Blizzard's character,
+spellbook, talents and other available micro buttons. It invokes the native
+button actions; Blizzard's original menu and bindings remain available.
 
 The Addons readout lists the addon compartment (Blizzard's minimap AddOns
 menu, including EverUI's own entry) and LibDataBroker launchers, once per name.
@@ -1044,6 +1049,11 @@ every bar. **Faded opacity** sets how visible faded groups remain. Advanced
 bars in and out; bars appear instantly when combat starts or a spell is picked
 up. Hover is polled every 0.05 seconds only while a group fades, and the alpha
 step only runs while a bar is easing.
+**Skin Blizzard's micro buttons** applies the flat EverBars button treatment.
+**Position micro menu with EverUI** adds the native menu to `/ever unlock`;
+disabling it restores Blizzard's position. Position changes wait until combat
+ends. EverBars' **Micro menu** visibility control can fully hide Blizzard's
+native menu, so the panel's separate **Menu** readout can replace it.
 **Blue icons when out of power** tints abilities you cannot afford; the red
 range tint takes priority and both survive Blizzard's usable refreshes. Clients
 without Blizzard's global range callback use `ACTION_RANGE_CHECK_UPDATE`

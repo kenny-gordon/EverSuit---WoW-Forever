@@ -24,6 +24,9 @@ local defaults = {
     fadeIn = 0.15,
     fadeOut = 0.3,
     fadeDelay = 0.4,
+    styleMicroMenu = true,
+    manageMicroMenuPosition = false,
+    microMenuPosition = nil,
     hotkeyFontSize = 12,
     countFontSize = 12,
     nameFontSize = 9,
@@ -178,8 +181,8 @@ local FADE_MODES = {
     { value = "combat", label = "Show in combat or on mouseover" },
     { value = "target", label = "Show with a target, in combat or on mouseover" },
 }
-local BAG_FADE_MODES = { { value = "hidden", label = "Hidden" } }
-for _, mode in ipairs(FADE_MODES) do BAG_FADE_MODES[#BAG_FADE_MODES + 1] = mode end
+local HIDE_FADE_MODES = { { value = "hidden", label = "Hidden" } }
+for _, mode in ipairs(FADE_MODES) do HIDE_FADE_MODES[#HIDE_FADE_MODES + 1] = mode end
 EB.FADE_MODES = FADE_MODES
 local function FadeSelect(key, label, desc, values)
     return { type = "select", key = "fade." .. key, label = label, values = values or FADE_MODES, desc = desc,
@@ -249,8 +252,11 @@ EC:RegisterModule("EverBars", {
     resetPositions = function()
         if not EB.db then return false end
         if EB.layoutAnchor then EC.Layout:CancelMove(EB.layoutAnchor) end
+        if EB.microMenuRoot then EC.Layout:CancelMove(EB.microMenuRoot) end
         EB.db.position = nil
+        EB.db.microMenuPosition = nil
         EB:Apply()
+        return true
     end,
     commands = {
         { name = "scan", desc = "restyle every action button", run = function()
@@ -345,10 +351,17 @@ EC:RegisterModule("EverBars", {
         FadeSelect("sideBars", "Side bars"),
         FadeSelect("petBar", "Pet bar"),
         FadeSelect("stanceBar", "Stance bar"),
-        FadeSelect("microMenu", "Micro menu"),
+        FadeSelect("microMenu", "Micro menu",
+            "Hidden fully hides Blizzard's native menu; visibility changes wait until combat ends.",
+            HIDE_FADE_MODES),
         FadeSelect("bagBar", "Bag buttons",
             "Choose whether Blizzard's bag buttons are shown, faded or fully hidden. Hidden-state changes wait until combat ends.",
-            BAG_FADE_MODES),
+            HIDE_FADE_MODES),
+        { type = "header", label = "Micro menu" },
+        { type = "toggle", key = "styleMicroMenu", label = "Skin Blizzard's micro buttons", apply = Apply,
+          desc = "Apply EverBars' flat button background and border while preserving Blizzard's button actions." },
+        { type = "toggle", key = "manageMicroMenuPosition", label = "Position micro menu with EverUI", apply = Apply,
+          desc = "Adds Blizzard's native micro menu to /ever unlock. Drag it to a clear screen edge; it returns to Blizzard's position when disabled. Changes wait until combat ends." },
         { type = "range", key = "fadeOpacity", label = "Faded opacity (%)", min = 0, max = 100,
           default = defaults.fadeOpacity, apply = function() EB:UpdateFade() end },
         { type = "range", key = "fadeIn", label = "Fade-in time (seconds)", min = 0, max = 2, step = 0.05,

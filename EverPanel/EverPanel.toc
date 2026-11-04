@@ -8,6 +8,7 @@
 
 Data.lua
 Addons.lua
+MicroMenu.lua
 Progress.lua
 Core.lua
 Broker.lua

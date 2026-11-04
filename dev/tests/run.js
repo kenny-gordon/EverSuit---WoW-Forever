@@ -444,6 +444,20 @@ const scenarios = [
           cleanLayout = false, manageProgress = false, buttonSize = 40
       }}}}
     ` },
+  { name: 'EverPanel micro menu', addons: ['EverCore', 'EverPanel', 'EverBars'], ui: true,
+    only: ['micro-menu.lua'], setup: `
+      MicroMenu = CreateFrame("Frame", "MicroMenu", UIParent)
+      MicroMenu:SetSize(240, 24)
+      MicroMenu:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -20, 20)
+      for _, name in ipairs({"CharacterMicroButton", "SpellbookMicroButton"}) do
+          local button = CreateFrame("Button", name, MicroMenu)
+          button:SetSize(24, 24)
+          button.Icon = button:CreateTexture()
+          button.Icon:SetTexture("test-icon")
+          button:SetNormalTexture("ornate")
+          button.Click = function(self) self.activated = true end
+      end
+    ` },
   { name: 'EverBars all native bars', addons: ['EverCore', 'EverBars'], ui: true, only: ['bars-layout.lua'], setup: `
       __barsAllNative = true
       __createEditMode(true)

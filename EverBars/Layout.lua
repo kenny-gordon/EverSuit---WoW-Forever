@@ -13,6 +13,65 @@ local additionalBars = {
     {name = "MultiBar6", prefix = "MultiBar6Button"},
     {name = "MultiBar7", prefix = "MultiBar7Button"},
 }
+local MICRO_BUTTONS = {
+    "CharacterMicroButton", "SpellbookMicroButton", "TalentMicroButton",
+    "AchievementMicroButton", "QuestLogMicroButton", "GuildMicroButton",
+    "LFDMicroButton", "CollectionsMicroButton", "EJMicroButton",
+    "StoreMicroButton", "MainMenuMicroButton", "HelpMicroButton",
+}
+local microButtonSkins = setmetatable({}, {__mode = "k"})
+
+local function MicroMenuRoot()
+    return _G.MicroMenuContainer or _G.MicroMenu or _G.MicroButtonAndBagsBar
+end
+
+local function ApplyMicroMenu()
+    local root = MicroMenuRoot()
+    if EB.microMenuRoot and EB.microMenuRoot ~= root then
+        L:ReleaseNative(EB.microMenuRoot, "EverBars")
+        EB.microMenuRoot = nil
+    end
+    if not root then return end
+    EB.microMenuRoot = root
+
+    local style = EB.active and EB.db.styleMicroMenu
+    for _, name in ipairs(MICRO_BUTTONS) do
+        local button = _G[name]
+        if button and button.SetAlpha and not (button.IsForbidden and button:IsForbidden()) then
+            local state = microButtonSkins[button]
+            local normal = button.GetNormalTexture and button:GetNormalTexture()
+            if style then
+                if not state then
+                    state = {normal = normal, normalAlpha = normal and normal.GetAlpha and normal:GetAlpha()}
+                    microButtonSkins[button] = state
+                end
+                EC.Appearance:SetOwner(button, "EverBars")
+                EC.Skin.Flat(button, EC.Skin.colors.panel, EC.Skin.colors.border)
+                if button.EverBG then button.EverBG:Show() end
+                for _, edge in ipairs(button.EverEdges or {}) do edge:Show() end
+                if normal and normal.SetAlpha then normal:SetAlpha(0) end
+            elseif state then
+                if state.normal and state.normal.SetAlpha and state.normalAlpha ~= nil then
+                    state.normal:SetAlpha(state.normalAlpha)
+                end
+                if button.EverBG then button.EverBG:Hide() end
+                for _, edge in ipairs(button.EverEdges or {}) do edge:Hide() end
+                microButtonSkins[button] = nil
+            end
+        end
+    end
+
+    if not EB.active or not EB.db.manageMicroMenuPosition or L.editMode then
+        L:ReleaseNative(root, "EverBars")
+        return
+    end
+    local cfg = EB.db.microMenuPosition or L:CaptureNativePosition(root, "EverBars", false)
+    if cfg and L:PlaceNative(root, cfg, "EverBars", false) then
+        EB.db.microMenuPosition = cfg
+        EC.Appearance:SetOwner(root, "EverBars")
+        L:SetMoverLabel(root, "EverBars - micro menu")
+    end
+end
 
 local function Warn(key, message)
     if warnings[key] then return end
@@ -668,6 +727,7 @@ function EB:ApplyLayout()
         ReleaseUnused()
         ReleaseProgressSkins()
         for region, entry in pairs(layers) do if not entry.used then Suppress(region, false) end end
+        ApplyMicroMenu()
         self.layoutTop = layoutTop
     end)
     self.layoutApplying = nil
@@ -695,6 +755,8 @@ EC.RegisterCallback(EB, "EverCore_MoverSaved", function(_, frame)
     if frame == EB.layoutAnchor then
         EB.db.position = L.owned[frame]
         EB:QueueLayout()
+    elseif frame == EB.microMenuRoot then
+        EB.db.microMenuPosition = L.owned[frame]
     end
 end)
 
