@@ -6,13 +6,17 @@ const root = path.resolve(__dirname, '..', '..');
 const addons = ['EverCore', 'EverFrames', 'EverClick', 'EverPlates', 'EverTips', 'EverBags', 'EverPanel', 'EverBars', 'EverMeter', 'EverMaps', 'EverChat'];
 const sources = new Map();
 // Every addon ships in lockstep with the suite version.
-const SUITE_VERSION = '0.2.0';
+const SUITE_VERSION = '0.2.1';
 const tocMeta = {};
 let count = 0;
 for (const addon of addons) {
   const toc = fs.readFileSync(path.join(root, addon, addon + '.toc'), 'utf8');
   tocMeta[addon] = {};
   for (const match of toc.matchAll(/^## ([^:]+):\s*(.*?)\s*$/gm)) tocMeta[addon][match[1]] = match[2];
+  const interfaces = (tocMeta[addon].Interface || '').split(',').map(s => Number(s.trim()));
+  for (const version of [16001, 120000, 120105]) {
+    if (!interfaces.includes(version)) throw new Error(`${addon}.toc must support interface ${version}`);
+  }
   if (tocMeta[addon].Version !== SUITE_VERSION) throw new Error(`${addon}.toc must declare Version ${SUITE_VERSION}`);
   if (!(tocMeta[addon].Notes || '').includes('EverUI')) {
     throw new Error(`${addon}.toc must identify the addon as part of EverUI`);
@@ -154,6 +158,13 @@ const masqueSetup = `
   end
 `;
 const scenarios = [
+  ...[addons, ['EverCore', 'EverFrames'], ['EverCore', 'EverClick']].map((installed, i) => ({
+    name: ['Midnight full suite', 'Midnight frames standalone', 'Midnight click standalone'][i],
+    addons: installed, ui: true, only: ['midnight.lua', 'suite.lua', 'details.lua', 'panel-layout.lua',
+      'edit-mode.lua', 'solo-visibility.lua', 'live-settings.lua', 'skin.lua', 'nameplates.lua',
+      'modules.lua', 'bars-layout.lua', 'interop.lua'],
+    setup: fs.readFileSync(path.join(__dirname, 'midnight-setup.lua'), 'utf8'),
+  })),
   ...[['EverCore', 'EverClick'], addons].map((installed, i) => ({
     name: i === 0 ? 'Dual-spec mapped standalone startup' : 'Dual-spec mapped suite startup',
     addons: installed, ui: true, only: ['dual-spec-startup.lua'], setup: `

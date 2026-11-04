@@ -489,13 +489,15 @@ end
 
 local function IsBlizzardFontObject(name, object)
     local objectType = type(object)
-    if type(name) ~= "string" or (objectType ~= "table" and objectType ~= "userdata")
-        or type(object.GetObjectType) ~= "function" then return false end
+    if type(name) ~= "string" or EC.IsSecret(object)
+        or (objectType ~= "table" and objectType ~= "userdata") then return false end
     local matched = false
     for _, prefix in ipairs(BLIZZARD_FONT_PREFIXES) do
         if name:sub(1, #prefix) == prefix then matched = true; break end
     end
-    if not matched or type(object.GetFont) ~= "function" or type(object.SetFont) ~= "function" then return false end
+    if not matched or (objectType == "table" and not EC.CanAccessTable(object))
+        or type(object.GetObjectType) ~= "function"
+        or type(object.GetFont) ~= "function" or type(object.SetFont) ~= "function" then return false end
     local ok, objectType = pcall(object.GetObjectType, object)
     return ok and objectType == "Font"
 end

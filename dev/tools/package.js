@@ -33,6 +33,10 @@ for (const addon of addons) {
   const toc = fs.readFileSync(path.join(root, addon, addon + '.toc'), 'utf8');
   meta[addon] = {};
   for (const match of toc.matchAll(/^## ([^:]+):\s*(.*?)\s*$/gm)) meta[addon][match[1]] = match[2];
+  const interfaces = (meta[addon].Interface || '').split(',').map(value => Number(value.trim()));
+  for (const version of [16001, 120000, 120105]) {
+    if (!interfaces.includes(version)) fail(`${addon}.toc must declare interface ${version}`);
+  }
   for (const line of toc.split(/\r?\n/).map(s => s.trim())) {
     if (!line || line.startsWith('#')) continue;
     const file = `${addon}/${line.replace(/\\/g, '/')}`;

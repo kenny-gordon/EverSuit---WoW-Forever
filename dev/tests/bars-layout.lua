@@ -788,14 +788,22 @@ ActionButton1.cooldown.scripts.OnCooldownDone(ActionButton1.cooldown)
 check(not ActionButton1.icon.desaturated, "cooldown completion restores the icon")
 GetSpellCooldown = oldSpellCooldown
 local oldActionCooldown = GetActionCooldown
-GetActionCooldown = function(action)
-    if action == 1 then return GetTime(), 4, 1 end
+local modernActionCooldown = C_ActionBar and C_ActionBar.GetActionCooldown
+if modernActionCooldown then
+    C_ActionBar.GetActionCooldown = function(action)
+        return {startTime = GetTime(), duration = action == 1 and 4 or 0, isEnabled = true}
+    end
+else
+    GetActionCooldown = function(action)
+        if action == 1 then return GetTime(), 4, 1 end
+    end
 end
 EB:Apply()
 __advance()
 check(ActionButton1.icon.desaturated, "existing active action cooldowns are picked up when EverBars applies")
 ActionButton1.cooldown.scripts.OnCooldownDone(ActionButton1.cooldown)
 GetActionCooldown = oldActionCooldown
+if modernActionCooldown then C_ActionBar.GetActionCooldown = modernActionCooldown end
 
 -- Hotkey abbreviations cover stacked client modifiers, numpad and extra mouse buttons.
 check(EB.ShortHotkey("c-s-1") == "CS1", "stacked abbreviated modifiers are shortened")

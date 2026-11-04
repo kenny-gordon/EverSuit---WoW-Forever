@@ -237,7 +237,7 @@ function EB:OpenKeybindMode()
 end
 
 EC:RegisterModule("EverBars", {
-    minCoreApi = 1,
+    minCoreApi = 4,
     title    = "Action bars",
     category = "Combat",
     setup    = Setup,

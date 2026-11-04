@@ -64,7 +64,7 @@ local SCOPES = { "general", "friendly", "hostile", "combat", "ooc" }
 local function SpellName(id)
     if C_Spell and C_Spell.GetSpellInfo then
         local info = C_Spell.GetSpellInfo(id)
-        if not EC.IsSecret(info) and type(info) == "table" then return EC.SafeString(info.name) end
+        if EC.CanAccessTable(info) then return EC.SafeString(info.name) end
     elseif GetSpellInfo then
         return EC.SafeString(GetSpellInfo(id))
     end

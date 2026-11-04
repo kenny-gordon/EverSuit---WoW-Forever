@@ -158,7 +158,7 @@ end
 local function Call(method)
     return function(tt, data)
         -- Indexing a restricted table errors; treat it as missing data.
-        if EC.IsSecret(data) or (_G.issecrettable and _G.issecrettable(data)) then data = nil end
+        if not EC.CanAccessTable(data) then data = nil end
         local ok, err = pcall(ET[method], ET, tt, data)
         if not ok then geterrorhandler()(err) end
     end

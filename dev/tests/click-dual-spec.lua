@@ -1,7 +1,7 @@
 local EC, Click = EverCore, EverClick
 local CC = Click.ClickCast
 local function check(value, message) __checks = __checks + 1; assert(value, message) end
-check(EC:GetModule("EverClick").minCoreApi == 3, "dual-spec casting requires the specialization-aware core API")
+check(EC:GetModule("EverClick").minCoreApi >= 3, "dual-spec casting requires the specialization-aware core API")
 local index, group, groups = 1, 1, 2
 GetSpecialization = function() return index end
 GetSpecializationInfo = function() return 501, "Same class specialization" end

@@ -39,7 +39,8 @@ function ECli:ReadKnownSpells()
                 local icon, rank
                 if C_Spell and C_Spell.GetSpellInfo then
                     local info = C_Spell.GetSpellInfo(spellID)
-                    assert(not EC.IsSecret(info), "Flyout spell information is restricted.")
+                    assert(not EC.IsSecret(info) and (info == nil or EC.CanAccessTable(info)),
+                        "Flyout spell information is restricted.")
                     if info then name, icon = info.name, info.iconID end
                 elseif GetSpellInfo then
                     name, rank, icon = GetSpellInfo(spellID)
@@ -58,7 +59,7 @@ function ECli:ReadKnownSpells()
         local offset, count, hidden
         if modern then
             local line = C_SpellBook.GetSpellBookSkillLineInfo(tab)
-            assert(not EC.IsSecret(line) and type(line) == "table", "Spellbook category is unavailable.")
+            assert(EC.CanAccessTable(line), "Spellbook category is unavailable or restricted.")
             offset, count = line.itemIndexOffset, line.numSpellBookItems
             assert(not EC.IsSecret(line.offSpecID) and not EC.IsSecret(line.shouldHide), "Spellbook category is restricted.")
             hidden = (line.offSpecID ~= nil and line.offSpecID ~= 0) or line.shouldHide
@@ -73,7 +74,8 @@ function ECli:ReadKnownSpells()
             for slot = offset + 1, offset + count do
                 if modern then
                     local info = C_SpellBook.GetSpellBookItemInfo(slot, bank)
-                    assert(not EC.IsSecret(info), "Spellbook entry is restricted.")
+                    assert(not EC.IsSecret(info) and (info == nil or EC.CanAccessTable(info)),
+                        "Spellbook entry is restricted.")
                     if info then
                         assert(not EC.IsSecret(info.isPassive) and not EC.IsSecret(info.isOffSpec) and not EC.IsSecret(info.itemType)
                             and not EC.IsSecret(info.spellID) and not EC.IsSecret(info.iconID), "Spellbook entry is restricted.")

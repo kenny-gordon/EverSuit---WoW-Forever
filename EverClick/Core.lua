@@ -192,7 +192,7 @@ local function CmdUnbind(combo)
 end
 
 EC:RegisterModule(ADDON, {
-    minCoreApi = 3,
+    minCoreApi = 4,
     title = "Click casting",
     category = "Frames",
     order = 25,

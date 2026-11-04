@@ -1,8 +1,8 @@
-## Interface: 16001
+## Interface: 16001, 120000, 120105
 ## Title: EverClick
 ## Notes: Click-casting for EverUI on Blizzard and standard addon unit frames.
 ## Author: Ken Gordon
-## Version: 0.2.0
+## Version: 0.2.1
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\Spell_Holy_FlashHeal
 

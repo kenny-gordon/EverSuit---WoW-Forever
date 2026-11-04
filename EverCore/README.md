@@ -164,13 +164,47 @@ typography, color, icon and Masque work.
 This is not a claim of feature parity with Z-Perl, SUF or Platynator.
 
 ## Upgrading to 0.2.0
-Install the matching 0.2.0 suite together, replacing the old addon directories.
+Install the matching current suite together, replacing the old addon directories.
 Remove the obsolete **EverHeals** folder; it must not coexist with EverFrames and
 EverClick. This is a fresh collection baseline, not an upgrade migration:
 pre-baseline profiles and bindings are reset to defaults, not transferred.
 Back up `EverUIDB` externally before loading if you want to retain old development
 settings for reference. EverFrames owns all frame appearance; EverClick has its
 own editor appearance.
+
+## Forever and Retail Midnight (0.2.1 candidate)
+
+The same addon folders target Forever (Interface 16001), Midnight launch
+(120000) and the currently checked Retail API snapshot (12.1.5 / 120105).
+Each manifest lists these interfaces; no separate fork or renamed addon is
+needed. Install the suite or any module with its matching EverCore into that
+client's `Interface\AddOns` folder. Each game installation keeps its own
+SavedVariables; back up settings before copying profiles between clients.
+The restricted-table helper is EverCore API 4; modules that require it refuse
+to start with an older core rather than failing during an encounter.
+
+Compatibility is capability-based, not inferred from the version string:
+modern namespaces take precedence over removed legacy globals. Restricted
+values go directly to supported native widgets and duration objects. Restricted
+tables are checked before indexing, and aura stack labels use Blizzard's native
+display-count formatter where available. Action cooldown tints use
+`C_ActionBar.GetActionCooldown`; restricted cooldowns retain native rendering
+rather than calculating timings in Lua.
+
+Midnight restrictions can prevent custom aura/dispel inspection, cast
+interruptibility, threat calculations or chat reports. EverUI does not bypass
+these restrictions or invent data. Existing native-frame fallbacks remain in
+effect where enabled; keep those fallbacks on for information parity. Secure
+click bindings still require a physical input and cannot be changed in combat.
+These limits also apply when another addon registers its frames with EverClick.
+
+**Status: compatibility candidate, not in-game certified.** Automated Retail
+fixtures remove legacy APIs and exercise the full suite and standalone
+Frames/Click. They cannot reproduce Blizzard's actual taint or secret-value
+runtime. Test in both clients before production use; the
+[release checklist](../dev/docs/release.md) lists the required checks.
+Future Retail interface bumps must be verified and added to every manifest,
+the runner and the package validator together.
 
 ## Shared ownership and group placement
 EverFrames owns all solo, party, raid and boss frames. EverClick owns only
@@ -1578,7 +1612,7 @@ EC:RegisterModule("EverFrames", {
     setup    = function() EF:Build() end,     -- runs once after login
     secure   = true,                          -- setup builds protected frames
     conflicts = { "ShadowedUnitFrames" },     -- pause while these addons are loaded
-    minCoreApi = 2,                           -- ClickFrames registry is API 2
+    minCoreApi = 4,                           -- restricted-table access helper
     setMoveMode = function(state, quiet) end, -- used by /ever unlock and lock
     resetPositions = function(quiet) end,     -- Layout page / /ever positions
     commands = {
@@ -1634,7 +1668,7 @@ Optional `aliases = { "oldCommand" }` entries retain older command names.
 From the repository root, run `npm --prefix dev/tests ci`, then
 `npm --prefix dev/tests test`. Development dependencies are not loaded by WoW.
 The runner parses all addon Lua as Lua 5.1, validates every TOC's `Version`
-(0.2.0, the same in every addon) and `IconTexture` metadata, and checks module combinations,
+(0.2.1, the same in every addon) and `IconTexture` metadata, and checks module combinations,
 load order, baseline reset/persistence, ownership, aura rendering, preview layouts, text formats,
 status/casts, native fallbacks, settings navigation and panel updates/edge
 offsets in a mocked client.

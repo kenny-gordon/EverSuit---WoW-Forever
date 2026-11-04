@@ -24,6 +24,35 @@ Archives are deterministic, so rebuilding the same tree produces byte-identical 
 
 ## Checklist
 
+### Dual-client Midnight compatibility (0.2.1)
+
+- The shared manifests accept Forever 16001 and Midnight 120000 / 120105.
+  Modules using restricted-table checks require EverCore API 4.
+  The checked public Retail source snapshot is 12.1.5.70783
+  ([version](https://github.com/Gethe/wow-ui-source/blob/live/version.txt)).
+  Interface metadata alone is not compatibility certification.
+- Run `node dev\tests\run.js 'Midnight full suite' 'Midnight frames standalone' 'Midnight click standalone'`,
+  then the complete suite. These fixtures remove legacy spell/container/action
+  globals and exercise inaccessible records, native aura-stack formatting,
+  action cooldowns and independent secure bindings.
+- Verify live login, settings, bag interactions, action-button cooldown/range
+  behavior, chat links/copy, tooltips, minimap, panel and the native damage
+  meter. Test player/target/focus/pet, 5/10/20/40 groups, vehicles, private auras,
+  restricted health/casts and native information fallbacks in an encounter.
+- With taint logging enabled, test EverClick spell/item/macro, hover keyboard
+  and wheel bindings, profile/specialization changes and unregister during
+  combat. Test supported Blizzard buttons and explicitly registered addon
+  buttons; no blanket third-party compatibility is asserted.
+- Repeat Forever regression checks before publishing a shared build.
+  Do not disable native fallbacks to conceal a failing restricted API.
+- Future interface revisions must be updated together in all manifests,
+  `dev/tests/run.js` and `dev/tools/package.js` after API review.
+
+API signatures were checked against the public Retail generated documentation:
+[restricted table access](https://github.com/Gethe/wow-ui-source/blob/live/Interface/AddOns/Blizzard_APIDocumentationGenerated/FrameScriptDocumentation.lua),
+[aura display counts](https://github.com/Gethe/wow-ui-source/blob/live/Interface/AddOns/Blizzard_APIDocumentationGenerated/UnitAuraDocumentation.lua)
+and [action cooldown records](https://github.com/Gethe/wow-ui-source/blob/live/Interface/AddOns/Blizzard_APIDocumentationGenerated/ActionBarFrameDocumentation.lua).
+
 ### 0.2.0 frame/click split
 
 - Replace addon folders as a set; remove the obsolete `EverHeals` directory.

@@ -103,7 +103,7 @@ local row = EC.Auras:Create(parent, "player", cfg)
 if EC.Auras:IsSupported() then
     check(#row.slots == 6, "aura pool is allocated before combat")
     check(row.slots[1].icon.texture == 123 and row.slots[4].icon.texture == 456, "buff and debuff filters are separate")
-    check(row.slots[1].stack.text == 2 and row.slots[4].stack.text == "", "single stacks are omitted")
+    check(tostring(row.slots[1].stack.text) == "2" and row.slots[4].stack.text == "", "single stacks are omitted")
     check(row.slots[1].cooldown.durationObject == __durationObject, "native aura duration object drives cooldown")
     check(row.slots[1].cooldown.hideCountdownNumbers, "aura time text is optional by default")
     check(not row.slots[2]:IsShown(), "unused aura slots stay hidden")
@@ -113,7 +113,8 @@ if EC.Auras:IsSupported() then
     aura.applications, aura.duration, aura.expirationTime, aura.auraInstanceID = __secret, __secret, __secret, __secret
     __inCombat = true
     __fire("UNIT_AURA", "player")
-    check(row.slots[1].stack.text == "<secret>", "secret stacks passed directly to font renderer")
+    check(row.slots[1].stack.text == "<secret>" or EC.IsSecret(row.slots[1].stack.text),
+        "secret stacks passed directly to font renderer")
     check(row.slots[1].instanceID == __secret, "secret instance ID passed through")
     check(#__frames == frames, "combat aura update never creates frames")
     row.slots[1].scripts.OnEnter(row.slots[1])

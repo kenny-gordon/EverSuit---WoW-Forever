@@ -1,8 +1,8 @@
-## Interface: 16001
+## Interface: 16001, 120000, 120105
 ## Title: EverFrames
 ## Notes: Flat unit frames for EverUI: player, target, focus, pet, party, raid and boss frames, plus player buffs and debuffs.
 ## Author: Ken Gordon
-## Version: 0.2.0
+## Version: 0.2.1
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_Head_Human_01
 

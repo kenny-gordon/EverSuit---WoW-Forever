@@ -66,9 +66,10 @@ function EF.FindDispel(unit, onlyMine)
     if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return end
     local filter = onlyMine and "HARMFUL|RAID" or "HARMFUL"
     for i = 1, 40 do
+        if not EC.Auras:CanInspect(unit, i, filter) then return end
         local ok, data = EC.UnitFrame.Try("healing dispel query", C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
         if not ok then return end
-        if EC.IsSecret(data) then
+        if EC.IsSecret(data) or (data ~= nil and not EC.CanAccessTable(data)) then
             EC.UnitFrame.Warn("healing-dispel-secret", "Private/restricted aura records cannot be inspected for dispel highlights.")
             return
         end

@@ -569,7 +569,7 @@ local function BuildOptions()
 end
 
 EC:RegisterModule("EverFrames", {
-    minCoreApi = 2,
+    minCoreApi = 4,
     title    = "Unit frames",
     category = "Frames",
     setup    = Setup,

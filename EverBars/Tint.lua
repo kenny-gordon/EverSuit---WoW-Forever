@@ -86,7 +86,7 @@ end
 local function GlobalCooldownDuration()
     if C_Spell and type(C_Spell.GetSpellCooldown) == "function" then
         local ok, info = pcall(C_Spell.GetSpellCooldown, 61304)
-        local duration = ok and type(info) == "table" and info.duration
+        local duration = ok and EC.CanAccessTable(info) and info.duration
         if type(duration) == "number" and not EC.IsSecret(duration) and duration > 0 then return duration end
     end
     if type(_G.GetSpellCooldown) == "function" then
@@ -139,10 +139,23 @@ end
 
 local function RefreshActionCooldown(button)
     local action, get = ActionSlot(button), _G.GetActionCooldown
-    if not action or type(get) ~= "function" then return end
-    local ok, start, duration = pcall(get, action)
+    if not action then return end
+    local ok, start, duration
+    if C_ActionBar and type(C_ActionBar.GetActionCooldown) == "function" then
+        local info
+        ok, info = pcall(C_ActionBar.GetActionCooldown, action)
+        if ok and EC.CanAccessTable(info) then start, duration = info.startTime, info.duration end
+    elseif type(get) == "function" then
+        ok, start, duration = pcall(get, action)
+    else
+        return
+    end
     if not ok or type(start) ~= "number" or type(duration) ~= "number"
-        or EC.IsSecret(start) or EC.IsSecret(duration) then return end
+        or EC.IsSecret(start) or EC.IsSecret(duration) then
+        button.EverBarsCooldownDuration, button.EverBarsCooldownEnd = nil, nil
+        UpdateCooldownDesaturation(button)
+        return
+    end
     button.EverBarsCooldownDuration = duration > 0 and duration or nil
     button.EverBarsCooldownEnd = duration > 0 and start + duration or nil
     UpdateCooldownDesaturation(button)

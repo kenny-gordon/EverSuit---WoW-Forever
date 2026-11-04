@@ -12,6 +12,13 @@ function EC.IsSecret(v)
     return false
 end
 
+function EC.CanAccessTable(value)
+    if EC.IsSecret(value) or type(value) ~= "table" then return false end
+    if canaccesstable then return canaccesstable(value) end
+    if issecrettable then return not issecrettable(value) end
+    return true
+end
+
 function EC.SafeNumber(v, fallback)
     if EC.IsSecret(v) or type(v) ~= "number" then return fallback end
     return v

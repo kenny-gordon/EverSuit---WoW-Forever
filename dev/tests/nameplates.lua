@@ -418,14 +418,17 @@ if EC.Auras:IsSupported() then
 end
 
 local questAPI, questBossAPI = C_QuestLog, UnitIsQuestBoss
-C_QuestLog = {IsUnitOnQuest = function(unit) return unit == "target" end}
+C_QuestLog = {
+    UnitIsRelatedToActiveQuest = function(unit) return unit == "target" end,
+    IsUnitOnQuest = function(_, questID) assert(type(questID) == "number", "IsUnitOnQuest requires a quest ID") end,
+}
 __fire("QUEST_LOG_UPDATE")
 check(g.quest:IsShown(), "quest objective API adds the unit marker")
 settings("showQuestMarker", false)
 check(not g.quest:IsShown(), "quest markers can be disabled")
 settings("showQuestMarker", true)
 check(g.quest:IsShown(), "quest markers return when re-enabled")
-C_QuestLog = {IsUnitOnQuest = function() return __secret end}
+C_QuestLog = {UnitIsRelatedToActiveQuest = function() return __secret end}
 __fire("QUEST_LOG_UPDATE")
 check(not g.quest:IsShown(), "restricted quest results do not show a marker")
 C_QuestLog, UnitIsQuestBoss = nil, nil

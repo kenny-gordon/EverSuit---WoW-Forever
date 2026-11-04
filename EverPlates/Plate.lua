@@ -471,8 +471,8 @@ function EP:UpdateQuest(f)
         local ok, result = UF.Try("quest boss", UnitIsQuestBoss, unit)
         isQuestUnit = ok and not EC.IsSecret(result) and result == true
     end
-    if not isQuestUnit and unit and C_QuestLog and type(C_QuestLog.IsUnitOnQuest) == "function" then
-        local ok, result = UF.Try("unit quest", C_QuestLog.IsUnitOnQuest, unit)
+    if not isQuestUnit and unit and C_QuestLog and type(C_QuestLog.UnitIsRelatedToActiveQuest) == "function" then
+        local ok, result = UF.Try("unit quest", C_QuestLog.UnitIsRelatedToActiveQuest, unit)
         isQuestUnit = ok and not EC.IsSecret(result) and result == true
     end
     f.quest:SetShown(isQuestUnit == true)

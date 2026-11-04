@@ -1,8 +1,8 @@
-## Interface: 16001
+## Interface: 16001, 120000, 120105
 ## Title: EverBags
 ## Notes: Flat one-window inventory for EverUI: search, sort, protected junk selling, item levels and a bag bar.
 ## Author: Ken Gordon
-## Version: 0.2.0
+## Version: 0.2.1
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_Bag_08
 

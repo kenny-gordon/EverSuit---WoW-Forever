@@ -7,7 +7,7 @@ EC.name = ADDON
 local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 EC.version = (GetMeta and GetMeta(ADDON, "Version")) or "dev"
 -- Raise when the module-facing API gains something modules may require.
-EC.apiVersion = 3
+EC.apiVersion = 4
 EC.modules = {}
 local databaseInitializationAttempted = false
 

@@ -25,6 +25,16 @@ function A:IsSupported()
     return C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function"
 end
 
+function A:CanInspect(unit, index, filter)
+    if not C_Secrets or type(C_Secrets.ShouldUnitAuraIndexBeSecret) ~= "function" then return true end
+    local ok, restricted = Try("access check", C_Secrets.ShouldUnitAuraIndexBeSecret, unit, index, filter)
+    if not ok or EC.IsSecret(restricted) or restricted then
+        Warn("restricted-access", "Restricted aura inspection is unavailable; native displays are retained where available.")
+        return false
+    end
+    return true
+end
+
 local function Geometry(settings, width)
     local size = math.min(settings.iconSize, math.max(1, width - 2))
     local columns = math.max(1, math.floor((width - 1) / (size + 1)))
@@ -44,6 +54,10 @@ local function Tooltip(slot)
     if row.owner.preview then
         GameTooltip:SetText("Aura preview")
         GameTooltip:Show()
+        return
+    end
+    if not A:CanInspect(row.unit, slot.index, slot.queryFilter or slot.filter) then
+        GameTooltip:Hide()
         return
     end
     local fn
@@ -87,6 +101,27 @@ local function SetCooldown(slot, data)
     end
 end
 
+local function SetStacks(slot, data)
+    slot.stack:SetText("")
+    local row = slot.row
+    if not row.settings.showStacks then return end
+    local count = data.applications
+    if not row.owner.preview and C_UnitAuras.GetAuraApplicationDisplayCount
+        and (EC.IsSecret(data.auraInstanceID) or data.auraInstanceID ~= nil) then
+        local ok, text = Try("stack display", C_UnitAuras.GetAuraApplicationDisplayCount,
+            row.unit, data.auraInstanceID, 2)
+        if ok then
+            Try("stacks", slot.stack.SetText, slot.stack, text)
+            return
+        end
+    end
+    if EC.IsSecret(count) then
+        Try("stacks", slot.stack.SetFormattedText, slot.stack, "%d", count)
+    elseif type(count) == "number" and count > 1 then
+        slot.stack:SetText(count)
+    end
+end
+
 function A:Update(row)
     if not row then return end
     local available = self:IsSupported()
@@ -100,10 +135,10 @@ function A:Update(row)
         local ok, data
         if row.owner.preview then
             ok, data = true, { icon = 136243, applications = slot.index, duration = 0 }
-        elseif available then
+        elseif available and self:CanInspect(row.unit, slot.index, slot.queryFilter or slot.filter) then
             ok, data = Try("query", C_UnitAuras.GetAuraDataByIndex, row.unit, slot.index, slot.queryFilter or slot.filter)
         end
-        if not ok or EC.IsSecret(data) then
+        if not ok or EC.IsSecret(data) or (data ~= nil and not EC.CanAccessTable(data)) then
             available = false
             if ok then Warn("secret-record", "An aura record is restricted; native displays are retained where available.") end
             Clear(slot)
@@ -117,15 +152,7 @@ function A:Update(row)
                 Warn("icon-rejected", "The client rejected an aura icon; native displays are retained where available.")
             end
             if not textureOK then available = false end
-            slot.stack:SetText("")
-            local count = data.applications
-            if row.settings.showStacks then
-                if EC.IsSecret(count) then
-                    Try("stacks", slot.stack.SetFormattedText, slot.stack, "%d", count)
-                elseif type(count) == "number" and count > 1 then
-                    slot.stack:SetText(count)
-                end
-            end
+            SetStacks(slot, data)
             SetCooldown(slot, data)
             slot:SetShown(textureOK)
             if type(row.onAuraData) == "function" then row.onAuraData(slot, data) end

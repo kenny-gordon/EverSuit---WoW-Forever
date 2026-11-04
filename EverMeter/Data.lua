@@ -229,9 +229,9 @@ function EM:GetHistory()
     local out = {}
     if not (api and api.GetAvailableCombatSessions and api.GetCombatSessionFromID) then return out end
     local ok, sessions = pcall(api.GetAvailableCombatSessions)
-    if not ok or type(sessions) ~= "table" then return out end
+    if not ok or not EC.CanAccessTable(sessions) then return out end
     for _, session in ipairs(sessions) do
-        local id = type(session) == "table" and EC.SafeNumber(session.sessionID, nil)
+        local id = EC.CanAccessTable(session) and EC.SafeNumber(session.sessionID, nil)
         if id then
             out[#out + 1] = { id = id, name = EC.SafeString(session.name, nil),
                 duration = EC.SafeNumber(session.durationSeconds, nil) }
@@ -280,8 +280,14 @@ function EM:ReadMeter(mode)
     end
     if EC.IsSecret(session) then return nil, "Meter session data is restricted right now." end
     if type(session) ~= "table" then return nil, "No meter data for this segment." end
+    if not EC.CanAccessTable(session) then return nil, "Meter session data is restricted right now." end
+    local sources = session.combatSources
+    if EC.IsSecret(sources) or (sources ~= nil and not EC.CanAccessTable(sources)) then
+        return nil, "Meter sources are restricted right now."
+    end
     local count = 0
-    for _, source in ipairs(session.combatSources or {}) do
+    for _, source in ipairs(sources or {}) do
+        if not EC.CanAccessTable(source) then return nil, "Meter source data is restricted right now." end
         count = count + 1
         local entry = Acquire(count)
         entry.name, entry.value = source.name, source.totalAmount
@@ -332,10 +338,12 @@ function EM:ReadBreakdown(mode, entry, limit)
         ok, source = pcall(api.GetCombatSessionSourceFromType, self:SessionType(self.db.segment), meterType,
             entry.guid, entry.creatureID)
     end
-    if not ok or type(source) ~= "table" or type(source.combatSpells) ~= "table" then return nil end
+    if not ok or not EC.CanAccessTable(source) then return nil, true end
+    if not EC.CanAccessTable(source.combatSpells) then return nil, true end
     local spells, restricted = {}, false
     for _, spell in ipairs(source.combatSpells) do
-        local id, amount = EC.SafeNumber(spell.spellID, nil), EC.SafeNumber(spell.totalAmount, nil)
+        local id = EC.CanAccessTable(spell) and EC.SafeNumber(spell.spellID, nil)
+        local amount = EC.CanAccessTable(spell) and EC.SafeNumber(spell.totalAmount, nil)
         if id and amount then
             spells[#spells + 1] = { id = id, amount = amount, name = SpellName(id),
                 creature = EC.SafeString(spell.creatureName, nil) }

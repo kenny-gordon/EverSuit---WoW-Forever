@@ -81,7 +81,9 @@ local function SampleSecret(add, label, fn, ...)
         local value = result[i]
         if EC.IsSecret(value) then
             secret = true
-        elseif type(value) == "table" then
+        elseif type(value) == "table" and not EC.CanAccessTable(value) then
+            secret = true
+        elseif EC.CanAccessTable(value) then
             pcall(function()
                 for _, field in pairs(value) do
                     if EC.IsSecret(field) then secret = true end
@@ -169,6 +171,9 @@ local function Build()
     add("EverCore probe v" .. EC.version)
     local ver, build = GetBuildInfo()
     add("Client: " .. tostring(ver) .. " (build " .. tostring(build) .. ")")
+    local _, _, _, interface = GetBuildInfo()
+    add("Interface: " .. tostring(interface or "unavailable"))
+    add("Restricted table access API: " .. tostring(type(canaccesstable) == "function"))
     local inCombat = InCombatLockdown() and true or false
     add("In combat: " .. tostring(inCombat))
     add("")

@@ -259,7 +259,7 @@ C_AddOns = {
     GetAddOnMetadata = function(name, field)
         local meta = __tocMeta and __tocMeta[name]
         if meta and meta[field] ~= nil then return meta[field] end
-        return field == "Version" and "0.2.0" or nil
+        return field == "Version" and "0.2.1" or nil
     end,
     IsAddOnLoaded = function(name) return __loadedAddons[name] == true end,
 }
