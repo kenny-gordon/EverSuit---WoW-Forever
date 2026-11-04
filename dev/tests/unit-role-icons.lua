@@ -1,6 +1,15 @@
 local EC, UF, O = EverCore, EverCore.UnitFrame, EverCore.Options
 local function check(value, message) __checks = __checks + 1; assert(value, message) end
 local function near(a, b) return math.abs(a - b) < 0.000001 end
+-- Text shares the width left beside an optional portrait.
+local function textWidth(cfg)
+    local width = cfg.width
+    if cfg.details and cfg.details.showPortrait then
+        local portrait = math.min(cfg.height - 2, math.max(0, width - 42))
+        if portrait >= 16 then width = width - portrait - 1 end
+    end
+    return width
+end
 local function logged(fragment)
     for _, message in ipairs(__out) do if message:find(fragment, 1, true) then return true end end
     return false
@@ -68,11 +77,11 @@ for _, group in ipairs(groups) do
             group.key .. " gives the name its full line and the role a lower corner")
         check(EC.Px(1) + nameSize + EC.Px(2) <= healthHeight - EC.Px(1) - iconSize + 0.000001,
             group.key .. " keeps the badge below the name")
-        check(near(frame.missing:GetWidth() + iconSize + EC.Px(4), EC.Px(frame.cfg.width - 8)),
+        check(near(frame.missing:GetWidth() + iconSize + EC.Px(4), EC.Px(textWidth(frame.cfg) - 8)),
             group.key .. " reserves space beside health for the badge")
     elseif healthHeight < 2 * iconSize + EC.Px(2) + math.max(nameSize, missingSize) then
         local inset = -frame.missing.points.RIGHT.x - EC.Px(4)
-        local originalWidth = EC.Px((frame.cfg.width - 8) * 0.5)
+        local originalWidth = EC.Px((textWidth(frame.cfg) - 8) * 0.5)
         check(inset + 0.000001 >= iconSize + EC.Px(2), group.key .. " reserves horizontal space when the icon meets text")
         check(near(inset + frame.missing:GetWidth(), originalWidth),
             group.key .. " preserves the name width when reserving role space")
@@ -168,7 +177,7 @@ for _, scale in ipairs({ 0.6, 1, 1.5 }) do
         check(iconBottom <= textTop + 0.000001 or inset + 0.000001 >= iconHeight + EC.Px(2),
             "role and text do not overlap at scale " .. scale .. " and font " .. fontSize)
         if inset > 0 then
-            check(near(inset + frame.missing:GetWidth(), EC.Px((cfg.width - 8) * 0.5)),
+            check(near(inset + frame.missing:GetWidth(), EC.Px((textWidth(cfg) - 8) * 0.5)),
                 "reserving role space preserves name width at scale " .. scale .. " and font " .. fontSize)
         end
     end
@@ -219,8 +228,9 @@ if EverFrames then
     check(near(indicators.combat:GetWidth(), EC.Px(16)) and indicators.combat.shadow
         and indicators.combat.EverBG and indicators.combat.EverEdges,
         "the combat symbol has a compact, shadowed badge")
-    check(indicators.combat.points.RIGHT.relative == player.health
-        and indicators.resting.points.RIGHT.relative == player.health,
+    local stateAnchor = player.portrait and player.portraitFrame or player.health
+    check(indicators.combat.points.RIGHT.relative == stateAnchor
+        and indicators.resting.points.RIGHT.relative == stateAnchor,
         "state badges share a position outside the health and text area")
     indicators.combat.secureChild, indicators.resting.secureChild = true, true
     check(O:SetOption("EverFrames", "frames.player.details.showRaidTarget", true),
@@ -248,8 +258,8 @@ if EverFrames then
         "the badge layout remains unchanged until combat ends")
     __inCombat, __raidTarget = false, nil
     __fire("PLAYER_REGEN_ENABLED")
-    check(not player.raidTarget and indicators.combat.points.RIGHT.relative == player.health
-        and indicators.resting.points.RIGHT.relative == player.health,
+    check(not player.raidTarget and indicators.combat.points.RIGHT.relative == stateAnchor
+        and indicators.resting.points.RIGHT.relative == stateAnchor,
         "badges return beside the player frame after the marker is disabled")
     __resting = true
     __fire("PLAYER_UPDATE_RESTING")

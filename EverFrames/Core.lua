@@ -49,11 +49,14 @@ for unit, cfg in pairs(defaults.frames) do
     InformationDefaults(cfg, unit == "target" or unit == "focus")
     cfg.cast.above = true
     cfg.healthColor = "class"
+    cfg.details.showPortrait = true
 end
 defaults.frames.target.auras.playerDebuffs = true
 for _, key in ipairs(groupOrder) do
     InformationDefaults(defaults[key:lower()], key == "Boss")
     defaults[key:lower()].healthColor = "class"
+    -- Compact raid cells stay portrait-free so names keep their room.
+    defaults[key:lower()].details.showPortrait = key ~= "Raid"
     if key ~= "Boss" then
         defaults[key:lower()].details.showRoleIcon = true
         defaults[key:lower()].details.autoStackText = true

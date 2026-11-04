@@ -407,7 +407,9 @@ UI scales, unusually large windows, and third-party layouts may need adjustment.
 - **Health colour** per frame: class/reaction (default), *Dark* (ElvUI style,
   where lost health reveals the unit colour) or a red-to-green *Health gradient*
   (class colour when health is restricted).
-- **Unit portrait** (off by default): an optional square 2D portrait inside the
+- **Unit portrait** (on by default for EverFrames' player, target, focus, pet,
+  target-of, party and boss frames; off for raid cells and EverHeals grids): a
+  square 2D portrait inside the
   frame's existing width. Health, power and text share the remaining space;
   enabling it does not move frames or change grid spacing. Portrait/model and
   vehicle events refresh the image, not every health update. Move mode previews

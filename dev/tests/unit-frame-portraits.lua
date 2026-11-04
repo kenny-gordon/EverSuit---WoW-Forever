@@ -34,7 +34,17 @@ if __savedPortraits then
     check(EverHeals.partyContainer.cells[1].portrait and not EverHeals.raidContainer.cells[1].portrait,
         "saved party and raid portrait preferences remain independent")
 else
-    for _, case in ipairs(cases) do check(not case.frame.portrait, "portraits are opt-in") end
+    for _, case in ipairs(cases) do
+        local expected = case.module == "EverFrames" and case.path ~= "raid"
+        check((case.frame.portrait ~= nil) == expected,
+            "EverFrames unit and party portraits default on; raid and EverHeals grids stay off: " .. case.path)
+    end
+    if EverFrames then
+        for _, unit in ipairs({"target", "targettarget", "pet", "focus", "focustarget"}) do
+            local cfg = EverFrames.frames[unit] and EverFrames.frames[unit].cfg
+            check(not cfg or cfg.details.showPortrait, "default portrait enabled: " .. unit)
+        end
+    end
 end
 
 for _, case in ipairs(cases) do

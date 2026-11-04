@@ -1,6 +1,15 @@
 local EC, UF, O = EverCore, EverCore.UnitFrame, EverCore.Options
 local function check(value, message) __checks = __checks + 1; assert(value, message) end
 local function near(a, b) return math.abs(a - b) < 0.000001 end
+-- Text shares the width left beside an optional portrait.
+local function textWidth(cfg)
+    local width = cfg.width
+    if cfg.details and cfg.details.showPortrait then
+        local portrait = math.min(cfg.height - 2, math.max(0, width - 42))
+        if portrait >= 16 then width = width - portrait - 1 end
+    end
+    return width
+end
 
 local groups = {}
 if EverHeals then
@@ -30,7 +39,7 @@ for _, group in ipairs(groups) do
     check(frame.details.autoStackText, group.key .. " enables compact fitting")
     local power = math.min(cfg.powerHeight or 0, math.max(0, cfg.height - 4))
     local healthHeight = cfg.height - 2 - (power > 0 and power + 1 or 0)
-    local inlineName = math.max(0, (cfg.width - 8) * 0.5 - 6)
+    local inlineName = math.max(0, (textWidth(cfg) - 8) * 0.5 - 6)
     local expected = healthHeight >= 20 and EC.Px(inlineName) < (cfg.fontSize or 12) * 4
     check(frame.stackedText == expected, group.key .. " selects a layout based on available space")
     local unit, saved = frame.unit, __units[frame.unit]
