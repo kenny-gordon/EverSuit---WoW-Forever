@@ -9,6 +9,7 @@ local suitePaths = {
     surfaceOpacity = {"skin", "surfaceOpacity"},
     font = {"media", "font"}, texture = {"media", "texture"},
     fontOutline = {"media", "fontOutline"}, fontShadow = {"media", "fontShadow"},
+    fontContrast = {"media", "fontContrast"},
     iconZoom = {"media", "iconZoom"}, cooldownSwipe = {"media", "cooldownSwipe"},
     numberFont = {"media", "numberFont"},
     accentColor = {"skin", "accentColor"}, borderColor = {"skin", "borderColor"},
@@ -153,6 +154,9 @@ function A:GetOptions(moduleName)
         {"iconZoom", "Icon zoom", nil, 0, 20, 1},
         {"cooldownSwipe", "Cooldown sweep darkness", nil, 0, 100, 5},
     }
+    if moduleName == "EverFrames" or moduleName == "EverHeals" then
+        table.insert(specs, 9, {"fontContrast", "Unit-frame text contrast", EC.Media.contrastChoices})
+    end
     for _, spec in ipairs(specs) do
         local key = spec[1]
         local isColor = spec[3] == "color"

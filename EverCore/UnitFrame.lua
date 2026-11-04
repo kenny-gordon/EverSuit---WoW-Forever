@@ -24,6 +24,62 @@ UF.numberFormats = {
     {value = "current", label = "Current"}, {value = "maximum", label = "Maximum"},
     {value = "currentMax", label = "Current / maximum"}, {value = "percent", label = "Percentage"},
 }
+local function Linear(channel)
+    if channel <= 0.04045 then return channel / 12.92 end
+    return ((channel + 0.055) / 1.055) ^ 2.4
+end
+
+local function Luminance(r, g, b)
+    return 0.2126 * Linear(r) + 0.7152 * Linear(g) + 0.0722 * Linear(b)
+end
+
+local function ContrastOpacity(colors, shade)
+    local limit = (Linear(shade) + 0.05) / 4.5 - 0.05
+    local function brightest(alpha)
+        local scale = 1 - alpha
+        return math.max(Luminance(colors[1] * scale, colors[2] * scale, colors[3] * scale),
+            Luminance(colors[4] * scale, colors[5] * scale, colors[6] * scale))
+    end
+    if brightest(0) <= limit then return 0 end
+    local low, high = 0, 1
+    for _ = 1, 16 do
+        local middle = (low + high) / 2
+        if brightest(middle) <= limit then high = middle else low = middle end
+    end
+    return high
+end
+
+local function PaintContrast(frame)
+    local texture, colors = frame.textContrast, frame.contrastColors
+    if not texture then return end
+    local alpha = frame.contrastEnabled and colors and colors[1]
+        and ContrastOpacity(colors, frame.contrastShade or 1) or 0
+    texture:SetColorTexture(0, 0, 0, alpha)
+end
+
+local function SetContrastColors(frame, r, g, b, br, bg, bb)
+    if not frame.textContrast then return end
+    local colors = frame.contrastColors
+    if colors[1] == r and colors[2] == g and colors[3] == b
+        and colors[4] == br and colors[5] == bg and colors[6] == bb then return end
+    colors[1], colors[2], colors[3], colors[4], colors[5], colors[6] = r, g, b, br, bg, bb
+    if frame.contrastEnabled then PaintContrast(frame) end
+end
+
+local function SetContrastShade(frame, shade)
+    if frame.textContrast and frame.contrastShade ~= shade then
+        frame.contrastShade = shade
+        if frame.contrastEnabled then PaintContrast(frame) end
+    end
+end
+
+local function RefreshContrast(frame)
+    if not frame.textContrast then return end
+    local owner = EC.Appearance:GetOwner(frame)
+    frame.contrastEnabled = EC:GetModuleVisual(owner, "fontContrast") == "auto"
+    PaintContrast(frame)
+end
+
 local warnings = {}
 function UF.Warn(key, message)
     if warnings[key] then return end
@@ -203,16 +259,16 @@ function UF.UpdateColor(self)
         -- ElvUI-style dark bar; missing health reveals the unit color.
         self.health:SetStatusBarColor(0.16, 0.16, 0.16)
         if self.health.bg then self.health.bg:SetColorTexture(r * 0.75, g * 0.75, b * 0.75, 1) end
+        SetContrastColors(self, 0.16, 0.16, 0.16, r * 0.75, g * 0.75, b * 0.75)
         return
     elseif mode == "gradient" then
         local pct = self.preview and (self.previewPct or 70) / 100 or UF.HealthPercent(self.unit)
         if pct then r, g, b = UF.HealthGradient(pct) end
     end
     self.health:SetStatusBarColor(r, g, b)
-    if self.health.bg then
-        local dr, dg, db = EC.Darken(r, g, b, 0.22)
-        self.health.bg:SetColorTexture(dr, dg, db, 1)
-    end
+    local dr, dg, db = EC.Darken(r, g, b, 0.22)
+    if self.health.bg then self.health.bg:SetColorTexture(dr, dg, db, 1) end
+    SetContrastColors(self, r, g, b, dr, dg, db)
 end
 
 function UF.UpdateHealth(self)
@@ -292,6 +348,7 @@ end
 function UF.UpdateStatus(self)
     local d = self.details or UF.defaults
     self.name:SetTextColor(1, 1, 1)
+    local textShade = 1
     -- baseAlpha lets a module fader dim the frame without fighting status alpha.
     self:SetAlpha(self.baseAlpha or 1)
     local unit = self.unit
@@ -315,13 +372,16 @@ function UF.UpdateStatus(self)
     local conn = UnitIsConnected(unit)
     if not self.preview and not EC.IsSecret(conn) and conn == false then
         self.name:SetTextColor(0.6, 0.6, 0.6)
+        textShade = 0.6
         self:SetAlpha(0.5)
     end
 
     local dead = UnitIsDeadOrGhost(unit)
     if not self.preview and not EC.IsSecret(dead) and dead then
         self.name:SetTextColor(0.6, 0.6, 0.6)
+        textShade = 0.6
     end
+    SetContrastShade(self, textShade)
 
     if self.fadeRange and not self.preview then
         local inRange, checked = UnitInRange(unit)
@@ -476,6 +536,16 @@ function UF.ConfigureText(frame, cfg)
         nameText:SetPoint("RIGHT", missing, "LEFT", -EC.Px(4), 0)
         if d.healthFormat == "none" and not d.showStatus then missing:SetWidth(0) end
     end
+    if frame.textContrast then
+        frame.textContrast:ClearAllPoints()
+        if d.stackText then
+            frame.textContrast:SetAllPoints(overlay)
+        else
+            frame.textContrast:SetPoint("LEFT", overlay, "LEFT")
+            frame.textContrast:SetPoint("RIGHT", overlay, "RIGHT")
+            frame.textContrast:SetHeight(EC.Px((cfg.fontSize or 12) + 2))
+        end
+    end
 end
 
 function UF.BuildTextOverlay(frame, health, cfg)
@@ -484,6 +554,12 @@ function UF.BuildTextOverlay(frame, health, cfg)
     overlay:SetFrameLevel(health:GetFrameLevel() + 3)
     frame.textOverlay = overlay
 
+    local owner = EC.Appearance:GetOwner(frame)
+    if owner == "EverFrames" or owner == "EverHeals" then
+        frame.textContrast = overlay:CreateTexture(nil, "BACKGROUND")
+        frame.contrastColors = {}
+        frame.textContrast:SetColorTexture(0, 0, 0, 0)
+    end
     local missing = overlay:CreateFontString(nil, "OVERLAY")
     missing:SetJustifyH("RIGHT")
     missing:SetWordWrap(false)
@@ -584,11 +660,18 @@ function UF.Configure(frame, cfg, auraAbove)
     configured[frame] = true
     frame.nativeFallback = cfg.nativeFallback
     UF.ConfigureText(frame, cfg)
+    RefreshContrast(frame)
     UF.ConfigureDetails(frame, cfg)
     EC.CastBar:Configure(frame, cfg)
     EC.Auras:Configure(frame, frame.unit, cfg, auraAbove)
     UF.BindAuras(frame)
 end
+
+EC.RegisterCallback(UF, "EverCore_MediaChanged", function(_, _, _, _, _, owner)
+    for frame in pairs(configured) do
+        if not owner or EC.Appearance:GetOwner(frame) == owner then RefreshContrast(frame) end
+    end
+end)
 
 -- apply(value, key) refreshes live frames. Without it, the options fall back to a reload.
 function UF.AppendOptions(list, path, hidden, plate, apply)

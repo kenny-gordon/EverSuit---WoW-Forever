@@ -37,6 +37,7 @@ M.defaultStyleBlizzardFonts = false
 -- "auto" keeps each module's own outline/shadow choice.
 M.defaultFontOutline = "auto"
 M.defaultFontShadow = "auto"
+M.defaultFontContrast = "off"
 M.defaultIconZoom = 8
 M.defaultCooldownSwipe = 80
 -- "same" draws numbers in the main font.
@@ -54,11 +55,17 @@ M.shadowChoices = {
     { value = "on", label = "Always" },
     { value = "off", label = "Never" },
 }
+M.contrastChoices = {
+    { value = "off", label = "Off" },
+    { value = "auto", label = "Adaptive background" },
+}
 local OUTLINE_FLAGS = { none = "", outline = "OUTLINE", thick = "THICKOUTLINE", mono = "OUTLINE,MONOCHROME" }
 
 function M:IsChoice(key, value)
-    if key == "fontOutline" or key == "fontShadow" then
-        for _, choice in ipairs(key == "fontOutline" and self.outlineChoices or self.shadowChoices) do
+    if key == "fontOutline" or key == "fontShadow" or key == "fontContrast" then
+        local choices = key == "fontOutline" and self.outlineChoices
+            or key == "fontShadow" and self.shadowChoices or self.contrastChoices
+        for _, choice in ipairs(choices) do
             if choice.value == value then return true end
         end
         return false
@@ -87,6 +94,7 @@ function M:GetSettings()
         return {font = self.defaultFont, texture = self.defaultTexture,
             styleBlizzardFonts = self.defaultStyleBlizzardFonts,
             fontOutline = self.defaultFontOutline, fontShadow = self.defaultFontShadow,
+            fontContrast = self.defaultFontContrast,
             iconZoom = self.defaultIconZoom, cooldownSwipe = self.defaultCooldownSwipe,
             numberFont = self.defaultNumberFont}
     end
@@ -97,6 +105,7 @@ function M:GetSettings()
             styleBlizzardFonts = self.defaultStyleBlizzardFonts,
             fontOutline = self.defaultFontOutline,
             fontShadow = self.defaultFontShadow,
+            fontContrast = self.defaultFontContrast,
             iconZoom = self.defaultIconZoom,
             cooldownSwipe = self.defaultCooldownSwipe,
             numberFont = self.defaultNumberFont,
@@ -235,6 +244,17 @@ function M:GetOptions()
             values = M.shadowChoices,
             get = function() return settings.fontShadow end,
             set = function(value) settings.fontShadow = value end,
+            apply = function() M:Refresh() end,
+        },
+        {
+            type = "select",
+            key = "media.fontContrast",
+            label = "Unit-frame text contrast",
+            desc = "Adaptive background adds a dark strip behind Unit frames and Group frames text when needed "
+                .. "for contrast against their health-bar colors. Off preserves the original appearance.",
+            values = M.contrastChoices,
+            get = function() return settings.fontContrast end,
+            set = function(value) settings.fontContrast = value end,
             apply = function() M:Refresh() end,
         },
         {

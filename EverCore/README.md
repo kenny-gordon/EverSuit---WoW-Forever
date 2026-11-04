@@ -225,6 +225,12 @@ values, cast times and meter amounts. **Text outline** (Module default,
 None, Thin, Thick or Monochrome) and **Text shadow** (only without an outline,
 always or never) restyle all EverUI text; Module default keeps each addon's own
 outline. Both can be overridden in a module's own Appearance section. The
+optional **Unit-frame text contrast** setting adds an adaptive dark strip behind
+text on Unit frames and Group frames when their health colors need it. It aims
+for at least 4.5:1 contrast against the solid filled and empty bar colors, and
+leaves already-dark bars unchanged. Each of those modules can override the suite
+setting. Transparency, fading, and overlays can affect the final on-screen contrast.
+The
 **Icons** section sets **Icon zoom** (0–20% cropped from each edge, default 8%)
 and **Cooldown sweep darkness** (default 80%) for action, aura and bag icons;
 Masque-skinned buttons keep Masque's look. Both can also be overridden per module.

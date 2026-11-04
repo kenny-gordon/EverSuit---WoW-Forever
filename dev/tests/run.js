@@ -199,6 +199,7 @@ const scenarios = [
   { name: 'UI polish', addons, ui: true, only: ['ui-polish.lua'] },
   { name: 'Independent appearance and AceConfig', addons, ui: true, aceUI: true, only: ['appearance.lua'] },
   { name: 'Text outline and shadow', addons, ui: true, only: ['appearance-text.lua'] },
+  { name: 'Unit-frame text contrast', addons, ui: true, only: ['text-contrast.lua'] },
   { name: 'Icon zoom', addons, ui: true, only: ['appearance-icons.lua'] },
   { name: 'Cooldown sweep darkness', addons, ui: true, only: ['appearance-cooldowns.lua'] },
   { name: 'Number font', addons, ui: true, only: ['appearance-numbers.lua'] },
