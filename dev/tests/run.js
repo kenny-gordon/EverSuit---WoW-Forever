@@ -272,11 +272,29 @@ const scenarios = [
     only: ['unit-role-icons.lua'] },
   { name: 'Unit role icons standalone heals', addons: ['EverCore', 'EverHeals'], ui: true,
     only: ['unit-role-icons.lua'] },
+  { name: 'Player indicators enabled after login', addons, ui: true, only: ['unit-role-icons.lua'], setup: `
+      EverUIDB = {schema = 10, profiles = {Default = {EverFrames = {
+          frames = {player = {display = "native"}},
+      }}}}
+      __playerInitiallyNative = true
+    ` },
   { name: 'Unit role icons saved options', addons, ui: true, only: ['unit-role-icons.lua'], setup: `
       EverUIDB = {schema = 10, profiles = {Default = {EverHeals = {
           partyGrid = {details = {showRoleIcon = false}}, grid = {details = {}},
       }}}}
       __savedRoleOption = true
+    ` },
+  { name: 'Readable unit-frame layout', addons, ui: true, only: ['unit-frame-layout.lua'] },
+  { name: 'Readable standalone frames', addons: ['EverCore', 'EverFrames'], ui: true,
+    only: ['unit-frame-layout.lua'] },
+  { name: 'Readable standalone heals', addons: ['EverCore', 'EverHeals'], ui: true,
+    only: ['unit-frame-layout.lua'] },
+  { name: 'Readable layout saved preferences', addons, ui: true, only: ['unit-frame-layout.lua'], setup: `
+      EverUIDB = {schema = 10, profiles = {Default = {EverHeals = {
+          partyGrid = {details = {autoStackText = false, stackText = false}},
+          grid = {details = {autoStackText = false, stackText = true}},
+      }}}}
+      __savedTextLayout = true
     ` },
   { name: 'Icon zoom', addons, ui: true, only: ['appearance-icons.lua'] },
   { name: 'Cooldown sweep darkness', addons, ui: true, only: ['appearance-cooldowns.lua'] },

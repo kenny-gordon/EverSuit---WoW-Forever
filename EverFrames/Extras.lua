@@ -71,19 +71,42 @@ end
 ---------------------------------------------------------------------------
 local function Icon(parent, name)
     local holder = CreateFrame("Frame", nil, parent)
-    holder:SetSize(Px(18), Px(18))
-    local shadow = EC.UI.Glyph(holder, name, Px(18), { 0, 0, 0, 0.85 })
-    shadow:SetPoint("CENTER", holder, "CENTER", Px(1), -Px(1))
-    holder.icon = EC.UI.Glyph(holder, name, Px(18), EC.Skin.colors.accent)
+    EC.Skin.Flat(holder, EC.Skin.colors.panel)
+    holder.shadow = EC.UI.Glyph(holder, name, Px(12), { 0, 0, 0, 0.85 })
+    holder.shadow:SetPoint("CENTER", holder, "CENTER", Px(1), -Px(1))
+    holder.icon = EC.UI.Glyph(holder, name, Px(12), EC.Skin.colors.accent)
     holder.icon:SetPoint("CENTER", holder, "CENTER", 0, 0)
-    holder:Hide()
+    holder:SetAlpha(0)
     return holder
+end
+
+local function PositionIcon(icon, relative)
+    icon:SetSize(Px(16), Px(16))
+    icon:ClearAllPoints()
+    icon:SetPoint("RIGHT", relative, "LEFT", -Px(2), 0)
+    icon.icon:SetSize(Px(12), Px(12))
+    icon.shadow:SetSize(Px(12), Px(12))
+    icon.shadow:ClearAllPoints()
+    icon.shadow:SetPoint("CENTER", icon, "CENTER", Px(1), -Px(1))
+end
+
+function EF:LayoutIndicators()
+    local f = self.frames.player
+    if not f or not f.indicators then return end
+    local combat, resting = f.indicators.combat, f.indicators.resting
+    local anchor = f.raidTarget or f.health
+    PositionIcon(combat, anchor)
+    PositionIcon(resting, f.preview and self.db.indicators.combat and combat or anchor)
 end
 
 function EF:UpdateIndicators()
     local f = self.frames.player
     if not f then return end
     if not f.indicators then
+        if InCombatLockdown() then
+            EC:ApplyWhenSafe("EverFrames:indicators", function() EF:UpdateIndicators() end)
+            return
+        end
         local overlay = CreateFrame("Frame", nil, f)
         overlay:SetAllPoints(f)
         overlay:SetFrameLevel(f:GetFrameLevel() + 5)
@@ -91,8 +114,7 @@ function EF:UpdateIndicators()
             combat = Icon(overlay, "swords"),
             resting = Icon(overlay, "bedtime"),
         }
-        f.indicators.combat:SetPoint("CENTER", f.health, "CENTER", 0, 0)
-        f.indicators.resting:SetPoint("CENTER", f, "TOPLEFT", Px(2), 0)
+        self:LayoutIndicators()
     end
     local cfg = self.db.indicators
     local combat = InCombat()
@@ -105,8 +127,8 @@ function EF:UpdateIndicators()
             resting = value and true or false
         end
     end
-    f.indicators.combat:SetShown(cfg.combat and (f.preview or combat) and true or false)
-    f.indicators.resting:SetShown(cfg.resting and (f.preview or (resting and not combat)) and true or false)
+    f.indicators.combat:SetAlpha(cfg.combat and (f.preview or combat) and 1 or 0)
+    f.indicators.resting:SetAlpha(cfg.resting and (f.preview or (resting and not combat)) and 1 or 0)
 end
 
 ---------------------------------------------------------------------------
@@ -183,6 +205,7 @@ function EF:ApplyExtras()
     self:ApplyCastBar()
     self:ApplyClassResources()
     self:UpdateIndicators()
+    self:LayoutIndicators()
     self:UpdateFader()
 end
 
@@ -332,6 +355,7 @@ function EF:SetExtrasUnlocked(state)
         self.castOwner:EnableMouse(state and true or false)
         EC.CastBar:Update(self.castOwner.castBar)
     end
+    self:LayoutIndicators()
     self:UpdateIndicators()
     self:UpdateFader()
 end

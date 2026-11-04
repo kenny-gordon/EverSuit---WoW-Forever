@@ -33,13 +33,13 @@ if EverFrames and EverFrames.ready then
 
         -- Combat and resting indicators.
         EF:UpdateIndicators()
-        check(f.indicators and not f.indicators.combat:IsShown(), "combat icon hidden out of combat")
+        check(f.indicators and f.indicators.combat:GetAlpha() == 0, "combat icon hidden out of combat")
         __resting = true
         __fire("PLAYER_UPDATE_RESTING")
-        check(f.indicators.resting:IsShown(), "resting icon shows in rest areas")
+        check(f.indicators.resting:GetAlpha() == 1, "resting icon shows in rest areas")
         __resting = false
         __fire("PLAYER_UPDATE_RESTING")
-        check(not f.indicators.resting:IsShown(), "resting icon hides when leaving rest")
+        check(f.indicators.resting:GetAlpha() == 0, "resting icon hides when leaving rest")
 
         -- Out-of-combat fader.
         local target, health = __units.target, __units.player.health

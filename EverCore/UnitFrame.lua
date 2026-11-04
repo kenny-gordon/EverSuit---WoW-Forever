@@ -13,7 +13,7 @@ local UF = EC.UnitFrame
 
 UF.defaults = {
     showName = true, healthFormat = "missing", powerFormat = "none",
-    numberStyle = "short", stackText = false, stackDetails = false, showStatus = true,
+    numberStyle = "short", stackText = false, autoStackText = false, stackDetails = false, showStatus = true,
     showLevel = false, showRole = false, showRoleIcon = false, showLeader = false, showPvP = false,
     showRaidTarget = false, showThreat = false, showAbsorbs = false,
     showIncomingHeals = false, showHealAbsorbs = false,
@@ -208,6 +208,15 @@ function UF.PreviewGroup(group)
     if group == "raid" then return "Raid" end
 end
 
+local previewNames = { "Aeloria", "Branwen", "Starweaver", "Riven", "Serenna",
+    "Stormcaller", "Valoria", "Kieran", "Bramble" }
+local previewRoles = { "TANK", "HEALER", "DAMAGER", "DAMAGER", "HEALER",
+    "DAMAGER", "DAMAGER", "DAMAGER", "TANK" }
+function UF.PreviewMember(index)
+    local slot = (index - 1) % #previewNames + 1
+    return previewNames[slot], previewRoles[slot]
+end
+
 ---------------------------------------------------------------------------
 -- Color / formatting
 ---------------------------------------------------------------------------
@@ -336,7 +345,7 @@ end
 function UF.UpdateName(self)
     if self.details and not self.details.showName then self.name:SetText(""); return end
     if self.preview then
-        self.name:SetText(self.unit == "player" and "Player" or self.unit)
+        self.name:SetText(self.previewName or (self.unit == "player" and "Player" or self.unit))
         return
     end
     if not UF.Try("unit name", self.name.SetText, self.name, UnitName(self.unit)) then
@@ -376,7 +385,7 @@ function UF.UpdateRoleIcon(self)
     local icon = self.roleIcon
     if not self.roleIconActive or not icon then return end
     if self.preview then
-        ShowKnownRole(icon, "HEALER")
+        ShowKnownRole(icon, self.previewRole or "HEALER")
     elseif type(UnitFrameUtil) == "table" and type(UnitFrameUtil.UpdateUnitFrameRoleIcon) == "function" then
         -- Blizzard's secure delegate can draw roles whose identities are restricted.
         if not UF.Try("group role icon", UnitFrameUtil.UpdateUnitFrameRoleIcon, self) then icon:Hide() end
@@ -436,7 +445,7 @@ function UF.UpdateStatus(self)
             if label ~= "" then add(label) end
         end
         if d.showRole then
-            local role = self.preview and "HEALER" or read("UnitGroupRolesAssigned")
+            local role = self.preview and (self.previewRole or "HEALER") or read("UnitGroupRolesAssigned")
             if role and role ~= "NONE" then add(role) end
         end
         if d.showLeader then
@@ -558,6 +567,13 @@ end
 -- Shared text overlay. The .missing field name is retained for existing callers.
 -- Returns nameText, missingText. ConfigureText reapplies settings to the same strings.
 ---------------------------------------------------------------------------
+local function HealthHeight(frame, cfg)
+    local height = cfg.height or (cfg.fontSize or cfg.nameFontSize or 12) + 2
+    local defaultPower = EC.Appearance:GetOwner(frame) == "EverFrames" and 4 or 0
+    local powerHeight = math.min(cfg.powerHeight or defaultPower, math.max(0, height - 4))
+    return math.max(0, height - 2 - (powerHeight > 0 and powerHeight + 1 or 0))
+end
+
 local function ConfigureRoleIcon(frame, cfg)
     local d = frame.details
     frame.roleIconActive = false
@@ -566,19 +582,21 @@ local function ConfigureRoleIcon(frame, cfg)
         return 0
     end
     local fontSize, width = cfg.fontSize or cfg.nameFontSize or 12, cfg.width or 110
-    local height = cfg.height or fontSize + 2
-    local powerHeight = math.min(cfg.powerHeight or 0, math.max(0, height - 4))
-    local healthHeight = math.max(0, height - 2 - (powerHeight > 0 and powerHeight + 1 or 0))
+    local healthHeight = HealthHeight(frame, cfg)
     local size = math.min(12, math.max(0, healthHeight - 2))
     local _, nameSize = frame.name:GetFont()
     local _, missingSize = frame.missing:GetFont()
     local textHeight = math.max(nameSize or fontSize, missingSize or fontSize)
+    if frame.stackedText and d.showName then
+        local room = healthHeight - 4 - (nameSize or fontSize) / EC.Px(1)
+        size = math.min(size, math.max(0, math.floor(room + 0.000001)))
+    end
     -- Font sizes are UI units; the configured frame and icon sizes are pixels.
-    local aboveText = not d.stackText and EC.Px(healthHeight) >= EC.Px(2 * size + 2) + textHeight
+    local aboveText = not frame.stackedText and EC.Px(healthHeight) >= EC.Px(2 * size + 2) + textHeight
     if not aboveText then
         local nameSpace = d.showName and 8 or 0
         local healthSpace = (d.healthFormat ~= "none" or d.showStatus) and 8 or 0
-        local available = d.stackText and width - 12 - nameSpace or width - 16 - nameSpace - healthSpace
+        local available = frame.stackedText and width - 12 - nameSpace or width - 16 - nameSpace - healthSpace
         size = math.min(size, math.max(0, available))
     end
     if size < 8 then
@@ -593,29 +611,55 @@ local function ConfigureRoleIcon(frame, cfg)
     end
     icon:ClearAllPoints()
     icon:SetSize(EC.Px(size), EC.Px(size))
-    icon:SetPoint("TOPRIGHT", frame.textOverlay, "TOPRIGHT", -EC.Px(4), -EC.Px(1))
+    if frame.stackedText then
+        icon:SetPoint("BOTTOMLEFT", frame.textOverlay, "BOTTOMLEFT", EC.Px(4), EC.Px(1))
+    else
+        icon:SetPoint("TOPRIGHT", frame.textOverlay, "TOPRIGHT", -EC.Px(4), -EC.Px(1))
+    end
     icon:Hide()
     frame.roleIconActive = true
-    return aboveText and 0 or size + 2
+    return aboveText and 0 or size + (frame.stackedText and 4 or 2)
 end
 
 function UF.ConfigureText(frame, cfg)
     cfg = cfg or {}
     frame.details = EC.MergeDefaults(EC.DeepCopy(cfg.details or {}), UF.defaults)
     local d, overlay, missing, nameText = frame.details, frame.textOverlay, frame.missing, frame.name
-    EC.Media:SetNumberFont(missing, cfg.fontSize or 12, cfg.fontFlags or "OUTLINE")
-    EC.Media:SetFont(nameText, cfg.fontSize or 12, cfg.fontFlags or "OUTLINE")
+    local width, fontSize = cfg.width or 110, cfg.fontSize or 12
+    local owner = EC.Appearance:GetOwner(frame)
+    local isUnitFrame = owner == "EverFrames" or owner == "EverHeals"
+    local hasBoth = d.showName and (d.healthFormat ~= "none" or d.showStatus)
+    local healthHeight = HealthHeight(frame, cfg)
+    local inlineNameWidth = math.max(0, (width - 8) * 0.5 - 6)
+    frame.stackedText = d.stackText or (isUnitFrame and d.autoStackText and hasBoth
+        and EC.Px(inlineNameWidth) < fontSize * 4)
+    if isUnitFrame then
+        if hasBoth and healthHeight < 20 then frame.stackedText = false end
+        local textFits = healthHeight >= 6
+        nameText:SetShown(textFits)
+        missing:SetShown(textFits)
+        if frame.textContrast then frame.textContrast:SetShown(textFits) end
+        if textFits then
+            local lines = frame.stackedText and hasBoth and 2 or 1
+            local available = (healthHeight - 2 - (lines == 2 and 2 or 0)) / lines
+            fontSize = math.min(fontSize, EC.Px(available))
+        elseif d.showName or d.healthFormat ~= "none" or d.showStatus then
+            UF.Warn("short-health-bar:" .. owner, owner .. " health bar is too short to show text; "
+                .. "increase frame height or reduce power-bar height.")
+        end
+    end
+    EC.Media:SetNumberFont(missing, fontSize, cfg.fontFlags or "OUTLINE")
+    EC.Media:SetFont(nameText, fontSize, cfg.fontFlags or "OUTLINE")
     missing:ClearAllPoints()
     nameText:ClearAllPoints()
-    local width = cfg.width or 110
-    local missingWidth = math.max(0, width - 8) * (d.showName and not d.stackText and 0.5 or 1)
-    if not d.stackText and d.healthFormat == "none" and not d.showStatus then missingWidth = 0 end
+    local missingWidth = math.max(0, width - 8) * (d.showName and not frame.stackedText and 0.5 or 1)
+    if not frame.stackedText and d.healthFormat == "none" and not d.showStatus then missingWidth = 0 end
     local roleInset = ConfigureRoleIcon(frame, cfg)
-    if roleInset > 0 and not d.stackText then missingWidth = math.max(0, missingWidth - roleInset) end
+    if roleInset > 0 then missingWidth = math.max(0, missingWidth - roleInset) end
     missing:SetWidth(EC.Px(missingWidth))
-    if d.stackText then
+    if frame.stackedText then
         nameText:SetPoint("TOPLEFT", overlay, "TOPLEFT", EC.Px(4), -EC.Px(1))
-        nameText:SetPoint("TOPRIGHT", overlay, "TOPRIGHT", -EC.Px(4 + roleInset), -EC.Px(1))
+        nameText:SetPoint("TOPRIGHT", overlay, "TOPRIGHT", -EC.Px(4), -EC.Px(1))
         missing:SetPoint("BOTTOMRIGHT", overlay, "BOTTOMRIGHT", -EC.Px(4), EC.Px(1))
     else
         missing:SetPoint("RIGHT", overlay, "RIGHT", -EC.Px(4 + roleInset), 0)
@@ -624,12 +668,12 @@ function UF.ConfigureText(frame, cfg)
     end
     if frame.textContrast then
         frame.textContrast:ClearAllPoints()
-        if d.stackText then
+        if frame.stackedText then
             frame.textContrast:SetAllPoints(overlay)
         else
             frame.textContrast:SetPoint("LEFT", overlay, "LEFT")
             frame.textContrast:SetPoint("RIGHT", overlay, "RIGHT")
-            frame.textContrast:SetHeight(EC.Px((cfg.fontSize or 12) + 2))
+            frame.textContrast:SetHeight(math.min(EC.Px(healthHeight), fontSize + EC.Px(2)))
         end
     end
 end
@@ -792,6 +836,8 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
         table.remove(powerFormats, 2)
         add({type = "select", key = "details.powerFormat", label = "Power text", values = powerFormats})
         add({type = "toggle", key = "details.stackText", label = "Names above health text", advanced = true})
+        add({type = "toggle", key = "details.autoStackText", label = "Fit text on compact frames",
+            desc = "Stack the name and health or status when they would otherwise be cramped. Turn off to keep the selected text layout."})
     end
     add({type = "select", key = "details.numberStyle", label = "Numbers", advanced = true, values = {
         {value = "short", label = "Abbreviated"}, {value = "full", label = "Full"},

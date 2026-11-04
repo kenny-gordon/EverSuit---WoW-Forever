@@ -41,6 +41,7 @@ for _, cfg in ipairs({ defaults.partyGrid, defaults.grid }) do
     cfg.auras.iconSize = 10
     cfg.details = EC.DeepCopy(EC.UnitFrame.defaults)
     cfg.details.showRoleIcon = true
+    cfg.details.autoStackText = true
     cfg.cast = EC.DeepCopy(EC.CastBar.defaults)
     cfg.powerHeight, cfg.display, cfg.nativeFallback = 0, "ever", true
     cfg.auras.playerBuffs = true
@@ -134,6 +135,7 @@ local function BuildContainer(key, units, cfg)
         cell.container = container
         cell.previewClass = EH.PREVIEW_CLASSES[((i - 1) % #EH.PREVIEW_CLASSES) + 1]
         cell.previewPct = 35 + ((i * 17) % 66)
+        cell.previewName, cell.previewRole = EC.UnitFrame.PreviewMember(i)
         container.cells[i] = cell
         EH.cells[#EH.cells + 1] = cell
         EH.ClickCast:Apply(cell)

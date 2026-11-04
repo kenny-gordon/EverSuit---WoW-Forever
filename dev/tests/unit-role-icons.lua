@@ -6,6 +6,18 @@ local function logged(fragment)
     return false
 end
 
+if __playerInitiallyNative then
+    check(not EverFrames.frames.player, "the native player frame is selected at login")
+    __resting = true
+    check(O:SetOption("EverFrames", "frames.player.display", "ever"),
+        "the Ever player frame can be enabled live")
+    local player = EverFrames.frames.player
+    check(player and player.indicators and player.indicators.resting:GetAlpha() == 1,
+        "enabling a new player frame immediately creates its resting indicator")
+    __resting = false
+    EverFrames:UpdateIndicators()
+end
+
 local groups = {}
 if EverHeals then
     groups[#groups + 1] = { frame = EverHeals.partyContainer.cells[1], module = "EverHeals", key = "partyGrid" }
@@ -43,7 +55,14 @@ for _, group in ipairs(groups) do
     local _, nameSize = frame.name:GetFont()
     local _, missingSize = frame.missing:GetFont()
     local iconSize = frame.roleIcon:GetHeight()
-    if healthHeight < 2 * iconSize + EC.Px(2) + math.max(nameSize, missingSize) then
+    if frame.stackedText then
+        check(frame.name.points.TOPRIGHT.x == -EC.Px(4) and frame.roleIcon.points.BOTTOMLEFT,
+            group.key .. " gives the name its full line and the role a lower corner")
+        check(EC.Px(1) + nameSize + EC.Px(2) <= healthHeight - EC.Px(1) - iconSize + 0.000001,
+            group.key .. " keeps the badge below the name")
+        check(near(frame.missing:GetWidth() + iconSize + EC.Px(4), EC.Px(frame.cfg.width - 8)),
+            group.key .. " reserves space beside health for the badge")
+    elseif healthHeight < 2 * iconSize + EC.Px(2) + math.max(nameSize, missingSize) then
         local inset = -frame.missing.points.RIGHT.x - EC.Px(4)
         local originalWidth = EC.Px((frame.cfg.width - 8) * 0.5)
         check(inset + 0.000001 >= iconSize + EC.Px(2), group.key .. " reserves horizontal space when the icon meets text")
@@ -80,7 +99,7 @@ for _, group in ipairs(groups) do
 
     frame.preview = true
     UF.UpdateAll(frame)
-    check(frame.roleIcon:IsShown() and frame.roleIcon.atlas == GetMicroIconForRole("HEALER"),
+    check(frame.roleIcon:IsShown() and frame.roleIcon.atlas == GetMicroIconForRole(frame.previewRole or "HEALER"),
         group.key .. " previews a role badge even without a group assignment")
     frame.preview = nil
     local savedUnit = __units[unit]
@@ -115,13 +134,15 @@ UF.UpdateRoleIcon(frame)
 local cfg = EC.DeepCopy(frame.cfg)
 local savedScale = UIParent:GetScale()
 cfg.width, cfg.height, cfg.powerHeight = 120, 36, 0
+cfg.details.stackText, cfg.details.autoStackText = false, false
 for _, scale in ipairs({ 0.6, 1, 1.5 }) do
     UIParent:SetScale(scale)
     for _, fontSize in ipairs({ 6, 10, 16, 24 }) do
         cfg.fontSize = fontSize
         UF.ConfigureText(frame, cfg)
         local iconHeight = frame.roleIcon:GetHeight()
-        local textTop = (EC.Px(cfg.height - 2) - fontSize) / 2
+        local _, fittedFont = frame.name:GetFont()
+        local textTop = (EC.Px(cfg.height - 2) - fittedFont) / 2
         local iconBottom = EC.Px(1) + iconHeight
         local inset = -frame.missing.points.RIGHT.x - EC.Px(4)
         check(frame.roleIconActive, "normal-sized cells retain the icon at scale " .. scale .. " and font " .. fontSize)
@@ -137,8 +158,9 @@ UIParent:SetScale(savedScale)
 cfg = EC.DeepCopy(frame.cfg)
 cfg.details.stackText = true
 UF.ConfigureText(frame, cfg)
-check(frame.roleIconActive and frame.name.points.TOPRIGHT.x < -EC.Px(4),
-    "stacked names reserve room for the badge")
+check(frame.roleIconActive and frame.name.points.TOPRIGHT.x == -EC.Px(4)
+    and frame.roleIcon.points.BOTTOMLEFT,
+    "stacked names use the full line while the badge sits beside health")
 cfg.width, cfg.height, cfg.powerHeight, cfg.fontSize = 30, 10, 0, 10
 cfg.details.stackText = false
 UF.ConfigureText(frame, cfg)
@@ -171,51 +193,90 @@ if EverFrames then
     check(not player.roleIcon:IsShown(), "disabling the player role icon restores the original presentation")
 
     local indicators = player.indicators
+    local function visible(indicator) return indicator:GetAlpha() > 0 end
     check(indicators.resting.icon.texture == EC.UI.ICON_PATH .. "bedtime.tga"
         and indicators.combat.icon.texture == EC.UI.ICON_PATH .. "swords.tga",
         "resting and combat indicators use the flat suite symbols")
-    check(near(indicators.combat:GetWidth(), EC.Px(18)) and #indicators.combat.regions == 2,
-        "the combat symbol keeps its original size and has a contrasting shadow")
+    check(near(indicators.combat:GetWidth(), EC.Px(16)) and indicators.combat.shadow
+        and indicators.combat.EverBG and indicators.combat.EverEdges,
+        "the combat symbol has a compact, shadowed badge")
+    check(indicators.combat.points.RIGHT.relative == player.health
+        and indicators.resting.points.RIGHT.relative == player.health,
+        "state badges share a position outside the health and text area")
+    indicators.combat.secureChild, indicators.resting.secureChild = true, true
+    check(O:SetOption("EverFrames", "frames.player.details.showRaidTarget", true),
+        "the player raid marker can be enabled")
+    local marker = player.raidTarget
+    check(marker and marker:IsShown() and indicators.combat.points.RIGHT.relative == marker
+        and indicators.resting.points.RIGHT.relative == marker,
+        "state badges do not overlap the enabled player raid marker")
+    player.preview = true
+    EverFrames:LayoutIndicators()
+    EverFrames:UpdateIndicators()
+    check(indicators.combat.points.RIGHT.relative == marker
+        and indicators.resting.points.RIGHT.relative == indicators.combat,
+        "preview badges also avoid the enabled raid marker and each other")
+    player.preview = nil
+    EverFrames:LayoutIndicators()
+    EverFrames:UpdateIndicators()
+    __inCombat, __raidTarget = true, 0
+    UF.UpdateStatus(player)
+    check(not marker:IsShown() and indicators.combat.points.RIGHT.relative == marker,
+        "a disappearing raid marker does not move protected badges in combat")
+    check(O:SetOption("EverFrames", "frames.player.details.showRaidTarget", false),
+        "the player raid marker can be disabled in combat")
+    check(player.raidTarget == marker and indicators.combat.points.RIGHT.relative == marker,
+        "the badge layout remains unchanged until combat ends")
+    __inCombat, __raidTarget = false, nil
+    __fire("PLAYER_REGEN_ENABLED")
+    check(not player.raidTarget and indicators.combat.points.RIGHT.relative == player.health
+        and indicators.resting.points.RIGHT.relative == player.health,
+        "badges return beside the player frame after the marker is disabled")
     __resting = true
     __fire("PLAYER_UPDATE_RESTING")
-    check(indicators.resting:IsShown() and not indicators.combat:IsShown(), "resting displays only the rest icon")
+    check(visible(indicators.resting) and not visible(indicators.combat), "resting displays only the rest icon")
     local restingAPI = IsResting
     IsResting = function() return __secret end
     EverFrames:UpdateIndicators()
-    check(not indicators.resting:IsShown() and logged("Resting status is restricted"),
+    check(not visible(indicators.resting) and logged("Resting status is restricted"),
         "restricted resting state is omitted with a warning")
     IsResting = function() error("simulated resting failure") end
     EverFrames:UpdateIndicators()
-    check(not indicators.resting:IsShown() and logged("IsResting:"),
+    check(not visible(indicators.resting) and logged("IsResting:"),
         "resting API failures are reported without leaving a stale icon")
     IsResting = restingAPI
     EverFrames:UpdateIndicators()
-    check(indicators.resting:IsShown(), "the resting icon returns after its API recovers")
+    check(visible(indicators.resting), "the resting icon returns after its API recovers")
     __inCombat = true
     __fire("PLAYER_REGEN_DISABLED")
-    check(indicators.combat:IsShown() and not indicators.resting:IsShown(), "combat takes precedence over resting")
+    check(visible(indicators.combat) and not visible(indicators.resting),
+        "combat takes precedence without changing protected child visibility")
     __inCombat = false
     __fire("PLAYER_REGEN_ENABLED")
-    check(indicators.resting:IsShown() and not indicators.combat:IsShown(), "resting returns when combat ends")
-    check(O:SetOption("EverFrames", "indicators.resting", false) and not indicators.resting:IsShown(),
+    check(visible(indicators.resting) and not visible(indicators.combat), "resting returns when combat ends")
+    check(O:SetOption("EverFrames", "indicators.resting", false) and not visible(indicators.resting),
         "the resting icon respects its existing option")
-    check(O:SetOption("EverFrames", "indicators.resting", true) and indicators.resting:IsShown(),
+    check(O:SetOption("EverFrames", "indicators.resting", true) and visible(indicators.resting),
         "the resting icon returns when its option is enabled")
     check(O:SetOption("EverFrames", "indicators.combat", false), "the combat icon can be disabled")
     __inCombat = true
     EverFrames:UpdateIndicators()
-    check(not indicators.combat:IsShown() and not indicators.resting:IsShown(),
+    check(not visible(indicators.combat) and not visible(indicators.resting),
         "a disabled combat icon stays hidden during combat")
     __inCombat = false
     player.preview = true
+    EverFrames:LayoutIndicators()
     EverFrames:UpdateIndicators()
-    check(indicators.resting:IsShown() and not indicators.combat:IsShown(), "disabled combat icons stay hidden in preview")
+    check(visible(indicators.resting) and not visible(indicators.combat), "disabled combat icons stay hidden in preview")
     check(O:SetOption("EverFrames", "indicators.combat", true), "the combat icon can be re-enabled")
     EverFrames:UpdateIndicators()
-    check(indicators.resting:IsShown() and indicators.combat:IsShown(), "both enabled icons appear in preview")
+    check(visible(indicators.resting) and visible(indicators.combat), "both enabled icons appear in preview")
+    check(indicators.resting.points.RIGHT.relative == indicators.combat,
+        "preview badges do not overlap one another")
     player.preview, __resting = nil, false
+    EverFrames:LayoutIndicators()
     EverFrames:UpdateIndicators()
-    check(not indicators.resting:IsShown() and not indicators.combat:IsShown(),
+    check(not visible(indicators.resting) and not visible(indicators.combat),
         "neither state icon appears while idle outside a rest area")
 
     EC.Appearance:SetOverride("EverFrames", true)

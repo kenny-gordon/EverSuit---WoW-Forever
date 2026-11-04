@@ -407,8 +407,9 @@ UI scales, unusually large windows, and third-party layouts may need adjustment.
 - **Health colour** per frame: class/reaction (default), *Dark* (ElvUI style,
   where lost health reveals the unit colour) or a red-to-green *Health gradient*
   (class colour when health is restricted).
-- **Combat and resting icons** on the player frame use flat, accent-colored
-  symbols. Each can be disabled under **Indicators and fading**.
+- **Combat and resting icons** use a small, accent-colored badge attached to
+  the player frame, clear of the name, health and any enabled raid marker.
+  Each can be disabled under **Indicators and fading**.
 - **Group role icons:** party and raid frames show Blizzard's tank, healer or
   damage badge for assigned group roles. The icon can be disabled per frame or
   grid under **Status indicators**; it can also be enabled on other unit frames.
@@ -484,6 +485,15 @@ EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frame
   compact role icons on party and raid cells. Turn **Group role icon** off
   separately for either grid; unassigned roles have no badge. Very small cells
   may hide the icon to preserve readable text.
+- **Readable compact cells:** when a side-by-side name and health value would
+  be cramped, **Fit text on compact frames** places them on separate lines.
+  This also applies to EverFrames' fallback party/raid grids and to existing
+  profiles. Turn it off per grid to use the selected text layout, or use
+  **Names above health text** to stack deliberately. Text fits the available
+  height, including at different UI scales; very short bars use a single line.
+  If the health bar is too short even for that, text is hidden with a warning
+  until the frame is taller or its power bar is shorter. Move-mode previews use
+  varied sample names and tank, healer and damage roles.
 
 Research: [Grid2](https://github.com/michaelnpsp/Grid2),
 [Cell](https://github.com/enderneko/Cell) and

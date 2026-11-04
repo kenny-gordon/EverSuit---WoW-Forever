@@ -54,7 +54,10 @@ defaults.frames.target.auras.playerDebuffs = true
 for _, key in ipairs(groupOrder) do
     InformationDefaults(defaults[key:lower()], key == "Boss")
     defaults[key:lower()].healthColor = "class"
-    if key ~= "Boss" then defaults[key:lower()].details.showRoleIcon = true end
+    if key ~= "Boss" then
+        defaults[key:lower()].details.showRoleIcon = true
+        defaults[key:lower()].details.autoStackText = true
+    end
 end
 
 local function ApplyPosition(f, cfg, savedCfg)
@@ -161,6 +164,7 @@ local function BuildGroup(key, spec, cfg)
         f.container = c
         f.previewClass = EF.PREVIEW_CLASSES[((i - 1) % #EF.PREVIEW_CLASSES) + 1]
         f.previewPct = 35 + ((i * 17) % 66)
+        if key ~= "Boss" then f.previewName, f.previewRole = EC.UnitFrame.PreviewMember(i) end
         g.frames[i] = f
     end
     return g
@@ -248,6 +252,10 @@ local function ApplyNow(scope)
     for _, key in ipairs(groupOrder) do
         if not scope or scope == GROUPS[key].db then ApplyGroup(key) end
     end
+    if scope == "frames.player" then
+        EF:UpdateIndicators()
+        EF:LayoutIndicators()
+    end
     if not scope or scope == "extras" then EF:ApplyExtras() end
     if not scope or scope == "playerAuras" then EF:ApplyPlayerAuras() end
 end
@@ -258,6 +266,11 @@ function EF:ApplySettings(scope)
     if not EF.ready then return false end
     return EC:ApplyWhenSafe("EverFrames:" .. (scope or "all"), function() ApplyNow(scope) end)
 end
+
+EC.RegisterCallback(EF, "EverCore_GeometryChanged", function(_, moduleName)
+    if moduleName and moduleName ~= "EverFrames" then return end
+    if EF.ready then EF:ApplySettings() end
+end)
 
 ---------------------------------------------------------------------------
 -- Setup
