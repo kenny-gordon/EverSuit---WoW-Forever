@@ -14,7 +14,8 @@ local UF = EC.UnitFrame
 UF.defaults = {
     showName = true, healthFormat = "missing", powerFormat = "none",
     numberStyle = "short", stackText = false, autoStackText = false, stackDetails = false, showStatus = true,
-    showLevel = false, showRole = false, showRoleIcon = false, showLeader = false, showPvP = false,
+    showLevel = false, showRole = false, showRoleIcon = false, roleIconStyle = "symbols",
+    showLeader = false, showPvP = false,
     showRaidTarget = false, showThreat = false, showAbsorbs = false,
     showIncomingHeals = false, showHealAbsorbs = false,
     showReadyCheck = false, showSummon = false, showPhase = false,
@@ -361,36 +362,78 @@ local function ReadUnit(frame, api, fn)
     return value
 end
 
-local roleNames = { TANK = true, HEALER = true, DAMAGER = true }
-local function ShowKnownRole(icon, role)
-    if not role or role == "NONE" then icon:Hide(); return end
-    if not roleNames[role] then
+local roleSymbols = {
+    TANK = { "shield", 0.35, 0.7, 1 },
+    HEALER = { "hospital", 0.3, 1, 0.55 },
+    DAMAGER = { "sword", 1, 0.35, 0.3 },
+}
+local function HideRoleIcon(frame)
+    if frame.roleIcon then frame.roleIcon:Hide() end
+    if frame.roleShadow then frame.roleShadow:Hide() end
+end
+
+local function ShowKnownRole(frame, role)
+    local icon = frame.roleIcon
+    if not role or role == "NONE" then HideRoleIcon(frame); return end
+    local symbol = roleSymbols[role]
+    if not symbol then
         UF.Warn("unknown-role", "Unknown group role; its icon is omitted.")
-        icon:Hide()
+        HideRoleIcon(frame)
         return
     end
+    if frame.details.roleIconStyle ~= "blizzard" then
+        local path = EC.UI.ICON_PATH .. symbol[1] .. ".tga"
+        icon:SetTexture(path)
+        icon:SetTexCoord(0, 1, 0, 1)
+        icon:SetVertexColor(symbol[2], symbol[3], symbol[4], 1)
+        if frame.roleShadow then
+            frame.roleShadow:SetTexture(path)
+            frame.roleShadow:Show()
+        end
+        icon:SetWidth(icon:GetHeight())
+        icon:Show()
+        return
+    end
+    if frame.roleShadow then frame.roleShadow:Hide() end
+    icon:SetVertexColor(1, 1, 1, 1)
     local ok, asset = UF.Try("GetMicroIconForRole", GetMicroIconForRole, role)
-    if not ok then icon:Hide(); return end
+    if not ok then HideRoleIcon(frame); return end
     if EC.IsSecret(asset) or asset == nil then
         UF.Warn("role-icon-asset", "The group role icon is unavailable.")
-        icon:Hide()
+        HideRoleIcon(frame)
         return
     end
-    if not UF.Try("SetTextureOrAtlas", SetTextureOrAtlas, icon, asset) then icon:Hide(); return end
+    if not UF.Try("SetTextureOrAtlas", SetTextureOrAtlas, icon, asset) then HideRoleIcon(frame); return end
     icon:SetWidth(icon:GetHeight())
     icon:Show()
+end
+
+local function NativeRoleIcon(frame)
+    if type(UnitFrameUtil) ~= "table" or type(UnitFrameUtil.UpdateUnitFrameRoleIcon) ~= "function" then return false end
+    if frame.roleShadow then frame.roleShadow:Hide() end
+    frame.roleIcon:SetVertexColor(1, 1, 1, 1)
+    if not UF.Try("group role icon", UnitFrameUtil.UpdateUnitFrameRoleIcon, frame) then HideRoleIcon(frame) end
+    return true
 end
 
 function UF.UpdateRoleIcon(self)
     local icon = self.roleIcon
     if not self.roleIconActive or not icon then return end
     if self.preview then
-        ShowKnownRole(icon, self.previewRole or "HEALER")
-    elseif type(UnitFrameUtil) == "table" and type(UnitFrameUtil.UpdateUnitFrameRoleIcon) == "function" then
-        -- Blizzard's secure delegate can draw roles whose identities are restricted.
-        if not UF.Try("group role icon", UnitFrameUtil.UpdateUnitFrameRoleIcon, self) then icon:Hide() end
+        ShowKnownRole(self, self.previewRole or "HEALER")
+        return
+    end
+    if self.details.roleIconStyle == "blizzard" and NativeRoleIcon(self) then return end
+    local ok, role = UF.Try("UnitGroupRolesAssigned", UnitGroupRolesAssigned, self.unit)
+    if not ok then HideRoleIcon(self); return end
+    if EC.IsSecret(role) then
+        -- Restricted roles remain on Blizzard's native rendering path.
+        if not NativeRoleIcon(self) then
+            UF.Warn("UnitGroupRolesAssigned-secret", "UnitGroupRolesAssigned is restricted; its indicator is omitted.")
+            HideRoleIcon(self)
+        end
     else
-        ShowKnownRole(icon, ReadUnit(self, "UnitGroupRolesAssigned"))
+        ShowKnownRole(self, role)
     end
 end
 
@@ -508,7 +551,7 @@ function UF.UpdateAll(self)
             if self.powerText then self.powerText:SetText("") end
             if self.castBar then EC.CastBar:Stop(self.castBar) end
             if self.raidTarget then self.raidTarget:Hide() end
-            if self.roleIcon then self.roleIcon:Hide() end
+            HideRoleIcon(self)
             EC.Auras:Update(self.auras)
             return
         end
@@ -578,7 +621,7 @@ local function ConfigureRoleIcon(frame, cfg)
     local d = frame.details
     frame.roleIconActive = false
     if not d.showRoleIcon then
-        if frame.roleIcon then frame.roleIcon:Hide() end
+        HideRoleIcon(frame)
         return 0
     end
     local fontSize, width = cfg.fontSize or cfg.nameFontSize or 12, cfg.width or 110
@@ -600,12 +643,14 @@ local function ConfigureRoleIcon(frame, cfg)
         size = math.min(size, math.max(0, available))
     end
     if size < 8 then
-        if frame.roleIcon then frame.roleIcon:Hide() end
+        HideRoleIcon(frame)
         return 0
     end
     local icon = frame.roleIcon
     if not icon then
-        icon = frame.textOverlay:CreateTexture(nil, "OVERLAY")
+        frame.roleShadow = frame.textOverlay:CreateTexture(nil, "OVERLAY", nil, 0)
+        frame.roleShadow:SetVertexColor(0, 0, 0, 0.9)
+        icon = frame.textOverlay:CreateTexture(nil, "OVERLAY", nil, 1)
         frame.roleIcon = icon
         frame.optionTable = { displayRoleIcon = true }
     end
@@ -617,6 +662,10 @@ local function ConfigureRoleIcon(frame, cfg)
         icon:SetPoint("TOPRIGHT", frame.textOverlay, "TOPRIGHT", -EC.Px(4), -EC.Px(1))
     end
     icon:Hide()
+    frame.roleShadow:ClearAllPoints()
+    frame.roleShadow:SetPoint("CENTER", icon, "CENTER", 0, 0)
+    frame.roleShadow:SetSize(EC.Px(size + 2), EC.Px(size + 2))
+    frame.roleShadow:Hide()
     frame.roleIconActive = true
     return aboveText and 0 or size + (frame.stackedText and 4 or 2)
 end
@@ -847,7 +896,10 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
     list[#list + 1] = {type = "subheader", label = "Status indicators", hidden = hidden}
     if not plate then
         add({type = "toggle", key = "details.showRoleIcon", label = "Group role icon",
-            desc = "Show Blizzard's tank, healer or damage icon when a group role is assigned."})
+            desc = "Show the assigned tank, healer or damage role. Restricted roles use Blizzard's native badge."})
+        add({type = "select", key = "details.roleIconStyle", label = "Role icon artwork", values = {
+            {value = "symbols", label = "Flat symbols"}, {value = "blizzard", label = "Blizzard"},
+        }})
     end
     for _, entry in ipairs({
         {"showStatus", "Offline / dead / AFK / resurrection status"},

@@ -60,7 +60,8 @@ for i, role in ipairs({"TANK", "HEALER", "DAMAGER"}) do
     UF.UpdateAll(preview)
     check(preview.name.text == preview.previewName and preview.previewRole == role,
         "group preview uses representative names and roles")
-    check(preview.roleIcon:IsShown() and preview.roleIcon.atlas == GetMicroIconForRole(role),
+    local assets = {TANK = "shield", HEALER = "hospital", DAMAGER = "sword"}
+    check(preview.roleIcon:IsShown() and preview.roleIcon.texture == EC.UI.ICON_PATH .. assets[role] .. ".tga",
         "group preview displays the " .. role .. " badge")
     preview.preview = nil
     UF.UpdateAll(preview)

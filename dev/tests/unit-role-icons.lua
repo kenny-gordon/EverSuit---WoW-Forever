@@ -36,8 +36,16 @@ if __savedRoleOption then
 end
 
 local realRole = UnitGroupRolesAssigned
-local roles = {}
-UnitGroupRolesAssigned = function(unit) return roles[unit] or "NONE" end
+local roles, roleReads = {}, {}
+local roleAssets = { TANK = "shield", HEALER = "hospital", DAMAGER = "sword" }
+local function symbol(frame, role)
+    return frame.roleIcon.texture == EC.UI.ICON_PATH .. roleAssets[role] .. ".tga"
+        and frame.roleShadow:IsShown()
+end
+UnitGroupRolesAssigned = function(unit)
+    roleReads[unit] = (roleReads[unit] or 0) + 1
+    return roles[unit] or "NONE"
+end
 for _, group in ipairs(groups) do
     local frame, unit = group.frame, group.frame.unit
     __units[unit] = __units[unit] or { name = unit, health = 80 }
@@ -73,39 +81,42 @@ for _, group in ipairs(groups) do
     for _, role in ipairs({ "TANK", "HEALER", "DAMAGER" }) do
         roles[unit] = role
         UF.OnEvent(frame, "PLAYER_ROLES_ASSIGNED")
-        check(frame.roleIcon:IsShown() and frame.roleIcon.atlas == GetMicroIconForRole(role),
-            group.key .. " updates to the native " .. role .. " icon")
+        check(frame.roleIcon:IsShown() and symbol(frame, role),
+            group.key .. " updates to the requested " .. role .. " symbol")
     end
-    local updates = frame.roleIconUpdates
+    local updates = roleReads[unit]
     UF.OnEvent(frame, "UNIT_HEALTH")
-    check(frame.roleIconUpdates == updates, group.key .. " does not recompute the role for health updates")
+    check(roleReads[unit] == updates, group.key .. " does not recompute the role for health updates")
     roles[unit] = "TANK"
     UF.OnEvent(frame, "GROUP_ROSTER_UPDATE")
-    check(frame.roleIcon.atlas == GetMicroIconForRole("TANK"), group.key .. " refreshes on roster changes")
-    updates = frame.roleIconUpdates
+    check(symbol(frame, "TANK"), group.key .. " refreshes on roster changes")
+    updates = roleReads[unit]
     UF.OnEvent(frame, "UNIT_ENTERED_VEHICLE")
     UF.OnEvent(frame, "UNIT_EXITED_VEHICLE")
-    check(frame.roleIconUpdates == updates + 2, group.key .. " refreshes when vehicle state changes")
+    check(roleReads[unit] == updates + 2, group.key .. " refreshes when vehicle state changes")
 
     roles[unit] = "NONE"
     UF.OnEvent(frame, "PLAYER_ROLES_ASSIGNED")
-    check(not frame.roleIcon:IsShown(), group.key .. " hides the icon for unassigned roles")
+    check(not frame.roleIcon:IsShown() and not frame.roleShadow:IsShown(),
+        group.key .. " hides the icon and shadow for unassigned roles")
     roles[unit] = { secret = true, mockRole = "HEALER" }
     __inCombat = true
     local ok = pcall(UF.OnEvent, frame, "PLAYER_ROLES_ASSIGNED")
     __inCombat = false
-    check(ok and frame.roleIcon:IsShown() and frame.roleIcon.atlas == GetMicroIconForRole("HEALER"),
+    check(ok and frame.roleIcon:IsShown() and frame.roleIcon.atlas == GetMicroIconForRole("HEALER")
+        and not frame.roleShadow:IsShown() and frame.roleIcon.vertexColor[1] == 1,
         group.key .. " delegates restricted role rendering safely during combat")
 
     frame.preview = true
     UF.UpdateAll(frame)
-    check(frame.roleIcon:IsShown() and frame.roleIcon.atlas == GetMicroIconForRole(frame.previewRole or "HEALER"),
+    check(frame.roleIcon:IsShown() and symbol(frame, frame.previewRole or "HEALER"),
         group.key .. " previews a role badge even without a group assignment")
     frame.preview = nil
     local savedUnit = __units[unit]
     __units[unit] = nil
     UF.UpdateAll(frame)
-    check(not frame.roleIcon:IsShown(), group.key .. " clears stale badges when the unit disappears")
+    check(not frame.roleIcon:IsShown() and not frame.roleShadow:IsShown(),
+        group.key .. " clears stale badges when the unit disappears")
     __units[unit], roles[unit] = savedUnit, "HEALER"
     UF.UpdateAll(frame)
 end
@@ -115,7 +126,7 @@ local delegate = UnitFrameUtil
 UnitFrameUtil = nil
 roles[frame.unit] = "TANK"
 UF.UpdateRoleIcon(frame)
-check(frame.roleIcon:IsShown() and frame.roleIcon.atlas == GetMicroIconForRole("TANK"),
+check(frame.roleIcon:IsShown() and symbol(frame, "TANK"),
     "clients without the secure delegate can show a readable role")
 roles[frame.unit] = __secret
 UF.UpdateRoleIcon(frame)
@@ -130,6 +141,14 @@ check(not frame.roleIcon:IsShown() and logged("group role icon:"),
 UnitFrameUtil.UpdateUnitFrameRoleIcon = update
 roles[frame.unit] = "HEALER"
 UF.UpdateRoleIcon(frame)
+
+check(O:SetOption(group.module, group.key .. ".details.roleIconStyle", "blizzard"),
+    "native role artwork remains selectable")
+check(frame.roleIcon:IsShown() and frame.roleIcon.atlas == GetMicroIconForRole("HEALER")
+    and not frame.roleShadow:IsShown() and frame.roleIcon.vertexColor[1] == 1,
+    "selecting native artwork clears the custom tint and shadow")
+check(O:SetOption(group.module, group.key .. ".details.roleIconStyle", "symbols") and symbol(frame, "HEALER"),
+    "flat role artwork can be restored live")
 
 local cfg = EC.DeepCopy(frame.cfg)
 local savedScale = UIParent:GetScale()
@@ -187,7 +206,7 @@ if EverFrames then
     check(O:SetOption("EverFrames", "frames.player.details.showRoleIcon", true),
         "the player frame exposes the role icon option")
     UF.UpdateAll(player)
-    check(player.roleIcon:IsShown() and player.roleIcon.atlas == GetMicroIconForRole("DAMAGER"),
+    check(player.roleIcon:IsShown() and symbol(player, "DAMAGER"),
         "the optional player role badge displays the assigned role")
     check(O:SetOption("EverFrames", "frames.player.details.showRoleIcon", false), "the player role icon can be disabled")
     check(not player.roleIcon:IsShown(), "disabling the player role icon restores the original presentation")

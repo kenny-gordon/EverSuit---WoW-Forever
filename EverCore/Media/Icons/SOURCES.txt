@@ -13,6 +13,13 @@ Downloaded from symbols/web/<name>/materialsymbolsoutlined/<name>_24px.svg:
   bedtime        EverFrames resting indicator
   swords         EverFrames combat indicator
 
+Pictogrammers Material Design Icons, Apache License 2.0; see LICENSE.txt.
+Source repository: https://github.com/Templarian/MaterialDesign
+Downloaded from svg/<name>.svg:
+  shield         Tank role, by Austin Andrews
+  sword          Damage role, by Austin Andrews
+  hospital       Healer role, by Michael Irigoyen
+
 The original SVGs are included. The matching TGA files are white, antialiased
 32x32 rasterizations with straight alpha, converted to uncompressed 32-bit BGRA
 by dev\tools\icons.py. EverCore widgets tint them with the current palette.

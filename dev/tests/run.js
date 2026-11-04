@@ -92,18 +92,22 @@ console.log(`Module boundaries: ${modules.length} modules isolated`);
 }
 
 {
-  // Flat Material Symbols icons: white 32x32 straight-alpha TGAs with SVG source and attribution.
+  // Flat symbols: white 32x32 straight-alpha TGAs with SVG source and attribution.
   const sets = [
     ['Chat', path.join(root, 'EverChat', 'Media'),
       ['menu', 'forum', 'expand_less', 'expand_more', 'keyboard_double_arrow_down', 'group']],
     ['Suite', path.join(root, 'EverCore', 'Media', 'Icons'),
-      ['close', 'search', 'chevron_left', 'chevron_right', 'apps', 'sort', 'sell', 'bedtime', 'swords']],
+      ['close', 'search', 'chevron_left', 'chevron_right', 'apps', 'sort', 'sell', 'bedtime', 'swords',
+       'shield', 'sword', 'hospital']],
   ];
   for (const [label, media, icons] of sets) {
     const sources = fs.readFileSync(path.join(media, 'SOURCES.txt'), 'utf8');
     if (!fs.readFileSync(path.join(media, 'LICENSE.txt'), 'utf8').includes('Apache License') ||
         !sources.includes('Google Material Symbols')) {
       throw new Error(`${label} icons need their upstream license and attribution`);
+    }
+    if (label === 'Suite' && !sources.includes('Pictogrammers Material Design Icons')) {
+      throw new Error('Role icons need Pictogrammers attribution');
     }
     for (const name of icons) {
       const bytes = fs.readFileSync(path.join(media, name + '.tga'));

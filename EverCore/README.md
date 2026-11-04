@@ -410,8 +410,10 @@ UI scales, unusually large windows, and third-party layouts may need adjustment.
 - **Combat and resting icons** use a small, accent-colored badge attached to
   the player frame, clear of the name, health and any enabled raid marker.
   Each can be disabled under **Indicators and fading**.
-- **Group role icons:** party and raid frames show Blizzard's tank, healer or
-  damage badge for assigned group roles. The icon can be disabled per frame or
+- **Group role icons:** party and raid frames show a shield, hospital or sword
+  for assigned tank, healer or damage roles. **Role icon artwork** can select
+  Blizzard's badges instead; restricted roles always use native rendering.
+  The icon can be disabled per frame or
   grid under **Status indicators**; it can also be enabled on other unit frames.
   **Group role text** is a separate optional detail.
 - **Out-of-combat fader** (off by default, like ElvUI's smart fade and Shadowed
@@ -481,8 +483,10 @@ EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frame
 - **Buffs:** "Only my buffs" is on by default for the grids (`HELPFUL|PLAYER`),
   so the cells show your HoTs and shields rather than every raid buff.
 - **Health colour:** class colour by default.
-- **Group roles:** assigned tanks, healers and damage dealers have Blizzard's
-  compact role icons on party and raid cells. Turn **Group role icon** off
+- **Group roles:** assigned tanks, healers and damage dealers use the licensed
+  Pictogrammers shield, hospital and sword symbols, with a dark outline.
+  **Role icon artwork** retains a Blizzard option, and restricted roles use the
+  native delegate rather than inspecting their identity. Turn **Group role icon** off
   separately for either grid; unassigned roles have no badge. Very small cells
   may hide the icon to preserve readable text.
 - **Readable compact cells:** when a side-by-side name and health value would
