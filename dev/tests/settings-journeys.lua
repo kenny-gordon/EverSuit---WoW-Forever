@@ -216,7 +216,7 @@ check(target.everHighlight and target.everHighlight:IsShown(), "the exact contro
 check(O.backButton:IsShown(), "Back to results is offered")
 click(O.backButton)
 check(O.current == "Search" and O.searchBox:GetText() == "player width", "back restores the same search")
-check(not O.backButton:IsShown() and O.crumb.points.RIGHT.relative == O.closeButton,
+check(not O.backButton:IsShown() and O.crumb.points.RIGHT.relative == O.minimiseButton,
     "returning to search restores the available breadcrumb width")
 O.searchBox:SetText("")
 check(O.current == "EverBags", "clearing search returns to the page you started on")

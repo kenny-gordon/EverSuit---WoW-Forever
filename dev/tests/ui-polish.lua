@@ -5,6 +5,24 @@ local function click(button, key) button:GetScript("OnClick")(button, key or "Le
 local function same(a, b) return math.abs(a - b) < 0.000001 end
 __inCombat = false
 
+O:Open("Layout")
+EC:SetMoveMode(true)
+local selectedPage, selectedKey = O.currentPage, O.current
+click(O.minimiseButton)
+check(not O.frame:IsShown() and O.minimisedFrame:IsShown(), "minimise leaves only the compact restore bar")
+check(EC.moveMode, "minimising settings keeps screen layout editing active")
+click(O.minimisedFrame)
+check(O.frame:IsShown() and not O.minimisedFrame:IsShown(), "restore returns to the full settings window")
+check(O.currentPage == selectedPage and O.current == selectedKey, "restore retains the selected settings page")
+click(O.minimiseButton)
+O:Toggle()
+check(O.frame:IsShown() and not O.minimisedFrame:IsShown(), "menu toggle restores minimised settings")
+click(O.minimiseButton)
+O:Open("EverPanel")
+check(O.frame:IsShown() and not O.minimisedFrame:IsShown() and O.current == "EverPanel",
+    "opening a specific page clears the minimised presentation")
+EC:SetMoveMode(false)
+
 local confirmations = 0
 local confirm = UI.ConfirmButton(UIParent, "Reset", "Really reset?", 130, 24,
     function() confirmations = confirmations + 1 end)

@@ -60,6 +60,10 @@ EverUI window.
 
 ## Settings window
 
+The title bar's **-** button minimises settings to a small, draggable
+**EverUI - Restore settings** bar without ending layout editing. Click that bar
+or use `/ever` to restore the same page, category and scroll position.
+
 EverUI uses a flat, opaque settings window. Its sidebar is grouped into
 **Setup** (Profiles, Layout, Appearance), then the installed modules by
 category — **Frames** (Unit frames, Click casting, Nameplates), **Combat**

@@ -90,12 +90,16 @@ function O:Build()
     self.closeButton = close
     UI.Tooltip(close, "Close", "Closes settings. Your changes are already saved.")
 
+    self.minimiseButton = UI.Button(bar, "-", TITLE_H - 4, TITLE_H - 4, function() O:Minimise() end)
+    self.minimiseButton:SetPoint("RIGHT", close, "LEFT", -S(4), 0)
+    UI.Tooltip(self.minimiseButton, "Minimise", "Hides settings without ending layout editing. Click Restore settings to return.")
+
     self.backButton = UI.Button(bar, "Back to results", 140, 24, function() O:BackToResults() end)
-    self.backButton:SetPoint("RIGHT", close, "LEFT", -S(8), 0)
+    self.backButton:SetPoint("RIGHT", self.minimiseButton, "LEFT", -S(8), 0)
     EC.Media:SetFont(self.backButton.label, TEXT, "")
     UI.Tooltip(self.backButton, "Back to results", "Returns to your last search results.")
     self.backButton:Hide()
-    self.crumb:SetPoint("RIGHT", close, "LEFT", -S(8), 0)
+    self.crumb:SetPoint("RIGHT", self.minimiseButton, "LEFT", -S(8), 0)
 
     -- Sidebar
     local side = CreateFrame("Frame", nil, f)
@@ -623,7 +627,7 @@ function O:UpdateCrumb()
     end
     self.crumb:SetText(text)
     self.backButton:SetShown(self.searchOrigin ~= nil and self.current == self.searchOriginKey)
-    self.crumb:SetPoint("RIGHT", self.backButton:IsShown() and self.backButton or self.closeButton,
+    self.crumb:SetPoint("RIGHT", self.backButton:IsShown() and self.backButton or self.minimiseButton,
         "LEFT", -S(8), 0)
 end
 
@@ -664,11 +668,37 @@ end
 ---------------------------------------------------------------------------
 -- Public API
 ---------------------------------------------------------------------------
+function O:Restore()
+    if self.minimisedFrame then self.minimisedFrame:Hide() end
+    if self.frame then self.frame:Show() end
+end
+
+function O:Minimise()
+    if not self.frame or not self.frame:IsShown() then return end
+    if not self.minimisedFrame then
+        local compact = UI.Button(UIParent, "EverUI - Restore settings", 210, TITLE_H, function() O:Restore() end)
+        compact:SetFrameStrata("DIALOG")
+        compact:SetClampedToScreen(true)
+        compact:SetMovable(true)
+        compact:RegisterForDrag("LeftButton")
+        compact:SetScript("OnDragStart", function() compact:StartMoving() end)
+        compact:SetScript("OnDragStop", function() compact:StopMovingOrSizing() end)
+        UI.Tooltip(compact, "Restore settings", "Click to restore your settings page. Drag to move this bar.")
+        self.minimisedFrame = compact
+    end
+    if not self.minimisedPositioned then
+        self.minimisedFrame:SetPoint("TOPLEFT", self.frame, "TOPLEFT")
+        self.minimisedPositioned = true
+    end
+    self.frame:Hide()
+    self.minimisedFrame:Show()
+end
+
 function O:Open(key)
     self:Build()
     self:BuildNav()
     if self.CloseAceConfig then self:CloseAceConfig() end
-    self.frame:Show()
+    self:Restore()
     if not self.positioned then
         self.positioned = true
         self:RestorePosition()
@@ -680,6 +710,7 @@ function O:Open(key)
 end
 
 function O:Toggle()
+    if self.minimisedFrame and self.minimisedFrame:IsShown() then self:Restore(); return end
     if self.frame and self.frame:IsShown() then
         self.frame:Hide()
     else
