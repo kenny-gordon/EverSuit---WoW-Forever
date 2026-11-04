@@ -216,6 +216,8 @@ const scenarios = [
   { name: 'Missing player aura container API', addons: ['EverCore', 'EverFrames'], only: ['suite.lua'],
     setup: 'C_AuraContainerUtil = nil' },
   { name: 'Full suite', addons },
+  { name: 'Click-casting standalone', addons: ['EverCore', 'EverHeals'], ui: true, only: ['click-casting.lua'] },
+  { name: 'Click-casting full suite', addons, ui: true, only: ['click-casting.lua'] },
   { name: 'Raid sizes full suite', addons, ui: true, only: ['raid-sizes.lua'] },
   { name: 'Raid sizes standalone heals', addons: ['EverCore', 'EverHeals'], ui: true, only: ['raid-sizes.lua'] },
   { name: 'Raid sizes standalone frames', addons: ['EverCore', 'EverFrames'], ui: true, only: ['raid-sizes.lua'] },

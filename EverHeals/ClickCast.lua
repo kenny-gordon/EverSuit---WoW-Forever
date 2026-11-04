@@ -10,7 +10,7 @@ EH.ClickCast = EH.ClickCast or {}
 ---------------------------------------------------------------------------
 -- Combo parsing
 ---------------------------------------------------------------------------
-local BUTTON_NUM = { left = 1, right = 2, middle = 3 }
+local BUTTON_NUM = { left = 1, right = 2, middle = 3, button4 = 4, button5 = 5 }
 local MOD_ORDER  = { "shift", "ctrl", "alt" }
 
 -- Clear both current secure prefixes and those written by older versions.
@@ -89,7 +89,7 @@ end
 ---------------------------------------------------------------------------
 local function ClearAll(cell)
     for _, p in ipairs(ALL_PREFIXES) do
-        for _, n in ipairs({ 1, 2, 3 }) do
+        for n = 1, 5 do
             cell:SetAttribute(p .. "type" .. n, nil)
             cell:SetAttribute(p .. "spell" .. n, nil)
             cell:SetAttribute(p .. "item" .. n, nil)
@@ -100,19 +100,24 @@ local function ClearAll(cell)
     end
 end
 
+local function ValidValue(value)
+    if type(value) == "number" then
+        return value > 0 and value < math.huge and value == math.floor(value)
+    end
+    return type(value) == "string" and value:find("%S") ~= nil
+end
+
 local function IsValidAction(action)
     if type(action) ~= "table" or not ACTION_TYPES[action.type] then
         return false
     end
     if action.type == "spell" then
-        return (type(action.spell) == "string" and action.spell ~= "")
-            or type(action.spell) == "number"
+        return ValidValue(action.spell)
     elseif action.type == "item" then
-        return (type(action.item) == "string" and action.item ~= "")
-            or type(action.item) == "number"
+        return ValidValue(action.item)
     elseif action.type == "macro" then
-        return (type(action.macro) == "string" and action.macro ~= "")
-            or (type(action.macrotext) == "string" and action.macrotext ~= "")
+        return (type(action.macro) == "string" and ValidValue(action.macro) and action.macrotext == nil)
+            or (action.macro == nil and type(action.macrotext) == "string" and ValidValue(action.macrotext))
     end
     return true
 end
@@ -171,11 +176,18 @@ function EH.ClickCast:ApplyAll()
     end
 end
 
-function EH.ClickCast:Set(combo, action)
+function EH.ClickCast:Set(combo, action, previousCombo)
     if not EH.db then return false end
     local _, _, _, normalized = self:ParseCombo(combo)
     if not normalized or not IsValidAction(action) then return false end
-    EH.db.bindings[normalized] = action
+    local previous
+    if previousCombo then
+        local _, _, _, normalizedPrevious = self:ParseCombo(previousCombo)
+        previous = normalizedPrevious
+        if not previous then return false end
+    end
+    if previous and previous ~= normalized then EH.db.bindings[previous] = nil end
+    EH.db.bindings[normalized] = EC.DeepCopy(action)
     self:ApplyAll()
     if EC.Options then EC.Options:Refresh() end
     return true
@@ -191,18 +203,30 @@ function EH.ClickCast:Clear(combo)
     return true
 end
 
--- Rewrites saved binding keys into canonical form ("Left-Shift" -> "shift-left")
--- and drops unusable entries, so the list and unbind always match.
+-- Canonical entries win over legacy aliases, independent of pairs() order.
 function EH.ClickCast:Normalize()
     local db = EH.db and EH.db.bindings
     if not db then return end
-    local clean = {}
-    for combo, action in pairs(db) do
+    local clean, keys, discarded = {}, {}, 0
+    for combo in pairs(db) do
+        if type(combo) == "string" then keys[#keys + 1] = combo
+        else discarded = discarded + 1 end
+    end
+    table.sort(keys)
+    for _, combo in ipairs(keys) do
+        local action = db[combo]
         local _, _, _, normalized = self:ParseCombo(combo)
-        if normalized and IsValidAction(action) then clean[normalized] = action end
+        if normalized and IsValidAction(action) then
+            if not clean[normalized] or combo == normalized then clean[normalized] = action end
+        else
+            discarded = discarded + 1
+        end
     end
     for combo in pairs(db) do db[combo] = nil end
     for combo, action in pairs(clean) do db[combo] = action end
+    if discarded > 0 then
+        EC:PrintAs("EverHeals", "Removed " .. discarded .. " invalid saved click-cast binding(s). Review Click-casting bindings.")
+    end
 end
 
 -- Validates a binding typed as text (chat command or options editor) and saves it.
@@ -213,8 +237,10 @@ local BIND_TYPES = {
 }
 local NEEDS_VALUE = { spell = true, item = true, macro = true, macrotext = true }
 
-function EH.ClickCast:Bind(combo, atype, value)
-    atype = (atype or ""):lower()
+function EH.ClickCast:Bind(combo, atype, value, previousCombo)
+    if type(atype) ~= "string" then return false, "Choose an action type." end
+    atype = atype:lower()
+    if type(value) == "string" then value = value:match("^%s*(.-)%s*$") end
     if value == "" then value = nil end
     if not BIND_TYPES[atype] then
         return false, "Unknown type '" .. atype
@@ -223,12 +249,20 @@ function EH.ClickCast:Bind(combo, atype, value)
     local _, _, _, normalized = self:ParseCombo(combo)
     if not normalized then
         return false, "Invalid click combo '" .. tostring(combo)
-            .. "'. Use left, right or middle with optional shift-, ctrl- and alt-."
+            .. "'. Use left, right, middle, button4 or button5 with optional shift-, ctrl- and alt-."
     end
-    if NEEDS_VALUE[atype] and not value then
-        return false, "'" .. atype .. "' needs a value."
+    if NEEDS_VALUE[atype] and not ValidValue(value) then
+        return false, "'" .. atype .. "' needs a non-empty name, ID or macro text."
     end
     if not NEEDS_VALUE[atype] then value = nil end
+    if (atype == "macro" or atype == "macrotext") and type(value) ~= "string" then
+        return false, "'" .. atype .. "' needs text."
+    end
+    if (atype == "spell" or atype == "item") and type(value) == "string" and tonumber(value) then
+        local id = tonumber(value)
+        if not ValidValue(id) then return false, "Spell and item IDs must be positive whole numbers." end
+        if atype == "spell" then value = id end
+    end
 
     local action = { type = atype }
     if atype == "macrotext" then
@@ -237,7 +271,7 @@ function EH.ClickCast:Bind(combo, atype, value)
     elseif value then
         action[atype] = value
     end
-    if not self:Set(normalized, action) then
+    if not self:Set(normalized, action, previousCombo) then
         return false, "EverHeals isn't ready yet."
     end
     local msg = "Bound " .. normalized .. " -> " .. self:Describe(action) .. "."

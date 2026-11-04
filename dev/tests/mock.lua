@@ -631,6 +631,7 @@ end
 function M:GetAttribute(key) return self.attributes[key] end
 function M:RegisterEvent(event) self.events[event] = true end
 function M:RegisterUnitEvent(event, unit) self.events[event], self.unitEvents[event] = true, unit end
+function M:UnregisterEvent(event) self.events[event], self.unitEvents[event] = nil, nil end
 function M:UnregisterAllEvents() self.events, self.unitEvents = {}, {} end
 function M:SetFont(font, size, flags)
     local failure = __fontFailures[font]

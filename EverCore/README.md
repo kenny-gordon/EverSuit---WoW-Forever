@@ -694,6 +694,20 @@ EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frame
 - **Optional portraits:** **Unit portrait** is available independently for
   party and raid grids. It is off by default; wider cells are recommended when
   enabled so names still have enough room.
+- **Click-casting:** open **Click-casting bindings** on the Group frames page.
+  Bind left, right, middle, Mouse 4 or Mouse 5 with any Shift/Ctrl/Alt combination.
+  The capture area selects the click and held modifiers without casting or
+  saving. Enter a spell name/ID, item name/ID, saved macro name or macro text,
+  or choose Target unit / Unit menu. **Replace** indicates an existing custom
+  binding; **Edit** loads its combination and action for **Save/Cancel**.
+  Changing the combination while editing moves that binding. **Reset** on plain
+  left/right click restores Target unit / Unit menu; other bindings use
+  **Remove**. Changes are profile-specific and apply only to EverHeals cells,
+  not native frames or EverFrames. Combat edits are saved immediately but the
+  active secure actions remain unchanged until combat ends. Macro text depends
+  on the client's secure macro support; named macros use Blizzard's macro slots.
+  `/eh bind shift-button4 spell Flash Heal`, `/eh unbind shift-button4` and
+  `/eh bindings` offer the same operations through chat.
 
 Research: [Grid2](https://github.com/michaelnpsp/Grid2),
 [Cell](https://github.com/enderneko/Cell) and

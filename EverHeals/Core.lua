@@ -361,7 +361,7 @@ local function CmdBind(rest)
     local combo, atype, value = rest:match("^(%S+)%s+(%S+)%s*(.*)$")
     if not combo or not atype then
         EC:PrintAs("EverHeals", "Usage: /eh bind <combo> <type> [value]")
-        print("  combo: left | right | middle, optionally prefixed with shift-/ctrl-/alt-")
+        print("  combo: left | right | middle | button4 | button5, optionally prefixed with shift-/ctrl-/alt-")
         print("  type:  target | togglemenu | spell | item | macro | macrotext")
         return
     end
@@ -375,7 +375,8 @@ local function CmdUnbind(combo)
         return
     end
     if EH.ClickCast:Clear(combo) then
-        EC:PrintAs("EverHeals", "Cleared binding for " .. combo:lower() .. ".")
+        EC:PrintAs("EverHeals", "Cleared binding for " .. combo:lower() .. "."
+            .. (InCombatLockdown() and " Applies after combat." or ""))
     else
         EC:PrintAs("EverHeals", "No custom binding on " .. combo .. ".")
     end
@@ -448,9 +449,10 @@ local function BuildOptions()
     GridOptions(list, "Party grid", "partyGrid", defaults.partyGrid, 5)
     GridOptions(list, "Raid grid", "grid", defaults.grid, 40)
     list[#list + 1] = { type = "header", label = "Click-casting" }
-    list[#list + 1] = { type = "text", text = "Pick modifiers, a mouse button and an action, then "
-        .. "Add. Left-click targets and right-click opens the unit menu unless you bind over them. "
-        .. "Bindings apply to EverHeals party and raid cells and are saved in the active profile." }
+    list[#list + 1] = { type = "text", text = "Pick modifiers and mouse buttons 1-5, or click the capture area with your combination. "
+        .. "Choose an action and Add/Replace; Edit loads an existing binding for Save/Cancel. "
+        .. "Left-click targets and right-click opens the unit menu unless overridden; Reset restores these defaults. "
+        .. "Bindings apply only to EverHeals party and raid cells, are saved in the active profile, and wait until combat ends." }
     list[#list + 1] = { type = "custom", label = "Click-casting bindings", build = function(parent, width)
         return EH:BuildBindingEditor(parent, width)
     end }
