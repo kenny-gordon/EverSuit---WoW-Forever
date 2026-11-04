@@ -66,6 +66,26 @@ function UnitHasIncomingResurrection(unit) return (__units[unit] or {}).resurrec
 function UnitLevel() return 60 end
 function UnitClassification() return "elite" end
 function UnitGroupRolesAssigned() return "HEALER" end
+local roleAtlases = { TANK = "mock-role-tank", HEALER = "mock-role-healer", DAMAGER = "mock-role-damage" }
+function GetMicroIconForRole(role) return roleAtlases[role] end
+function SetTextureOrAtlas(texture, asset) texture:SetAtlas(asset) end
+UnitFrameUtil = {
+    UpdateUnitFrameRoleIcon = function(frame)
+        frame.roleIconUpdates = (frame.roleIconUpdates or 0) + 1
+        local role = UnitGroupRolesAssigned(frame.unit)
+        if issecretvalue(role) then role = role.mockRole end
+        local asset = frame.optionTable and frame.optionTable.displayRoleIcon and GetMicroIconForRole(role)
+        local icon, size = frame.roleIcon, frame.roleIcon:GetHeight()
+        if asset then
+            SetTextureOrAtlas(icon, asset)
+            icon:SetSize(size, size)
+            icon:Show()
+        else
+            icon:Hide()
+            icon:SetSize(1, size)
+        end
+    end,
+}
 function UnitIsGroupLeader() return true end
 function UnitIsGroupAssistant() return false end
 function UnitIsPVP() return true end
@@ -592,6 +612,8 @@ function M:ClearFocus() self.focused = false end
 function M:SetColorTexture(...) self.color = {...} end
 function M:SetTexture(value) self.texture = value; return true end
 function M:GetTexture() return self.texture end
+function M:SetAtlas(value) self.atlas = value end
+function M:GetAtlas() return self.atlas end
 for _, kind in ipairs({"Normal", "Pushed", "Highlight", "Disabled"}) do
     M["Set" .. kind .. "Texture"] = function(self, value)
         local key = kind .. "Texture"

@@ -14,7 +14,7 @@ local UF = EC.UnitFrame
 UF.defaults = {
     showName = true, healthFormat = "missing", powerFormat = "none",
     numberStyle = "short", stackText = false, stackDetails = false, showStatus = true,
-    showLevel = false, showRole = false, showLeader = false, showPvP = false,
+    showLevel = false, showRole = false, showRoleIcon = false, showLeader = false, showPvP = false,
     showRaidTarget = false, showThreat = false, showAbsorbs = false,
     showIncomingHeals = false, showHealAbsorbs = false,
     showReadyCheck = false, showSummon = false, showPhase = false,
@@ -345,6 +345,46 @@ function UF.UpdateName(self)
     end
 end
 
+local function ReadUnit(frame, api, fn)
+    local ok, value = UF.Try(api, fn or _G[api], frame.unit)
+    if not ok then UF.Unavailable(frame, api); return end
+    if EC.IsSecret(value) then UF.Warn(api .. "-secret", api .. " is restricted; its indicator is omitted."); return end
+    return value
+end
+
+local roleNames = { TANK = true, HEALER = true, DAMAGER = true }
+local function ShowKnownRole(icon, role)
+    if not role or role == "NONE" then icon:Hide(); return end
+    if not roleNames[role] then
+        UF.Warn("unknown-role", "Unknown group role; its icon is omitted.")
+        icon:Hide()
+        return
+    end
+    local ok, asset = UF.Try("GetMicroIconForRole", GetMicroIconForRole, role)
+    if not ok then icon:Hide(); return end
+    if EC.IsSecret(asset) or asset == nil then
+        UF.Warn("role-icon-asset", "The group role icon is unavailable.")
+        icon:Hide()
+        return
+    end
+    if not UF.Try("SetTextureOrAtlas", SetTextureOrAtlas, icon, asset) then icon:Hide(); return end
+    icon:SetWidth(icon:GetHeight())
+    icon:Show()
+end
+
+function UF.UpdateRoleIcon(self)
+    local icon = self.roleIcon
+    if not self.roleIconActive or not icon then return end
+    if self.preview then
+        ShowKnownRole(icon, "HEALER")
+    elseif type(UnitFrameUtil) == "table" and type(UnitFrameUtil.UpdateUnitFrameRoleIcon) == "function" then
+        -- Blizzard's secure delegate can draw roles whose identities are restricted.
+        if not UF.Try("group role icon", UnitFrameUtil.UpdateUnitFrameRoleIcon, self) then icon:Hide() end
+    else
+        ShowKnownRole(icon, ReadUnit(self, "UnitGroupRolesAssigned"))
+    end
+end
+
 function UF.UpdateStatus(self)
     local d = self.details or UF.defaults
     self.name:SetTextColor(1, 1, 1)
@@ -352,12 +392,7 @@ function UF.UpdateStatus(self)
     -- baseAlpha lets a module fader dim the frame without fighting status alpha.
     self:SetAlpha(self.baseAlpha or 1)
     local unit = self.unit
-    local function read(api, fn)
-        local ok, value = UF.Try(api, fn or _G[api], unit)
-        if not ok then UF.Unavailable(self, api); return end
-        if EC.IsSecret(value) then UF.Warn(api .. "-secret", api .. " is restricted; its indicator is omitted."); return end
-        return value
-    end
+    local function read(api, fn) return ReadUnit(self, api, fn) end
     local status
     if not self.preview and d.showStatus then
         if read("UnitIsConnected") == false then status = "Offline"
@@ -464,6 +499,7 @@ function UF.UpdateAll(self)
             if self.powerText then self.powerText:SetText("") end
             if self.castBar then EC.CastBar:Stop(self.castBar) end
             if self.raidTarget then self.raidTarget:Hide() end
+            if self.roleIcon then self.roleIcon:Hide() end
             EC.Auras:Update(self.auras)
             return
         end
@@ -473,6 +509,7 @@ function UF.UpdateAll(self)
     UF.UpdatePower(self)
     UF.UpdateName(self)
     UF.UpdateStatus(self)
+    UF.UpdateRoleIcon(self)
     if self.castBar then EC.CastBar:Update(self.castBar) end
     EC.Auras:Update(self.auras)
 end
@@ -490,11 +527,15 @@ local statusEvents = { UNIT_CONNECTION = true, UNIT_IN_RANGE_UPDATE = true, UNIT
     INCOMING_RESURRECT_CHANGED = true, PLAYER_FLAGS_CHANGED = true,
     INCOMING_SUMMON_CHANGED = true, UNIT_PHASE = true, UNIT_OTHER_PARTY_CHANGED = true,
     READY_CHECK = true, READY_CHECK_CONFIRM = true, READY_CHECK_FINISHED = true,
-    RAID_TARGET_UPDATE = true, PLAYER_ROLES_ASSIGNED = true, PARTY_LEADER_CHANGED = true }
+    RAID_TARGET_UPDATE = true, PLAYER_ROLES_ASSIGNED = true, PARTY_LEADER_CHANGED = true,
+    UNIT_ENTERED_VEHICLE = true, UNIT_EXITED_VEHICLE = true }
 
 function UF.OnEvent(self, event)
     if event == "READY_CHECK" then self.readyCheckActive = true
     elseif event == "READY_CHECK_FINISHED" then self.readyCheckActive = false end
+    if event == "PLAYER_ROLES_ASSIGNED" or event == "UNIT_ENTERED_VEHICLE" or event == "UNIT_EXITED_VEHICLE" then
+        UF.UpdateRoleIcon(self)
+    end
     if healthEvents[event] then
         UF.UpdateHealth(self)
         UF.UpdateStatus(self)
@@ -517,6 +558,47 @@ end
 -- Shared text overlay. The .missing field name is retained for existing callers.
 -- Returns nameText, missingText. ConfigureText reapplies settings to the same strings.
 ---------------------------------------------------------------------------
+local function ConfigureRoleIcon(frame, cfg)
+    local d = frame.details
+    frame.roleIconActive = false
+    if not d.showRoleIcon then
+        if frame.roleIcon then frame.roleIcon:Hide() end
+        return 0
+    end
+    local fontSize, width = cfg.fontSize or cfg.nameFontSize or 12, cfg.width or 110
+    local height = cfg.height or fontSize + 2
+    local powerHeight = math.min(cfg.powerHeight or 0, math.max(0, height - 4))
+    local healthHeight = math.max(0, height - 2 - (powerHeight > 0 and powerHeight + 1 or 0))
+    local size = math.min(12, math.max(0, healthHeight - 2))
+    local _, nameSize = frame.name:GetFont()
+    local _, missingSize = frame.missing:GetFont()
+    local textHeight = math.max(nameSize or fontSize, missingSize or fontSize)
+    -- Font sizes are UI units; the configured frame and icon sizes are pixels.
+    local aboveText = not d.stackText and EC.Px(healthHeight) >= EC.Px(2 * size + 2) + textHeight
+    if not aboveText then
+        local nameSpace = d.showName and 8 or 0
+        local healthSpace = (d.healthFormat ~= "none" or d.showStatus) and 8 or 0
+        local available = d.stackText and width - 12 - nameSpace or width - 16 - nameSpace - healthSpace
+        size = math.min(size, math.max(0, available))
+    end
+    if size < 8 then
+        if frame.roleIcon then frame.roleIcon:Hide() end
+        return 0
+    end
+    local icon = frame.roleIcon
+    if not icon then
+        icon = frame.textOverlay:CreateTexture(nil, "OVERLAY")
+        frame.roleIcon = icon
+        frame.optionTable = { displayRoleIcon = true }
+    end
+    icon:ClearAllPoints()
+    icon:SetSize(EC.Px(size), EC.Px(size))
+    icon:SetPoint("TOPRIGHT", frame.textOverlay, "TOPRIGHT", -EC.Px(4), -EC.Px(1))
+    icon:Hide()
+    frame.roleIconActive = true
+    return aboveText and 0 or size + 2
+end
+
 function UF.ConfigureText(frame, cfg)
     cfg = cfg or {}
     frame.details = EC.MergeDefaults(EC.DeepCopy(cfg.details or {}), UF.defaults)
@@ -525,16 +607,20 @@ function UF.ConfigureText(frame, cfg)
     EC.Media:SetFont(nameText, cfg.fontSize or 12, cfg.fontFlags or "OUTLINE")
     missing:ClearAllPoints()
     nameText:ClearAllPoints()
-    missing:SetWidth(EC.Px(math.max(0, (cfg.width or 110) - 8) * (d.showName and not d.stackText and 0.5 or 1)))
+    local width = cfg.width or 110
+    local missingWidth = math.max(0, width - 8) * (d.showName and not d.stackText and 0.5 or 1)
+    if not d.stackText and d.healthFormat == "none" and not d.showStatus then missingWidth = 0 end
+    local roleInset = ConfigureRoleIcon(frame, cfg)
+    if roleInset > 0 and not d.stackText then missingWidth = math.max(0, missingWidth - roleInset) end
+    missing:SetWidth(EC.Px(missingWidth))
     if d.stackText then
         nameText:SetPoint("TOPLEFT", overlay, "TOPLEFT", EC.Px(4), -EC.Px(1))
-        nameText:SetPoint("TOPRIGHT", overlay, "TOPRIGHT", -EC.Px(4), -EC.Px(1))
+        nameText:SetPoint("TOPRIGHT", overlay, "TOPRIGHT", -EC.Px(4 + roleInset), -EC.Px(1))
         missing:SetPoint("BOTTOMRIGHT", overlay, "BOTTOMRIGHT", -EC.Px(4), EC.Px(1))
     else
-        missing:SetPoint("RIGHT", overlay, "RIGHT", -EC.Px(4), 0)
+        missing:SetPoint("RIGHT", overlay, "RIGHT", -EC.Px(4 + roleInset), 0)
         nameText:SetPoint("LEFT", overlay, "LEFT", EC.Px(4), 0)
         nameText:SetPoint("RIGHT", missing, "LEFT", -EC.Px(4), 0)
-        if d.healthFormat == "none" and not d.showStatus then missing:SetWidth(0) end
     end
     if frame.textContrast then
         frame.textContrast:ClearAllPoints()
@@ -713,9 +799,13 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
     add({type = "toggle", key = "details.stackDetails", label = "Stack detail fields", advanced = true,
         desc = "Reserves a separate line for each enabled field. For long full numbers, increase frame width or reduce font size."})
     list[#list + 1] = {type = "subheader", label = "Status indicators", hidden = hidden}
+    if not plate then
+        add({type = "toggle", key = "details.showRoleIcon", label = "Group role icon",
+            desc = "Show Blizzard's tank, healer or damage icon when a group role is assigned."})
+    end
     for _, entry in ipairs({
         {"showStatus", "Offline / dead / AFK / resurrection status"},
-        {"showLevel", "Level and classification"}, {"showRole", "Group role"},
+        {"showLevel", "Level and classification"}, {"showRole", "Group role text"},
         {"showLeader", "Leader / assistant"}, {"showPvP", "PvP flag"},
         {"showRaidTarget", "Raid target marker"}, {"showThreat", "Threat status"},
         {"showAbsorbs", "Absorb amount"}, {"showIncomingHeals", "Incoming healing"},

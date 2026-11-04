@@ -407,7 +407,12 @@ UI scales, unusually large windows, and third-party layouts may need adjustment.
 - **Health colour** per frame: class/reaction (default), *Dark* (ElvUI style,
   where lost health reveals the unit colour) or a red-to-green *Health gradient*
   (class colour when health is restricted).
-- **Combat and resting icons** on the player frame.
+- **Combat and resting icons** on the player frame use flat, accent-colored
+  symbols. Each can be disabled under **Indicators and fading**.
+- **Group role icons:** party and raid frames show Blizzard's tank, healer or
+  damage badge for assigned group roles. The icon can be disabled per frame or
+  grid under **Status indicators**; it can also be enabled on other unit frames.
+  **Group role text** is a separate optional detail.
 - **Out-of-combat fader** (off by default, like ElvUI's smart fade and Shadowed
   Unit Frames' combat fader). Player and pet fade when you are idle at full
   health with no target, and return in combat, while casting, when hurt or on
@@ -475,6 +480,10 @@ EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frame
 - **Buffs:** "Only my buffs" is on by default for the grids (`HELPFUL|PLAYER`),
   so the cells show your HoTs and shields rather than every raid buff.
 - **Health colour:** class colour by default.
+- **Group roles:** assigned tanks, healers and damage dealers have Blizzard's
+  compact role icons on party and raid cells. Turn **Group role icon** off
+  separately for either grid; unassigned roles have no badge. Very small cells
+  may hide the icon to preserve readable text.
 
 Research: [Grid2](https://github.com/michaelnpsp/Grid2),
 [Cell](https://github.com/enderneko/Cell) and
@@ -1223,8 +1232,8 @@ EverCore) into `dev\dist\`. See the [release checklist](https://github.com/kenny
   Use `UI.Glyph(parent, name, size, color)` for a palette-tinted symbol,
   `UI.IconButton(parent, name, size, onClick)` for a square button, or
   `UI.SearchBox` for a search field with a magnifier; close buttons, option
-  arrows, the bag Sort/Sell junk buttons and the minimap drawer toggle already
-  use them. Add a symbol with
+  arrows, the bag Sort/Sell junk buttons, the minimap drawer toggle and the
+  player combat/resting indicators already use them. Add a symbol with
   `python dev\tools\icons.py EverCore\Media\Icons <name>`, which writes the
   white 32x32 TGA and the SVG source; then list it in `SOURCES.txt` and in the
   icon check in `dev\tests\run.js`.

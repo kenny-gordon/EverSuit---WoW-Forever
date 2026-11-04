@@ -97,7 +97,7 @@ console.log(`Module boundaries: ${modules.length} modules isolated`);
     ['Chat', path.join(root, 'EverChat', 'Media'),
       ['menu', 'forum', 'expand_less', 'expand_more', 'keyboard_double_arrow_down', 'group']],
     ['Suite', path.join(root, 'EverCore', 'Media', 'Icons'),
-      ['close', 'search', 'chevron_left', 'chevron_right', 'apps', 'sort', 'sell']],
+      ['close', 'search', 'chevron_left', 'chevron_right', 'apps', 'sort', 'sell', 'bedtime', 'swords']],
   ];
   for (const [label, media, icons] of sets) {
     const sources = fs.readFileSync(path.join(media, 'SOURCES.txt'), 'utf8');
@@ -267,6 +267,17 @@ const scenarios = [
   { name: 'Independent appearance and AceConfig', addons, ui: true, aceUI: true, only: ['appearance.lua'] },
   { name: 'Text outline and shadow', addons, ui: true, only: ['appearance-text.lua'] },
   { name: 'Unit-frame text contrast', addons, ui: true, only: ['text-contrast.lua'] },
+  { name: 'Unit role and state icons', addons, ui: true, only: ['unit-role-icons.lua'] },
+  { name: 'Unit role icons standalone frames', addons: ['EverCore', 'EverFrames'], ui: true,
+    only: ['unit-role-icons.lua'] },
+  { name: 'Unit role icons standalone heals', addons: ['EverCore', 'EverHeals'], ui: true,
+    only: ['unit-role-icons.lua'] },
+  { name: 'Unit role icons saved options', addons, ui: true, only: ['unit-role-icons.lua'], setup: `
+      EverUIDB = {schema = 10, profiles = {Default = {EverHeals = {
+          partyGrid = {details = {showRoleIcon = false}}, grid = {details = {}},
+      }}}}
+      __savedRoleOption = true
+    ` },
   { name: 'Icon zoom', addons, ui: true, only: ['appearance-icons.lua'] },
   { name: 'Cooldown sweep darkness', addons, ui: true, only: ['appearance-cooldowns.lua'] },
   { name: 'Number font', addons, ui: true, only: ['appearance-numbers.lua'] },

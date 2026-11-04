@@ -40,6 +40,7 @@ for _, cfg in ipairs({ defaults.partyGrid, defaults.grid }) do
     cfg.auras = EC.DeepCopy(EC.Auras.defaults)
     cfg.auras.iconSize = 10
     cfg.details = EC.DeepCopy(EC.UnitFrame.defaults)
+    cfg.details.showRoleIcon = true
     cfg.cast = EC.DeepCopy(EC.CastBar.defaults)
     cfg.powerHeight, cfg.display, cfg.nativeFallback = 0, "ever", true
     cfg.auras.playerBuffs = true

@@ -4,10 +4,6 @@ local ADDON, EF = ...
 local EC = _G.EverCore
 local Px = EC.Px
 
-local STATE_ICON = "Interface\\CharacterFrame\\UI-StateIcon"
-EF.RESTING_COORDS = { 0, 0.5, 0, 0.421875 }
-EF.COMBAT_COORDS = { 0.5, 1, 0, 0.484375 }
-
 local function InCombat()
     if type(UnitAffectingCombat) == "function" then
         local ok, value = pcall(UnitAffectingCombat, "player")
@@ -73,13 +69,15 @@ end
 ---------------------------------------------------------------------------
 -- Combat and resting indicators on the player frame
 ---------------------------------------------------------------------------
-local function Icon(parent, coords)
-    local t = parent:CreateTexture(nil, "OVERLAY")
-    t:SetTexture(STATE_ICON)
-    t:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-    t:SetSize(Px(18), Px(18))
-    t:Hide()
-    return t
+local function Icon(parent, name)
+    local holder = CreateFrame("Frame", nil, parent)
+    holder:SetSize(Px(18), Px(18))
+    local shadow = EC.UI.Glyph(holder, name, Px(18), { 0, 0, 0, 0.85 })
+    shadow:SetPoint("CENTER", holder, "CENTER", Px(1), -Px(1))
+    holder.icon = EC.UI.Glyph(holder, name, Px(18), EC.Skin.colors.accent)
+    holder.icon:SetPoint("CENTER", holder, "CENTER", 0, 0)
+    holder:Hide()
+    return holder
 end
 
 function EF:UpdateIndicators()
@@ -90,15 +88,23 @@ function EF:UpdateIndicators()
         overlay:SetAllPoints(f)
         overlay:SetFrameLevel(f:GetFrameLevel() + 5)
         f.indicators = {
-            combat = Icon(overlay, EF.COMBAT_COORDS),
-            resting = Icon(overlay, EF.RESTING_COORDS),
+            combat = Icon(overlay, "swords"),
+            resting = Icon(overlay, "bedtime"),
         }
         f.indicators.combat:SetPoint("CENTER", f.health, "CENTER", 0, 0)
         f.indicators.resting:SetPoint("CENTER", f, "TOPLEFT", Px(2), 0)
     end
     local cfg = self.db.indicators
     local combat = InCombat()
-    local resting = type(IsResting) == "function" and IsResting()
+    local resting = false
+    if cfg.resting and not f.preview and not combat then
+        local ok, value = EC.UnitFrame.Try("IsResting", IsResting)
+        if ok and EC.IsSecret(value) then
+            EC.UnitFrame.Warn("IsResting-secret", "Resting status is restricted; its indicator is omitted.")
+        elseif ok then
+            resting = value and true or false
+        end
+    end
     f.indicators.combat:SetShown(cfg.combat and (f.preview or combat) and true or false)
     f.indicators.resting:SetShown(cfg.resting and (f.preview or (resting and not combat)) and true or false)
 end

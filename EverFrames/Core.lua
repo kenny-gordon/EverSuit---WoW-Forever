@@ -54,6 +54,7 @@ defaults.frames.target.auras.playerDebuffs = true
 for _, key in ipairs(groupOrder) do
     InformationDefaults(defaults[key:lower()], key == "Boss")
     defaults[key:lower()].healthColor = "class"
+    if key ~= "Boss" then defaults[key:lower()].details.showRoleIcon = true end
 end
 
 local function ApplyPosition(f, cfg, savedCfg)
