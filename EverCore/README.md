@@ -100,7 +100,8 @@ changes queued until combat ends and operations that need a reload, with a
 
 EverCore embeds AceDB-3.0, AceConfig-3.0 and AceGUI-3.0 alongside the shared
 LibSharedMedia catalog. AceDB manages `EverUIDB` profiles and account-wide
-stores; schema 8 is the baseline and there are no migrations yet.
+stores; schema 8 is the baseline and schema 9 applies the layout migration
+described above.
 Profile switching/copy/reset still requires a reload because active modules hold
 their configuration tables. An unsupported future schema stops initialization
 with a diagnostic rather than overwriting the saved version.
