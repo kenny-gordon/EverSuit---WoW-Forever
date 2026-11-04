@@ -640,9 +640,19 @@ when the replacement cannot query them.
 EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frames:
 
 - **Placement:** both grids share a right-side anchor and grow down. Party cells
-  stack vertically; raid groups form columns of five 80×34 cells.
+  stack vertically; the stock raid arrangement uses columns of five 104×40 cells.
 - **Layout options:** *Arrange cells* (vertical or horizontal), *Grow* (up or
   down) and *Cells per column / row*.
+- **10-, 20- and 40-player raids:** the live raid container follows the current
+  roster instead of always reserving a 40-player footprint. All 40 secure unit
+  slots remain preallocated and unit-watched, including during combat roster
+  changes; resizing/reanchoring waits until combat ends. Raid options provide
+  **Raid preview size** (10/20/40), **Preview selected raid size**, a physical-pixel
+  footprint including auxiliary rows, and full-capacity arrangement presets
+  (8 columns × 5 rows, 5 × 8, 4 × 10). These preserve cell sizes, bindings and saved
+  positions. The same controls and roster sizing apply to EverFrames' fallback
+  raid grid when EverHeals is not the provider. Preview size is session-only and
+  never caps the live roster.
 - **Highlights:** the cell border shows the most urgent state: dispellable
   debuff (tinted by type) > aggro (red) > your target (white). Mouseover
   brightens the cell. By default only debuffs you can dispel are shown (the
@@ -1417,6 +1427,9 @@ status/casts, native fallbacks, settings navigation and panel updates/edge
 offsets in a mocked client.
 The 5 November 2026 suite audit passed **129 scenarios / 437,638 checks**, plus
 Lua 5.1 parsing of **108** runtime/library files and all release-package checks.
+The subsequent raid-sizing follow-up passed **3 new scenarios / 4,172 checks**
+plus focused existing startup/layout/settings/encounter regressions; see the
+[suite audit](../dev/docs/suite-audit.md) for the validation boundary.
 Simulator screenshots help with layout, but actual
 WoW testing is still required for protected actions and secret values.
 

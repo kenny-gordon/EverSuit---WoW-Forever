@@ -32,7 +32,7 @@ local APIS = {
     "C_Item", "issecretvalue",
     "C_UnitAuras.GetAuraDataByIndex", "C_UnitAuras.GetAuraDuration",
     "C_UnitAuras.AddPrivateAuraAnchor", "C_UnitAuras.RemovePrivateAuraAnchor",
-    "GetPhysicalScreenSize", "UnitDetailedThreatSituation", "hooksecurefunc",
+    "GetPhysicalScreenSize", "IsInRaid", "GetNumGroupMembers", "UnitDetailedThreatSituation", "hooksecurefunc",
     "LibStub", "RAID_CLASS_COLORS", "UISpecialFrames", "import", "require",
     "UnitHealthMissing", "UnitHealthPercent", "AbbreviateNumbers", "AbbreviateLargeNumbers",
     "BreakUpLargeNumbers", "RegisterUnitWatch", "PowerBarColor", "FACTION_BAR_COLORS",

@@ -151,6 +151,74 @@ function UF.ExtraHeight(cfg)
     return UF.DetailHeight(cfg) + EC.CastBar:GetHeight(cfg) + EC.Auras:GetHeight(cfg) + UF.PrivateAuraHeight(cfg)
 end
 
+function UF.RaidLayoutCount(preview, previewSize)
+    if preview then return previewSize or 40 end
+    if IsInRaid and IsInRaid() and GetNumGroupMembers then
+        local count = EC.SafeNumber(GetNumGroupMembers())
+        if count then return math.max(1, math.min(40, math.floor(count))) end
+    end
+    return 40
+end
+
+function UF.AppendRaidLayoutOptions(list, getConfig, hidden, apply, preview, owner)
+    list[#list + 1] = {type = "select", label = "Raid preview size", hidden = hidden,
+        values = {{value = 10, label = "10 players"}, {value = 20, label = "20 players"}, {value = 40, label = "40 players"}},
+        get = function() return owner.raidPreviewSize or 40 end,
+        set = function(value)
+            owner.raidPreviewSize = value
+            if owner.unlocked and owner.previewGroup == "Raid" then preview() end
+        end,
+        apply = function() EC.Options:Refresh() end,
+        disabled = function() return InCombatLockdown() end,
+        desc = "Preview only. The live raid footprint follows the roster; all 40 secure unit slots remain available."}
+    list[#list + 1] = {type = "text", hidden = hidden, text = function()
+        local cfg = getConfig()
+        local count = owner.raidPreviewSize or 40
+        local perLine = cfg.perColumn or 5
+        local horizontal = cfg.orientation == "horizontal"
+        local cols = horizontal and math.min(count, perLine) or math.ceil(count / perLine)
+        local rows = horizontal and math.ceil(count / perLine) or math.min(count, perLine)
+        local spacing = cfg.spacing or 2
+        local width = cols * (cfg.width + spacing) - spacing
+        local height = rows * (cfg.height + UF.ExtraHeight(cfg) + spacing) - spacing
+        local text = string.format("%d-player preview: %d columns x %d rows; %d x %d physical pixels, including aura/cast/detail rows.",
+            count, cols, rows, math.ceil(width), math.ceil(height))
+        local screenWidth, screenHeight
+        if type(GetPhysicalScreenSize) == "function" then screenWidth, screenHeight = GetPhysicalScreenSize() end
+        if screenWidth and width > screenWidth * 0.6 then
+            text = text .. " Wide layout: try 5 x 8 or 4 x 10."
+        end
+        if screenHeight and height > screenHeight * 0.8 then
+            text = text .. " Tall layout: try 8 x 5."
+        end
+        return text .. " Arrangement presets describe the full 40-player capacity; smaller raids use fewer rows/columns."
+            .. " Saved position, cell sizes and bindings are preserved."
+    end}
+    local buttons = {}
+    for _, shape in ipairs({{8, 5}, {5, 8}, {4, 10}}) do
+        local rows = shape[2]
+        buttons[#buttons + 1] = {
+            label = shape[1] .. " columns x " .. rows .. " rows",
+            disabled = function() return InCombatLockdown() or EC.Database.pendingReload end,
+            func = function()
+                if InCombatLockdown() or EC.Database.pendingReload then
+                    EC:Print("Change raid arrangement outside combat, after any pending profile reload.")
+                    return
+                end
+                local cfg = getConfig()
+                cfg.perColumn = rows
+                if cfg.orientation then cfg.orientation = "vertical" end
+                apply()
+                EC.Options:Refresh()
+            end,
+        }
+    end
+    list[#list + 1] = {type = "buttons", hidden = hidden, buttons = buttons}
+    list[#list + 1] = {type = "buttons", hidden = hidden, buttons = {
+        {label = "Preview selected raid size", disabled = function() return InCombatLockdown() end, func = preview},
+    }}
+end
+
 function UF.SetValueText(text, mode, style, unit, power, preview)
     if mode == "none" then text:SetText(""); return end
     local current, maximum

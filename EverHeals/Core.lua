@@ -104,12 +104,14 @@ end
 local function LayoutContainer(container, cfg, configure)
     local Px = EC.Px
     local cells = container.cells
+    local count = container.key == "Raid" and EC.UnitFrame.RaidLayoutCount(EH.unlocked, EH.raidPreviewSize) or #cells
     local perLine = cfg.perColumn or 5
-    local lines = math.ceil(#cells / perLine)
+    local lines = math.ceil(count / perLine)
     local horizontal, up = cfg.orientation == "horizontal", cfg.growth == "up"
-    local cols, rows = horizontal and perLine or lines, horizontal and lines or perLine
+    local cols, rows = horizontal and math.min(count, perLine) or lines, horizontal and lines or math.min(count, perLine)
     local w, h, sp = Px(cfg.width), Px(cfg.height + EC.UnitFrame.ExtraHeight(cfg)), Px(cfg.spacing or 2)
     container:SetSize(cols * w + (cols - 1) * sp, rows * h + (rows - 1) * sp)
+    container.layoutCount = count
     -- Fill from the anchored edge so small groups hug a right-anchored grid's screen edge.
     local right = tostring(cfg.point or ""):find("RIGHT") ~= nil
     local anchor = (up and "BOTTOM" or "TOP") .. (right and "RIGHT" or "LEFT")
@@ -163,7 +165,7 @@ local function ShowCells(container)
         cell.preview = EH.unlocked
         if EH.unlocked then
             UnregisterUnitWatch(cell)
-            cell:Show()
+            cell:SetShown(container.key ~= "Raid" or cell.index <= (EH.raidPreviewSize or 40))
             EH.UpdateCell(cell)
         else
             RegisterUnitWatch(cell)
@@ -256,6 +258,16 @@ EC.RegisterCallback(EH, "EverCore_GeometryChanged", function(_, moduleName)
     if moduleName and moduleName ~= "EverHeals" then return end
     if EH.ready then EH:ApplySettings() end
 end)
+
+EC:On("GROUP_ROSTER_UPDATE", function()
+    if not EH.ready or EH.unlocked or not EH.raidContainer
+        or EH.raidContainer.layoutCount == EC.UnitFrame.RaidLayoutCount() then return end
+    EC:ApplyWhenSafe("EverHeals:raidRoster", function()
+        if EH.unlocked or not EH.raidContainer then return end
+        LayoutContainer(EH.raidContainer, EH.db.grid, false)
+        ApplyPosition(EH.raidContainer, EH.db.grid)
+    end)
+end)
 ---------------------------------------------------------------------------
 -- Unlock / lock (preview mode)
 ---------------------------------------------------------------------------
@@ -304,13 +316,17 @@ local function SetUnlocked(state, quiet, group)
         if state then
             cell.preview = true
             UnregisterUnitWatch(cell)
-            cell:Show()
+            cell:SetShown(cell.container.key ~= "Raid" or cell.index <= (EH.raidPreviewSize or 40))
             EH.UpdateCell(cell)
         else
             cell.preview = false
             RegisterUnitWatch(cell)
             if cell:IsShown() then EH.UpdateCell(cell) end
         end
+    end
+    if EH.raidContainer then
+        LayoutContainer(EH.raidContainer, EH.db.grid, false)
+        ApplyPosition(EH.raidContainer, EH.db.grid)
     end
 
     if not state then
@@ -397,6 +413,10 @@ local function GridOptions(list, label, path, d, maxPerColumn)
         values = { { value = "up", label = "Up from the anchor" }, { value = "down", label = "Down from the anchor" } } })
     add({ type = "range", key = path .. ".perColumn", label = "Cells per column / row", min = 1,
           max = maxPerColumn, default = d.perColumn })
+    if path == "grid" then
+        EC.UnitFrame.AppendRaidLayoutOptions(list, function() return EH.db.grid end, hidden, apply,
+            function() SetUnlocked(true, false, "raid") end, EH)
+    end
     add({ type = "range", key = path .. ".fontSize", label = "Font size", min = 6, max = 24, default = d.fontSize,
         desc = "UI-unit text size, affected by Blizzard UI scale and constrained by the health bar and minimum text size." })
     list[#list + 1] = {type = "text", hidden = hidden, text = function()

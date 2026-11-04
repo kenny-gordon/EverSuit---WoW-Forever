@@ -26,6 +26,14 @@ claim that every optional feature of every comparator is implemented.
 
 ### New encounter-information behavior
 
+Raid layouts now account for Forever's 10-, 20- and 40-player formats. Both
+providers keep all 40 secure unit slots but size the live container for its
+current roster. Combat roster changes update unit information immediately;
+protected container geometry waits until combat ends. Dedicated 10/20/40 previews
+and full-capacity arrangement presets expose the actual footprint without
+changing saved positions, dimensions or bindings. A selected preview size never
+limits live raid capacity.
+
 Group-frame private auras use `C_UnitAuras.AddPrivateAuraAnchor` and
 `RemovePrivateAuraAnchor`. Blizzard owns the aura identity, artwork and cooldown;
 Ever registers unit/index anchors only. Settings expose enable, size and slot
@@ -38,7 +46,7 @@ is the reference, not a reconstruction of restricted aura records.
 
 ### Verification and remaining release gates
 
-Full suite: **129 scenarios / 437,638 passing checks**, with **108** runtime and
+Pre-raid-sizing full-suite baseline: **129 scenarios / 437,638 passing checks**, with **108** runtime and
 embedded-library Lua files passing Lua 5.1 parsing. Release suite and all ten
 standalone-module package checks pass. Coverage includes standalone modules, reversed load order,
 module conflicts, native display restoration, combat deferrals, saved-choice
@@ -46,7 +54,16 @@ preservation, scale/resolution changes, AceConfig and custom settings, native
 cast recovery and private-anchor cleanup/failure.
 An additional focused run passed **3 scenarios / 681 checks** after extending
 combat-time private-anchor, empowered-cast preservation and deferred native-cast
-restoration assertions; runtime code was unchanged after the full run.
+restoration assertions; that follow-up did not change runtime code.
+
+The subsequent 10/20/40 raid-sizing change passed **3 new scenarios / 4,172
+checks** across the full suite and both standalone providers, including all
+arrangement presets, upward/horizontal growth, 1080p/1440p/4K scale combinations
+and combat roster growth/shrinkage. Existing full-suite smoke, first-run,
+combat-startup, layout editor/alignment, density, native encounter, readable
+frame and both settings-interface regressions also passed. Lua parsing and all
+release-package checks passed. The entire scenario matrix has not been rerun
+since this separate raid-sizing change.
 
 These are source/mock results, not a live Forever certification. Remaining
 release gates are actual-client combat/taint, native private-aura rendering,

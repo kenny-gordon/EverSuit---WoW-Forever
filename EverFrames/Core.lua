@@ -189,11 +189,13 @@ end
 -- Sizes the container and places every member from the current settings.
 local function LayoutGroup(g, cfg, configure)
     local Px = EC.Px
-    local count = #g.frames
-    local perColumn = (g.key == "Raid") and math.min(count, cfg.perColumn or 5) or count
+    local count = g.key == "Raid" and EC.UnitFrame.RaidLayoutCount(EF.unlocked, EF.raidPreviewSize) or #g.frames
+    local perColumn = (g.key == "Raid") and math.min(#g.frames, cfg.perColumn or 5) or count
     local cols = math.ceil(count / perColumn)
     local w, h, sp = Px(cfg.width), Px(cfg.height + EC.UnitFrame.ExtraHeight(cfg)), Px(cfg.spacing or 2)
-    g.container:SetSize(cols * w + (cols - 1) * sp, perColumn * h + (perColumn - 1) * sp)
+    local rows = math.min(count, perColumn)
+    g.container:SetSize(cols * w + (cols - 1) * sp, rows * h + (rows - 1) * sp)
+    g.container.layoutCount = count
     -- Fill from the anchored edge so small raids hug a right-anchored group's screen edge.
     local right = tostring(cfg.point or ""):find("RIGHT") ~= nil
     local anchor, xSign = right and "TOPRIGHT" or "TOPLEFT", right and -1 or 1
@@ -207,7 +209,10 @@ local function LayoutGroup(g, cfg, configure)
 end
 
 local function ShowGroup(g)
-    for _, f in ipairs(g.frames) do ShowFrame(f) end
+    for i, f in ipairs(g.frames) do
+        ShowFrame(f)
+        if EF.unlocked and g.key == "Raid" and i > (EF.raidPreviewSize or 40) then f:Hide() end
+    end
     if g.driver then
         if EF.unlocked then
             UnregisterStateDriver(g.container, "visibility")
@@ -288,6 +293,18 @@ EC.RegisterCallback(EF, "EverCore_GeometryChanged", function(_, moduleName)
     if EF.ready then EF:ApplySettings() end
 end)
 
+EC:On("GROUP_ROSTER_UPDATE", function()
+    local group = EF.groups.Raid
+    if not EF.ready or EF.unlocked or not group
+        or group.container.layoutCount == EC.UnitFrame.RaidLayoutCount() then return end
+    EC:ApplyWhenSafe("EverFrames:raidRoster", function()
+        local raid = EF.groups.Raid
+        if EF.unlocked or not raid then return end
+        LayoutGroup(raid, EF.db.raid, false)
+        ApplyPosition(raid.container, EF.db.raid)
+    end)
+end)
+
 ---------------------------------------------------------------------------
 -- Setup
 ---------------------------------------------------------------------------
@@ -345,16 +362,20 @@ local function SetUnlocked(state, quiet, group)
                     RegisterStateDriver(g.container, "visibility", g.driver)
                 end
             end
-            for _, f in ipairs(g.frames) do
+            for i, f in ipairs(g.frames) do
                 f.preview = state
                 if state then
                     UnregisterUnitWatch(f)
-                    f:Show()
+                    f:SetShown(key ~= "Raid" or i <= (EF.raidPreviewSize or 40))
                     EF.UpdateAll(f)
                 else
                     RegisterUnitWatch(f)
                     if f:IsShown() then EF.UpdateAll(f) end
                 end
+            end
+            if key == "Raid" then
+                LayoutGroup(g, EF.db.raid, false)
+                ApplyPosition(g.container, EF.db.raid)
             end
         end
     end
@@ -438,6 +459,8 @@ local function SizeOptions(list, label, path, d, extra)
     if extra and extra.perColumn then
         add({ type = "range", key = path .. ".perColumn", label = "Frames per column", min = 1, max = 40,
               default = d.perColumn })
+        EC.UnitFrame.AppendRaidLayoutOptions(list, function() return EF.db.raid end, hidden, apply,
+            function() SetUnlocked(true, false, "raid") end, EF)
     end
     add({ type = "select", key = path .. ".healthColor", label = "Health color", default = "class",
           values = HEALTH_COLORS, desc = "Dark bars show the unit color as health is lost (ElvUI style)." })
