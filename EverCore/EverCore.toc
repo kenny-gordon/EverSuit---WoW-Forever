@@ -54,6 +54,7 @@ Cleaner.lua
 Layout.lua
 Probe.lua
 Widgets.lua
+ColorPicker.lua
 Movers.lua
 OptionsModel.lua
 OptionsControls.lua

@@ -314,28 +314,30 @@ local function snap(tex)
 end
 
 -- Solid fill and an exact 1px texture border; explicit gameplay colors remain valid.
-function Skin.Flat(frame, bg, border, borderSize)
-    flatFrames[frame] = {size = borderSize}
+-- A separate region owner lets temporary skins leave the native frame's fields untouched.
+function Skin.Flat(frame, bg, border, borderSize, regionOwner)
+    local owner = regionOwner or frame
+    flatFrames[owner] = {size = borderSize}
     bg, border = bg or colors.panel, border or colors.border
     local size = borderSize or EC.Px(1, frame)
-    if not frame.EverBG then
-        frame.EverBG = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
-        frame.EverBG:SetAllPoints(frame)
-        snap(frame.EverBG)
-        frame.EverEdges = {}
+    if not owner.EverBG then
+        owner.EverBG = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+        owner.EverBG:SetAllPoints(frame)
+        snap(owner.EverBG)
+        owner.EverEdges = {}
         for i = 1, 4 do
             local t = frame:CreateTexture(nil, "BORDER", nil, 7)
             snap(t)
-            frame.EverEdges[i] = t
+            owner.EverEdges[i] = t
         end
-        local e = frame.EverEdges
+        local e = owner.EverEdges
         e[1]:SetPoint("TOPLEFT");     e[1]:SetPoint("TOPRIGHT")
         e[2]:SetPoint("BOTTOMLEFT");  e[2]:SetPoint("BOTTOMRIGHT")
         e[3]:SetPoint("TOPLEFT");     e[3]:SetPoint("BOTTOMLEFT")
         e[4]:SetPoint("TOPRIGHT");    e[4]:SetPoint("BOTTOMRIGHT")
     end
-    Skin.ColorTexture(frame.EverBG, bg)
-    local e = frame.EverEdges
+    Skin.ColorTexture(owner.EverBG, bg)
+    local e = owner.EverEdges
     e[1]:SetHeight(size); e[2]:SetHeight(size)
     e[3]:SetWidth(size);  e[4]:SetWidth(size)
     for i = 1, 4 do Skin.ColorTexture(e[i], border) end
@@ -409,8 +411,8 @@ end
 
 function Skin:RefreshGeometry()
     return EC:ApplyWhenSafe("EverCore:skinGeometry", function()
-        for frame, entry in pairs(flatFrames) do
-            local size, edges = entry.size or EC.Px(1, frame), frame.EverEdges
+        for owner, entry in pairs(flatFrames) do
+            local size, edges = entry.size or EC.Px(1, owner.EverBG:GetParent()), owner.EverEdges
             edges[1]:SetHeight(size); edges[2]:SetHeight(size)
             edges[3]:SetWidth(size); edges[4]:SetWidth(size)
         end

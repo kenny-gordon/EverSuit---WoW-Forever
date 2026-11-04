@@ -573,6 +573,7 @@ function M:SetPadding(...) self.padding = {...} end
 function M:GetPadding() return unpack(self.padding or {0, 0, 0, 0}) end
 function M:GetStatusBarColor() return unpack(self.barColor or {1, 1, 1, 1}) end
 function M:SetTextColor(...) self.textColor = {...} end
+function M:GetTextColor() return unpack(self.textColor or {1, 1, 1, 1}) end
 function M:SetText(text) self.text = text; if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end end
 function M:GetText() return self.text or "" end
 function M:SetFormattedText(format, ...)

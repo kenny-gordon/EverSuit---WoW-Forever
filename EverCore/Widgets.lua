@@ -532,33 +532,6 @@ end
 -- Color: label with a flat swatch that opens Blizzard's color picker.
 -- Colors are { r, g, b } arrays (0-1). Right-click restores the default.
 ---------------------------------------------------------------------------
-local function OpenColorPicker(r, g, b, onChange, onCancel)
-    local picker = _G.ColorPickerFrame
-    if not picker then return false end
-    local function Current()
-        local nr, ng, nb = picker:GetColorRGB()
-        return nr, ng, nb
-    end
-    if picker.SetupColorPickerAndShow then
-        picker:SetupColorPickerAndShow({
-            r = r, g = g, b = b, hasOpacity = false,
-            swatchFunc = function() onChange(Current()) end,
-            cancelFunc = function(previous)
-                if previous then onCancel(previous.r, previous.g, previous.b) else onCancel(r, g, b) end
-            end,
-        })
-    else
-        picker.hasOpacity, picker.previousValues = false, {r, g, b}
-        picker.func = function() onChange(Current()) end
-        picker.cancelFunc = function() onCancel(r, g, b) end
-        picker:SetColorRGB(r, g, b)
-        picker:Hide()
-        picker:Show()
-    end
-    return true
-end
-UI.OpenColorPicker = OpenColorPicker
-
 function UI.ColorSwatch(parent, label, width, get, set, default)
     local row = CreateFrame("Button", nil, parent)
     row:SetSize(S(width or 200), S(24))
@@ -600,7 +573,7 @@ function UI.ColorSwatch(parent, label, width, get, set, default)
             return
         end
         local r, g, b = Color()
-        OpenColorPicker(r, g, b, Store, Store)
+        UI.OpenColorPicker(r, g, b, Store, Store)
     end)
     row:SetScript("OnEnter", function(self)
         if self:IsEnabled() then EC.Skin.Flat(swatch, C.hover, C.accent) end

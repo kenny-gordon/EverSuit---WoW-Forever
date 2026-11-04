@@ -892,7 +892,8 @@ The accent can also be **Class color** (this character's class), **Role color**
 or **Custom color**, picked with **Custom accent color**. **Border color** sets the
 1-pixel outline on panels, bars and buffs (black by default); debuff and other
 gameplay borders keep their meaning colors. Color swatches open Blizzard's color
-picker; right-click a swatch to restore its default.
+picker with EverUI styling; its native look returns for other users of the picker.
+Right-click a swatch to restore its default.
 **Charcoal/Gold** is the default: flat near-black surfaces with warm gold
 accents. Existing saved skin choices are preserved; select Charcoal and Gold
 under Colors and surfaces to switch an existing profile.
