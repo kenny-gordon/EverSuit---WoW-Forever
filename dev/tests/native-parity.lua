@@ -21,10 +21,10 @@ local function count()
 end
 __units.raid1 = {name = "Private aura member", health = 80}
 __setGroup("raid")
-local module = EverHeals or EverFrames
+local module = EverFrames
 module:ApplySettings()
-local container = EverHeals and EverHeals.raidContainer or EverFrames.groups.Raid.container
-local cells = EverHeals and container.cells or EverFrames.groups.Raid.frames
+local container = EverFrames.groups.Raid.container
+local cells = EverFrames.groups.Raid.frames
 local frame = cells[1]
 local original = EC.DeepCopy(frame.cfg)
 check(original.details.showPrivateAuras, "group frames enable private encounter information by default")
@@ -61,7 +61,7 @@ UF.UpdatePrivateAuras(frame)
 local cfg = EC.DeepCopy(original)
 cfg.details.privateAuraSize, cfg.details.privateAuraCount = 20, 3
 local function configure(settings)
-    if EverHeals then module:ConfigureCell(frame, settings) else module:ConfigureUnitFrame(frame, settings) end
+    module:ConfigureUnitFrame(frame, settings)
 end
 configure(cfg)
 check(frame.privateAuraSettings.count == 3 and near(frame.privateAuraSlots[3]:GetWidth(), EC.Px(20)),
@@ -84,13 +84,13 @@ check(UF.PrivateAuraHeight(original) == 0, "clients without anchor APIs reserve 
 check(not frame.privateAuraRow:IsShown(), "unsupported private auras do not leave stale native slots")
 C_UnitAuras.RemovePrivateAuraAnchor = removeAPI
 
-if EverHeals then
+do
     local query = C_UnitAuras.GetAuraDataByIndex
     local private = setmetatable({secret = true}, {__index = function() error("private aura must not be inspected") end})
     C_UnitAuras.GetAuraDataByIndex = function() return private end
-    check(not EverHeals.FindDispel("raid1", true), "dispel scans never inspect secret aura records")
+    check(not EverFrames.FindDispel("raid1", true), "dispel scans never inspect secret aura records")
     C_UnitAuras.GetAuraDataByIndex = function() error("synthetic dispel query failure") end
-    check(not EverHeals.FindDispel("raid1", true), "failed dispel scans clear the highlight safely")
+    check(not EverFrames.FindDispel("raid1", true), "failed dispel scans clear the highlight safely")
     C_UnitAuras.GetAuraDataByIndex = query
 end
 

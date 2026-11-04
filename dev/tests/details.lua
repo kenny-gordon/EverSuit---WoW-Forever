@@ -20,10 +20,6 @@ if EverFrames then
     local compact = EverFrames:CreateUnitFrame("player", nil, small)
     check(compact.health:GetHeight() > 0, "maximum power height cannot erase a short unit health bar")
 end
-if EverHeals then
-    local compact = EverHeals:CreateCell("player", 99, UIParent, small)
-    check(compact.health:GetHeight() > 0, "maximum power height cannot erase a short healing cell")
-end
 for mode, expected in pairs({none = "", missing = "-20", current = "80", maximum = "100", currentMax = "80 / 100", percent = "80%", currentPercent = "80 / 80%"}) do
     UF.SetValueText(text, mode, "full", "player")
     check(text.text == expected, "health format " .. mode)
@@ -74,7 +70,7 @@ if __missingCastAPI and EverFrames then
     check(not TargetFrame.EverKilled and not FocusFrame.EverKilled, "missing cast API retains native target/focus")
 end
 
-local frame = EverFrames and EverFrames.frames.player or EverHeals and EverHeals.cells[1]
+local frame = EverFrames and EverFrames.frames.player
 if frame then
     local d = EC.DeepCopy(frame.details)
     frame.details.showName, frame.details.showStatus = false, false
@@ -100,11 +96,10 @@ if __detailMode then
         check((EverFrames.frames.player ~= nil) == usesEver, "per-unit display controls frame construction")
         check((EverFrames.frames.focustarget ~= nil) == usesEver, "focus target has independent replacement")
         check((EverFrames.groups.Boss ~= nil) == usesEver, "boss display respects selection")
-        if EverHeals then check(EverFrames.groups.Party == nil, "native healing mode never exposes lower-weight duplicate grids") end
+        check((EverFrames.groups.Party ~= nil) == usesEver, "group display controls construction")
         check((not not PlayerFrame.EverKilled) == (mode ~= "native" and mode ~= "both"), "per-unit native visibility")
     end
-    if EverHeals then
-        check((EverHeals.partyContainer ~= nil) == usesEver, "healing grid display controls construction")
+    if EverFrames then
         check((not not PartyFrame.EverKilled) == (mode ~= "native" and mode ~= "both"), "native party visibility")
     end
     if mode == "minimal" and frame then
@@ -118,8 +113,7 @@ if __detailMode then
         check(frame.raidTarget:IsShown() and frame.castBar and #frame.auras.slots == 80, "maximum configured aura capacity and optional indicators")
         check(frame.details.stackText and frame.name.points.TOPLEFT and frame.missing.points.BOTTOMRIGHT, "stacked text layout")
         local cells, cfg
-        if EverHeals then cells, cfg = EverHeals.cells, EverHeals.db.partyGrid
-        elseif EverFrames then cells, cfg = EverFrames.groups.Party.frames, EverFrames.db.party end
+        if EverFrames then cells, cfg = EverFrames.groups.Party.frames, EverFrames.db.party end
         local _, _, _, _, y = cells[2]:GetPoint()
         local step = EC.Px(cfg.height + UF.ExtraHeight(cfg) + cfg.spacing)
         near(y, cfg.growth == "up" and step or -step, "grid spacing includes text, casts and all aura rows")

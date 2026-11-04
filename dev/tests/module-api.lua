@@ -8,16 +8,16 @@ local function printed(text)
     return false
 end
 
-check(type(EC.apiVersion) == "number" and EC.apiVersion >= 1, "EverCore publishes its module API version")
+check(type(EC.apiVersion) == "number" and EC.apiVersion >= 2, "EverCore publishes its click-registry module API version")
 local future = EC.modules.FutureModule
 check(future.incompatible == EC.apiVersion + 1, "a module needing a newer API is marked incompatible")
 check(__futureSetups == 0, "an incompatible module never runs setup")
 check(not EC:IsModuleReady(future), "an incompatible module never reports ready")
-check(EC:GetProvider("partyFrames") == EC.modules.EverHeals,
+check(EC:GetProvider("partyFrames") == EC.modules.EverFrames,
     "an incompatible high-priority module cannot take group frames from a compatible provider")
 check(EC:GetProvider("futureOnly") == nil, "an incompatible module does not own an otherwise unprovided feature")
-check(EverHeals.partyContainer and #EverHeals.partyContainer.cells > 0,
-    "the compatible group provider initializes its cells at login")
+check(EverFrames.groups.Party and #EverFrames.groups.Party.frames == 5,
+    "the compatible group provider initializes player plus four party cells at login")
 check(printed("FutureModule needs a newer EverCore"), "login explains which module needs an update")
 check(__currentSetups == 1 and EC:IsModuleReady("CurrentModule"), "a module at the current API runs normally")
 for _, info in ipairs(EC:GetModules()) do

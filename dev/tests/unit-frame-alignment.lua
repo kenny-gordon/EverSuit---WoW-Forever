@@ -3,7 +3,7 @@ local function check(value, message) __checks = __checks + 1; assert(value, mess
 local function near(a, b, message) check(math.abs(a - b) < 0.00001, message) end
 local cases = {}
 if EverFrames then cases[#cases + 1] = {frame = EverFrames.frames.target, configure = function(f, cfg) EverFrames:ConfigureUnitFrame(f, cfg) end} end
-if EverHeals then cases[#cases + 1] = {frame = EverHeals.partyContainer.cells[1], configure = function(f, cfg) EverHeals:ConfigureCell(f, cfg) end} end
+if EverFrames then cases[#cases + 1] = {frame = EverFrames.groups.Party.frames[1], configure = function(f, cfg) EverFrames:ConfigureUnitFrame(f, cfg) end} end
 local scale = UIParent:GetScale()
 for _, case in ipairs(cases) do
     local f, original = case.frame, EC.DeepCopy(case.frame.cfg)

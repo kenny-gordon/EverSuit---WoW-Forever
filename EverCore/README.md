@@ -52,7 +52,7 @@ bottom-right, clear of the bottom information panel.
 | `/ever profile` | List profiles; `use <name>`, `new <name>` (copy of the active profile) or `copy <name>` (then `/reload`) |
 | `/ever reset` | Reset the active profile for every character using it (then `/reload`) |
 
-Module shortcuts still work: `/ef` (frames), `/eh` (heals), `/ep` (plates),
+Module shortcuts still work: `/ef` (frames), `/eclick` (click casting), `/ep` (plates),
 `/et` (tips), `/eb` (bags), `/evp` (panel), `/ebar` (bars),
 `/emeter` (meter), `/emap` (minimap), `/ech` (chat). The older `/ever heal` and
 `/ever tip` commands remain aliases. Settings are also listed under
@@ -64,7 +64,7 @@ EverUI window.
 
 EverUI uses a flat, opaque settings window. Its sidebar is grouped into
 **Setup** (Profiles, Layout, Appearance), then the installed modules by
-category — **Frames** (Unit frames, Group frames, Nameplates), **Combat**
+category — **Frames** (Unit frames, Click casting, Nameplates), **Combat**
 (Action bars, Combat meter) and **Interface** (Minimap, Info panel, Chat,
 Bags, Tooltips) — each shown with its TOC `IconTexture` and ordered by the
 module's declared `order`, and finally **Tools** (Advanced tools). Modules
@@ -143,11 +143,28 @@ The [Appearance roadmap](https://github.com/kenny-gordon/EverSuit---WoW-Forever/
 typography, color, icon and Masque work.
 This is not a claim of feature parity with Z-Perl, SUF or Platynator.
 
+## Upgrading to 0.2.0
+Install the matching 0.2.0 suite together, replacing the old addon directories.
+Remove the obsolete **EverHeals** folder; it must not coexist with EverFrames and
+EverClick. Back up `EverUIDB` before upgrading. EverCore schema 13 migrates every
+saved profile: the formerly active EverHeals grids become EverFrames' party/raid
+settings, while bindings move into EverClick. The legacy table and previously
+shadowed EverFrames group settings remain as backups. Existing EverClick
+bindings win key conflicts. A disabled legacy EverHeals does not overwrite
+EverFrames' layouts. Solo frame sizes and positions remain unchanged.
+
+Appearance overrides now share one frame-module policy: an existing EverFrames
+override takes precedence; otherwise the legacy group override is carried over.
+EverClick keeps the legacy editor appearance. Keep the saved-variable backup if
+you need to return to an older release; do not downgrade against schema 13 data.
+
 ## Shared ownership and group placement
-Modules declare weighted capabilities in EverCore. For `partyFrames` and
-`raidFrames`, EverHeals has weight 100 and EverFrames has weight 10. Only the
+EverFrames owns all solo, party, raid and boss frames. EverClick owns only
+click-cast bindings and registers with frames through `EverCore.ClickFrames`;
+it never creates, positions or hides unit frames. EverFrames supplies
+`partyFrames` and `raidFrames` at weight 100. Only the
 highest-weight compatible provider builds each grid, handles its auras and hides
-the corresponding Blizzard frames. EverFrames retains its standalone fallback.
+the corresponding Blizzard frames.
 Ownership is determined from module registration before login, not from which
 module finishes setup first; install/enable changes require a reload.
 
@@ -155,13 +172,13 @@ New party and raid layouts share the same default anchor. **Layout > Reset
 positions** adopts the defaults.
 Move mode previews only one group grid at a time so matching anchors do not
 overlap: choose **Layout > Move mode > Group preview** (Automatic, Party or
-Raid), or use `/eh unlock party` / `/eh unlock raid` (and `/ef` equivalents for
-EverFrames' fallback grids). Automatic uses the current group context. Lock
+Raid), or use `/ef unlock party` / `/ef unlock raid`.
+Automatic uses the current group context. Lock
 previews before entering combat.
 
-EverHeals hides its party/self-healing grid while solo by default, avoiding a
+EverFrames hides its party/self-healing grid while solo by default, avoiding a
 second player frame. Party and raid rosters are unchanged. To opt back in, use
-**Party grid > Show healing frame while solo** under `/ever heals options`.
+**Party > Show healing frame while solo** under `/ever frames options`.
 Party/raid move previews still work while solo; locking restores the current
 visibility policy, including an explicitly saved solo preference.
 
@@ -169,7 +186,9 @@ visibility policy, including an explicitly saved solo preference.
 Each module pauses when a known addon that replaces the same part of the UI is
 loaded, so the two never fight over it. ElvUI pauses every module. Other
 examples: Bartender4 or Dominos pause EverBars, Plater pauses EverPlates,
-Details pauses EverMeter, and Grid2, VuhDo, Cell or HealBot pause EverHeals.
+Details pauses EverMeter. Grid2, VuhDo, Cell or HealBot pause only EverFrames'
+party/raid grids unless **Run group grids alongside healing-frame addons** is enabled.
+Clique pauses EverClick, without disabling any frames.
 EverCore prints one line at login that names each paused module. The module's
 page in `/ever` offers **Run alongside**, which starts it immediately (or when
 combat ends) and remembers the choice for the profile.
@@ -241,8 +260,8 @@ are unchanged. This is not per-pixel inversion: WoW's texture blend modes do not
 include Difference, and the empty bar, texture shading, overlays and fading can
 affect actual contrast. Floating names retain their existing outline settings.
 The existing **Adaptive background** choice still adds a dark strip behind
-Unit frames and Group frames text when needed, aiming for at least 4.5:1 against
-both solid filled and empty health colors. Unit frames, Group frames, Nameplates
+Unit and group-frame text when needed, aiming for at least 4.5:1 against
+both solid filled and empty health colors. Unit frames, Nameplates
 and Meter can override the suite setting in their Appearance sections.
 The
 **Icons** section sets **Icon zoom** (0–20% cropped from each edge, default 8%)
@@ -302,10 +321,8 @@ not an undo of arbitrary previous settings.
 
 | Surface | Compact | Comfortable |
 | --- | --- | --- |
-| EverHeals raid cells | 80 x 34, font 10, auras 10 | 104 x 40, font 12, auras 14 |
-| EverHeals party cells | 120 x 36, font 10, auras 10 | 136 x 40, font 12, auras 14 |
-| EverFrames fallback raid | 96 x 38, font 10, auras 12 | 104 x 42, font 12, auras 14 |
-| EverFrames fallback party | 170 x 40, font 11, auras 12 | 184 x 44, font 12, auras 14 |
+| EverFrames raid cells | 80 x 34, font 10, auras 10 | 104 x 40, font 12, auras 14 |
+| EverFrames party cells | 120 x 36, font 10, auras 10 | 136 x 40, font 12, auras 14 |
 | Action buttons / hotkeys / counts | 32 / 10 / 11 | 36 / 12 / 12 |
 | Panel text / meter text / meter rows | 11 / 11 / 18 | 12 / 12 / 22 |
 | Player aura icons per row / standalone cast text | 7 / automatic | 6 / 12 |
@@ -489,7 +506,7 @@ Ever uses independently written code with EverCore's existing information,
 aura and skin helpers; no code or assets from those reference addons are bundled.
 
 ### Native encounter parity
-Party/raid grids in EverFrames and EverHeals enable **Native private encounter
+Party/raid grids in EverFrames enable **Native private encounter
 auras** by default. Supported clients draw these through Blizzard's private-aura
 anchor API, without exposing or inspecting aura identities. A dedicated row is
 included in group spacing; **Private aura size** and **Private aura slots** control
@@ -537,7 +554,7 @@ UI scales, unusually large windows, and third-party layouts may need adjustment.
   where lost health reveals the unit colour) or a red-to-green *Health gradient*
   (class colour when health is restricted).
 - **Unit portrait** (on by default for EverFrames' player, target, focus, pet,
-  target-of, party and boss frames; off for raid cells and EverHeals grids): a
+  target-of and boss frames; off for party/raid grids): a
   square 2D portrait inside the
   frame's existing width. Health, power and text share the remaining space;
   enabling it does not move frames or change grid spacing. Portrait/model and
@@ -614,7 +631,7 @@ not assumed. The code
 is written independently; no code or assets from those reference addons are bundled.
 
 ## Buffs and debuffs
-EverCore provides shared, event-driven aura rows for EverFrames, EverHeals and
+EverCore provides shared, event-driven aura rows for EverFrames and
 EverPlates. Each frame/grid section has buff and debuff counts (0-40 each), icon
 size, stack counts, cooldown sweeps and optional native countdown text. Aura
 layout changes apply live (after combat for unit frames and healing grids).
@@ -647,8 +664,8 @@ durations use native duration objects where available, never addon arithmetic.
 Missing aura APIs are reported and native nameplate auras are retained/restored
 when the replacement cannot query them.
 
-## EverHeals
-EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frames:
+## EverFrames party and raid grids
+EverFrames' group grids follow the defaults of Grid2, Cell and ElvUI raid frames:
 
 - **Placement:** both grids share a right-side anchor and grow down. Party cells
   stack vertically; the stock raid arrangement uses columns of five 104×40 cells.
@@ -661,8 +678,7 @@ EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frame
   **Raid preview size** (10/20/40), **Preview selected raid size**, a physical-pixel
   footprint including auxiliary rows, and full-capacity arrangement presets
   (8 columns × 5 rows, 5 × 8, 4 × 10). These preserve cell sizes, bindings and saved
-  positions. The same controls and roster sizing apply to EverFrames' fallback
-  raid grid when EverHeals is not the provider. Preview size is session-only and
+  positions. EverFrames is the single party/raid provider. Preview size is session-only and
   never caps the live roster.
 - **Highlights:** the cell border shows the most urgent state: dispellable
   debuff (tinted by type) > aggro (red) > your target (white). Mouseover
@@ -694,31 +710,58 @@ EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frame
 - **Optional portraits:** **Unit portrait** is available independently for
   party and raid grids. It is off by default; wider cells are recommended when
   enabled so names still have enough room.
-- **Click-casting:** open **Click-casting bindings** on the Group frames page.
-  Bind left, right, middle, Mouse 4 or Mouse 5 with any Shift/Ctrl/Alt combination.
-  The capture area selects the click and held modifiers without casting or
-  saving. Enter a spell name/ID, item name/ID, saved macro name or macro text,
-  or choose Target unit / Unit menu. **Replace** indicates an existing custom
-  binding; **Edit** loads its combination and action for **Save/Cancel**.
-  Changing the combination while editing moves that binding. **Reset** on plain
-  left/right click restores Target unit / Unit menu; other bindings use
-  **Remove**. Changes are profile-specific and apply only to EverHeals cells,
-  not native frames or EverFrames. Combat edits are saved immediately but the
-  active secure actions remain unchanged until combat ends. Macro text depends
-  on the client's secure macro support; named macros use Blizzard's macro slots.
-  `/eh bind shift-button4 spell Flash Heal`, `/eh unbind shift-button4` and
-  `/eh bindings` offer the same operations through chat.
 
-Research: [Grid2](https://github.com/michaelnpsp/Grid2),
+Frame research: [Grid2](https://github.com/michaelnpsp/Grid2),
 [Cell](https://github.com/enderneko/Cell) and
 [ElvUI](https://github.com/tukui-org/ElvUI). The optional 2D portrait lifecycle
 also draws on [X-Perl's Forever-compatible portrait path](https://github.com/xeropresence/xperl/blob/997a43e2a14570a33beea2d7785dfe94a2cc3652/XPerl.lua#L2275);
 its status texts also prompted the **Feign Death** unit status. Dusk UnitFrames
 had no public source to review (CurseForge, Wago, GitHub and Reddit
 searches), so only its visible current/percentage health and role symbols informed
-the optional readout and role badges.
-The code is written
-independently; no code or assets from those reference addons are bundled.
+the optional readout and role badges. The code is written independently;
+no code or assets from those reference addons are bundled.
+
+## EverClick
+EverClick depends only on EverCore; it works without EverFrames. It is an
+independently implemented, Clique-style binding layer, not a frame addon.
+Supported Blizzard unit buttons and registered EverFrames/third-party secure
+unit buttons receive bindings. Arbitrary third-party frames are opt-in, not
+assumed compatible. Another addon can call `EverCore.ClickFrames:Register(frame)`
+and `:Unregister(frame)` as its secure buttons activate/deactivate.
+EverClick snapshots the attributes it changes and restores them on unregister;
+secure changes wait until combat ends. Native actions and unit/vehicle tokens
+remain owned by the frame provider.
+EverClick does not change a host button's registered clicks or press/release
+timing. A binding can fire only for buttons/timing accepted by that host;
+EverFrames supports all five mouse buttons on release.
+
+- **Click-casting:** open **Click-casting bindings** on the Click casting page.
+  Find a spell in the searchable spell list, then click it with the combination
+  you want to use on a unit frame. Bind left, right, middle, Mouse 4 or Mouse 5
+  with any Shift/Ctrl/Alt combination. This saves the binding without casting;
+  replacing an existing action (including Target unit / Unit menu) first asks
+  for **Replace binding** or **Keep existing**. Known active player spells are
+  read from modern or legacy spellbook APIs; passive, future and off-spec
+  spells are omitted. **Refresh spells** retries loading names or API errors.
+  Learned flyout spells are included when the client exposes them. Each spell
+  shows its saved click combinations beside its name (and in its tooltip).
+  The list does not hook or alter Blizzard's spellbook.
+  **Custom action** is collapsed by default. Expand it to enter a spell name/ID,
+  item name/ID, saved macro name or macro text,
+  or choose Target unit / Unit menu. **Replace** indicates an existing custom
+  binding; **Edit** loads its combination and action for **Save/Cancel**.
+  Its capture area only selects a combination; Add/Save commits custom actions.
+  Drop a spell, item or saved macro into its value field instead of typing;
+  dropping only selects the action and never saves it. Macro text expands to a
+  multiline input where Enter adds a line; use Add/Save to commit.
+  Changing the combination while editing moves that binding. **Reset** on plain
+  left/right click restores Target unit / Unit menu; other bindings use
+  **Remove**. Changes are profile-specific and apply to registered unit buttons.
+  Combat edits are saved immediately but the
+  active secure actions remain unchanged until combat ends. Macro text depends
+  on the client's secure macro support; named macros use Blizzard's macro slots.
+  `/eclick bind shift-button4 spell Flash Heal`, `/eclick unbind shift-button4` and
+  `/eclick bindings` offer the same operations through chat.
 
 ## EverBags
 EverBags is a one-window bag view in the style of
@@ -1054,6 +1097,13 @@ step only runs while a bar is easing.
 disabling it restores Blizzard's position. Position changes wait until combat
 ends. EverBars' **Micro menu** visibility control can fully hide Blizzard's
 native menu, so the panel's separate **Menu** readout can replace it.
+**Skin Blizzard's bag buttons** applies the same flat treatment to the
+backpack, equipped bags and keyring, preserving native clicks, tooltips and
+bag swapping. **Position bag bar with EverUI** adds Blizzard's `BagsBar` to
+`/ever unlock`; disabling it restores native positioning. Styling and position
+changes wait until combat ends. Use **Bag buttons** to choose hidden, shown or
+mouseover visibility. EverPanel's existing **Bags** readout opens bags
+independently, without needing the native bag bar on screen.
 **Blue icons when out of power** tints abilities you cannot afford; the red
 range tint takes priority and both survive Blizzard's usable refreshes. Clients
 without Blizzard's global range callback use `ACTION_RANGE_CHECK_UPDATE`
@@ -1200,7 +1250,7 @@ font family. **Restyle Blizzard shared fonts**
 is an opt-in setting for Blizzard's standard shared font objects; it also
 affects third-party text that inherits those objects, but not addon text that
 sets its own font directly. These profile settings apply live across EverFrames,
-EverHeals, EverPlates, EverTips, EverBags, EverPanel, EverBars, EverMeter,
+EverClick, EverPlates, EverTips, EverBags, EverPanel, EverBars, EverMeter,
 EverMaps and EverChat.
 
 Skin changes repaint existing colors even in combat; they do not rebuild frames,
@@ -1214,7 +1264,7 @@ The target is a choice between minimal presentation and Blizzard-equivalent
 information, configured per module in the shared options window. Flat styling
 must not dictate how much information is visible.
 
-These controls are now implemented in `/ever frames options`, `/ever heals options`
+These controls are now implemented in `/ever frames options`, `/ever click options`
 and `/ever plates options`, independently for each owned frame/grid section:
 
 - **Display:** Ever, Blizzard only, Both, or intentionally Hidden. Turning off
@@ -1278,8 +1328,7 @@ EverPanel now reserves its rendered height plus configurable padding at the
 selected screen edge (bottom by default). **Reserve space for the bar** is enabled by default in
 `/ever panel options`. Top docking moves supported native top anchors (including
 buffs and minimap) down; bottom docking moves action bars/chat up. EverFrames
-and EverHeals retain independent anchors; stock EverFrames lift only if the
-panel-adjusted EverBars stack would overlap their information rows. Other supported
+retains independent saved anchors and never follows EverBars geometry. Other supported
 windows, including bags, use the resulting usable area without baking the
 inset into saved positions.
 Saved custom frame anchors retain their coordinates, but their apparent
@@ -1298,7 +1347,7 @@ selections cover active owned roots, with a **Lock** toolbar button and Escape
 to finish. Positions belong to the current EverUI profile, not Blizzard Edit
 Mode layouts. Open utility windows such as bags before moving them; hidden or
 disabled roots do not leave selections behind. Newly shown/registered roots
-join an already open editor. Module slash commands such as `/eh unlock` remain
+join an already open editor. Module slash commands such as `/ef unlock` remain
 for chat use, but the settings window keeps all move controls on the Layout page.
 
 The editor covers unit/boss frames, healing grids, the standalone cast bar,
@@ -1376,7 +1425,7 @@ Blizzard presets control **Blizzard frames**, not Ever's independent positions.
 Docked chat now also restores its EverUI profile anchor and size on native
 editor exit; native moves/resizes are no longer imported into the dock profile.
 Ever never calls the native layout-save API or registers fake native system IDs.
-Close native Edit Mode before using `/ever unlock`, `/ef unlock` or `/eh unlock`.
+Close native Edit Mode before using `/ever unlock` or `/ef unlock`.
 Use **Blizzard/Both** display when native frames should also remain visible
 outside editing. `/ever probe` reports available Edit Mode APIs. Simulator
 coverage is not proof of compatibility with every Forever client API variant;
@@ -1408,15 +1457,15 @@ EverCore creates the shortcut slash command for you.
 EC:RegisterModule("EverFrames", {
     command  = "frames",                 -- /ever frames <cmd>
     shortcut = "/ef",                    -- optional standalone command
-    desc     = "Player, target, focus, pet and boss frames.",
+    desc     = "Solo, party, raid and boss frames.",
     order    = 10,                       -- sidebar and help order
-    provides = { partyFrames = 10, raidFrames = 10 },
+    provides = { partyFrames = 100, raidFrames = 100 },
     isReady  = function() return EF.ready end,
     db       = function() return EF.db end,   -- root for option keys
     setup    = function() EF:Build() end,     -- runs once after login
     secure   = true,                          -- setup builds protected frames
     conflicts = { "ShadowedUnitFrames" },     -- pause while these addons are loaded
-    minCoreApi = 1,                           -- lowest EverCore.apiVersion required
+    minCoreApi = 2,                           -- ClickFrames registry is API 2
     setMoveMode = function(state, quiet) end, -- used by /ever unlock and lock
     resetPositions = function(quiet) end,     -- Layout page / /ever positions
     commands = {
@@ -1472,7 +1521,7 @@ Optional `aliases = { "oldCommand" }` entries retain older command names.
 From the repository root, run `npm --prefix dev/tests ci`, then
 `npm --prefix dev/tests test`. Development dependencies are not loaded by WoW.
 The runner parses all addon Lua as Lua 5.1, validates every TOC's `Version`
-(0.1.2, the same in every addon) and `IconTexture` metadata, and checks module combinations,
+(0.2.0, the same in every addon) and `IconTexture` metadata, and checks module combinations,
 load order, migrations, ownership, aura rendering, preview layouts, text formats,
 status/casts, native fallbacks, settings navigation and panel updates/edge
 offsets in a mocked client.

@@ -1,10 +1,10 @@
--- EverHeals cell highlights modelled on Grid2, VuhDo, Cell and ElvUI raid frames:
+-- Group-frame highlights: dispel > aggro > target.
 -- a dispellable-debuff wash and border, an aggro border, a target border and a
 -- mouseover highlight. One border shows the most urgent state: dispel > aggro > target.
-local ADDON, EH = ...
+local ADDON, EF = ...
 local EC = _G.EverCore
 
-EH.highlightDefaults = { target = true, aggro = true, dispel = true, dispelOnlyMine = true, mouseover = true }
+EF.highlightDefaults = { target = true, aggro = true, dispel = true, dispelOnlyMine = true, mouseover = true }
 
 local DISPEL = {
     Magic = { 0.2, 0.6, 1 }, Curse = { 0.6, 0, 1 }, Disease = { 0.6, 0.4, 0 }, Poison = { 0, 0.6, 0 },
@@ -17,7 +17,7 @@ local function DispelColor(kind)
     return DISPEL[kind]
 end
 
-function EH:BuildIndicators(f)
+function EF:BuildGroupIndicators(f)
     local layer = CreateFrame("Frame", nil, f)
     layer:SetAllPoints(f)
     layer:SetFrameLevel(f:GetFrameLevel() + 6)
@@ -45,10 +45,10 @@ function EH:BuildIndicators(f)
     e[2]:SetPoint("BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT")
     e[3]:SetPoint("TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT")
     e[4]:SetPoint("TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT")
-    self:LayoutIndicators(f)
+    self:LayoutGroupIndicators(f)
 end
 
-function EH:LayoutIndicators(f)
+function EF:LayoutGroupIndicators(f)
     local e, size = f.indicators.edges, EC.Px(2)
     e[1]:SetHeight(size); e[2]:SetHeight(size)
     e[3]:SetWidth(size); e[4]:SetWidth(size)
@@ -62,7 +62,7 @@ local function SetBorder(layer, color)
 end
 
 -- Returns the dispel type of the first matching harmful aura, or nil.
-function EH.FindDispel(unit, onlyMine)
+function EF.FindDispel(unit, onlyMine)
     if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return end
     local filter = onlyMine and "HARMFUL|RAID" or "HARMFUL"
     for i = 1, 40 do
@@ -84,17 +84,17 @@ local function Read(fn, ...)
     if ok and not EC.IsSecret(value) then return value end
 end
 
-function EH:UpdateIndicators(f)
+function EF:UpdateGroupIndicators(f)
     local layer = f.indicators
     if not layer then return end
-    local h = f.highlights or EH.highlightDefaults
+    local h = f.highlights or EF.highlightDefaults
     local dispel, aggro, target
     if f.preview then
         dispel = h.dispel and f.index == 2 and "Magic" or nil
         aggro = h.aggro and f.index == 4
         target = h.target and f.index == 1
     elseif f:IsShown() and Read(UnitExists, f.unit) then
-        dispel = h.dispel and EH.FindDispel(f.unit, h.dispelOnlyMine) or nil
+        dispel = h.dispel and EF.FindDispel(f.unit, h.dispelOnlyMine) or nil
         local threat = h.aggro and Read(UnitThreatSituation, f.unit)
         aggro = type(threat) == "number" and threat >= 2
         target = h.target and Read(UnitIsUnit, f.unit, "target") == true
@@ -110,18 +110,22 @@ function EH:UpdateIndicators(f)
     SetBorder(layer, color or (aggro and AGGRO) or (target and TARGET) or nil)
 end
 
-function EH:SetHover(f, on)
-    if not f.indicators then return end
-    local h = f.highlights or EH.highlightDefaults
+function EF:SetHover(f, on)
+    if not f.indicators or not f.indicators.hover then return end
+    local h = f.highlights or EF.highlightDefaults
     f.indicators.hover:SetShown(on and h.mouseover and true or false)
 end
 
 local function ForUnit(unit, fn)
-    for _, f in ipairs(EH.cells) do
-        if f.indicators and f:IsShown() and (not unit or f.unit == unit) then fn(f) end
+    for _, group in pairs(EF.groups or {}) do
+        for _, f in ipairs(group.frames) do
+            if f.indicators and f:IsShown() and (not unit or f.unit == unit) then fn(f) end
+        end
     end
 end
 
-EC:On("UNIT_AURA", function(_, unit) ForUnit(unit, function(f) EH:UpdateIndicators(f) end) end)
-EC:On("UNIT_THREAT_SITUATION_UPDATE", function(_, unit) ForUnit(unit, function(f) EH:UpdateIndicators(f) end) end)
-EC:On("PLAYER_TARGET_CHANGED", function() ForUnit(nil, function(f) EH:UpdateIndicators(f) end) end)
+EC:On("UNIT_AURA", function(_, unit) ForUnit(unit, function(f) EF:UpdateGroupIndicators(f) end) end)
+EC:On("UNIT_THREAT_SITUATION_UPDATE", function(_, unit) ForUnit(unit, function(f) EF:UpdateGroupIndicators(f) end) end)
+EC:On("PLAYER_TARGET_CHANGED", function() ForUnit(nil, function(f) EF:UpdateGroupIndicators(f) end) end)
+EC:On("GROUP_ROSTER_UPDATE", function() ForUnit(nil, function(f) EF:UpdateGroupIndicators(f) end) end)
+EC:On("PLAYER_ENTERING_WORLD", function() ForUnit(nil, function(f) EF:UpdateGroupIndicators(f) end) end)

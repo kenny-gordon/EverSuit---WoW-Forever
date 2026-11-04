@@ -154,7 +154,7 @@ function A:GetOptions(moduleName)
         {"iconZoom", "Icon zoom", nil, 0, 20, 1},
         {"cooldownSwipe", "Cooldown sweep darkness", nil, 0, 100, 5},
     }
-    if moduleName == "EverFrames" or moduleName == "EverHeals"
+    if moduleName == "EverFrames"
         or moduleName == "EverPlates" or moduleName == "EverMeter" then
         table.insert(specs, 9, {"fontContrast", "Bar text contrast", EC.Media.contrastChoices})
     end

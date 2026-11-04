@@ -33,9 +33,9 @@ near(py, 225, "reopening retains the saved vertical anchor")
 local boss = EverFrames.groups.Boss
 drop(boss.container, -40, -150, "TOPRIGHT")
 check(boss.frames[1].points.TOPRIGHT, "group drop preserves the anchored-side reflow callback")
-local party = EverHeals.partyContainer
+local party = EverFrames.groups.Party.container
 drop(party, -50, 180, "BOTTOMRIGHT")
-check((party.cells[1]:GetPoint()):find("RIGHT"), "healing-grid drop preserves anchored-side reflow")
+check((EverFrames.groups.Party.frames[1]:GetPoint()):find("RIGHT"), "party-grid drop preserves anchored-side reflow")
 
 local stack, bars = EverBars.layoutAnchor, EverBars.db
 check(stack:GetHeight() > 1, "stack selection covers the full action/progress block")

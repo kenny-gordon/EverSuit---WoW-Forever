@@ -259,7 +259,7 @@ C_AddOns = {
     GetAddOnMetadata = function(name, field)
         local meta = __tocMeta and __tocMeta[name]
         if meta and meta[field] ~= nil then return meta[field] end
-        return field == "Version" and "0.1.2" or nil
+        return field == "Version" and "0.2.0" or nil
     end,
     IsAddOnLoaded = function(name) return __loadedAddons[name] == true end,
 }
@@ -836,9 +836,8 @@ function __seedDetails(mode)
     for _, unit in ipairs({"player", "target", "targettarget", "pet", "focus", "focustarget"}) do frames[unit] = cfg() end
     local plate = cfg()
     plate.details.powerFormat, plate.details.stackText = "none", false
-    EverUIDB = {schema = 2, profiles = {Default = {
+    EverUIDB = {schema = 13, profiles = {Default = {
         EverFrames = {frames = frames, party = cfg(), raid = cfg(), boss = cfg()},
-        EverHeals = {partyGrid = cfg(), grid = cfg()},
         EverPlates = plate,
         EverTips = {healthFormat = mode == "detailed" and "currentMax" or "none", showHealthBar = mode ~= "minimal"},
     }}}

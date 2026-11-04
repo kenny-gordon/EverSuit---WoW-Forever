@@ -12,10 +12,7 @@ local function textWidth(cfg)
 end
 
 local groups = {}
-if EverHeals then
-    groups[#groups + 1] = {frame = EverHeals.partyContainer.cells[1], module = "EverHeals", key = "partyGrid"}
-    groups[#groups + 1] = {frame = EverHeals.raidContainer.cells[1], module = "EverHeals", key = "grid"}
-elseif EverFrames then
+if EverFrames then
     groups[#groups + 1] = {frame = EverFrames.groups.Party.frames[1], module = "EverFrames", key = "party"}
     groups[#groups + 1] = {frame = EverFrames.groups.Raid.frames[1], module = "EverFrames", key = "raid"}
 end
@@ -62,7 +59,7 @@ for _, group in ipairs(groups) do
     UF.UpdateAll(frame)
 end
 
-local previewFrames = EverHeals and EverHeals.raidContainer.cells or EverFrames.groups.Raid.frames
+local previewFrames = EverFrames.groups.Raid.frames
 for i, role in ipairs({"TANK", "HEALER", "DAMAGER"}) do
     local preview = previewFrames[i]
     preview.preview = true

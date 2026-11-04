@@ -27,7 +27,7 @@ if __conflictAllowed then
 else
     local expected = {
         EverBags = "ElvUI", EverBars = "ElvUI", EverChat = "ElvUI", EverFrames = "ElvUI",
-        EverHeals = "ElvUI", EverMaps = "ElvUI", EverMeter = "Details", EverPanel = "ElvUI",
+        EverMaps = "ElvUI", EverMeter = "Details", EverPanel = "ElvUI",
         EverPlates = "ElvUI", EverTips = "ElvUI",
     }
     for name, addon in pairs(expected) do

@@ -324,39 +324,40 @@ if EverFrames and EverFrames.ready then
     noReload("EverFrames")
 end
 
-if EverHeals and EverHeals.ready and EC:OwnsCapability("EverHeals", "partyFrames") then
-    local EH = EverHeals
-    local cfg = EH.db.partyGrid
+if EverFrames and EverFrames.ready and EC:OwnsCapability("EverFrames", "partyFrames") then
+    local EH = EverFrames
+    local cfg = EH.db.party
     local saved = EC.DeepCopy(cfg)
-    set("EverHeals", "partyGrid.display", "ever")
-    local party = EH.partyContainer
-    local cell, cells = party.cells[1], #EH.cells
+    set("EverFrames", "party.display", "ever")
+    local group = EH.groups.Party
+    local party = group.container
+    local cell, cells = group.frames[1], #group.frames
     local clickAction = cell.attributes["*type1"]
-    set("EverHeals", "partyGrid.width", 111)
-    check(EH.partyContainer == party and party.cells[1] == cell and cell:GetWidth() == Px(111), "cell width applies to the same cell")
-    set("EverHeals", "partyGrid.perColumn", 1)
+    set("EverFrames", "party.width", 111)
+    check(EH.groups.Party == group and group.frames[1] == cell and cell:GetWidth() == Px(111), "cell width applies to the same cell")
+    set("EverFrames", "party.perColumn", 1)
     local w, sp = Px(cfg.width), Px(cfg.spacing or 2)
-    check(party:GetWidth() == #party.cells * w + (#party.cells - 1) * sp, "cells per column re-lays the grid live")
-    check(#EH.cells == cells, "grid changes reuse pooled cells")
+    check(party:GetWidth() == #group.frames * w + (#group.frames - 1) * sp, "cells per column re-lays the grid live")
+    check(#group.frames == cells, "grid changes reuse pooled cells")
     __setGroup("solo")
-    set("EverHeals", "partyGrid.showSolo", not saved.showSolo)
+    set("EverFrames", "party.showSolo", not saved.showSolo)
     check(party:IsShown() == not saved.showSolo, "solo visibility applies live")
-    set("EverHeals", "partyGrid.showSolo", saved.showSolo)
+    set("EverFrames", "party.showSolo", saved.showSolo)
     check(party:IsShown() == saved.showSolo, "solo visibility reverts live")
     __inCombat = true
-    set("EverHeals", "partyGrid.width", 120)
+    set("EverFrames", "party.width", 120)
     check(cell:GetWidth() == Px(111), "secure cells wait for combat to end")
     __inCombat = false
     __fire("PLAYER_REGEN_ENABLED")
     check(cell:GetWidth() == Px(120), "secure cells update after combat")
-    set("EverHeals", "partyGrid.display", "native")
-    check(not EH.partyContainer and not cell.watched and not party:IsShown(), "healing grids deactivate live")
-    set("EverHeals", "partyGrid.display", "ever")
-    check(EH.partyContainer == party and party.cells[1] == cell and cell.watched
+    set("EverFrames", "party.display", "native")
+    check(not EH.groups.Party and not cell.watched and not party:IsShown(), "healing grids deactivate live")
+    set("EverFrames", "party.display", "ever")
+    check(EH.groups.Party == group and group.frames[1] == cell and cell.watched
         and cell.attributes["*type1"] == clickAction, "healing grids reactivate with the same cells and click bindings")
     for key, value in pairs(saved) do cfg[key] = value end
     EH:ApplySettings()
-    noReload("EverHeals")
+    noReload("EverFrames")
 end
 
 if EverPlates and EverPlates.ready then

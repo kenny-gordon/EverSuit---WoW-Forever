@@ -1,11 +1,10 @@
--- EverHeals: secure click-casting bindings.
--- Bindings live in EH.db.bindings[combo] = { type = "...", <valuetype> = "..." }
--- and are applied to each cell's SecureActionButton attributes out of combat.
--- Combat-time calls are queued on cell.EHpending and retried on PLAYER_REGEN_ENABLED.
-local ADDON, EH = ...
+-- EverClick owns only the attributes it writes on registered secure unit buttons.
+local ADDON, ECli = ...
 local EC = _G.EverCore
 
-EH.ClickCast = EH.ClickCast or {}
+ECli.ClickCast = ECli.ClickCast or {}
+ECli.cells, ECli.frames = {}, {}
+local active = {}
 
 ---------------------------------------------------------------------------
 -- Combo parsing
@@ -13,7 +12,6 @@ EH.ClickCast = EH.ClickCast or {}
 local BUTTON_NUM = { left = 1, right = 2, middle = 3, button4 = 4, button5 = 5 }
 local MOD_ORDER  = { "shift", "ctrl", "alt" }
 
--- Clear both current secure prefixes and those written by older versions.
 local ALL_PREFIXES = {
     "",
     "shift-",
@@ -50,7 +48,7 @@ local DEFAULTS = {
 -- "shift-left" -> "shift-", 1, "left"
 -- "left"       -> "",       1, "left"
 -- "ctrl-alt-right" -> "ctrl-alt-", 2, "right"
-function EH.ClickCast:ParseCombo(combo)
+function ECli.ClickCast:ParseCombo(combo)
     if type(combo) ~= "string" then return nil end
     combo = combo:lower()
     if combo:match("^%-") or combo:match("%-$") or combo:find("%-%-") then
@@ -84,20 +82,37 @@ function EH.ClickCast:ParseCombo(combo)
     return prefix, num, btnName, prefix .. btnName
 end
 
+function ECli.ClickCast:ComboFromClick(mouseButton)
+    local buttons = {LeftButton = "left", RightButton = "right", MiddleButton = "middle",
+        Button4 = "button4", Button5 = "button5"}
+    local button = buttons[mouseButton]
+    if not button then return nil end
+    return (IsShiftKeyDown() and "shift-" or "") .. (IsControlKeyDown() and "ctrl-" or "")
+        .. (IsAltKeyDown() and "alt-" or "") .. button
+end
+
 ---------------------------------------------------------------------------
 -- Attribute manipulation
 ---------------------------------------------------------------------------
-local function ClearAll(cell)
-    for _, p in ipairs(ALL_PREFIXES) do
-        for n = 1, 5 do
-            cell:SetAttribute(p .. "type" .. n, nil)
-            cell:SetAttribute(p .. "spell" .. n, nil)
-            cell:SetAttribute(p .. "item" .. n, nil)
-            cell:SetAttribute(p .. "macro" .. n, nil)
-            cell:SetAttribute(p .. "macrotext" .. n, nil)
-            cell:SetAttribute(p .. "target" .. n, nil)
-        end
+local function Eligible(frame)
+    if not frame or not frame.SetAttribute or not frame.GetAttribute then return false end
+    if frame.IsForbidden and frame:IsForbidden() then return false end
+    return true
+end
+
+local function Write(frame, state, attribute, value)
+    if not state.attributes[attribute] then
+        state.attributes[attribute] = { value = frame:GetAttribute(attribute) }
     end
+    frame:SetAttribute(attribute, value)
+end
+
+local function Restore(frame, state)
+    if not Eligible(frame) then return end
+    for attribute, snapshot in pairs(state.attributes) do
+        frame:SetAttribute(attribute, snapshot.value)
+    end
+    state.attributes = {}
 end
 
 local function ValidValue(value)
@@ -122,23 +137,25 @@ local function IsValidAction(action)
     return true
 end
 
-local function ApplyOne(cell, combo, action)
+local function ApplyOne(cell, state, combo, action)
     if not IsValidAction(action) then return end
-    local prefix, num = EH.ClickCast:ParseCombo(combo)
+    local prefix, num = ECli.ClickCast:ParseCombo(combo)
     if not prefix then return end
     prefix = SECURE_PREFIX[prefix] or prefix
 
-    cell:SetAttribute(prefix .. "type" .. num, action.type)
+    Write(cell, state, prefix .. "type" .. num, action.type)
 
     if action.type == "spell" and action.spell then
-        cell:SetAttribute(prefix .. "spell" .. num, action.spell)
+        Write(cell, state, prefix .. "spell" .. num, action.spell)
     elseif action.type == "item" and action.item then
-        cell:SetAttribute(prefix .. "item" .. num, action.item)
+        Write(cell, state, prefix .. "item" .. num, action.item)
     elseif action.type == "macro" then
         if action.macro then
-            cell:SetAttribute(prefix .. "macro" .. num, action.macro)
+            Write(cell, state, prefix .. "macro" .. num, action.macro)
         elseif action.macrotext then
-            cell:SetAttribute(prefix .. "macrotext" .. num, action.macrotext)
+            -- A saved macro takes precedence over macrotext in SecureActionButton.
+            Write(cell, state, prefix .. "macro" .. num, "")
+            Write(cell, state, prefix .. "macrotext" .. num, action.macrotext)
         end
     end
     -- "target" and "togglemenu" use the cell's "unit" attribute; no value needed.
@@ -147,37 +164,58 @@ end
 ---------------------------------------------------------------------------
 -- Public API
 ---------------------------------------------------------------------------
-function EH.ClickCast:Apply(cell)
-    if not cell then return false end
-    if InCombatLockdown() then
-        cell.EHpending = true
-        return false
+function ECli.ClickCast:Apply(cell)
+    if not Eligible(cell) or not ECli.frames[cell] then return false end
+    return self:ApplyAll()
+end
+
+function ECli.ClickCast:ApplyAll()
+    for frame in pairs(ECli.frames) do
+        if Eligible(frame) then frame.EverClickPending = InCombatLockdown() or nil end
     end
-    cell.EHpending = nil
+    return EC:ApplyWhenSafe("EverClick:bindings", function() self:Sync() end)
+end
 
-    ClearAll(cell)
-
-    for combo, action in pairs(DEFAULTS) do
-        ApplyOne(cell, combo, action)
+-- Membership and enabled state are read when deferred work runs, never captured.
+function ECli.ClickCast:Sync()
+    if InCombatLockdown() then return self:ApplyAll() end
+    for frame, state in pairs(active) do
+        Restore(frame, state)
+        if Eligible(frame) then frame.EverClickPending = nil end
+        if not ECli.frames[frame] then active[frame] = nil end
     end
-
-    local db = EH.db and EH.db.bindings
-    if db then
-        for combo, action in pairs(db) do
-            ApplyOne(cell, combo, action)
+    for frame in pairs(ECli.frames) do
+        if Eligible(frame) then frame.EverClickPending = nil end
+    end
+    local info = EC:GetModule("EverClick")
+    if not ECli.ready or not ECli.db or ECli.db.enabled == false
+        or (info and (info.paused or EC:GetConflict(info))) then return end
+    for frame in pairs(ECli.frames) do
+        if Eligible(frame) then
+            local state = active[frame] or { attributes = {} }
+            active[frame] = state
+            frame.EverClickPending = nil
+            -- Click registrations have no portable snapshot API. Keep the host's
+            -- timing/buttons intact; opt-in frame owners register their clicks.
+            for _, entry in ipairs(self:Entries()) do
+                ApplyOne(frame, state, entry.combo, entry.action)
+            end
         end
     end
-    return true
 end
 
-function EH.ClickCast:ApplyAll()
-    for _, cell in ipairs(EH.cells) do
-        self:Apply(cell)
+function ECli.ClickCast:Restore(frame)
+    if not frame then return false end
+    ECli.frames[frame] = nil
+    for i = #ECli.cells, 1, -1 do
+        if ECli.cells[i] == frame then table.remove(ECli.cells, i) end
     end
+    if Eligible(frame) then frame.EverClickPending = active[frame] and InCombatLockdown() or nil end
+    return self:ApplyAll()
 end
 
-function EH.ClickCast:Set(combo, action, previousCombo)
-    if not EH.db then return false end
+function ECli.ClickCast:Set(combo, action, previousCombo)
+    if not ECli.db then return false end
     local _, _, _, normalized = self:ParseCombo(combo)
     if not normalized or not IsValidAction(action) then return false end
     local previous
@@ -186,26 +224,26 @@ function EH.ClickCast:Set(combo, action, previousCombo)
         previous = normalizedPrevious
         if not previous then return false end
     end
-    if previous and previous ~= normalized then EH.db.bindings[previous] = nil end
-    EH.db.bindings[normalized] = EC.DeepCopy(action)
+    if previous and previous ~= normalized then ECli.db.bindings[previous] = nil end
+    ECli.db.bindings[normalized] = EC.DeepCopy(action)
     self:ApplyAll()
     if EC.Options then EC.Options:Refresh() end
     return true
 end
 
-function EH.ClickCast:Clear(combo)
-    if not EH.db then return false end
+function ECli.ClickCast:Clear(combo)
+    if not ECli.db then return false end
     local _, _, _, normalized = self:ParseCombo(combo)
-    if not normalized or not EH.db.bindings[normalized] then return false end
-    EH.db.bindings[normalized] = nil
+    if not normalized or not ECli.db.bindings[normalized] then return false end
+    ECli.db.bindings[normalized] = nil
     self:ApplyAll()
     if EC.Options then EC.Options:Refresh() end
     return true
 end
 
 -- Canonical entries win over legacy aliases, independent of pairs() order.
-function EH.ClickCast:Normalize()
-    local db = EH.db and EH.db.bindings
+function ECli.ClickCast:Normalize()
+    local db = ECli.db and ECli.db.bindings
     if not db then return end
     local clean, keys, discarded = {}, {}, 0
     for combo in pairs(db) do
@@ -225,7 +263,7 @@ function EH.ClickCast:Normalize()
     for combo in pairs(db) do db[combo] = nil end
     for combo, action in pairs(clean) do db[combo] = action end
     if discarded > 0 then
-        EC:PrintAs("EverHeals", "Removed " .. discarded .. " invalid saved click-cast binding(s). Review Click-casting bindings.")
+        EC:PrintAs("EverClick", "Removed " .. discarded .. " invalid saved click-cast binding(s). Review Click-casting bindings.")
     end
 end
 
@@ -237,7 +275,7 @@ local BIND_TYPES = {
 }
 local NEEDS_VALUE = { spell = true, item = true, macro = true, macrotext = true }
 
-function EH.ClickCast:Bind(combo, atype, value, previousCombo)
+function ECli.ClickCast:Bind(combo, atype, value, previousCombo)
     if type(atype) ~= "string" then return false, "Choose an action type." end
     atype = atype:lower()
     if type(value) == "string" then value = value:match("^%s*(.-)%s*$") end
@@ -272,22 +310,22 @@ function EH.ClickCast:Bind(combo, atype, value, previousCombo)
         action[atype] = value
     end
     if not self:Set(normalized, action, previousCombo) then
-        return false, "EverHeals isn't ready yet."
+        return false, "EverClick isn't ready yet."
     end
     local msg = "Bound " .. normalized .. " -> " .. self:Describe(action) .. "."
     if InCombatLockdown() then msg = msg .. " Applies after combat." end
     return true, msg
 end
 
-function EH.ClickCast:Get(combo)
-    if not EH.db then return nil end
+function ECli.ClickCast:Get(combo)
+    if not ECli.db then return nil end
     local _, _, _, normalized = self:ParseCombo(combo)
     if not normalized then return nil end
-    return EH.db.bindings[normalized] or DEFAULTS[normalized]
+    return ECli.db.bindings[normalized] or DEFAULTS[normalized]
 end
 
 -- "spell Flash Heal", "macrotext /cast ...", "target"
-function EH.ClickCast:Describe(action)
+function ECli.ClickCast:Describe(action)
     if action.type == "macro" and action.macrotext then
         return "macrotext " .. action.macrotext
     end
@@ -297,13 +335,13 @@ end
 
 -- Active bindings sorted by button, then modifiers:
 -- { { combo = "shift-left", action = {...}, isDefault = false }, ... }
-function EH.ClickCast:Entries()
+function ECli.ClickCast:Entries()
     local bindings, defaults = {}, {}
     for combo, action in pairs(DEFAULTS) do
         bindings[combo] = action
         defaults[combo] = true
     end
-    local db = EH.db and EH.db.bindings
+    local db = ECli.db and ECli.db.bindings
     if db then
         for combo, action in pairs(db) do
             local _, _, _, normalized = self:ParseCombo(combo)
@@ -326,8 +364,8 @@ function EH.ClickCast:Entries()
     return out
 end
 
--- Human-readable list of active bindings, used by /eh bindings.
-function EH.ClickCast:List()
+-- Human-readable list of active bindings, used by /eclick bindings.
+function ECli.ClickCast:List()
     local out = {}
     for _, e in ipairs(self:Entries()) do
         out[#out + 1] = string.format("%-16s -> %s%s", e.combo, self:Describe(e.action),

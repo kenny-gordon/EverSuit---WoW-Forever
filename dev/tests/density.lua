@@ -23,7 +23,7 @@ for module, saved in pairs(snapshots) do
     if comfortable then matches(saved, comfortable, module) end
 end
 if __readableMigration then
-    check(EverUIDB.schema == 12, "stock readability migration persists schema 12")
+    check(EverUIDB.schema == 13, "stock readability migration persists the split schema")
     local inactive = EverUIDB.profiles.Inactive
     for module, saved in pairs(inactive) do
         if snapshots[module] then
@@ -38,13 +38,13 @@ if __readableMigration then
         end
     end
     local custom = EverUIDB.profiles.Custom
-    check(custom.EverHeals.grid.width == 111 and custom.EverHeals.grid.fontSize == 13
-        and custom.EverHeals.grid.x == -71 and custom.EverHeals.grid.y == 29,
+    check(custom.EverFrames.raid.width == 111 and custom.EverFrames.raid.fontSize == 13
+        and custom.EverFrames.raid.x == -71 and custom.EverFrames.raid.y == 29,
         "custom group sizing and saved position survive migration")
     check(custom.EverBars.buttonSize == 34 and custom.EverMeter.barHeight == 24
         and custom.EverFrames.playerAuras.perRow == 9 and custom.EverFrames.castbar.fontSize == 15,
         "custom button, meter, aura and cast sizing survive migration")
-    check(custom.EverHeals.grid.height == 40 and custom.EverBars.hotkeyFontSize == 12,
+    check(custom.EverFrames.raid.height == 40 and custom.EverBars.hotkeyFontSize == 12,
         "unchanged stock fields upgrade even beside custom fields")
 end
 
@@ -71,14 +71,12 @@ check(not D:Apply("invalid"), "unknown presets are reported and rejected")
 for _, density in ipairs({"comfortable", "compact"}) do
     check(D:Apply(density), density .. " can be explicitly applied")
     local comfortable = density == "comfortable"
-    if EverHeals then
-        check(EverHeals.db.grid.width == (comfortable and 104 or 80)
-            and EverHeals.db.grid.auras.iconSize == (comfortable and 14 or 10), "healing raid density uses roomier cells and auras")
-        check(EverHeals.db.grid.x == snapshots.EverHeals.grid.x
-            and EverHeals.db.grid.y == snapshots.EverHeals.grid.y, "preset keeps group placement")
-    end
     if EverFrames then
-        check(EverFrames.db.raid.width == (comfortable and 104 or 96), "standalone raid fallback has a density preset")
+        local preset = D:Config("EverFrames", density)
+        check(EverFrames.db.raid.width == preset.raid.width
+            and EverFrames.db.raid.auras.iconSize == preset.raid.auras.iconSize, "group density updates raid cells and auras")
+        check(EverFrames.db.raid.x == snapshots.EverFrames.raid.x
+            and EverFrames.db.raid.y == snapshots.EverFrames.raid.y, "preset keeps group placement")
         for unit, old in pairs(snapshots.EverFrames.frames) do
             local cfg = EverFrames.db.frames[unit]
             check(cfg.x == old.x and cfg.y == old.y and cfg.width == old.width and cfg.height == old.height,
@@ -105,9 +103,7 @@ for _, density in ipairs({"comfortable", "compact"}) do
             if spec[2] >= 1440 then check(bottom >= top + 16, "raised V clears the fully expanded preset stack on high-resolution defaults") end
         end
         local grid, container, cells
-        if EverHeals then
-            grid, container, cells = EverHeals.db.grid, EverHeals.raidContainer, EverHeals.raidContainer.cells
-        elseif EverFrames then
+        if EverFrames then
             local group = EverFrames.groups.Raid
             grid, container, cells = EverFrames.db.raid, group.container, group.frames
         end

@@ -6,7 +6,7 @@ local DB = {}
 EC.Database = DB
 
 -- Schema 8 is the development baseline; later migrations apply to every profile.
-local SCHEMA = 12
+local SCHEMA = 13
 DB.schema = SCHEMA
 
 -- Add migrations for changes after the baseline: [n] = function(db, context) ... end
@@ -131,6 +131,43 @@ local migrations = {
             end
         end
         EC:Print("Updated stock sizes for readability. Custom sizes and all saved positions were preserved; Compact remains available in Appearance.")
+    end,
+    [13] = function(db)
+        for _, profile in pairs(db.profiles) do
+            local legacy = type(profile) == "table" and profile.EverHeals
+            if type(legacy) == "table" then
+                local click = profile.EverClick
+                if type(click) ~= "table" then click = {}; profile.EverClick = click end
+                EC.MergeDefaults(click, {bindings = EC.DeepCopy(legacy.bindings or {})})
+                if click.appearance == nil and legacy.appearance then click.appearance = EC.DeepCopy(legacy.appearance) end
+                if click.enabled == nil then click.enabled = legacy.enabled ~= false end
+                if legacy.enabled ~= false then
+                    local frames = profile.EverFrames
+                    if type(frames) ~= "table" then frames = {}; profile.EverFrames = frames end
+                    if frames.appearance == nil and legacy.appearance then frames.appearance = EC.DeepCopy(legacy.appearance) end
+                    if not frames.legacyGroupBackup then
+                        frames.legacyGroupBackup = {party = EC.DeepCopy(frames.party or {}), raid = EC.DeepCopy(frames.raid or {})}
+                    end
+                    for old, new in pairs({partyGrid = "party", grid = "raid"}) do
+                        frames[new] = EC.DeepCopy(type(legacy[old]) == "table" and legacy[old] or {})
+                        if legacy.hideBlizzard ~= nil then frames[new].hideBlizzard = legacy.hideBlizzard end
+                    end
+                    if frames.enabled == false then
+                        frames.enabled = true
+                        frames.frames = frames.frames or {}
+                        for _, unit in ipairs({"player", "target", "focus", "pet", "targettarget", "focustarget"}) do
+                            frames.frames[unit] = frames.frames[unit] or {}
+                            frames.frames[unit].display = "native"
+                        end
+                        frames.boss = frames.boss or {}; frames.boss.display = "native"
+                        frames.castbar = frames.castbar or {}; frames.castbar.enabled = false
+                        frames.playerAuras = frames.playerAuras or {}; frames.playerAuras.enabled = false
+                        frames.classResources = frames.classResources or {}; frames.classResources.enabled = false
+                    end
+                end
+            end
+        end
+        EC:Print("Moved group frames into EverFrames and click bindings into EverClick. Legacy settings remain as a backup.")
     end,
 }
 

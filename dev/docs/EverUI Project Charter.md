@@ -83,8 +83,8 @@ is hidden solo by default, with an explicit opt-in for solo self-healing.
 | Module | Purpose | Inspiration |
 | --- | --- | --- |
 | EverCore | Master database (`EverUIDB`), shared media registration, hiding default Blizzard UI, one options window (`/ever`), one command namespace and suite-wide move mode | n/a |
-| EverFrames | Player, Target, Focus and Boss unit frames | Shadow Unit Frames |
-| EverHeals | 40-man secure click-casting raid grid | HealBot |
+| EverFrames | Solo, party, raid and boss frames, including healing indicators and 10/20/40-player grids | Shadow Unit Frames, Grid2, Cell |
+| EverClick | Independent secure click-casting, binding capture/editor and spell selection; no frame ownership | Clique |
 | EverBars | Flat restyle of the native action bars: square cropped icons, short hotkeys, range tint, hidden bar art and a shortcut to Blizzard's native Quick Keybind mode. Masque draws the skin when installed. The optional compact layout arranges and normalizes the eight standard bars, and hands placement back to Edit Mode when turned off or while Edit Mode is open; paging stays native | Masque, ElvUI, Bartender4 and Dominos |
 | EverPlates | Threat-colored nameplates | Plater, Threat Plates and Platynator |
 | EverBags | Single flat inventory matrix | Bagnon |
@@ -99,11 +99,10 @@ do not imply feature parity or a plan to copy another addon's code, assets or
 branding. The Ever modules remain their own implementations and are scoped to
 the features described here and in their current documentation.
 
-EverHeals (formerly EverHeal) takes priority over EverFrames for party and raid
-grids. Both modules default their raid anchor to the party anchor. Shared aura
-rendering belongs to EverCore, while each owning module decides which units
-and configured information to show. Namespaces and saved settings migrate with
-the EverHeals and EverTips renames; old and new addon folders must not coexist.
+EverFrames owns all party and raid grids. EverClick attaches through EverCore's
+frame registry without taking layout ownership. Shared aura rendering belongs
+to EverCore. Schema 13 migrates legacy EverHeals grid settings to EverFrames and
+bindings to EverClick; remove the retired EverHeals directory during upgrade.
 
 **Licensing rule:** modules are written from scratch to the visual contract. Existing addons are architectural references only, and no code is copied without checking the license and meeting its attribution requirements.
 
@@ -166,7 +165,7 @@ previous API observations.
 ### Stage 3: Secure and combat-critical
 
 - **EverBars**
-- **EverHeals**
+- **EverFrames / EverClick**
 
 These carry the highest taint risk and get the longest test cycle.
 

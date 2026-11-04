@@ -18,7 +18,7 @@ for _, info in ipairs(EC:GetModules()) do
     end
 end
 
-local expected = {"EverFrames", "EverHeals", "EverBags", "EverMeter", "EverChat", "EverBars", "EverMaps", "EverTips"}
+local expected = {"EverFrames", "EverBags", "EverMeter", "EverChat", "EverBars", "EverMaps", "EverTips"}
 local registered = {}
 for _, info in ipairs(EC:GetPositionModules()) do registered[info.name] = true end
 for _, name in ipairs(expected) do check(registered[name], name .. " registers its positions with EverCore") end
@@ -65,9 +65,9 @@ check(EverFrames.db.frames.player.x == playerX and EverMaps.db.position.x == map
 local select = findKey(layout, "layout.previewGroup")
 select.set("raid")
 EC:SetMoveMode(true, true)
-check(EverHeals.previewGroup == "Raid", "unlocking previews the chosen raid frames")
+check(EverFrames.previewGroup == "Raid", "unlocking previews the chosen raid frames")
 select.set("party")
-check(EverHeals.previewGroup == "Party", "changing the preview while unlocked switches the shown group")
+check(EverFrames.previewGroup == "Party", "changing the preview while unlocked switches the shown group")
 select.set("auto")
 
 -- The alignment grid follows move mode and its settings.

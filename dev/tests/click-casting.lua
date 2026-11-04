@@ -1,5 +1,13 @@
-local EH, EC = EverHeals, EverCore
-local CC, cell = EH.ClickCast, EH.cells[1]
+local EH, EC = EverClick, EverCore
+local CC = EH.ClickCast
+local cell = EH.cells[1]
+if not cell then
+    cell = CreateFrame("Button", nil, UIParent, "SecureUnitButtonTemplate")
+    cell:SetAttribute("unit", "player")
+    cell:SetAttribute("*type1", "target")
+    cell:SetAttribute("*type2", "togglemenu")
+    EC.ClickFrames:Register(cell)
+end
 local function check(value, message) __checks = __checks + 1; assert(value, message) end
 local saved = EC.DeepCopy(EH.db.bindings)
 EH.db.bindings = {}
@@ -48,19 +56,19 @@ check(cell:GetAttribute("shift-macrotext5") == nil and cell:GetAttribute("shift-
     "changing types clears stale macro payloads")
 cell:SetAttribute("shift-ctrl-type5", "spell")
 CC:Apply(cell)
-check(cell:GetAttribute("shift-ctrl-type5") == nil, "legacy side-button modifier attributes are cleared")
+check(cell:GetAttribute("shift-ctrl-type5") == "spell", "unowned legacy side-button attributes remain intact")
 local old = cell:GetAttribute("alt-ctrl-shift-item5")
 __inCombat = true
 check(CC:Bind("alt-ctrl-shift-button5", "spell", "Deferred"), "combat saves binding changes")
-check(cell.EHpending and cell:GetAttribute("alt-ctrl-shift-item5") == old, "combat never changes protected attributes")
+check(cell.EverClickPending and cell:GetAttribute("alt-ctrl-shift-item5") == old, "combat never changes protected attributes")
 check(CC:Clear("ctrl-alt-shift-button5"), "combat can queue removal")
 check(CC:Bind("alt-ctrl-shift-button5", "spell", "Latest"), "latest combat change replaces pending state")
 __inCombat = false
 __fire("PLAYER_REGEN_ENABLED")
-check(not cell.EHpending and cell:GetAttribute("alt-ctrl-shift-spell5") == "Latest", "only latest configuration applies after combat")
+check(not cell.EverClickPending and cell:GetAttribute("alt-ctrl-shift-spell5") == "Latest", "only latest configuration applies after combat")
 for _, frame in ipairs(EH.cells) do
-    check(frame:GetAttribute("alt-ctrl-shift-spell5") == "Latest" and not frame.EHpending,
-        "all party and raid cells receive the same queued side-button action")
+    check(frame:GetAttribute("alt-ctrl-shift-spell5") == "Latest" and not frame.EverClickPending,
+        "all registered cells receive the same queued side-button action")
 end
 
 EH.db.bindings = {

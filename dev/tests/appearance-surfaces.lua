@@ -15,7 +15,7 @@ local function hex(c)
     return string.format("|cff%02x%02x%02x", math.floor(c[1] * 255 + 0.5),
         math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
 end
-local names = {"EverFrames", "EverHeals", "EverPlates", "EverTips", "EverBags",
+local names = {"EverFrames", "EverPlates", "EverTips", "EverBags",
     "EverBars", "EverMaps", "EverMeter", "EverPanel", "EverChat"}
 local saved, skin, media = {}, EC.Skin:GetSettings(), EC.Media:GetSettings()
 local oldSkin, oldMedia = EC.DeepCopy(skin), EC.DeepCopy(media)
@@ -58,14 +58,11 @@ for _, container in ipairs(StatusTrackingBarManager.barContainers) do
     progress[#progress + 1] = container:GetShownBar()
 end
 local surfaces = {
-    EverFrames = {roots = {EverFrames.frames.player, EverFrames.castOwner},
-        colors = {{EverFrames.frames.player.EverBG, "surface"}},
-        fonts = {EverFrames.frames.player.name, EverFrames.frames.player.missing, cast.label, cast.time},
-        bars = {EverFrames.frames.player.health, cast}},
-    EverHeals = {roots = {EverHeals.partyContainer.cells[1]},
-        colors = {{EverHeals.partyContainer.cells[1].EverBG, "surface"}},
-        fonts = {EverHeals.partyContainer.cells[1].name, EverHeals.partyContainer.cells[1].missing},
-        bars = {EverHeals.partyContainer.cells[1].health}},
+    EverFrames = {roots = {EverFrames.frames.player, EverFrames.castOwner, EverFrames.groups.Party.frames[1]},
+        colors = {{EverFrames.frames.player.EverBG, "surface"}, {EverFrames.groups.Party.frames[1].EverBG, "surface"}},
+        fonts = {EverFrames.frames.player.name, EverFrames.frames.player.missing, cast.label, cast.time,
+            EverFrames.groups.Party.frames[1].name, EverFrames.groups.Party.frames[1].missing},
+        bars = {EverFrames.frames.player.health, cast, EverFrames.groups.Party.frames[1].health}},
     EverPlates = {roots = {overlay}, colors = {{overlay.EverBG, "surface"}},
         fonts = {overlay.name, overlay.missing}, bars = {overlay.health}},
     EverTips = {roots = {GameTooltip, GameTooltipStatusBar},

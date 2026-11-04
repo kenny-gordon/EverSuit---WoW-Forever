@@ -1,11 +1,10 @@
 local EC, UF = EverCore, EverCore.UnitFrame
 local function check(value, message) __checks = __checks + 1; assert(value, message) end
 local function near(a, b) return math.abs(a - b) < 0.000001 end
-local owner = EverHeals or EverFrames
-local name = EverHeals and "EverHeals" or "EverFrames"
-local cfg = EverHeals and owner.db.grid or owner.db.raid
-local container = EverHeals and owner.raidContainer or owner.groups.Raid.container
-local cells = EverHeals and container.cells or owner.groups.Raid.frames
+local owner, name = EverFrames, "EverFrames"
+local cfg = owner.db.raid
+local container = owner.groups.Raid.container
+local cells = owner.groups.Raid.frames
 local info = EC:GetModule(name)
 local sizeOption, summary, preview, presets
 for _, opt in ipairs(EC.Options:GetModuleOptions(info)) do
@@ -104,7 +103,7 @@ for _, command in ipairs(info.commands) do if command.name == "lock" then lock =
 lock()
 footprint(10)
 for _, cell in ipairs(cells) do check(cell.watched and not cell.preview, "locking restores all forty unit watches") end
-local perColumnKey = EverHeals and "grid.perColumn" or "raid.perColumn"
+local perColumnKey = "raid.perColumn"
 check(EC.Options:SetOption(name, perColumnKey, saved.perColumn), "saved arrangement can be restored")
 local screen, scale = GetPhysicalScreenSize, UIParent:GetScale()
 for _, resolution in ipairs({{1920, 1080, 0.8}, {2560, 1440, 0.53333333333333}, {3840, 2160, 1}}) do
@@ -127,16 +126,16 @@ end
 GetPhysicalScreenSize = screen
 UIParent:SetScale(scale)
 EC.Layout:RefreshGeometry(false, name)
-if EverHeals then
-    check(EC.Options:SetOption(name, "grid.orientation", "horizontal"), "horizontal raids remain supported")
+do
+    check(EC.Options:SetOption(name, "raid.orientation", "horizontal"), "horizontal raids remain supported")
     roster(20)
     footprint(20)
-    check(EC.Options:SetOption(name, "grid.growth", "up"), "upward growth remains supported")
+    check(EC.Options:SetOption(name, "raid.growth", "up"), "upward growth remains supported")
     roster(40)
     footprint(40)
     check(cells[40].points.BOTTOMRIGHT ~= nil, "the fortieth player follows upward right-side growth")
-    EC.Options:SetOption(name, "grid.orientation", saved.orientation)
-    EC.Options:SetOption(name, "grid.growth", saved.growth)
+    EC.Options:SetOption(name, "raid.orientation", saved.orientation)
+    EC.Options:SetOption(name, "raid.growth", saved.growth)
 end
 
 roster(10)

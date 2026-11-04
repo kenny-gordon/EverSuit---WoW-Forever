@@ -19,10 +19,7 @@ local cases = {}
 if EverFrames then
     cases[#cases + 1] = {frame = EverFrames.frames.player, module = "EverFrames", path = "frames.player"}
 end
-if EverHeals then
-    cases[#cases + 1] = {frame = EverHeals.partyContainer.cells[1], module = "EverHeals", path = "partyGrid"}
-    cases[#cases + 1] = {frame = EverHeals.raidContainer.cells[1], module = "EverHeals", path = "grid"}
-elseif EverFrames then
+if EverFrames then
     cases[#cases + 1] = {frame = EverFrames.groups.Party.frames[1], module = "EverFrames", path = "party"}
     cases[#cases + 1] = {frame = EverFrames.groups.Raid.frames[1], module = "EverFrames", path = "raid"}
 end
@@ -31,13 +28,13 @@ if __savedPortraits then
     check(EverFrames.frames.player.portrait and EverFrames.frames.player.cfg.width == 240,
         "a saved portrait loads without changing its configured width")
     check(EverFrames.frames.player.missing.text == "80 / 80%", "a saved combined readout loads")
-    check(EverHeals.partyContainer.cells[1].portrait and not EverHeals.raidContainer.cells[1].portrait,
+    check(EverFrames.groups.Party.frames[1].portrait and not EverFrames.groups.Raid.frames[1].portrait,
         "saved party and raid portrait preferences remain independent")
 else
     for _, case in ipairs(cases) do
-        local expected = case.module == "EverFrames" and case.path ~= "raid"
+        local expected = case.path == "frames.player"
         check((case.frame.portrait ~= nil) == expected,
-            "EverFrames unit and party portraits default on; raid and EverHeals grids stay off: " .. case.path)
+            "solo portraits default on; compact party and raid portraits stay off: " .. case.path)
     end
     if EverFrames then
         for _, unit in ipairs({"target", "targettarget", "pet", "focus", "focustarget"}) do

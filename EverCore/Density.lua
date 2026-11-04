@@ -11,21 +11,12 @@ local function Values(name)
     local values = {
         EverFrames = {["castbar.fontSize"] = comfortable and 12 or 0,
             ["playerAuras.perRow"] = comfortable and 6 or 7},
-        EverHeals = {},
         EverBars = {buttonSize = comfortable and 36 or 32,
             hotkeyFontSize = comfortable and 12 or 10, countFontSize = comfortable and 12 or 11},
         EverPanel = {fontSize = comfortable and 12 or 11},
         EverMeter = {fontSize = comfortable and 12 or 11, barHeight = comfortable and 22 or 18},
     }
-    for path, spec in pairs({grid = raid, partyGrid = party}) do
-        for key, value in pairs(spec) do values.EverHeals[path .. "." .. key] = value end
-    end
-    for path, spec in pairs({
-        raid = {width = comfortable and 104 or 96, height = comfortable and 42 or 38,
-            fontSize = comfortable and 12 or 10, ["auras.iconSize"] = comfortable and 14 or 12},
-        party = {width = comfortable and 184 or 170, height = comfortable and 44 or 40,
-            fontSize = comfortable and 12 or 11, ["auras.iconSize"] = comfortable and 14 or 12},
-    }) do
+    for path, spec in pairs({raid = raid, party = party}) do
         for key, value in pairs(spec) do values.EverFrames[path .. "." .. key] = value end
     end
     return values
@@ -143,7 +134,7 @@ end
 
 function D:Preview(parent, width)
     local frame = CreateFrame("Frame", nil, parent)
-    EC.Appearance:SetOwner(frame, "EverHeals")
+    EC.Appearance:SetOwner(frame, "EverFrames")
     frame:SetWidth(width)
     local title = EC.UI.Text(frame, "Raid-cell size preview (sample data)", 12)
     title:SetPoint("TOPLEFT")

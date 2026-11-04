@@ -1,4 +1,4 @@
--- EverCore: shared unit-frame updaters, used by EverFrames and EverHeals.
+-- EverCore: shared unit-frame updaters, used by EverFrames.
 -- Each module still owns its own frames (different templates, layouts,
 -- secure attributes). Only the per-frame logic is shared here.
 --
@@ -731,7 +731,7 @@ local function BarGeometry(frame, cfg, owner)
     local defaultPower = owner == "EverFrames" and 4 or 0
     local powerHeight = math.min(cfg.powerHeight or defaultPower, math.max(0, height - 4))
     local portrait = 0
-    if (owner == "EverFrames" or owner == "EverHeals") and cfg.details and cfg.details.showPortrait then
+    if (owner == "EverFrames") and cfg.details and cfg.details.showPortrait then
         portrait = math.min(height - 2, math.max(0, width - 42))
         if portrait < 16 then portrait = 0 end
     end
@@ -883,7 +883,7 @@ function UF.ConfigureText(frame, cfg)
     local width, healthHeight = BarGeometry(frame, cfg)
     local fontSize = cfg.fontSize or 12
     local owner = EC.Appearance:GetOwner(frame)
-    local isUnitFrame = owner == "EverFrames" or owner == "EverHeals"
+    local isUnitFrame = owner == "EverFrames"
     local hasBoth = d.showName and (d.healthFormat ~= "none" or d.showStatus)
     local inlineNameWidth = math.max(0, (width - 8) * 0.5 - 6)
     frame.stackedText = d.stackText or (isUnitFrame and d.autoStackText and hasBoth
@@ -940,7 +940,7 @@ function UF.BuildTextOverlay(frame, health, cfg)
     frame.textOverlay = overlay
 
     local owner = EC.Appearance:GetOwner(frame)
-    if owner == "EverFrames" or owner == "EverHeals" then
+    if owner == "EverFrames" then
         overlay:SetClipsChildren(true)
         frame.textContrast = overlay:CreateTexture(nil, "BACKGROUND")
         frame.contrastColors = {}
@@ -1035,7 +1035,7 @@ function UF.RegisterStatusEvents(frame)
         end
     end
     local owner = EC.Appearance:GetOwner(frame)
-    if owner == "EverFrames" or owner == "EverHeals" then
+    if owner == "EverFrames" then
         if frame.details and frame.details.showCombatFeedback then
             UF.Try("UNIT_COMBAT", frame.RegisterUnitEvent, frame, "UNIT_COMBAT", frame.unit)
         end

@@ -42,7 +42,7 @@ end
 
 function UF.ConfigurePrediction(frame, cfg)
     local owner = EC.Appearance:GetOwner(frame)
-    if owner ~= "EverFrames" and owner ~= "EverHeals" and owner ~= "EverPlates" then return end
+    if owner ~= "EverFrames" and owner ~= "EverPlates" then return end
     frame.predictionTextWidth = frame.missing:GetWidth()
     frame.predictionSettings = EC.MergeDefaults(EC.DeepCopy(cfg.prediction or {}), UF.predictionDefaults)
     if not frame.predictionSettings.enabled then UF.ClearPrediction(frame); return end

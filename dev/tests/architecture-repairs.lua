@@ -9,10 +9,10 @@ local function close(a, b)
 end
 
 do
-    local EH = EverHeals
-    local cell = EH.partyContainer.cells[1]
-    local raidCell = EH.raidContainer.cells[1]
-    local module = EC:GetModule("EverHeals")
+    local EH = EverFrames
+    local cell = EH.groups.Party.frames[1]
+    local raidCell = EH.groups.Raid.frames[1]
+    local module = EC:GetModule("EverFrames")
     local function setHealthColor(path, value)
         for _, option in ipairs(module.options) do
             if option.key == path then
@@ -24,22 +24,22 @@ do
         error("Missing health-color option: " .. path)
     end
 
-    check(cell.cfg == EH.db.partyGrid and raidCell.cfg == EH.db.grid,
+    check(cell.cfg == EH.db.party and raidCell.cfg == EH.db.raid,
         "party and raid cells retain their production config references")
 
-    setHealthColor("partyGrid.healthColor", "dark")
-    check(cell.cfg == EH.db.partyGrid and raidCell.cfg == EH.db.grid,
+    setHealthColor("party.healthColor", "dark")
+    check(cell.cfg == EH.db.party and raidCell.cfg == EH.db.raid,
         "setting party health color preserves both grid config references")
     local r, g, b = cell.health:GetStatusBarColor()
     check(close(r, 0.16) and close(g, 0.16) and close(b, 0.16),
         "healing cells use the configured dark health color")
 
-    setHealthColor("partyGrid.healthColor", "gradient")
+    setHealthColor("party.healthColor", "gradient")
     cell:GetScript("OnEvent")(cell, "UNIT_HEALTH", cell.unit)
     r, g, b = cell.health:GetStatusBarColor()
     check(close(r, 0.42) and close(g, 0.8) and close(b, 0.1),
         "a subsequent health event uses the configured gradient color")
-    setHealthColor("partyGrid.healthColor", "class")
+    setHealthColor("party.healthColor", "class")
     cell:GetScript("OnEvent")(cell, "PLAYER_ENTERING_WORLD")
     r, g, b = cell.health:GetStatusBarColor()
     local classR, classG, classB = EC.ClassColor("MAGE")
@@ -100,17 +100,17 @@ do
                 point, relativePoint, x, y))
 
     local priorCalls = calls
-    local originalPanelApply, originalHealsApply = EverPanel.Apply, EverHeals.ApplySettings
+    local originalPanelApply, originalHealsApply = EverPanel.Apply, EverFrames.ApplySettings
     local originalMeterLayout, originalMeterPlace = EM.Layout, EM.Place
     local panelReflows, healsReflows, meterLayouts, meterPlacements, nativeReflows = 0, 0, 0, 0, 0
     EverPanel.Apply = function() panelReflows = panelReflows + 1 end
-    EverHeals.ApplySettings = function() healsReflows = healsReflows + 1 end
+    EverFrames.ApplySettings = function() healsReflows = healsReflows + 1 end
     EM.Layout = function(self) meterLayouts = meterLayouts + 1; return originalMeterLayout(self) end
     EM.Place = function(self) meterPlacements = meterPlacements + 1; return originalMeterPlace(self) end
     local originalLayoutRefresh = EC.Layout.Refresh
     EC.Layout.Refresh = function(self, ...) nativeReflows = nativeReflows + 1; return originalLayoutRefresh(self, ...) end
     EC.Appearance:Refresh("EverMeter")
-    EverPanel.Apply, EverHeals.ApplySettings = originalPanelApply, originalHealsApply
+    EverPanel.Apply, EverFrames.ApplySettings = originalPanelApply, originalHealsApply
     EM.Layout, EM.Place = originalMeterLayout, originalMeterPlace
     EC.Layout.Refresh = originalLayoutRefresh
     check(calls > priorCalls, "appearance changes remeasure owned geometry")
@@ -213,8 +213,8 @@ do
     setReplacing(replaceFont)
 end
 
-check(EC.Appearance:GetOwner(EverHeals.cells[1]) == "EverHeals",
-    "healing cells are explicitly owned by EverHeals")
+check(EC.Appearance:GetOwner(EverFrames.groups.Party.frames[1]) == "EverFrames",
+    "group frames are explicitly owned by EverFrames")
 check(EC.Appearance:GetOwner(EverPanel.frame) == "EverPanel",
     "panel root is explicitly owned by EverPanel")
 check(EC.Appearance:GetOwner(EverMeter.frame) == "EverMeter",

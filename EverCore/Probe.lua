@@ -94,7 +94,7 @@ local function SampleSecret(add, label, fn, ...)
 end
 
 -- Health is not the only restricted surface; power, casts, auras and threat
--- feed EverFrames, EverHeals and EverPlates too.
+-- feed EverFrames and EverPlates too.
 local function ProbeOtherValues(unit, add)
     local seen = false
     local function sample(label, fn, ...)

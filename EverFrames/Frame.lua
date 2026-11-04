@@ -18,6 +18,7 @@ EF.PREVIEW_CLASSES = PREVIEW_CLASSES
 -- Kept as a local name so external callers (EF.UpdateAll(f)) keep working.
 function EF.UpdateAll(self)
     UF.UpdateAll(self)
+    if self.opts.roster and self.indicators then EF:UpdateGroupIndicators(self) end
 end
 
 ---------------------------------------------------------------------------
@@ -82,13 +83,19 @@ function EF:ConfigureUnitFrame(f, cfg)
     UF.ConfigureBars(f, cfg)
 
     UF.Configure(f, cfg)
+    if f.opts.roster and f.indicators then
+        self:LayoutGroupIndicators(f)
+        f.highlights = EC.MergeDefaults(EC.DeepCopy(cfg.highlights or {}), EF.highlightDefaults)
+    end
     EF:ConfigureVehicle(f)
+    EC.ClickFrames:Register(f)
     if f:IsShown() then EF.UpdateAll(f) end
     return f
 end
 
 -- Deactivated frames keep their objects (WoW frames cannot be destroyed) but stop all work.
 function EF:DeactivateUnitFrame(f)
+    EC.ClickFrames:Unregister(f)
     if (f.unitToken == "player" or f.unitToken == "pet") and type(UnregisterAttributeDriver) == "function" then
         UnregisterAttributeDriver(f, "unit")
     end
@@ -108,12 +115,12 @@ end
 
 function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
     opts = opts or {}
-    local f = CreateFrame("Button", name, parent or UIParent, "SecureUnitButtonTemplate")
+    local f = CreateFrame("Button", name, parent or UIParent, "SecureUnitButtonTemplate,SecureActionButtonTemplate")
     EC.Appearance:SetOwner(f, "EverFrames")
     f.unit = unit
     f.unitToken = unit
     f.opts = opts
-    f.nativeGroup = unit:match("^(party)") or unit:match("^(raid)") or unit:match("^(boss)") or unit
+    f.nativeGroup = opts.group or unit:match("^(party)") or unit:match("^(raid)") or unit:match("^(boss)") or unit
     f.fadeRange = opts.fadeRange
     f:SetAttribute("unit", unit)
     f:SetAttribute("*type1", "target")
@@ -140,6 +147,7 @@ function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
 
     -- Text overlay (name + missing health); the rest is applied by ConfigureUnitFrame.
     f.name, f.missing = UF.BuildTextOverlay(f, health, cfg)
+    if opts.roster then EF:BuildGroupIndicators(f) end
     EF:RegisterFrameEvents(f)
     f:SetScript("OnEvent", UF.OnEvent)
     f:SetScript("OnAttributeChanged", UnitChanged)
@@ -147,12 +155,13 @@ function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
 
     -- Tooltip
     f:SetScript("OnEnter", function(self)
+        EF:SetHover(self, true)
         if self.preview then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         pcall(GameTooltip.SetUnit, GameTooltip, self.unit)
         GameTooltip:Show()
     end)
-    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f:SetScript("OnLeave", function(self) EF:SetHover(self, false); GameTooltip:Hide() end)
 
     -- Dragging (only while unlocked, never in combat).
     -- Members of a group drag their whole container.

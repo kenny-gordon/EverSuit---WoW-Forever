@@ -3,7 +3,7 @@ local registry = LibStub("AceConfigRegistry-3.0")
 local originalDB, databaseFields, optionFields = EverUIDB, {}, {}
 local priorSessions, databaseError, combat = EC.priorSessions, EC.databaseError, __inCombat
 local reloadUI, originalOpen = ReloadUI, O.OpenEditor
-local module = assert(EC:GetModule("EverHeals"), "menu contracts require the full suite")
+local module = assert(EC:GetModule("EverFrames"), "menu contracts require the full suite")
 local originalOptions = module.options
 local originalTree = O:BuildAceOptions()
 local originalSearch = originalTree.args.search.args.query.get()
@@ -50,8 +50,8 @@ local function run()
             info.name .. " exposes appearance inheritance")
     end
 
-    local font = find(tree.args.EverHeals, "Font family")
-    local appearance = EC.Appearance:GetSettings("EverHeals")
+    local font = find(tree.args.EverFrames, "Font family")
+    local appearance = EC.Appearance:GetSettings("EverFrames")
     appearance.overrideSuite = false
     check(font.disabled(), "inherited font is disabled")
     local inheritedFont = font.get()
@@ -96,12 +96,12 @@ local function run()
     }
     for _, opt in ipairs(additions) do module.options[#module.options + 1] = opt end
     tree = validate()
-    local toggle = assert(find(tree.args.EverHeals, "Contract toggle"))
-    local range = assert(find(tree.args.EverHeals, "Contract range"))
-    local select = assert(find(tree.args.EverHeals, "Contract choices"))
-    local action = assert(find(tree.args.EverHeals, "Contract action"))
-    local editor = assert(find(tree.args.EverHeals, "Contract editor"))
-    local hiddenChild = assert(find(tree.args.EverHeals, "Contract hidden child"))
+    local toggle = assert(find(tree.args.EverFrames, "Contract toggle"))
+    local range = assert(find(tree.args.EverFrames, "Contract range"))
+    local select = assert(find(tree.args.EverFrames, "Contract choices"))
+    local action = assert(find(tree.args.EverFrames, "Contract action"))
+    local editor = assert(find(tree.args.EverFrames, "Contract editor"))
+    local hiddenChild = assert(find(tree.args.EverFrames, "Contract hidden child"))
     check(range.step == 1, "ranges without an explicit step retain the widget default")
     check(range.desc():find("Contract reload note", 1, true), "reload-only controls explain their application timing")
     check(select.values().missing == "missing (unavailable)", "unavailable saved choices remain visible")
@@ -134,7 +134,7 @@ local function run()
     local opened
     O.OpenEditor = function(_, name, option) opened = name .. ":" .. option.label end
     editor.func()
-    check(opened == "EverHeals:Contract editor", "custom editors link to their exact themed module section")
+    check(opened == "EverFrames:Contract editor", "custom editors link to their exact themed module section")
     O.OpenEditor = originalOpen
 
     local function search(query)
@@ -142,7 +142,7 @@ local function run()
         tree = validate()
         return tree.args.search.args
     end
-    check(search("everheals appearance font").result1, "multiword category and module search finds settings")
+    check(search("everframes appearance font").result1, "multiword category and module search finds settings")
     check(search("contract.toggle").result1, "search includes setting paths")
     check(search("dynamic description contract needle").result1, "search includes dynamic descriptions")
     check(search("contract action needle").result1, "search includes actions and descriptions")

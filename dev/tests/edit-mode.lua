@@ -36,7 +36,7 @@ near(y(MinimapCluster), -15, "entering Edit Mode removes rendered panel offsets"
 if EverPanel then check(not EverPanel.frame:IsShown(), "panel is hidden while native layout is edited") end
 check(not EC:SetMoveMode(true), "suite movers cannot compete with native Edit Mode")
 if EverFrames then SlashCmdList.EVERFRAMES("unlock"); check(not EverFrames.unlocked, "direct frame command respects Edit Mode") end
-if EverHeals then SlashCmdList.EVERHEALS("unlock party"); check(not EverHeals.unlocked, "direct healing command respects Edit Mode") end
+if EverFrames then SlashCmdList.EVERFRAMES("unlock party"); check(not EverFrames.unlocked, "direct group command respects Edit Mode") end
 if EverBags then SlashCmdList.EVERBAGS("unlock"); check(not EverBags.unlocked, "bag mover respects Edit Mode") end
 check(C_EditMode.writes == 0, "entering Edit Mode never saves a native preset")
 MinimapCluster:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -10, -42)

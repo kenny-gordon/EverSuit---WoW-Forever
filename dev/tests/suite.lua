@@ -18,13 +18,14 @@ end
 check(#__errors == 0, table.concat(__errors, "\n"))
 if __inCombat then
     check(__secureTemplates == 0, "secure frames defer construction during combat login")
-    check(not EverHeals or not EverHeals.ready, "healing grid waits for combat end")
+    check(not EverFrames or not EverFrames.ready, "unit frames wait for combat end")
     __inCombat = false
     __fire("PLAYER_REGEN_ENABLED")
     __fire("PLAYER_ENTERING_WORLD")
 end
 check(EverUIDB.schema == EC.Database.schema, "database stamped with the current schema")
-local expected = __override and "TestProvider" or (EverHeals and "EverHeals" or (EverFrames and "EverFrames"))
+local expected = __override and "TestProvider" or (EverFrames and "EverFrames")
+check(EverHeals == nil, "retired EverHeals runtime global is never recreated")
 for _, capability in ipairs({"partyFrames", "raidFrames"}) do
     local owner = EC:GetProvider(capability)
     check((owner and owner.name) == expected, capability .. " weighted owner")
@@ -45,37 +46,32 @@ for _, info in ipairs(EC:GetModules()) do
 end
 EC.Options:Refresh()
 check(saved == snapshot(EverUIDB), "options refresh does not rewrite saved settings")
-if EverHeals then
-    check(EC:GetModule("heal") == EC:GetModule("EverHeals"), "heal shorthand resolves")
-    SlashCmdList.EVERCORE("heal options")
-    check(EC.Options.current == "EverHeals", "heal shorthand opens page")
-    SlashCmdList.EVERCORE("heals options")
-    check(EC.Options.current == "EverHeals", "plural heals command opens page")
-    check((EverHeals.partyContainer ~= nil) == (expected == "EverHeals"), "heals builds only owned party")
-    check((EverHeals.raidContainer ~= nil) == (expected == "EverHeals"), "heals builds only owned raid")
-    if expected == "EverHeals" then
-        local cell = EverHeals.cells[1]
-        local ok = EverHeals.ClickCast:Bind("shift-left", "spell", "Flash Heal")
-        check(ok, "click binding still works")
+if EverClick then
+    check(EC:GetModule("click") == EC:GetModule("EverClick"), "click shorthand resolves")
+    SlashCmdList.EVERCORE("click options")
+    check(EC.Options.current == "EverClick", "click shorthand opens page")
+    local cell = EverClick.cells[1]
+    if cell then
+        check(EverClick.ClickCast:Bind("shift-left", "spell", "Flash Heal"), "click binding works")
         local attributes = snapshot(cell.attributes)
         __inCombat = true
-        EverHeals.ClickCast:Bind("shift-left", "spell", "Heal")
-        check(cell.EHpending and attributes == snapshot(cell.attributes), "combat click changes stay queued")
+        EverClick.ClickCast:Bind("shift-left", "spell", "Heal")
+        check(cell.EverClickPending and attributes == snapshot(cell.attributes), "combat click changes stay queued")
         __inCombat = false
         __fire("PLAYER_REGEN_ENABLED")
-        check(not cell.EHpending, "queued clicks apply after combat")
-        local height = EC.Px(EverHeals.db.partyGrid.height + EC.UnitFrame.ExtraHeight(EverHeals.db.partyGrid))
-        local _, _, _, _, y = EverHeals.cells[2]:GetPoint()
-        local step = height + EC.Px(EverHeals.db.partyGrid.spacing)
-        near(y, EverHeals.db.partyGrid.growth == "up" and step or -step, "healing row spacing reserves all information surfaces")
+        check(not cell.EverClickPending, "queued clicks apply after combat")
     end
-    SlashCmdList.EVERHEALS("reset")
-    check(samePosition(EverHeals.db.grid, EverHeals.db.partyGrid), "heals reset restores matching anchors")
 end
 if EverFrames then
     check((EverFrames.groups.Party ~= nil) == (expected == "EverFrames"), "frames only builds owned party")
     check((EverFrames.groups.Raid ~= nil) == (expected == "EverFrames"), "frames only builds owned raid")
     check(EverFrames.frames.player.attributes["*type1"] == "target", "unit frame click action preserved")
+    if expected == "EverFrames" then
+        local cfg, cells = EverFrames.db.party, EverFrames.groups.Party.frames
+        local _, _, _, _, y = cells[2]:GetPoint()
+        local step = EC.Px(cfg.height + EC.UnitFrame.ExtraHeight(cfg) + cfg.spacing)
+        near(y, cfg.growth == "up" and step or -step, "group spacing reserves all information surfaces")
+    end
     SlashCmdList.EVERFRAMES("reset")
     check(samePosition(EverFrames.db.raid, EverFrames.db.party), "frames reset restores matching anchors")
 end
@@ -87,16 +83,12 @@ if EverTips then
     check(EC.Options.current == "EverTips", "plural tips command opens page")
 end
 EC:SetMoveMode(true)
-if EverHeals and expected == "EverHeals" then
-    check(EverHeals.partyContainer:IsShown() and not EverHeals.raidContainer:IsShown(), "shared default anchors do not overlap in move mode")
-    SlashCmdList.EVERHEALS("unlock raid")
-    check(EverHeals.raidContainer:IsShown() and not EverHeals.partyContainer:IsShown(), "raid preview can be selected independently")
-    SlashCmdList.EVERHEALS("unlock invalid")
-    check(EverHeals.raidContainer:IsShown(), "invalid preview command leaves state unchanged")
-elseif EverFrames and expected == "EverFrames" then
+if EverFrames and expected == "EverFrames" then
     check(EverFrames.groups.Party.container:IsShown() and not EverFrames.groups.Raid.container:IsShown(), "fallback group previews do not overlap")
     SlashCmdList.EVERFRAMES("unlock raid")
     check(EverFrames.groups.Raid.container:IsShown() and not EverFrames.groups.Party.container:IsShown(), "fallback raid preview can be selected")
+    SlashCmdList.EVERFRAMES("unlock invalid")
+    check(EverFrames.groups.Raid.container:IsShown(), "invalid preview command leaves state unchanged")
 end
 EC:SetMoveMode(false)
 __inCombat = true

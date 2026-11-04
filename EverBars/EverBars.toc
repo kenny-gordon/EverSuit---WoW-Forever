@@ -2,7 +2,7 @@
 ## Title: EverBars
 ## Notes: Compact action bars for EverUI: square icons, XP and reputation bars, mouseover fading, short hotkeys and range/power tint.
 ## Author: Ken Gordon
-## Version: 0.1.2
+## Version: 0.2.0
 ## Dependencies: EverCore
 ## OptionalDeps: Masque
 ## IconTexture: Interface\Icons\Ability_DualWield

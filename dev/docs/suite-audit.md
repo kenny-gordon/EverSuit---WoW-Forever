@@ -1,5 +1,40 @@
 # EverUI suite audit
 
+## 0.2.0 architecture and release candidate
+
+EverFrames now owns all solo/party/raid/boss frames, group geometry and healing
+highlights. EverClick replaces EverHeals as an independently installable binding
+layer. The two communicate through `EverCore.ClickFrames`, never through another
+module's global or geometry. EverClick has no frame-provider capability or move
+mode. New secure unit registrations and unregisters have explicit callbacks.
+
+Schema 13 preserves legacy profiles, migrates formerly active group settings to
+EverFrames and bindings to EverClick, and backs up shadowed frame settings.
+Disabled legacy group modules do not overwrite existing frame layouts. Existing
+destination click bindings win conflicts. Consolidating frames also consolidates
+their appearance policy; existing EverFrames appearance takes precedence.
+
+The previously pending spell picker, item/macro drag-and-drop editor and native
+bag-bar positioning work are retained. Updated suite and standalone packages
+replace the obsolete EverHeals folder with EverClick.
+
+This is a release candidate, not a live-client production certification. The
+[release checklist](release.md) requires actual-client taint, secure-click,
+vehicle, native recycling, 10/20/40 roster and persisted-profile sign-off before
+publication. The earlier audit below remains historical evidence for 0.1.2.
+
+Package validation passed for the suite and ten independently installable module
+archives at 0.2.0. Rebuilding all eleven archives produced identical SHA-256
+hashes. The suite, EverClick and EverFrames archives were decompressed and
+inspected: no retired EverHeals files ship, and neither standalone module
+includes or requires the other.
+
+Full automated validation after consolidation passed: **143 scenarios and
+423,613 checks**, with **111 Lua files parsed as Lua 5.1** and ten module
+boundaries validated. Coverage includes independent installs, both load orders,
+late native registration, exact attribute restoration, combat queues, group
+highlight refresh, spell selection and schema 13 migration across profiles.
+
 ## Current parity and polish review (5 November 2026)
 
 This review covers all eleven addon folders and the shared settings, saved-data,

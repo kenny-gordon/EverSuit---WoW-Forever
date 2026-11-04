@@ -1,14 +1,14 @@
 local EC, UF, EF = EverCore, EverCore.UnitFrame, EverFrames
 local function check(value, message) __checks = __checks + 1; assert(value, message) end
 local function near(a, b) return math.abs(a - b) < 0.00001 end
-local module = EF or EverHeals
-local frame = EF and EF.frames.player or EverHeals.partyContainer.cells[1]
+local module = EF
+local frame = EF.frames.player
 local original = EC.DeepCopy(frame.cfg)
 local cfg = EC.DeepCopy(original)
 cfg.details.showPortrait, cfg.details.showCombatFeedback, cfg.details.showPvP = true, true, true
 cfg.prediction = EC.DeepCopy(UF.predictionDefaults)
 local function configure()
-    if EF then EF:ConfigureUnitFrame(frame, cfg) else EverHeals:ConfigureCell(frame, cfg) end
+    EF:ConfigureUnitFrame(frame, cfg)
 end
 configure()
 local layer = frame.prediction
@@ -176,5 +176,5 @@ end
 
 UnitGetIncomingHeals, UnitGetTotalAbsorbs, UnitGetTotalHealAbsorbs = incomingAPI, absorbAPI, healAbsorbAPI
 __units[unit] = savedUnit
-if EF then EF:ConfigureUnitFrame(frame, original) else EverHeals:ConfigureCell(frame, original) end
+EF:ConfigureUnitFrame(frame, original)
 check(#__errors == 0, table.concat(__errors, "\n"))

@@ -23,7 +23,7 @@ end
 local media = M:GetSettings()
 local previousMedia = EC.DeepCopy(media)
 local previousAppearance = EC.DeepCopy(A:GetSettings("EverFrames"))
-local frame, group = EverFrames.frames.player, EverHeals.partyContainer.cells[1]
+local frame, group = EverFrames.frames.player, EverFrames.groups.Party.frames[1]
 local originalPreview, originalClass, originalColor = frame.preview, frame.previewClass, frame.cfg.healthColor
 local originalDead, originalHealth = __units.player.dead, __units.player.health
 local previousTestClass = RAID_CLASS_COLORS.EVER_CONTRAST_TEST
@@ -82,8 +82,8 @@ __inCombat = false
 
 A:SetOverride("EverFrames", true)
 check(A:Set("EverFrames", "fontContrast", "off"), "unit frames can override suite contrast")
-check(frame.textContrast.color[4] == 0 and group.textContrast.color[4] > 0,
-    "module override leaves group-frame contrast enabled")
+check(frame.textContrast.color[4] == 0 and group.textContrast.color[4] == 0,
+    "EverFrames appearance override applies consistently to solo and group frames")
 check(not A:Set("EverFrames", "fontContrast", "invalid"), "unknown contrast modes are rejected")
 local moduleOption
 for _, option in ipairs(A:GetOptions("EverFrames")) do
@@ -131,8 +131,8 @@ local black = frame.name:GetTextColor()
 check(black == 0, "bright bars use black text")
 A:SetOverride("EverFrames", true)
 check(A:Set("EverFrames", "fontContrast", "off"), "flat contrast can be disabled per module")
-check(frame.name:GetTextColor() == 1 and group.name:GetTextColor() == 0,
-    "module overrides repaint only their own existing strings")
+check(frame.name:GetTextColor() == 1 and group.name:GetTextColor() == 1,
+    "module overrides repaint both solo and group strings owned by EverFrames")
 A:SetOverride("EverFrames", false)
 __units.player.health = __secret
 UF.UpdateHealth(frame)
@@ -179,7 +179,7 @@ EM:UpdateRow(row, entry, {threat = true}, {}, 100)
 local warning = {row.right:GetTextColor()}
 check(warning[1] == 1 and warning[2] == 0.2 and warning[3] == 0.2,
     "adaptive meter text preserves threat warning colors")
-for _, owner in ipairs({"EverFrames", "EverHeals", "EverPlates", "EverMeter"}) do
+for _, owner in ipairs({"EverFrames", "EverPlates", "EverMeter"}) do
     local found
     for _, option in ipairs(A:GetOptions(owner)) do
         if option.key == "appearance.fontContrast" then found = true end

@@ -79,7 +79,12 @@ local function surface(frame, role)
 end
 surface(secure, "surface")
 if EverFrames then for _, f in pairs(EverFrames.pool) do surface(f, "surface") end end
-if EverHeals then for _, f in ipairs(EverHeals.cells) do surface(f, "surface") end end
+if EverFrames then
+    for _, name in ipairs({"Party", "Raid"}) do
+        local group = EverFrames.groups[name]
+        if group then for _, f in ipairs(group.frames) do surface(f, "surface") end end
+    end
+end
 if EverPlates then for _, f in ipairs(EverPlates.frames) do surface(f, "surface") end end
 if EverPanel then surface(EverPanel.frame, "window") end
 if EverTips then surface(GameTooltip, "window") end

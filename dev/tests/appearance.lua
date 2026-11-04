@@ -57,14 +57,14 @@ check(player.health:GetStatusBarTexture():GetTexture() == EC.Media.texture["Fine
     "existing frame uses scoped texture")
 check(EC.Media:GetSettings().font == baselineMedia.font and EC.Skin:GetSettings().palette == baselineSkin.palette,
     "module choices never mutate suite values")
-check(EC:GetModuleVisual("EverHeals", "font") == baselineMedia.font,
+check(EC:GetModuleVisual("EverClick", "font") == baselineMedia.font,
     "module changes do not affect another addon")
 
 EC.Skin:GetSettings().palette = "slate"
 EC.Media:GetSettings().font = "Blizzard Skurri"
 A:Refresh()
 check(EC:GetModuleVisual("EverFrames", "palette") == "midnight", "suite change preserves override")
-check(EC:GetModuleVisual("EverHeals", "palette") == "slate", "suite change updates inheritors")
+check(EC:GetModuleVisual("EverClick", "palette") == "slate", "suite change updates inheritors")
 A:SetOverride("EverFrames", false)
 check(player.name:GetFont() == EC.Media.font["Blizzard Skurri"], "disabling override restores suite font")
 A:SetOverride("EverFrames", true)
@@ -83,7 +83,7 @@ LibStub("LibSharedMedia-3.0"):Register("font", "__LateModuleFont", "Fonts\\ARIAL
 check(player.name:GetFont() == "Fonts\\ARIALN.TTF", "late media provider refreshes a module override")
 A:Set("EverFrames", "font", "Blizzard Arial Narrow")
 
-O:Open("EverHeals")
+O:Open("EverClick")
 local inheritedFont, inheritedOpacity
 for _, widget in ipairs(O.currentPage.widgets) do
     if widget.opt.key == "appearance.font" then inheritedFont = widget end
@@ -91,17 +91,17 @@ for _, widget in ipairs(O.currentPage.widgets) do
 end
 check(inheritedFont and not inheritedFont.button:IsEnabled(), "inherited font editor is visibly disabled")
 check(inheritedOpacity and not inheritedOpacity.slider:IsEnabled(), "inherited opacity slider is disabled")
-local opacity = EC:GetModuleVisual("EverHeals", "surfaceOpacity")
+local opacity = EC:GetModuleVisual("EverClick", "surfaceOpacity")
 inheritedOpacity.slider:GetScript("OnValueChanged")(inheritedOpacity.slider, 0.4)
-check(EC:GetModuleVisual("EverHeals", "surfaceOpacity") == opacity, "disabled slider cannot write settings")
-O:SetOption("EverHeals", "appearance.overrideSuite", "custom")
+check(EC:GetModuleVisual("EverClick", "surfaceOpacity") == opacity, "disabled slider cannot write settings")
+O:SetOption("EverClick", "appearance.overrideSuite", "custom")
 check(inheritedFont.button:IsEnabled() and inheritedOpacity.slider:IsEnabled(),
     "override enables local visual controls")
 local customEditor
-for _, option in ipairs(EC:GetModule("EverHeals").options) do
+for _, option in ipairs(EC:GetModule("EverClick").options) do
     if option.type == "custom" then customEditor = option; break end
 end
-check(customEditor and O:OpenEditor("EverHeals", customEditor), "specialized editor opens its actual settings section")
+check(customEditor and O:OpenEditor("EverClick", customEditor), "specialized editor opens its actual settings section")
 for _, widget in ipairs(O.currentPage.widgets) do
     if widget.opt == customEditor then
         local _, _, _, _, y = widget:GetPoint()
@@ -111,7 +111,7 @@ for _, widget in ipairs(O.currentPage.widgets) do
 end
 
 local expectedRoots = {
-    EverFrames = player, EverHeals = EverHeals.partyContainer.cells[1],
+    EverFrames = player,
     EverBags = EverBags.window, EverPanel = EverPanel.frame, EverMeter = EverMeter.frame,
     EverTips = GameTooltip, EverMaps = EverMaps.toggle,
 }

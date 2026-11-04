@@ -72,7 +72,7 @@ replaceable later without code changes.
 |---|---|
 | EverCore | `INV_Misc_Gear_01` (gear) |
 | EverFrames | `INV_Misc_Head_Human_01` |
-| EverHeals | `Spell_Holy_FlashHeal` |
+| EverClick | `Spell_Holy_FlashHeal` |
 | EverPlates | `Ability_Hunter_SniperShot` |
 | EverTips | `INV_Misc_Note_01` |
 | EverBags | `INV_Misc_Bag_08` |
@@ -94,7 +94,7 @@ EverCore (engine)
 ├─ UnitFrame / CastBar / Auras   shared factories for frames and heal cells
 ├─ Options    EverUI window, search, ProfileTools
 └─ AceOptions integration adapter (same option tables)
-Modules: EverFrames, EverHeals, EverPlates, EverTips, EverBags,
+Modules: EverFrames, EverClick, EverPlates, EverTips, EverBags,
          EverPanel, EverBars, EverMeter, EverMaps, EverChat
 ```
 
@@ -108,7 +108,7 @@ Modules: EverFrames, EverHeals, EverPlates, EverTips, EverBags,
   without overwriting the saved choice and refresh when the provider registers.
 - **Profiles:** character or shared profiles; create, copy and reset are
   confirmed and take effect after reload; the window and adapter lock until then.
-- **Ownership:** EverHeals owns party/raid before EverFrames; Masque owns
+- **Ownership:** EverFrames owns all unit/group frames; EverClick attaches bindings independently; Masque owns
   button art when installed; competing addons pause the matching module.
 
 ### Architecture rules

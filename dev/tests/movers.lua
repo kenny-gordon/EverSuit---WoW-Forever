@@ -23,8 +23,7 @@ check(not EC.LibEditMode and not L.editFrames, "main movers do not depend on the
 do
     local boss = EverFrames.db.boss
     check(boss.point == "LEFT" and boss.relPoint == "LEFT", "boss frames default to the left edge midpoint")
-    for name, cfg in pairs({ party = EverFrames.db.party, raid = EverFrames.db.raid,
-            healParty = EverHeals.db.partyGrid, healRaid = EverHeals.db.grid }) do
+    for name, cfg in pairs({ party = EverFrames.db.party, raid = EverFrames.db.raid }) do
         check(cfg.point == "RIGHT" and cfg.relPoint == "RIGHT", name .. " defaults to the right edge midpoint")
         check(cfg.y == boss.y, name .. " shares the boss frames' horizontal centre line")
     end
@@ -104,11 +103,11 @@ check(castState.moving, "standalone cast bar uses the shared drag lifecycle")
 EC:SetMoveMode(false, true)
 check(not castState.moving and not L.moving[cast], "suite lock cancels standalone cast-bar movement")
 
-EC:RunModuleCommand("EverHeals", "unlock party")
-local party = EverHeals.partyContainer
+EC:RunModuleCommand("EverFrames", "unlock party")
+local party = EverFrames.groups.Party.container
 function party:IsProtected() return true end
 local partyState = track(party)
-local cell = party.cells[1]
+local cell = EverFrames.groups.Party.frames[1]
 cell:GetScript("OnDragStart")(cell)
 check(partyState.moving, "healing cell starts its container drag")
 __inCombat = true
@@ -119,7 +118,7 @@ __inCombat = false
 __fire("PLAYER_REGEN_ENABLED")
 __advance()
 check(partyState.stops == 1, "healing container movement stops safely after combat")
-EC:RunModuleCommand("EverHeals", "lock")
+EC:RunModuleCommand("EverFrames", "lock")
 
 EC:RunModuleCommand("EverMeter", "unlock")
 local meter, header, meterCfg = EverMeter.frame, EverMeter.header, EverMeter.db
@@ -147,10 +146,10 @@ O:SetOption("EverFrames", "boss.display", "native")
 check(not L.owned[boss], "native display releases a unit-frame group container")
 O:SetOption("EverFrames", "boss.display", "ever")
 check(EverFrames.groups.Boss.container == boss and L.owned[boss], "unit-frame group reacquires its pooled container")
-O:SetOption("EverHeals", "partyGrid.display", "native")
+O:SetOption("EverFrames", "party.display", "native")
 check(not L.owned[party], "native display releases the pooled healing container")
-O:SetOption("EverHeals", "partyGrid.display", "ever")
-check(EverHeals.partyContainer == party and L.owned[party], "healing container reacquires ownership")
+O:SetOption("EverFrames", "party.display", "ever")
+check(EverFrames.groups.Party.container == party and L.owned[party], "healing container reacquires ownership")
 O:SetOption("EverFrames", "castbar.enabled", false)
 check(not L.owned[cast], "disabled cast bar releases its layout entry")
 O:SetOption("EverFrames", "castbar.enabled", true)

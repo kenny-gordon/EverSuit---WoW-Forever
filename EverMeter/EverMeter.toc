@@ -2,7 +2,7 @@
 ## Title: EverMeter
 ## Notes: Flat meter for EverUI: damage, healing and threat, built on the client damage meter.
 ## Author: Ken Gordon
-## Version: 0.1.2
+## Version: 0.2.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\Ability_Rogue_Eviscerate
 

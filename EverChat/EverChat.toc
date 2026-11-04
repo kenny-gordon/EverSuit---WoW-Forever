@@ -2,7 +2,7 @@
 ## Title: EverChat
 ## Notes: Flat docked chat for EverUI: timestamps, class colors, keywords, history, short channels, links and copy.
 ## Author: Ken Gordon
-## Version: 0.1.2
+## Version: 0.2.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Letter_15
 

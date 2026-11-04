@@ -5,7 +5,7 @@ local function position(cfg, point, x, y, message)
 end
 local function near(a, b, message) check(math.abs(a - b) < 0.001, message) end
 
-check(EC.Database.schema == 12 and EverUIDB.schema == 12, "readable layout uses schema 12")
+check(EC.Database.schema == 13 and EverUIDB.schema == 13, "split frame and click layout uses schema 13")
 if EverMeter and EverChat then
     local chat = EverChat.defaults
     check(EverMeter.db.width == chat.layout.width + 2 * chat.padding + 10 and EverMeter.db.x == chat.layout.x - chat.padding,
@@ -26,7 +26,7 @@ check(L.owned[EverFrames.playerAuras.holders.buffs] == EverFrames.playerAuras.do
     "the buff box actually docks rather than retaining an old custom anchor")
 position(EverFrames.db.boss, "LEFT", 32, 0, "boss frames default to the left edge")
 position(EverFrames.db.raid, "RIGHT", -30, 0, "unit-frame raid layout defaults to the right")
-position(EverHeals.db.grid, "RIGHT", -30, 0, "healing raid layout defaults to the same right edge")
+position(EverFrames.db.party, "RIGHT", -30, 0, "party layout defaults to the same right edge")
 position(EverFrames.db.frames.player, "BOTTOM", -260, 449, "player sits left of the central action-bar block")
 position(EverFrames.db.frames.target, "BOTTOM", 260, 449, "target mirrors the player")
 position(EverFrames.db.frames.pet, "BOTTOM", -260, 394, "pet keeps its spacing below the player")
@@ -62,7 +62,7 @@ near(y, 40 + L.bottom, "bag window clears the bottom information panel")
 if __layoutMigrated then
     check(EverPanel.db.fontSize == 13 and EverBags.db.perRow == 8 and EverFrames.db.frames.player.width == 333,
         "migration preserves font sizes, bag density and unit-frame sizes")
-    check(EverHeals.db.grid.fontSize == 12 and EverChat.db.padding == 6 and EverMeter.db.mode == "healing"
+    check(EverFrames.db.raid.fontSize == 12 and EverChat.db.padding == 6 and EverMeter.db.mode == "healing"
         and EverBars.db.buttonSize == 34, "migration preserves unrelated appearance and behavior settings")
     local inactive = EverUIDB.profiles.Inactive
     check(inactive.EverFrames.frames.player.point == nil and inactive.EverFrames.boss.x == nil

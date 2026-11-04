@@ -28,10 +28,7 @@ if __playerInitiallyNative then
 end
 
 local groups = {}
-if EverHeals then
-    groups[#groups + 1] = { frame = EverHeals.partyContainer.cells[1], module = "EverHeals", key = "partyGrid" }
-    groups[#groups + 1] = { frame = EverHeals.raidContainer.cells[1], module = "EverHeals", key = "grid" }
-elseif EverFrames then
+if EverFrames then
     groups[#groups + 1] = { frame = EverFrames.groups.Party.frames[1], module = "EverFrames", key = "party" }
     groups[#groups + 1] = { frame = EverFrames.groups.Raid.frames[1], module = "EverFrames", key = "raid" }
 end
@@ -40,7 +37,7 @@ if __savedRoleOption then
     check(not groups[1].frame.details.showRoleIcon and not groups[1].frame.roleIconActive,
         "an existing saved role-icon opt-out is preserved")
     check(groups[2].frame.details.showRoleIcon, "an older profile receives the missing role-icon default")
-    check(O:SetOption("EverHeals", "partyGrid.details.showRoleIcon", true),
+    check(O:SetOption("EverFrames", "party.details.showRoleIcon", true),
         "the saved opt-out can be enabled again")
 end
 

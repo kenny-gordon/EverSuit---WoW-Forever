@@ -24,6 +24,22 @@ Archives are deterministic, so rebuilding the same tree produces byte-identical 
 
 ## Checklist
 
+### 0.2.0 frame/click split
+
+- Replace addon folders as a set; remove the obsolete `EverHeals` directory.
+  The new `EverClick` package depends only on EverCore, not EverFrames.
+- Back up SavedVariables. Schema 13 migrates active legacy group geometry into
+  EverFrames and bindings into EverClick across active/inactive profiles.
+  The legacy table and shadowed destination group settings are retained.
+- Test upgrades from an enabled and disabled EverHeals, EverFrames disabled
+  with EverHeals enabled, and already-customized EverClick bindings.
+- Verify EverFrames without EverClick, EverClick without EverFrames, both load
+  orders, native compact frame recycling and late-loaded frame registration.
+- In the actual Forever client, test combat roster/vehicle changes, every mouse
+  button/modifier combination, unregister/restoration and Clique conflict
+  behavior with taint logging enabled. Mock tests do not certify these.
+- Do not publish or tag until those client checks are signed off.
+
 1. Start from a clean tree (`git status` shows nothing) on the commit you are releasing.
 2. Bump `## Version` in every `.toc`, `SUITE_VERSION` in `dev/tests/run.js`, the
    mock metadata fallback in `dev/tests/mock.lua`, and the current version in

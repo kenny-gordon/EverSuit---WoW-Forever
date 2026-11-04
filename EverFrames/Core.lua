@@ -7,6 +7,7 @@ local EC = _G.EverCore
 
 local defaults = {
     hideBlizzard = true,
+    allowGroupConflicts = false,
     frames = {
         player       = { point = "BOTTOM", relPoint = "BOTTOM", x = -260, y = 449, width = 280, height = 36, powerHeight = 4 },
         target       = { point = "BOTTOM", relPoint = "BOTTOM", x = 260,  y = 449, width = 280, height = 36, powerHeight = 4 },
@@ -15,8 +16,10 @@ local defaults = {
         focus        = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 349, width = 220, height = 30, powerHeight = 4 },
         focustarget  = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 296, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
     },
-    party = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,  width = 184, height = 44, powerHeight = 3, spacing = 2, fontSize = 12 },
-    raid  = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,  width = 104, height = 42, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 12 },
+    party = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0, width = 136, height = 40,
+        powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 12, orientation = "vertical", growth = "down", showSolo = false },
+    raid  = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0, width = 104, height = 40,
+        powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 12, orientation = "vertical", growth = "down" },
     -- Bosses sit on the left edge, level with the right-side party/raid frames.
     boss  = { point = "LEFT",  relPoint = "LEFT",  x = 32, y = 0,   width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
     -- ElvUI-style standalone player cast bar above the action bar block.
@@ -38,6 +41,7 @@ local defaults = {
 
 local singles = { "player", "pet", "target", "targettarget", "focus", "focustarget" }
 local groupOrder = { "Party", "Raid", "Boss" }
+EF.defaults = defaults
 local function InformationDefaults(cfg, casts)
     cfg.auras = EC.DeepCopy(EC.Auras.defaults)
     cfg.details = EC.DeepCopy(EC.UnitFrame.defaults)
@@ -67,12 +71,14 @@ for _, key in ipairs(groupOrder) do
     details.showRaidTarget, details.showReadyCheck, details.showSummon, details.showPhase = true, true, true, true
     details.showLeader = key ~= "Boss"
     -- Compact raid cells stay portrait-free so names keep their room.
-    defaults[key:lower()].details.showPortrait = key ~= "Raid"
+    defaults[key:lower()].details.showPortrait = key == "Boss"
     if key ~= "Boss" then
         defaults[key:lower()].auras.iconSize = 14
         details.showPrivateAuras = true
         defaults[key:lower()].details.showRoleIcon = true
         defaults[key:lower()].details.autoStackText = true
+        defaults[key:lower()].auras.playerBuffs = true
+        defaults[key:lower()].highlights = EC.DeepCopy(EF.highlightDefaults)
     end
 end
 
@@ -93,7 +99,15 @@ local function MakeUnits(prefix, count)
 end
 
 local function Owns(capability)
-    return EC:OwnsCapability("EverFrames", capability)
+    if not EC:OwnsCapability("EverFrames", capability) then return false end
+    if EF.db and not EF.db.allowGroupConflicts then
+        local conflict = EC:GetConflict({name = "EverFrames", conflicts = {"Grid2", "VuhDo", "Cell", "HealBot"}})
+        if conflict then
+            EC.UnitFrame.Warn("group-provider:" .. conflict, conflict .. " owns group frames; EverFrames group grids are paused.")
+            return false
+        end
+    end
+    return true
 end
 
 ---------------------------------------------------------------------------
@@ -102,10 +116,10 @@ end
 EF.pool, EF.groupPool, EF.nativeHidden = {}, {}, {}
 
 local GROUPS = {
-    Party = { db = "party", units = MakeUnits("party", 4), capability = "partyFrames",
-              driver = "[group:raid] hide; [group:party] show; hide", opts = { fadeRange = true, roster = true } },
+    Party = { db = "party", units = {"player", "party1", "party2", "party3", "party4"}, capability = "partyFrames",
+              driver = "[group:raid] hide; [group:party] show; hide", opts = { fadeRange = true, roster = true, group = "party" } },
     Raid  = { db = "raid", units = MakeUnits("raid", 40), capability = "raidFrames",
-              driver = "[group:raid] show; hide", opts = { fadeRange = true, roster = true } },
+              driver = "[group:raid] show; hide", opts = { fadeRange = true, roster = true, group = "raid" } },
     Boss  = { db = "boss", units = MakeUnits("boss", 5), opts = { boss = true } },
 }
 
@@ -178,6 +192,7 @@ local function BuildGroup(key, spec, cfg)
     for i, unit in ipairs(spec.units) do
         local f = EF:CreateUnitFrame(unit, "EverFrames" .. key .. i, cfg, c, spec.opts)
         f.container = c
+        f.index = i
         f.previewClass = EF.PREVIEW_CLASSES[((i - 1) % #EF.PREVIEW_CLASSES) + 1]
         f.previewPct = 35 + ((i * 17) % 66)
         if key ~= "Boss" then f.previewName, f.previewRole = EC.UnitFrame.PreviewMember(i) end
@@ -190,21 +205,26 @@ end
 local function LayoutGroup(g, cfg, configure)
     local Px = EC.Px
     local count = g.key == "Raid" and EC.UnitFrame.RaidLayoutCount(EF.unlocked, EF.raidPreviewSize) or #g.frames
-    local perColumn = (g.key == "Raid") and math.min(#g.frames, cfg.perColumn or 5) or count
-    local cols = math.ceil(count / perColumn)
+    local perColumn = g.key ~= "Boss" and math.min(#g.frames, cfg.perColumn or 5) or count
+    local horizontal = cfg.orientation == "horizontal"
+    local lines = math.ceil(count / perColumn)
+    local cols = horizontal and math.min(count, perColumn) or lines
     local w, h, sp = Px(cfg.width), Px(cfg.height + EC.UnitFrame.ExtraHeight(cfg)), Px(cfg.spacing or 2)
-    local rows = math.min(count, perColumn)
+    local rows = horizontal and lines or math.min(count, perColumn)
     g.container:SetSize(cols * w + (cols - 1) * sp, rows * h + (rows - 1) * sp)
     g.container.layoutCount = count
     -- Fill from the anchored edge so small raids hug a right-anchored group's screen edge.
     local right = tostring(cfg.point or ""):find("RIGHT") ~= nil
-    local anchor, xSign = right and "TOPRIGHT" or "TOPLEFT", right and -1 or 1
+    local up = cfg.growth == "up"
+    local anchor = (up and "BOTTOM" or "TOP") .. (right and "RIGHT" or "LEFT")
+    local xSign, ySign = right and -1 or 1, up and 1 or -1
     for i, f in ipairs(g.frames) do
         if configure then EF:ConfigureUnitFrame(f, cfg) end
         local col = math.floor((i - 1) / perColumn)
         local row = (i - 1) % perColumn
+        if horizontal then col, row = row, col end
         f:ClearAllPoints()
-        f:SetPoint(anchor, g.container, anchor, xSign * col * (w + sp), -row * (h + sp))
+        f:SetPoint(anchor, g.container, anchor, xSign * col * (w + sp), ySign * row * (h + sp))
     end
 end
 
@@ -236,6 +256,8 @@ local function ApplyGroup(key)
     local spec = GROUPS[key]
     local db = EF.db
     local cfg = db[spec.db]
+    local driver = key == "Party" and (cfg.showSolo and "[group:raid] hide; show"
+        or "[group:raid] hide; [group:party] show; hide") or spec.driver
     local owned = not spec.capability or Owns(spec.capability)
     local g = EF.groups[key]
     if owned and EC.UnitFrame.UsesEver(cfg) then
@@ -254,6 +276,8 @@ local function ApplyGroup(key)
             EF.groups[key] = g
             ShowGroup(g)
         end
+        g.driver = driver
+        if not EF.unlocked and driver then RegisterStateDriver(g.container, "visibility", driver) end
         ApplyPosition(g.container, cfg)
     elseif g then
         HideGroup(g)
@@ -261,8 +285,12 @@ local function ApplyGroup(key)
         g = nil
     end
     if owned then
-        SetNative(spec.db, EC.UnitFrame.HideNative(cfg, db.hideBlizzard,
+        local hideBlizzard = cfg.hideBlizzard
+        if hideBlizzard == nil then hideBlizzard = db.hideBlizzard end
+        SetNative(spec.db, EC.UnitFrame.HideNative(cfg, hideBlizzard,
             g and EC.UnitFrame.FindUnavailable(g.frames)))
+    elseif spec.capability then
+        SetNative(spec.db, false)
     end
 end
 
@@ -456,6 +484,27 @@ local function SizeOptions(list, label, path, d, extra)
         add({ type = "range", key = path .. ".spacing", label = "Spacing", min = 0, max = 20,
               default = d.spacing })
     end
+    if path == "party" or path == "raid" then
+        add({type = "select", key = path .. ".orientation", label = "Arrange cells",
+            values = {{value = "vertical", label = "In columns"}, {value = "horizontal", label = "In rows"}}})
+        add({type = "select", key = path .. ".growth", label = "Grow",
+            values = {{value = "up", label = "Up from the anchor"}, {value = "down", label = "Down from the anchor"}}})
+        if path == "party" then
+            add({type = "range", key = "party.perColumn", label = "Cells per column / row", min = 1, max = 5, default = 5})
+            add({type = "toggle", key = "party.showSolo", label = "Show healing frame while solo"})
+        end
+        add({type = "toggle", key = path .. ".hideBlizzard", label = "Hide Blizzard group frames",
+            get = function()
+                local value = EF.db[path].hideBlizzard
+                if value == nil then return EF.db.hideBlizzard end
+                return value
+            end})
+        add({type = "subheader", label = "Healing highlights"})
+        for _, spec in ipairs({{"dispel", "Dispellable debuffs"}, {"dispelOnlyMine", "Only debuffs I can dispel"},
+            {"aggro", "Aggro border"}, {"target", "Target border"}, {"mouseover", "Mouseover highlight"}}) do
+            add({type = "toggle", key = path .. ".highlights." .. spec[1], label = spec[2]})
+        end
+    end
     if extra and extra.perColumn then
         add({ type = "range", key = path .. ".perColumn", label = "Frames per column", min = 1, max = 40,
               default = d.perColumn })
@@ -477,6 +526,9 @@ local function BuildOptions()
         { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard unit frames",
           apply = function() EF:ApplySettings() end,
           desc = "Hides default frames in Ever display mode. Blizzard/Both and API fallbacks retain native detail." },
+        {type = "toggle", key = "allowGroupConflicts", label = "Run group grids alongside healing-frame addons",
+            apply = function() EF:ApplySettings() end,
+            desc = "Off by default: Grid2, VuhDo, Cell and HealBot pause only EverFrames' group grids, not solo frames."},
     }
     local function extras() EF:ApplySettings("extras") end
     for _, opt in ipairs({
@@ -517,7 +569,7 @@ local function BuildOptions()
 end
 
 EC:RegisterModule("EverFrames", {
-    minCoreApi = 1,
+    minCoreApi = 2,
     title    = "Unit frames",
     category = "Frames",
     setup    = Setup,
@@ -527,7 +579,7 @@ EC:RegisterModule("EverFrames", {
     shortcut = "/ef",
     desc     = "Player, target, focus, pet and boss frames.",
     order    = 10,
-    provides = { partyFrames = 10, raidFrames = 10 },
+    provides = { partyFrames = 100, raidFrames = 100 },
     isReady  = function() return EF.ready end,
     db       = function() return EF.db end,
     setMoveMode = SetUnlocked,

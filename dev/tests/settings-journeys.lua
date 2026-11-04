@@ -56,11 +56,11 @@ for _, info in ipairs(O.SortedModules()) do
 end
 local _, _, _, _, actionY = O.nav.EverBars:GetPoint()
 local _, _, _, _, unitY = O.nav.EverFrames:GetPoint()
-local _, _, _, _, groupY = O.nav.EverHeals:GetPoint()
+local _, _, _, _, groupY = O.nav.EverClick:GetPoint()
 local _, _, _, _, platesY = O.nav.EverPlates:GetPoint()
 check(ordered and unitY > groupY and groupY > platesY and platesY > actionY,
     "modules are grouped by category, related frames listed together")
-check(O.nav.EverHeals.text:GetText() == "Group frames", "party/raid grids are named alongside Unit frames")
+check(O.nav.EverClick.text:GetText() == "Click casting", "click casting has its own module navigation")
 check(O.nav.EverBags.icon.texture == EC:GetModuleIcon("EverBags"), "module names keep their icons")
 local groups = {}
 for _, label in ipairs(O.navGroups) do
@@ -190,10 +190,10 @@ for _, w in ipairs(page.widgets) do
     if w.categoryIndex == appearanceCategory and w.opt.type == "text" and w:IsShown() then status = w; break end
 end
 check(status and status.text:GetText():find("Using suite appearance", 1, true), "inheritance is stated in words")
-local healsBefore = A:GetSettings("EverHeals").overrideSuite
+local healsBefore = A:GetSettings("EverClick").overrideSuite
 O:SetOption("EverFrames", "appearance.overrideSuite", "custom")
 check(font.button:IsEnabled(), "custom appearance unlocks this module's controls")
-check(A:GetSettings("EverHeals").overrideSuite == healsBefore, "customizing one module leaves others alone")
+check(A:GetSettings("EverClick").overrideSuite == healsBefore, "customizing one module leaves others alone")
 check(status.text:GetText():find("only Unit frames", 1, true), "custom appearance says it affects only this module")
 local resetAppearance = widgetFor(page, "Reset custom appearance")
 check(resetAppearance and resetAppearance:IsEnabled(), "custom appearance can be reset")
@@ -249,11 +249,11 @@ O:ClearSearch()
 
 -- Journey 4: specialized editors stay in the EverUI window.
 local clickEditor
-for _, opt in ipairs(EC:GetModule("EverHeals").options) do
+for _, opt in ipairs(EC:GetModule("EverClick").options) do
     if opt.type == "custom" then clickEditor = opt; break end
 end
-check(clickEditor and O:OpenEditor("EverHeals", clickEditor), "the specialized editor opens in EverUI")
-check(O.frame:IsShown() and O.current == "EverHeals", "the editor stays on the requested module")
+check(clickEditor and O:OpenEditor("EverClick", clickEditor), "the specialized editor opens in EverUI")
+check(O.frame:IsShown() and O.current == "EverClick", "the editor stays on the requested module")
 check(not O.blizzardButton, "the editor does not offer a return to the removed menu")
 local function findEditor(group)
     for _, entry in pairs(group.args or {}) do
@@ -264,7 +264,7 @@ local function findEditor(group)
         end
     end
 end
-local editorEntry = findEditor(O:BuildAceOptions().args.EverHeals)
+local editorEntry = findEditor(O:BuildAceOptions().args.EverClick)
 check(editorEntry and not editorEntry.disabled() and not editorEntry.hidden(),
     "the retained AceConfig adapter exposes the specialized editor")
 local dialog = LibStub("AceConfigDialog-3.0")
@@ -273,7 +273,7 @@ dialog:Open("EverUI")
 __advanceAceUI()
 editorEntry.func()
 __advanceAceUI()
-check(O.frame:IsShown() and O.current == "EverHeals" and not dialog.OpenFrames.EverUI,
+check(O.frame:IsShown() and O.current == "EverClick" and not dialog.OpenFrames.EverUI,
     "the adapter hands its specialized editor to EverUI and closes its dialog")
 check(not O.blizzardButton, "the adapter handoff does not offer the removed menu")
 

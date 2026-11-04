@@ -2,7 +2,7 @@
 ## Title: EverCore
 ## Notes: Shared engine for EverUI: profiles, layout, appearance, media, the Blizzard UI cleaner and the settings window.
 ## Author: Ken Gordon
-## Version: 0.1.2
+## Version: 0.2.0
 ## OptionalDeps: LibSharedMedia-3.0
 ## SavedVariables: EverUIDB
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
@@ -42,6 +42,7 @@ Libs\Ace3\AceConfig-3.0\AceConfig-3.0.lua
 
 Core.lua
 Util.lua
+ClickFrames.lua
 Database.lua
 Appearance.lua
 Skin.lua

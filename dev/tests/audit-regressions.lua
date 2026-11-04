@@ -4,8 +4,8 @@ local function check(value, message)
     assert(value, message)
 end
 
-if EverHeals and EverHeals.ready and EverHeals.cells[1] then
-    local EH, CC, cell = EverHeals, EverHeals.ClickCast, EverHeals.cells[1]
+if EverClick and EverClick.ready and EverClick.cells[1] then
+    local EH, CC, cell = EverClick, EverClick.ClickCast, EverClick.cells[1]
     local saved = EC.DeepCopy(EH.db.bindings)
     local modifiers = {
         { "", "" }, { "shift-", "shift-" }, { "ctrl-", "ctrl-" }, { "alt-", "alt-" },
@@ -28,17 +28,17 @@ if EverHeals and EverHeals.ready and EverHeals.cells[1] then
     check(cell:GetAttribute("alt-ctrl-shift-type1") == "item", "item uses Blizzard modifier order")
     cell:SetAttribute("shift-ctrl-type1", "spell")
     CC:Apply(cell)
-    check(cell:GetAttribute("shift-ctrl-type1") == nil, "obsolete modifier attributes are cleared")
+    check(cell:GetAttribute("shift-ctrl-type1") == "spell", "foreign modifier attributes remain untouched")
     check(CC:Clear("ctrl-shift-left"), "alternate modifier order clears the saved binding")
     check(cell:GetAttribute("ctrl-shift-type1") == nil, "cleared secure action is removed")
     local oldSpell = cell:GetAttribute("ctrl-shift-spell2")
     __inCombat = true
     check(CC:Bind("shift-ctrl-right", "spell", "Deferred Heal"), "multi-modifier binding queues in combat")
-    check(cell.EHpending and cell:GetAttribute("ctrl-shift-spell2") == oldSpell,
+    check(cell.EverClickPending and cell:GetAttribute("ctrl-shift-spell2") == oldSpell,
         "combat does not change secure attributes")
     __inCombat = false
     __fire("PLAYER_REGEN_ENABLED")
-    check(not cell.EHpending and cell:GetAttribute("ctrl-shift-spell2") == "Deferred Heal",
+    check(not cell.EverClickPending and cell:GetAttribute("ctrl-shift-spell2") == "Deferred Heal",
         "queued multi-modifier binding applies after combat")
     EH.db.bindings = saved
     CC:ApplyAll()
@@ -201,14 +201,7 @@ if EverFrames and EverFrames.ready then
         EF.frames.player, EF.frames.target, EF.frames.pet, EF.frames.targettarget,
         EF.frames.focus, EF.frames.focustarget, EF.castOwner, EF.groups.Boss.container,
     }
-    if EverHeals then
-        check(EverHeals.db.partyGrid.point == "RIGHT" and EverHeals.db.grid.point == "RIGHT",
-            "healing groups default to the right")
-        check(EverHeals.db.partyGrid.y == 0 and EverHeals.db.grid.y == 0, "healing groups are vertically centered")
-        frames[#frames + 1], frames[#frames + 2] = EverHeals.partyContainer, EverHeals.raidContainer
-    else
-        frames[#frames + 1], frames[#frames + 2] = EF.groups.Party.container, EF.groups.Raid.container
-    end
+    frames[#frames + 1], frames[#frames + 2] = EF.groups.Party.container, EF.groups.Raid.container
     local points = {}
     for i, frame in ipairs(frames) do points[i] = { frame:GetPoint() } end
     local top, bottom = layout.top, layout.bottom
@@ -301,12 +294,6 @@ local function CheckFill(name, container, items, cfg, relayout, scope)
     cfg.point, cfg.relPoint, cfg.x, cfg.y = saved[1], saved[2], saved[3], saved[4]
     scope()
     check((items[1]:GetPoint()) == "TOPRIGHT", name .. " restores right-edge fill")
-end
-
-if EverHeals and EverHeals.ready and EverHeals.raidContainer then
-    local EH, raid = EverHeals, EverHeals.raidContainer
-    CheckFill("EverHeals raid", raid, raid.cells, EH.db.grid,
-        function() EH:SavePosition() end, function() EH:ApplySettings("Raid") end)
 end
 
 if EverFrames and EverFrames.ready and EverFrames.groups and EverFrames.groups.Raid then

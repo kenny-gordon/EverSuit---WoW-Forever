@@ -104,7 +104,7 @@ end
 
 function UF.ConfigureStatus(frame, cfg)
     local owner = EC.Appearance:GetOwner(frame)
-    if owner ~= "EverFrames" and owner ~= "EverHeals" then return end
+    if owner ~= "EverFrames" then return end
     if not frame.statusCleanupHooked then
         frame:HookScript("OnHide", UF.ClearStatus)
         frame.statusCleanupHooked = true
