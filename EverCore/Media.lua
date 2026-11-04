@@ -368,8 +368,9 @@ local function SetFontWithFallback(object, path, size, flags)
             fontFailures[path] = "pending"
         else
             fontFailures[path] = "reported"
-            EC:Print("Media: could not apply font '" .. path .. "' (" .. reason
-                .. "). Using the Blizzard default.")
+            EC:Print("Media: could not apply font '" .. path .. "' (size " .. tostring(size)
+                .. ", flags '" .. tostring(flags) .. "': " .. reason
+                .. "). Using the Blizzard default. New font files may need a full client restart.")
         end
     end
     if type(STANDARD_TEXT_FONT) ~= "string" or STANDARD_TEXT_FONT == "" then

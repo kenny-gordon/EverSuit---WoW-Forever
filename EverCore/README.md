@@ -407,6 +407,15 @@ UI scales, unusually large windows, and third-party layouts may need adjustment.
 - **Health colour** per frame: class/reaction (default), *Dark* (ElvUI style,
   where lost health reveals the unit colour) or a red-to-green *Health gradient*
   (class colour when health is restricted).
+- **Unit portrait** (off by default): an optional square 2D portrait inside the
+  frame's existing width. Health, power and text share the remaining space;
+  enabling it does not move frames or change grid spacing. Portrait/model and
+  vehicle events refresh the image, not every health update. Move mode previews
+  the player's portrait. Tiny frames omit it with a warning instead of overlap.
+- **Current / percentage** is an additional health or power text format,
+  alongside missing, current, maximum and other existing choices. It abbreviates
+  readable values when selected and uses native percentage/formatting APIs for
+  restricted numbers. Existing text-format choices are unchanged.
 - **Combat and resting icons** use a small, accent-colored badge attached to
   the player frame, clear of the name, health and any enabled raid marker.
   Each can be disabled under **Indicators and fading**.
@@ -498,10 +507,15 @@ EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frame
   If the health bar is too short even for that, text is hidden with a warning
   until the frame is taller or its power bar is shorter. Move-mode previews use
   varied sample names and tank, healer and damage roles.
+- **Optional portraits:** **Unit portrait** is available independently for
+  party and raid grids. It is off by default; wider cells are recommended when
+  enabled so names still have enough room.
 
 Research: [Grid2](https://github.com/michaelnpsp/Grid2),
 [Cell](https://github.com/enderneko/Cell) and
-[ElvUI](https://github.com/tukui-org/ElvUI). The code is written
+[ElvUI](https://github.com/tukui-org/ElvUI). The optional 2D portrait lifecycle
+also draws on [X-Perl's Forever-compatible portrait path](https://github.com/xeropresence/xperl/blob/997a43e2a14570a33beea2d7785dfe94a2cc3652/XPerl.lua#L2275).
+The code is written
 independently; no code or assets from those reference addons are bundled.
 
 ## EverBags
@@ -1241,7 +1255,8 @@ EverCore) into `dev\dist\`. See the [release checklist](https://github.com/kenny
 - Modules crop icons with `EC.Media:CropIcon(texture)` and style cooldowns with
   `EC.Media:StyleCooldown(cooldown)` instead of fixed texcoords or swipe colors,
   so Icon zoom and Cooldown sweep darkness repaint them live.
-- Flat interface symbols are Google Material Symbols (Apache 2.0) in
+- Flat interface symbols are Google Material Symbols and Pictogrammers MDI
+  (Apache 2.0) in
   `EverCore\Media\Icons`, with SVG sources and attribution in `SOURCES.txt`.
   Use `UI.Glyph(parent, name, size, color)` for a palette-tinted symbol,
   `UI.IconButton(parent, name, size, onClick)` for a square button, or
@@ -1251,6 +1266,7 @@ EverCore) into `dev\dist\`. See the [release checklist](https://github.com/kenny
   `python dev\tools\icons.py EverCore\Media\Icons <name>`, which writes the
   white 32x32 TGA and the SVG source; then list it in `SOURCES.txt` and in the
   icon check in `dev\tests\run.js`.
+  The role symbols use `python dev\tools\icons.py --mdi EverCore\Media\Icons shield sword hospital`.
 - Numeric text (counts, timers, health/power values) uses
   `EC.Media:SetNumberFont(fontString, size, flags)` instead of `SetFont`, so it
   follows the Appearance **Number font**.
@@ -1273,7 +1289,9 @@ EverCore) into `dev\dist\`. See the [release checklist](https://github.com/kenny
   client rather than `/reload` after changing fonts. EverCore starts loading the
   bundled fonts while addons load. A rejected font uses the Blizzard default and
   is retried after 0.5, 2 and 5 seconds; the warning appears only if it still
-  fails. One second after the first world load, every font is re-applied so text
+  fails. The warning includes the requested size and flags; a valid bundled
+  TrueType file does not prove that the running client has loaded it.
+  One second after the first world load, every font is re-applied so text
   measured while a file was still loading wraps correctly.
   The bundled TGA status bar textures are original EverCore assets; the Ever
   textures are regenerated with `node dev\tools\generate-textures.js`.

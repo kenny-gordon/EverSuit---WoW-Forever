@@ -24,36 +24,44 @@ if EverHeals then
     local compact = EverHeals:CreateCell("player", 99, UIParent, small)
     check(compact.health:GetHeight() > 0, "maximum power height cannot erase a short healing cell")
 end
-for mode, expected in pairs({none = "", missing = "-20", current = "80", maximum = "100", currentMax = "80 / 100", percent = "80%"}) do
+for mode, expected in pairs({none = "", missing = "-20", current = "80", maximum = "100", currentMax = "80 / 100", percent = "80%", currentPercent = "80 / 80%"}) do
     UF.SetValueText(text, mode, "full", "player")
     check(text.text == expected, "health format " .. mode)
 end
-for mode, expected in pairs({none = "", current = "60", maximum = "100", currentMax = "60 / 100", percent = "60%"}) do
+for mode, expected in pairs({none = "", current = "60", maximum = "100", currentMax = "60 / 100", percent = "60%", currentPercent = "60 / 60%"}) do
     UF.SetValueText(text, mode, "full", "player", true)
     check(text.text == expected, "power format " .. mode)
 end
 __units.player.health, __units.player.maximum = 12500, 25000
 UF.SetValueText(text, "currentMax", "short", "player")
 check(text.text == "12.5k / 25.0k", "both current and maximum abbreviate")
+UF.SetValueText(text, "currentPercent", "short", "player")
+check(text.text == "12.5k / 50%", "current health abbreviates beside its percentage")
 __units.player.health, __units.player.maximum = 100, 100
 UF.SetValueText(text, "missing", "short", "player")
 check(text.text == "", "full health has no missing text")
 __units.player.maximum = 0
 UF.SetValueText(text, "percent", "full", "player")
 check(text.text == "0%", "zero maximum avoids division by zero")
+UF.SetValueText(text, "currentPercent", "full", "player")
+check(text.text == "100 / 0%", "combined health avoids division by zero")
 __units.player.health, __units.player.maximum = __secret, __secret
-for _, mode in ipairs({"missing", "current", "maximum", "currentMax", "percent"}) do
+for _, mode in ipairs({"missing", "current", "maximum", "currentMax", "percent", "currentPercent"}) do
     UF.SetValueText(text, mode, "short", "player")
     check(text.text == "<secret>", "restricted " .. mode .. " delegates to native formatter")
 end
 local percentAPI = UnitHealthPercent
 UnitHealthPercent = nil
 check(UF.SetValueText(text, "percent", "full", "player") == false and text.text == "?", "unavailable restricted percentage is explicit")
+check(UF.SetValueText(text, "currentPercent", "full", "player") == false and text.text == "?",
+    "combined health cannot silently omit an unavailable restricted percentage")
 UnitHealthPercent = percentAPI
 __units.player.health, __units.player.maximum = 80, 100
 __units.player.power = __secret
 UF.SetValueText(text, "percent", "full", "player", true)
 check(text.text == "<secret>", "restricted power uses native scaled percentage")
+UF.SetValueText(text, "currentPercent", "short", "player", true)
+check(text.text == "<secret>", "combined restricted power delegates both values to native formatting")
 __units.player.power = nil
 
 check(not CompactRaidFrameManager.EverKilled, "native raid management controls retained")

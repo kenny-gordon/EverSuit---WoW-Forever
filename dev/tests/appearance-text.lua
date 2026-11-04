@@ -44,6 +44,8 @@ do
     for _ = 1, 4 do __advance() end
     check(#__out == messages + 1 and __out[#__out]:find("could not apply font", 1, true),
         "invalid assets report the fallback once after the retries, without flooding the chat")
+    check(__out[#__out]:find("size 12", 1, true) and __out[#__out]:find("full client restart", 1, true),
+        "font rejection reports the requested size and cold-start guidance")
     local errors = #__errors
     __fontFailures[STANDARD_TEXT_FONT] = "error"
     M:SetFont(failed, 12, "", "Invalid test")

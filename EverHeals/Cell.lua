@@ -40,27 +40,7 @@ end
 function EH:ConfigureCell(f, cfg)
     f.cfg = cfg
     f:SetSize(Px(cfg.width), Px(cfg.height))
-    local b = Px(1)
-    local powerHeight = math.min(cfg.powerHeight or 0, math.max(0, cfg.height - 4))
-    local health = f.health
-    health:ClearAllPoints()
-    health:SetPoint("TOPLEFT", f, "TOPLEFT", b, -b)
-    health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b + (powerHeight > 0 and Px(powerHeight) + b or 0))
-    if powerHeight > 0 then
-        if not f.power then
-            f.power = EC.Media:CreateStatusBar(f)
-            f.power:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", b, b)
-            f.power:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b)
-            f.power.bg = f.power:CreateTexture(nil, "BACKGROUND")
-            f.power.bg:SetAllPoints(f.power)
-        end
-        f.power:SetHeight(Px(powerHeight))
-        f.power:Show()
-        f.noPower = nil
-    elseif f.power then
-        f.power:Hide()
-        f.noPower = true
-    end
+    UF.ConfigureBars(f, cfg)
 
     UF.Configure(f, cfg)
     f.highlights = EC.MergeDefaults(EC.DeepCopy(cfg.highlights or {}), EH.highlightDefaults)

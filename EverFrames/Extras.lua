@@ -94,7 +94,7 @@ function EF:LayoutIndicators()
     local f = self.frames.player
     if not f or not f.indicators then return end
     local combat, resting = f.indicators.combat, f.indicators.resting
-    local anchor = f.raidTarget or f.health
+    local anchor = f.raidTarget or (f.portrait and f.portraitFrame) or f.health
     PositionIcon(combat, anchor)
     PositionIcon(resting, f.preview and self.db.indicators.combat and combat or anchor)
 end

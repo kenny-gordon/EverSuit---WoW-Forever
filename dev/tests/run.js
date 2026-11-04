@@ -300,6 +300,25 @@ const scenarios = [
       }}}}
       __savedTextLayout = true
     ` },
+  { name: 'Unit portraits and readouts', addons, ui: true, only: ['unit-frame-portraits.lua'] },
+  { name: 'Portraits standalone frames', addons: ['EverCore', 'EverFrames'], ui: true,
+    only: ['unit-frame-portraits.lua'] },
+  { name: 'Portraits standalone heals', addons: ['EverCore', 'EverHeals'], ui: true,
+    only: ['unit-frame-portraits.lua'] },
+  { name: 'Portraits saved profile', addons, ui: true, only: ['unit-frame-portraits.lua'], setup: `
+      EverUIDB = {schema = 10, profiles = {Default = {
+          EverFrames = {frames = {player = {width = 240, details = {showPortrait = true, healthFormat = "currentPercent"}}}},
+          EverHeals = {partyGrid = {details = {showPortrait = true}}, grid = {details = {showPortrait = false}}},
+      }}}
+      __savedPortraits = true
+    ` },
+  { name: 'Portrait API unavailable', addons: ['EverCore', 'EverFrames'], ui: true,
+    only: ['unit-frame-portraits.lua'], setup: `
+      EverUIDB = {schema = 10, profiles = {Default = {EverFrames = {
+          frames = {player = {details = {showPortrait = true}}},
+      }}}}
+      SetPortraitTexture, __noPortraitAPI = nil, true
+    ` },
   { name: 'Icon zoom', addons, ui: true, only: ['appearance-icons.lua'] },
   { name: 'Cooldown sweep darkness', addons, ui: true, only: ['appearance-cooldowns.lua'] },
   { name: 'Number font', addons, ui: true, only: ['appearance-numbers.lua'] },

@@ -12,7 +12,7 @@ EC.UnitFrame = EC.UnitFrame or {}
 local UF = EC.UnitFrame
 
 UF.defaults = {
-    showName = true, healthFormat = "missing", powerFormat = "none",
+    showName = true, showPortrait = false, healthFormat = "missing", powerFormat = "none",
     numberStyle = "short", stackText = false, autoStackText = false, stackDetails = false, showStatus = true,
     showLevel = false, showRole = false, showRoleIcon = false, roleIconStyle = "symbols",
     showLeader = false, showPvP = false,
@@ -24,6 +24,7 @@ UF.numberFormats = {
     {value = "none", label = "Hidden"}, {value = "missing", label = "Missing"},
     {value = "current", label = "Current"}, {value = "maximum", label = "Maximum"},
     {value = "currentMax", label = "Current / maximum"}, {value = "percent", label = "Percentage"},
+    {value = "currentPercent", label = "Current / percentage"},
 }
 local function Linear(channel)
     if channel <= 0.04045 then return channel / 12.92 end
@@ -156,17 +157,23 @@ function UF.SetValueText(text, mode, style, unit, power, preview)
         if style == "short" and EC.SafeNumber(value) then return "%s", UF.FormatMissing(value) end
         return "%d", value
     end
+    local function percentage()
+        if readable then
+            return maximum > 0 and current / maximum * 100 or 0
+        elseif CurveConstants and CurveConstants.ScaleTo100 then
+            local ok, value
+            if power then ok, value = UF.Try("UnitPowerPercent", UnitPowerPercent, unit, nil, false, CurveConstants.ScaleTo100)
+            else ok, value = UF.Try("UnitHealthPercent", UnitHealthPercent, unit, true, CurveConstants.ScaleTo100) end
+            if ok then return value end
+        end
+    end
     local format, first, second
     if mode == "percent" then
-        if readable then
-            first = maximum > 0 and current / maximum * 100 or 0
-        elseif CurveConstants and CurveConstants.ScaleTo100 then
-            local ok
-            if power then ok, first = UF.Try("UnitPowerPercent", UnitPowerPercent, unit, nil, false, CurveConstants.ScaleTo100)
-            else ok, first = UF.Try("UnitHealthPercent", UnitHealthPercent, unit, true, CurveConstants.ScaleTo100) end
-            if not ok then first = nil end
-        end
+        first = percentage()
         format = "%.0f%%"
+    elseif mode == "currentPercent" then
+        format, first = number(current)
+        format, second = format .. " / %.0f%%", percentage()
     elseif mode == "missing" then
         if readable then
             first = math.max(0, maximum - current)
@@ -188,7 +195,8 @@ function UF.SetValueText(text, mode, style, unit, power, preview)
     else
         UF.Warn("format", "Unknown numeric format: " .. tostring(mode))
     end
-    if not format or (not EC.IsSecret(first) and first == nil) then
+    if not format or (not EC.IsSecret(first) and first == nil)
+        or (mode == "currentPercent" and not EC.IsSecret(second) and second == nil) then
         UF.Warn("number-" .. tostring(mode), "The selected numeric format is unavailable for restricted values.")
         text:SetText("?")
         return false
@@ -352,6 +360,16 @@ function UF.UpdateName(self)
     if not UF.Try("unit name", self.name.SetText, self.name, UnitName(self.unit)) then
         self.name:SetText("?")
         UF.Unavailable(self, "Unit name")
+    end
+end
+
+function UF.UpdatePortrait(self)
+    if not self.portrait then return end
+    local ok, result = UF.Try("SetPortraitTexture", SetPortraitTexture, self.portrait,
+        self.preview and "player" or self.unit)
+    if not ok or result == false then
+        self.portrait:SetTexture(nil)
+        if ok then UF.Warn("portrait-rejected", "The client could not draw the selected unit portrait.") end
     end
 end
 
@@ -552,6 +570,7 @@ function UF.UpdateAll(self)
             if self.castBar then EC.CastBar:Stop(self.castBar) end
             if self.raidTarget then self.raidTarget:Hide() end
             HideRoleIcon(self)
+            if self.portrait then self.portrait:SetTexture(nil) end
             EC.Auras:Update(self.auras)
             return
         end
@@ -560,6 +579,7 @@ function UF.UpdateAll(self)
     UF.UpdateHealth(self)
     UF.UpdatePower(self)
     UF.UpdateName(self)
+    UF.UpdatePortrait(self)
     UF.UpdateStatus(self)
     UF.UpdateRoleIcon(self)
     if self.castBar then EC.CastBar:Update(self.castBar) end
@@ -573,6 +593,7 @@ end
 local healthEvents = { UNIT_HEALTH = true, UNIT_MAXHEALTH = true }
 local powerEvents  = { UNIT_POWER_UPDATE = true, UNIT_MAXPOWER = true,
                        UNIT_DISPLAYPOWER = true }
+local portraitEvents = { UNIT_PORTRAIT_UPDATE = true, UNIT_MODEL_CHANGED = true }
 local statusEvents = { UNIT_CONNECTION = true, UNIT_IN_RANGE_UPDATE = true, UNIT_FLAGS = true,
     UNIT_LEVEL = true, UNIT_FACTION = true, UNIT_THREAT_SITUATION_UPDATE = true,
     UNIT_ABSORB_AMOUNT_CHANGED = true, UNIT_HEAL_PREDICTION = true, UNIT_HEAL_ABSORB_AMOUNT_CHANGED = true,
@@ -587,12 +608,15 @@ function UF.OnEvent(self, event)
     elseif event == "READY_CHECK_FINISHED" then self.readyCheckActive = false end
     if event == "PLAYER_ROLES_ASSIGNED" or event == "UNIT_ENTERED_VEHICLE" or event == "UNIT_EXITED_VEHICLE" then
         UF.UpdateRoleIcon(self)
+        if event ~= "PLAYER_ROLES_ASSIGNED" then UF.UpdatePortrait(self) end
     end
     if healthEvents[event] then
         UF.UpdateHealth(self)
         UF.UpdateStatus(self)
     elseif powerEvents[event] then
         UF.UpdatePower(self)
+    elseif portraitEvents[event] then
+        UF.UpdatePortrait(self)
     elseif event == "UNIT_NAME_UPDATE" then
         UF.UpdateHealth(self)
         UF.UpdateName(self)
@@ -610,11 +634,66 @@ end
 -- Shared text overlay. The .missing field name is retained for existing callers.
 -- Returns nameText, missingText. ConfigureText reapplies settings to the same strings.
 ---------------------------------------------------------------------------
-local function HealthHeight(frame, cfg)
+local function BarGeometry(frame, cfg)
     local height = cfg.height or (cfg.fontSize or cfg.nameFontSize or 12) + 2
-    local defaultPower = EC.Appearance:GetOwner(frame) == "EverFrames" and 4 or 0
+    local width = cfg.width or 110
+    local owner = EC.Appearance:GetOwner(frame)
+    local defaultPower = owner == "EverFrames" and 4 or 0
     local powerHeight = math.min(cfg.powerHeight or defaultPower, math.max(0, height - 4))
-    return math.max(0, height - 2 - (powerHeight > 0 and powerHeight + 1 or 0))
+    local portrait = 0
+    if (owner == "EverFrames" or owner == "EverHeals") and cfg.details and cfg.details.showPortrait then
+        portrait = math.min(height - 2, math.max(0, width - 42))
+        if portrait < 16 then portrait = 0 end
+    end
+    return width - (portrait > 0 and portrait + 1 or 0),
+        math.max(0, height - 2 - (powerHeight > 0 and powerHeight + 1 or 0)), powerHeight, portrait
+end
+
+function UF.ConfigureBars(frame, cfg)
+    local _, _, powerHeight, portraitSize = BarGeometry(frame, cfg)
+    local inset = portraitSize > 0 and portraitSize + 1 or 0
+    local b = EC.Px(1)
+    frame.health:ClearAllPoints()
+    frame.health:SetPoint("TOPLEFT", frame, "TOPLEFT", EC.Px(1 + inset), -b)
+    frame.health:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -b,
+        b + (powerHeight > 0 and EC.Px(powerHeight) + b or 0))
+    if powerHeight > 0 and not frame.power then
+        frame.power = EC.Media:CreateStatusBar(frame)
+        frame.power.bg = frame.power:CreateTexture(nil, "BACKGROUND")
+        frame.power.bg:SetAllPoints(frame.power)
+    end
+    frame.noPower = powerHeight == 0
+    if frame.power then
+        frame.power:ClearAllPoints()
+        frame.power:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", EC.Px(1 + inset), b)
+        frame.power:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -b, b)
+        frame.power:SetHeight(powerHeight > 0 and EC.Px(powerHeight) or 1)
+        frame.power:SetShown(powerHeight > 0)
+    end
+    if portraitSize > 0 then
+        local holder = frame.portraitFrame
+        if not holder then
+            holder = CreateFrame("Frame", nil, frame)
+            EC.Skin.Flat(holder)
+            holder.image = holder:CreateTexture(nil, "ARTWORK")
+            frame.portraitFrame = holder
+        end
+        holder:ClearAllPoints()
+        holder:SetPoint("TOPLEFT", frame, "TOPLEFT", b, -b)
+        holder:SetSize(EC.Px(portraitSize), EC.Px(portraitSize))
+        holder.image:ClearAllPoints()
+        holder.image:SetPoint("TOPLEFT", holder, "TOPLEFT", b, -b)
+        holder.image:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -b, b)
+        holder.image:SetTexCoord(0, 1, 0, 1)
+        holder:Show()
+        frame.portrait = holder.image
+    else
+        if frame.portraitFrame then frame.portraitFrame:Hide() end
+        frame.portrait = nil
+        if cfg.details and cfg.details.showPortrait then
+            UF.Warn("portrait-space", "The frame is too small for a portrait; increase its width or height.")
+        end
+    end
 end
 
 local function ConfigureRoleIcon(frame, cfg)
@@ -624,8 +703,8 @@ local function ConfigureRoleIcon(frame, cfg)
         HideRoleIcon(frame)
         return 0
     end
-    local fontSize, width = cfg.fontSize or cfg.nameFontSize or 12, cfg.width or 110
-    local healthHeight = HealthHeight(frame, cfg)
+    local fontSize = cfg.fontSize or cfg.nameFontSize or 12
+    local width, healthHeight = BarGeometry(frame, cfg)
     local size = math.min(12, math.max(0, healthHeight - 2))
     local _, nameSize = frame.name:GetFont()
     local _, missingSize = frame.missing:GetFont()
@@ -674,11 +753,11 @@ function UF.ConfigureText(frame, cfg)
     cfg = cfg or {}
     frame.details = EC.MergeDefaults(EC.DeepCopy(cfg.details or {}), UF.defaults)
     local d, overlay, missing, nameText = frame.details, frame.textOverlay, frame.missing, frame.name
-    local width, fontSize = cfg.width or 110, cfg.fontSize or 12
+    local width, healthHeight = BarGeometry(frame, cfg)
+    local fontSize = cfg.fontSize or 12
     local owner = EC.Appearance:GetOwner(frame)
     local isUnitFrame = owner == "EverFrames" or owner == "EverHeals"
     local hasBoth = d.showName and (d.healthFormat ~= "none" or d.showStatus)
-    local healthHeight = HealthHeight(frame, cfg)
     local inlineNameWidth = math.max(0, (width - 8) * 0.5 - 6)
     frame.stackedText = d.stackText or (isUnitFrame and d.autoStackText and hasBoth
         and EC.Px(inlineNameWidth) < fontSize * 4)
@@ -825,6 +904,12 @@ function UF.RegisterStatusEvents(frame)
             UF.Try(event, frame.RegisterEvent, frame, event)
         end
     end
+    local owner = EC.Appearance:GetOwner(frame)
+    if owner == "EverFrames" or owner == "EverHeals" then
+        for event in pairs(portraitEvents) do
+            UF.Try(event, frame.RegisterUnitEvent, frame, event, frame.unit)
+        end
+    end
 end
 
 function UF.BuildDetails(frame, cfg)
@@ -881,6 +966,8 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
     local formats = UF.numberFormats
     add({type = "select", key = "details.healthFormat", label = "Health text", values = formats})
     if not plate then
+        add({type = "toggle", key = "details.showPortrait", label = "Unit portrait",
+            desc = "Optional 2D portrait inside the frame. Preserves its outer size and position; compact grids keep portraits off by default."})
         local powerFormats = EC.DeepCopy(formats)
         table.remove(powerFormats, 2)
         add({type = "select", key = "details.powerFormat", label = "Power text", values = powerFormats})

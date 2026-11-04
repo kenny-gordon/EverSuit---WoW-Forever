@@ -47,6 +47,11 @@ function UnitIsUnit(a, b) return a == b end
 function UnitHealth(unit) return (__units[unit] or {}).health or 0 end
 function UnitHealthMax(unit) return (__units[unit] or {}).maximum or 100 end
 function UnitName(unit) return (__units[unit] or {}).name end
+function SetPortraitTexture(texture, unit)
+    texture.portraitUnit = unit
+    texture.portraitUpdates = (texture.portraitUpdates or 0) + 1
+    texture:SetTexture("mock-portrait:" .. unit)
+end
 function UnitHealthMissing(unit)
     local health = UnitHealth(unit)
     return issecretvalue(health) and __secret or (100 - health)

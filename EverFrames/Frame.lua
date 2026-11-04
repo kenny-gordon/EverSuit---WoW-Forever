@@ -56,22 +56,7 @@ function EF:ConfigureUnitFrame(f, cfg)
     f.cfg = cfg
     f:SetSize(Px(cfg.width), Px(cfg.height))
 
-    local b = Px(1)
-    local powerHeight = math.min(cfg.powerHeight or 4, math.max(0, cfg.height - 4))
-    local noPower = (powerHeight == 0)
-    local pw = Px(powerHeight)
-    f.noPower = noPower
-
-    local health = f.health
-    health:ClearAllPoints()
-    health:SetPoint("TOPLEFT", f, "TOPLEFT", b, -b)
-    if noPower then
-        health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b)
-    else
-        health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -b, b + pw + b)
-    end
-    f.power:SetHeight(noPower and 1 or pw)
-    f.power:SetShown(not noPower)
+    UF.ConfigureBars(f, cfg)
 
     UF.Configure(f, cfg)
     if f:IsShown() then EF.UpdateAll(f) end
