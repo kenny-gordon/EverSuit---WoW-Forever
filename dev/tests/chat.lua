@@ -19,18 +19,60 @@ do
         "flat tabs distinguish the selected chat window")
     check(selected:GetParent() == first and selected:GetFrameLevel() < first:GetFrameLevel(),
         "tab surfaces sit behind native text and click handling")
-    check(first.Text:GetTextColor() == colors.accent[1] and second.Text:GetTextColor() == colors.muted[1],
-        "selected and inactive tabs use accent and muted text")
+    check(first.Text:GetTextColor() == colors.accent[1] and second.Text:GetTextColor() == colors.text[1],
+        "selected and inactive tabs use accent and readable text")
+    check(first:GetAlpha() == 0.9 and second:GetAlpha() == 0.9,
+        "native idle tab fading keeps labels readable")
+    local function contrast(tab, view, scene)
+        local function linear(c)
+            return c <= 0.04045 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4
+        end
+        local function luminance(c)
+            return 0.2126 * linear(c[1]) + 0.7152 * linear(c[2]) + 0.0722 * linear(c[3])
+        end
+        local alpha, surface = tab:GetAlpha(), view.EverBG.color
+        local text = {tab.Text:GetTextColor()}
+        local background, foreground = {}, {}
+        for i = 1, 3 do
+            background[i] = surface[i] * surface[4] * alpha + scene * (1 - surface[4] * alpha)
+            foreground[i] = text[i] * alpha + background[i] * (1 - alpha)
+        end
+        local bg, fg = luminance(background), luminance(foreground)
+        return (math.max(bg, fg) + 0.05) / (math.min(bg, fg) + 0.05)
+    end
+    for _, scene in ipairs({0, 1}) do
+        check(contrast(first, selected, scene) >= 4.5 and contrast(second, idle, scene) >= 4.5,
+            "tab text maintains 4.5:1 contrast against dark and bright scenes")
+    end
+    second:SetAlpha(0)
+    check(second:GetAlpha() == 0, "a fully hidden native tab stays hidden")
+    second:SetAlpha(0.2)
+    check(second:GetAlpha() == 0.9, "later native fade updates retain the readable minimum")
     FCF_SelectDockFrame(ChatFrame2)
     check(not selected.marker:IsShown() and idle.marker:IsShown(), "native dock selection updates tab indicators")
     second:GetScript("OnClick")(second, "RightButton")
     check(ChatFrame2.nativeMenu, "the native tab context menu is preserved")
     first:GetScript("OnClick")(first, "LeftButton")
     check(SELECTED_DOCK_FRAME == cf and selected.marker:IsShown(), "native tab clicks still select chat")
+    second.selectedColorTable = {r = 0.1, g = 0.7, b = 0.3}
+    FCFTab_UpdateColors(second, false)
+    check(second.Text:GetTextColor() == colors.text[1], "native tab recoloring is repainted while flat tabs are active")
     option("flatTabs", false)
     local r, g, b = first.Text:GetTextColor()
     check(not selected:IsShown() and r == 1 and g == 0.8 and b == 0, "disabling flat tabs restores native text colors")
+    r, g, b = second.Text:GetTextColor()
+    check(first:GetAlpha() == 0.4 and second:GetAlpha() == 0.2 and r == 0.1 and g == 0.7 and b == 0.3,
+        "opting out restores the latest native fade and color values")
     option("flatTabs", true)
+    second.selectedColorTable = nil
+    FCFTab_UpdateColors(second, false)
+    local accentColor = {unpack(colors.accent)}
+    colors.accent[1], colors.accent[2], colors.accent[3] = 0.02, 0.02, 0.02
+    chat:RefreshTabs()
+    check(first.Text:GetTextColor() == colors.text[1] and contrast(first, selected, 1) >= 4.5,
+        "low-contrast custom accents fall back to readable tab text")
+    for i = 1, 4 do colors.accent[i] = accentColor[i] end
+    chat:RefreshTabs()
     ChatFrame2.isDocked = nil
     chat:RefreshTabs()
     check(idle.marker:IsShown(), "undocked windows retain their own active tab state")
@@ -39,14 +81,22 @@ do
 
     local edit = cf.editBox
     local input = edit:GetScript("OnEnterPressed")
+    edit.prompt = edit:CreateFontString()
+    edit.prompt:SetFont("Fonts\\ARIALN.TTF", 14, "")
+    check(not edit.EverBG:IsShown() and edit:IsShown() and edit.prompt:IsShown() and edit:GetAlpha() == 0.35,
+        "inactive input surface disappears without hiding native prompts")
+    edit:SetAlpha(1)
     edit.focused = true
     edit:GetScript("OnEditFocusGained")(edit)
-    check(edit.EverEdges[1].color[1] == colors.accent[1] and edit.EverBG.color[4] == 0.96,
+    check(edit.EverBG:IsShown() and edit.EverEdges[1].color[1] == colors.accent[1] and edit.EverBG.color[4] == 0.96,
         "focused input has an accent outline and a readable background")
     edit.focused = false
     edit:GetScript("OnEditFocusLost")(edit)
-    check(edit.EverEdges[1].color[1] == colors.border[1] and edit:GetScript("OnEnterPressed") == input,
-        "unfocused input returns to its normal outline without changing submit behavior")
+    check(edit.EverBG:IsShown() and edit.EverEdges[1].color[1] == colors.border[1],
+        "an active input remains visible if focus is temporarily lost")
+    edit:SetAlpha(0.36)
+    check(not edit.EverBG:IsShown() and edit:GetScript("OnEnterPressed") == input and edit.prompt:IsShown(),
+        "near-native deactivation opacity hides only the flat surface without changing submit behavior or prompts")
     check(edit.header:GetFont() == EC.Media:GetFont(nil, "EverChat"),
         "the input's native channel header uses the shared font")
     local hr, hg, hb = edit.header:GetTextColor()
@@ -59,6 +109,14 @@ do
         "native menu artwork is replaced by a flat Material Symbol")
     check(channel.Icon:GetAlpha() == 0 and channel.EverChatSkin.icon:GetTexture():find("forum.tga", 1, true),
         "native channel icon fields are flattened too")
+    channel:SetIconToState(true)
+    check(channel.Icon:GetAlpha() == 1 and channel.Icon:GetTexture() == "native-headset"
+        and not channel.EverChatSkin.icon:IsShown(), "the native active-voice indicator remains visible")
+    channel:SetIconToState(false)
+    channel:GetScript("OnMouseDown")(channel)
+    channel:GetScript("OnMouseUp")(channel)
+    check(channel.Icon:GetAlpha() == 0 and channel.EverChatSkin.icon:IsShown(),
+        "voice changes and native mouse feedback do not reveal inactive artwork")
     menu:GetScript("OnClick")(menu)
     check(menu.nativeClicks == 1, "flat menu buttons retain their native action")
     menu.mouseOver = true
@@ -72,6 +130,14 @@ do
     menu:GetScript("OnLeave")(menu)
     check(view.icon:GetAlpha() == 1 and view.EverEdges[1].color[1] == colors.border[1],
         "enabled controls restore their normal appearance")
+    check(menu:GetWidth() == 32 and view.EverBG:GetWidth() <= EC.Px(24, menu)
+        and view.EverBG:GetWidth() < menu:GetWidth(),
+        "compact left controls retain their native hit area without oversized edge-clipped artwork")
+    menu:SetScale(2)
+    __fire("UI_SCALE_CHANGED")
+    check(view.EverBG:GetWidth() <= EC.Px(24, menu), "control visuals rescale with the UI")
+    menu:SetScale(1)
+    __fire("DISPLAY_SIZE_CHANGED")
     cf.buttonFrame.UpButton:GetScript("OnClick")(cf.buttonFrame.UpButton)
     check(cf.scrolled == "UpButton" and cf.buttonFrame.UpButton.EverChatSkin,
         "legacy scroll controls keep their native click behavior")
@@ -86,6 +152,16 @@ do
     local back = cf.ScrollBar.Back
     check(back.EverChatSkin and back.Texture:GetAlpha() == 0,
         "modern scrollbar steppers replace their named texture with flat symbols")
+    local smallView = back.EverChatSkin
+    local padding = 2 * EC.Px(1, back)
+    check(smallView.icon:GetHeight() + padding <= back:GetHeight() + 0.001
+        and smallView.icon:GetWidth() + padding <= back:GetWidth() + 0.001,
+        "stepper icons fit inside the client's 17-by-11 buttons")
+    back:SetSize(5, 4)
+    check(smallView.EverBG:GetWidth() <= 5 and smallView.EverBG:GetHeight() <= 4
+        and smallView.icon:GetHeight() + padding <= 4.001,
+        "stepper artwork follows later button-size changes")
+    back:SetSize(17, 11)
     back:GetScript("OnMouseDown")(back)
     check(cf.scrolled == "Back", "modern stepper mouse-down scrolling is preserved")
     back:Disable()
@@ -95,13 +171,19 @@ do
     chat:UpdateButtons()
     check(menu:GetAlpha() == 1, "scrollbar hover keeps the chat controls reachable")
     cf.ScrollBar.mouseOver = nil
+    menu.menuOpen = true
+    chat:UpdateButtons()
+    check(menu:GetAlpha() == 1, "an open chat menu keeps its owner reachable")
+    menu.menuOpen = false
 
     local palette = EC.Skin:GetSettings()
-    local accent = palette.accent
+    local accent, opacity = palette.accent, palette.surfaceOpacity
     palette.accent = "cyan"
+    palette.surfaceOpacity = 0.35
     EC.Skin:Apply()
-    check(first.Text:GetTextColor() == EC.Skin:GetColors("EverChat").accent[1],
-        "open chat tabs follow live accent changes")
+    check(first.Text:GetTextColor() == EC.Skin:GetColors("EverChat").accent[1]
+        and selected.EverBG.color[4] == 0.96 and contrast(first, selected, 1) >= 4.5,
+        "tabs follow live accent changes without losing contrast at low surface opacity")
     menu.mouseOver = true
     menu:GetScript("OnEnter")(menu)
     check(view.icon:GetVertexColor() == EC.Skin:GetColors("EverChat").accent[1],
@@ -109,6 +191,7 @@ do
     menu.mouseOver = nil
     menu:GetScript("OnLeave")(menu)
     palette.accent = accent
+    palette.surfaceOpacity = opacity
     EC.Skin:Apply()
 
     local frameCount = #__frames

@@ -36,10 +36,16 @@ local function Setup()
     for _, name in ipairs({"FCF_SelectDockFrame", "FCF_DockUpdate", "FCF_Tab_OnClick"}) do
         if type(_G[name]) == "function" then hooksecurefunc(name, function() ECh:RefreshTabs() end) end
     end
+    if type(_G.FCFTab_UpdateColors) == "function" then
+        hooksecurefunc("FCFTab_UpdateColors", function(tab) ECh:RefreshNativeTabColor(tab) end)
+    end
     EC.RegisterCallback(ECh, "EverCore_SkinChanged", function()
         ECh:RefreshTabs()
         ECh:RefreshButtonSkins()
     end)
+    for _, event in ipairs({"UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED"}) do
+        EC:On(event, function() ECh:RefreshButtonSkins() end)
+    end
     if type(FCF_SetChatWindowFontSize) == "function" then
         hooksecurefunc("FCF_SetChatWindowFontSize", function(_, frame)
             frame = frame or _G.SELECTED_CHAT_FRAME

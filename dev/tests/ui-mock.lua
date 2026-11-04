@@ -94,6 +94,7 @@ local function CreateChatWindow(i)
     for _, key in ipairs({"UpButton", "DownButton", "BottomButton"}) do
         local button = CreateFrame("Button", name .. "ButtonFrame" .. key, cf.buttonFrame)
         cf.buttonFrame[key] = button
+        button:SetSize(32, 32)
         button:SetNormalTexture("native-" .. key)
         button:SetScript("OnClick", function() cf.scrolled = key end)
     end
@@ -101,6 +102,7 @@ local function CreateChatWindow(i)
     for _, key in ipairs({"Back", "Forward"}) do
         local button = CreateFrame("Button", nil, cf.ScrollBar)
         cf.ScrollBar[key] = button
+        button:SetSize(17, 11)
         button.Texture = button:CreateTexture(nil, "BACKGROUND")
         button.Texture:SetTexture("native-stepper")
         button:SetScript("OnDisable", function() button.Texture:SetAlpha(0.2) end)
@@ -108,11 +110,13 @@ local function CreateChatWindow(i)
         button:SetScript("OnMouseDown", function() cf.scrolled = key end)
     end
     cf.ScrollToBottomButton = CreateFrame("Button", nil, cf)
+    cf.ScrollToBottomButton:SetSize(17, 15)
     cf.ScrollToBottomButton:SetNormalTexture("native-return-to-bottom")
     cf.ScrollToBottomButton.Flash = cf.ScrollToBottomButton:CreateTexture(nil, "OVERLAY")
     cf.ScrollToBottomButton:SetScript("OnClick", function() cf:ScrollToBottom() end)
     local tab = CreateFrame("Button", name .. "Tab", UIParent)
     tab:SetSize(90, 32)
+    tab:SetAlpha(i == 1 and 0.4 or 0.2)
     texture(tab, "Left")
     tab.Text = tab:CreateFontString(name .. "TabText")
     tab.Text:SetFont("Fonts\\ARIALN.TTF", 12, "")
@@ -124,6 +128,7 @@ local function CreateChatWindow(i)
     cf.isDocked = 1
     local edit = CreateFrame("EditBox", name .. "EditBox", cf)
     edit:SetFont("Fonts\\ARIALN.TTF", 14, "")
+    edit:SetAlpha(0.35)
     texture(edit, nil, name .. "EditBoxLeft")
     edit:SetPoint("TOPLEFT", cf, "BOTTOMLEFT", -5, -8)
     edit:SetPoint("TOPRIGHT", cf, "BOTTOMRIGHT", 5, -8)
@@ -145,15 +150,39 @@ function FCF_OpenNewWindow()
 end
 function FCF_OpenTemporaryWindow() return FCF_OpenNewWindow() end
 ChatFrameMenuButton = CreateFrame("Button", "ChatFrameMenuButton", UIParent)
-ChatFrameMenuButton:SetSize(20, 20)
+ChatFrameMenuButton:SetSize(32, 32)
 ChatFrameMenuButton:SetNormalTexture("native-chat-menu")
 ChatFrameMenuButton:SetScript("OnClick", function(self) self.nativeClicks = (self.nativeClicks or 0) + 1 end)
+function ChatFrameMenuButton:IsMenuOpen() return self.menuOpen or false end
 ChatFrameChannelButton = CreateFrame("Button", "ChatFrameChannelButton", UIParent)
+ChatFrameChannelButton:SetSize(32, 32)
 ChatFrameChannelButton.Icon = ChatFrameChannelButton:CreateTexture()
 ChatFrameChannelButton.Icon:SetTexture("native-channel-icon")
+ChatFrameChannelButton.accessor = function() return ChatFrameChannelButton.voiceActive end
+function ChatFrameChannelButton:CallAccessor() return self.accessor() end
+function ChatFrameChannelButton:SetIconToState(active)
+    self.voiceActive = active
+    self.Icon:SetTexture(active and "native-headset" or "native-channel-icon")
+end
+ChatFrameChannelButton:SetScript("OnMouseDown", function(self) self.Icon:SetAlpha(0.8) end)
+ChatFrameChannelButton:SetScript("OnMouseUp", function(self) self.Icon:SetAlpha(1) end)
 SELECTED_CHAT_FRAME = ChatFrame1
 SELECTED_DOCK_FRAME = ChatFrame1
-function FCF_SelectDockFrame(frame) SELECTED_DOCK_FRAME = frame; SELECTED_CHAT_FRAME = frame end
+function FCFTab_UpdateColors(tab)
+    local color = tab.selectedColorTable or {r = 1, g = 0.8, b = 0}
+    tab.Text:SetTextColor(color.r, color.g, color.b, 1)
+end
+function FCFTab_UpdateAlpha(frame)
+    _G[frame:GetName() .. "Tab"]:SetAlpha(frame == SELECTED_DOCK_FRAME and 0.4 or 0.2)
+end
+function FCF_SelectDockFrame(frame)
+    SELECTED_DOCK_FRAME, SELECTED_CHAT_FRAME = frame, frame
+    for i = 1, NUM_CHAT_WINDOWS do
+        local chat = _G["ChatFrame" .. i]
+        FCFTab_UpdateColors(_G[chat:GetName() .. "Tab"])
+        FCFTab_UpdateAlpha(chat)
+    end
+end
 function FCF_DockUpdate() end
 function SetItemRef() end
 function IsShiftKeyDown() return __shift and true or false end

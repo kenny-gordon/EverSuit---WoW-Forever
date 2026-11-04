@@ -14,6 +14,39 @@ local TAB_TEXTURES = { "Left", "Middle", "Right", "ActiveLeft", "ActiveMiddle", 
     "leftHighlightTexture", "middleHighlightTexture", "rightHighlightTexture" }
 local EDIT_TEXTURES = { "Left", "Mid", "Right", "FocusLeft", "FocusMid", "FocusRight",
     "focusLeft", "focusMid", "focusRight" }
+local TAB_MIN_ALPHA, TAB_SURFACE_ALPHA = 0.9, 0.96
+
+local function ApplyTabAlpha(tab, view, on)
+    if not on and not view.managingAlpha then return end
+    local alpha = view.nativeAlpha
+    if on and alpha > 0 then alpha = math.max(alpha, TAB_MIN_ALPHA) end
+    view.managingAlpha = on and true or nil
+    if tab:GetAlpha() ~= alpha then
+        view.settingAlpha = true
+        tab:SetAlpha(alpha)
+        view.settingAlpha = nil
+    end
+end
+
+local function Luminance(r, g, b)
+    local function linear(c)
+        return c <= 0.04045 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4
+    end
+    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+end
+
+local function TabContrast(color, surface, scene)
+    local background, foreground = {}, {}
+    local backgroundAlpha = TAB_SURFACE_ALPHA * TAB_MIN_ALPHA
+    local textAlpha = (color[4] or 1) * TAB_MIN_ALPHA
+    for i = 1, 3 do
+        background[i] = surface[i] * backgroundAlpha + scene * (1 - backgroundAlpha)
+        foreground[i] = color[i] * textAlpha + background[i] * (1 - textAlpha)
+    end
+    local bg = Luminance(unpack(background))
+    local fg = Luminance(unpack(foreground))
+    return (math.max(bg, fg) + 0.05) / (math.min(bg, fg) + 0.05)
+end
 
 function ECh:RefreshTab(cf)
     local name = cf:GetName() or ""
@@ -22,6 +55,7 @@ function ECh:RefreshTab(cf)
     if not view then return end
     local on = self.active and self.db.flatTabs
     view:SetShown(on)
+    ApplyTabAlpha(tab, view, on)
     local text = tab.Text or _G[name .. "TabText"]
     if not on then
         if view.nativeColor and text then
@@ -34,18 +68,31 @@ function ECh:RefreshTab(cf)
     view.marker:SetHeight(EC.Px(2, tab))
     local selected = not cf.isDocked or cf == (_G.SELECTED_DOCK_FRAME or _G.SELECTED_CHAT_FRAME)
     local hovered = tab:IsMouseOver()
-    EC.Skin.Flat(view, selected and UI.colors.control or (hovered and UI.colors.hover or UI.colors.panel),
-        UI.colors.border)
+    local surface = selected and colors.control or (hovered and colors.hover or colors.panel)
+    EC.Skin.Flat(view, surface, colors.border)
+    EC.Skin.ColorTexture(view.EverBG, surface, TAB_SURFACE_ALPHA)
     view.marker:SetShown(selected)
     if text then
         if not view.nativeColor then view.nativeColor = {text:GetTextColor()} end
-        local color = selected and colors.accent or (hovered and colors.text or colors.muted)
+        local color = selected and colors.accent or colors.text
+        if math.min(TabContrast(color, surface, 0), TabContrast(color, surface, 1)) < 4.5 then
+            color = colors.text
+        end
         text:SetTextColor(unpack(color))
     end
 end
 
 function ECh:RefreshTabs()
     for _, cf in ipairs(self.chatFrames or {}) do self:RefreshTab(cf) end
+end
+
+function ECh:RefreshNativeTabColor(tab)
+    local view = tab and tab.EverChatSkin
+    if not (view and self.active and self.db.flatTabs) then return end
+    local name = view.chatFrame:GetName() or ""
+    local text = tab.Text or _G[name .. "TabText"]
+    if text then view.nativeColor = {text:GetTextColor()} end
+    self:RefreshTab(view.chatFrame)
 end
 
 local function SkinTab(cf, tab)
@@ -61,7 +108,13 @@ local function SkinTab(cf, tab)
     view.marker:SetPoint("BOTTOMRIGHT")
     view.marker:SetHeight(EC.Px(2, tab))
     UI.SetTextureColor(view.marker, UI.colors.accent)
+    view.chatFrame, view.nativeAlpha = cf, tab:GetAlpha()
     tab.EverChatSkin = view
+    hooksecurefunc(tab, "SetAlpha", function(_, alpha)
+        if view.settingAlpha then return end
+        view.nativeAlpha = alpha
+        if ECh.active and ECh.db.flatTabs then ApplyTabAlpha(tab, view, true) end
+    end)
     for _, script in ipairs({"OnEnter", "OnLeave", "OnShow"}) do
         tab:HookScript(script, function() ECh:RefreshTab(cf) end)
     end
@@ -70,11 +123,13 @@ end
 local function PaintEdit(edit)
     local flat = ECh.active and ECh.db.flatEditBox
     if not (flat or edit.EverBG) then return end
+    local focused = edit:HasFocus()
+    local visible = flat and (focused or edit:GetAlpha() > 0.5)
     EC.Skin.Flat(edit, UI.colors.control,
-        flat and edit:HasFocus() and UI.colors.accent or UI.colors.border)
+        flat and focused and UI.colors.accent or UI.colors.border)
     EC.Skin.ColorTexture(edit.EverBG, UI.colors.control, 0.96)
-    edit.EverBG:SetShown(flat and true or false)
-    for _, edge in ipairs(edit.EverEdges) do edge:SetShown(flat and true or false) end
+    edit.EverBG:SetShown(visible and true or false)
+    for _, edge in ipairs(edit.EverEdges) do edge:SetShown(visible and true or false) end
 end
 
 ---------------------------------------------------------------------------
@@ -174,6 +229,7 @@ function ECh:SkinFrame(cf)
             edit.EverChatFocusHooked = true
             edit:HookScript("OnEditFocusGained", PaintEdit)
             edit:HookScript("OnEditFocusLost", PaintEdit)
+            hooksecurefunc(edit, "SetAlpha", PaintEdit)
         end
         PaintEdit(edit)
         if on and db.editBoxTop then

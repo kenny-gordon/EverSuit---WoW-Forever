@@ -10,15 +10,38 @@ local STICKY = { "PARTY", "RAID", "GUILD", "OFFICER", "INSTANCE_CHAT", "WHISPER"
 local ICON_PATH = "Interface\\AddOns\\EverChat\\media\\"
 local skinnedButtons = {}
 
+local function LayoutButton(button)
+    local view = button.EverChatSkin
+    if not view then return end
+    local width = math.max(0, math.min(button:GetWidth(), EC.Px(24, button)))
+    local height = math.max(0, math.min(button:GetHeight(), EC.Px(24, button)))
+    local padding = EC.Px(1, button)
+    local size = math.max(0, math.min(EC.Px(16, button), width - 2 * padding, height - 2 * padding))
+    view.icon:SetSize(size, size)
+    if not view.EverBG then return end
+    local bg, edges = view.EverBG, view.EverEdges
+    bg:ClearAllPoints()
+    bg:SetPoint("CENTER", button, "CENTER")
+    bg:SetSize(width, height)
+    for _, edge in ipairs(edges) do edge:ClearAllPoints() end
+    edges[1]:SetPoint("TOPLEFT", bg); edges[1]:SetPoint("TOPRIGHT", bg)
+    edges[2]:SetPoint("BOTTOMLEFT", bg); edges[2]:SetPoint("BOTTOMRIGHT", bg)
+    edges[3]:SetPoint("TOPLEFT", bg); edges[3]:SetPoint("BOTTOMLEFT", bg)
+    edges[4]:SetPoint("TOPRIGHT", bg); edges[4]:SetPoint("BOTTOMRIGHT", bg)
+end
+
 local function PaintButton(button)
     local view = button.EverChatSkin
     if not view then return end
+    local nativeVoiceIcon = button == _G.ChatFrameChannelButton and view.voiceActive
     for _, kind in ipairs({"Normal", "Pushed", "Highlight", "Disabled"}) do
         local getter = button["Get" .. kind .. "Texture"]
         if getter then SetFaded(getter(button), ECh.active) end
     end
-    for _, key in ipairs({"Icon", "icon", "Texture", "Background", "Border"}) do SetFaded(button[key], ECh.active) end
-    view.icon:SetShown(ECh.active and true or false)
+    for _, key in ipairs({"Icon", "icon", "Texture", "Background", "Border"}) do
+        SetFaded(button[key], ECh.active and not (key == "Icon" and nativeVoiceIcon))
+    end
+    view.icon:SetShown(ECh.active and not nativeVoiceIcon and true or false)
     if view.EverBG then
         view.EverBG:SetShown(ECh.active and true or false)
         for _, edge in ipairs(view.EverEdges) do edge:SetShown(ECh.active and true or false) end
@@ -27,6 +50,7 @@ local function PaintButton(button)
     local enabled, hovered = button:IsEnabled(), button:IsMouseOver()
     EC.Skin.Flat(button, enabled and hovered and EC.UI.colors.hover or EC.UI.colors.control,
         enabled and hovered and EC.UI.colors.accent or EC.UI.colors.border, nil, view)
+    LayoutButton(button)
     local colors = EC.Skin:GetColors("EverChat")
     local color = not enabled and colors.muted or (hovered and colors.accent or colors.text)
     view.icon:SetVertexColor(unpack(color))
@@ -42,12 +66,23 @@ local function SkinButton(button, icon)
         EC.Appearance:SetOwner(button, "EverChat")
         view = {}
         view.icon = button:CreateTexture(nil, "ARTWORK")
-        view.icon:SetSize(EC.Px(16, button), EC.Px(16, button))
         view.icon:SetPoint("CENTER")
         view.icon:SetTexture(ICON_PATH .. icon .. ".tga")
         button.EverChatSkin = view
         skinnedButtons[button] = true
-        for _, script in ipairs({"OnEnter", "OnLeave", "OnEnable", "OnDisable"}) do
+        if button == _G.ChatFrameChannelButton then
+            if type(button.CallAccessor) == "function" and type(button.accessor) == "function" then
+                view.voiceActive = button:CallAccessor() == true
+            end
+            if type(button.SetIconToState) == "function" then
+                hooksecurefunc(button, "SetIconToState", function(_, active)
+                    view.voiceActive = active == true
+                    PaintButton(button)
+                end)
+            end
+        end
+        button:HookScript("OnSizeChanged", LayoutButton)
+        for _, script in ipairs({"OnEnter", "OnLeave", "OnEnable", "OnDisable", "OnMouseDown", "OnMouseUp", "OnShow"}) do
             button:HookScript(script, function() PaintButton(button) end)
         end
     end
@@ -103,6 +138,8 @@ local function Over(frame)
 end
 
 function ECh:ChatHovered(buttons)
+    local menu = _G.ChatFrameMenuButton
+    if menu and menu.IsMenuOpen and menu:IsMenuOpen() then return true end
     for _, frame in ipairs(buttons or self.buttonFrames or ButtonFrames()) do
         if frame.IsShown and frame:IsShown() and frame.IsMouseOver and frame:IsMouseOver() then return true end
     end

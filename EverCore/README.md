@@ -695,11 +695,14 @@ Dragging or resizing it with the native chat controls saves the new spot. Use
 **Layout > Reset positions > EverChat** to return to the default, or turn **Dock** off to give
 the window back to Blizzard's layout.
 
-Flat tabs use a muted idle label, accent text and a 2-pixel underline for the
-selected window; native dragging, context menus and unread alerts remain intact.
-The input uses a readable control surface with an accent outline while focused.
-Menu, channel and scroll buttons use monochrome Google Material Symbols with
-hover and disabled states. Voice and social status indicators remain native.
+Flat tabs keep readable idle labels, contrast-checked accent text and a 2-pixel
+underline for the selected window. They remain visible at reduced native tab
+opacity, while fully hidden tabs, dragging, context menus and unread alerts keep
+their native behavior. The input surface appears while editing, with an accent
+outline while focused; native inactive prompts remain available.
+Menu, channel and scroll buttons use compact, size-aware Google Material Symbols
+with hover and disabled states. Active voice and social status indicators remain
+native.
 Turning chat styling off restores native artwork, tab colors and input fonts.
 The bundled symbols are Apache-2.0 licensed; see
 [icon sources and license](../EverChat/media/SOURCES.txt).
