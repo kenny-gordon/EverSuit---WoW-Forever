@@ -23,6 +23,7 @@ local defaults = {
     showQuestMarker = true,
     showLevelBadge = true,
     showPrediction = true,
+    prediction = EC.DeepCopy(EC.UnitFrame.predictionDefaults),
     friendlyScale = 1,
     enemyScale = 1,
     eliteScale = 1,
@@ -32,7 +33,7 @@ local defaults = {
     executePercent = 0,
     auras = EC.DeepCopy(EC.Auras.defaults),
     details = EC.DeepCopy(EC.UnitFrame.defaults),
-    display = "ever", showCast = true, nativeAuras = false,
+    display = "ever", showCast = true, nativeAuras = true,
 }
 defaults.details.healthFormat = "none"
 defaults.details.showStatus = false
@@ -72,8 +73,11 @@ local function RegisterGlobalEvents()
     EC:On("PLAYER_FOCUS_CHANGED", function() EP:UpdateTargets() end)
     EC:On("UPDATE_MOUSEOVER_UNIT", function() EP:UpdateMouseover() end)
     EC:On("QUEST_LOG_UPDATE", function() EP:UpdateQuests() end)
+    EC:On("PLAYER_SOFT_INTERACT_CHANGED", RefreshAll)
     -- Difficulty colors are relative to the player's level.
-    EC:On("PLAYER_LEVEL_UP", function() EP:UpdateAll("level") end)
+    for _, event in ipairs({"PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED"}) do
+        EC:On(event, function() EP:UpdateAll("level") end)
+    end
     for _, event in ipairs({"RAID_TARGET_UPDATE", "PARTY_LEADER_CHANGED", "PLAYER_FLAGS_CHANGED"}) do
         EC:On(event, function() EP:UpdateAll("status") end)
     end
@@ -245,10 +249,12 @@ EC:RegisterModule("EverPlates", {
         { type = "toggle", key = "showCast", label = "Show native cast bars", apply = ApplySettings,
           desc = "Preserves Blizzard's cast, channel and empowered-cast information." },
         { type = "toggle", key = "nativeAuras", label = "Use Blizzard aura display", apply = ApplySettings,
-          desc = "Uses native aura filtering instead of Ever's read-only aura row." },
-        { type = "toggle", key = "highlightPriorityAuras", label = "Highlight priority debuffs",
+          desc = "Recommended for native parity: retains Blizzard's curated nameplate auras and filtering. "
+              .. "Off uses Ever's limited read-only aura row instead." },
+        { type = "toggle", key = "highlightPriorityAuras", label = "Highlight priority auras",
           apply = ApplySettings,
-          desc = "Highlights harmful boss or dispellable auras when the client supplies that metadata; no spell IDs are guessed." },
+          desc = "In Ever's aura row, highlights harmful boss/dispellable auras and stealable buffs "
+              .. "when the client supplies that metadata; no spell IDs are guessed." },
     },
 })
 local options = EC:GetModule("EverPlates").options
@@ -263,10 +269,16 @@ for _, option in ipairs({
     { type = "toggle", key = "showLevelBadge", label = "Level and classification",
       desc = "Shows level beside the name, colored by difficulty: + elite, R rare, ?? boss.",
       apply = ApplySettings },
-    { type = "toggle", key = "showPrediction", label = "Absorbs and incoming heals",
-      desc = "Draws shields, incoming heals and healing absorbs on the health bar like Blizzard plates.",
-      apply = ApplySettings },
     { type = "toggle", key = "showQuestMarker", label = "Quest objective marker",
       desc = "Marks units identified as quest objectives by the client.", apply = ApplySettings },
 }) do options[#options + 1] = option end
 EC.UnitFrame.AppendOptions(options, "", nil, true, ApplySettings)
+local predictionOptions = {}
+EC.UnitFrame.AppendPredictionOptions(predictionOptions, "", nil, ApplySettings)
+for _, option in ipairs(predictionOptions) do
+    if option.key == "prediction.enabled" then
+        option.key = "showPrediction"
+        option.apply = ApplySettings
+    end
+    options[#options + 1] = option
+end

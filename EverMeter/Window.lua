@@ -186,6 +186,10 @@ function EM:UpdateRow(row, entry, mode, info, maximum)
         end
     end
     UI.SetColor(row.right, valueColor)
+    EC.Media:SetBarTextColor(row.left, r, g, b,
+        UI.colors.text[1], UI.colors.text[2], UI.colors.text[3])
+    EC.Media:SetBarTextColor(row.right, r, g, b,
+        valueColor[1], valueColor[2], valueColor[3], valueColor ~= UI.colors.text)
     self:SetAmountText(row.right, entry, mode, info)
 end
 
@@ -234,11 +238,11 @@ end
 
 -- Per-second values and durations keep changing between session events.
 function EM:Tick()
-    if self.ticking then return end
+    if self.ticking or self:Mode().threat then return end
     self.ticking = true
     C_Timer.After(1, function()
         EM.ticking = nil
-        if InCombatLockdown() and EM.frame and EM.frame:IsShown() then
+        if InCombatLockdown() and EM.frame and EM.frame:IsShown() and not EM:Mode().threat then
             EM:Refresh()
             EM:Tick()
         end
@@ -316,6 +320,9 @@ end
 local function Changed(self)
     self.offset = 0
     self:Refresh()
+    if not self:Mode().threat and InCombatLockdown() and self.frame and self.frame:IsShown() then
+        self:Tick()
+    end
     if EC.Options then EC.Options:Refresh() end
 end
 

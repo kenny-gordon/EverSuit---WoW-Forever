@@ -31,6 +31,7 @@ local APIS = {
     "C_AddOns.GetAddOnMetadata", "C_ClassColor", "C_UnitAuras", "C_NamePlate",
     "C_Item", "issecretvalue",
     "C_UnitAuras.GetAuraDataByIndex", "C_UnitAuras.GetAuraDuration",
+    "C_UnitAuras.AddPrivateAuraAnchor", "C_UnitAuras.RemovePrivateAuraAnchor",
     "GetPhysicalScreenSize", "UnitDetailedThreatSituation", "hooksecurefunc",
     "LibStub", "RAID_CLASS_COLORS", "UISpecialFrames", "import", "require",
     "UnitHealthMissing", "UnitHealthPercent", "AbbreviateNumbers", "AbbreviateLargeNumbers",
@@ -170,6 +171,16 @@ local function Build()
     add("Client: " .. tostring(ver) .. " (build " .. tostring(build) .. ")")
     local inCombat = InCombatLockdown() and true or false
     add("In combat: " .. tostring(inCombat))
+    add("")
+
+    add("== Scale and fonts ==")
+    if type(GetPhysicalScreenSize) == "function" then
+        local width, height = GetPhysicalScreenSize()
+        add("Physical screen: " .. tostring(width) .. " x " .. tostring(height))
+    end
+    add("UIParent scale: " .. tostring(UIParent:GetScale()))
+    add("One configured physical pixel in UI units: " .. tostring(EC.Px(1)))
+    for _, line in ipairs(EC.Media:ProbeFonts()) do add(line) end
     add("")
 
     add("== Globals / APIs ==")

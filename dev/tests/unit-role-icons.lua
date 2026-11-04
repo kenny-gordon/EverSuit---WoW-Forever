@@ -228,7 +228,7 @@ if EverFrames then
     check(near(indicators.combat:GetWidth(), EC.Px(16)) and indicators.combat.shadow
         and indicators.combat.EverBG and indicators.combat.EverEdges,
         "the combat symbol has a compact, shadowed badge")
-    local stateAnchor = player.portrait and player.portraitFrame or player.health
+    local stateAnchor = player.raidTarget or (player.portrait and player.portraitFrame) or player.health
     check(indicators.combat.points.RIGHT.relative == stateAnchor
         and indicators.resting.points.RIGHT.relative == stateAnchor,
         "state badges share a position outside the health and text area")
@@ -258,6 +258,7 @@ if EverFrames then
         "the badge layout remains unchanged until combat ends")
     __inCombat, __raidTarget = false, nil
     __fire("PLAYER_REGEN_ENABLED")
+    stateAnchor = player.portrait and player.portraitFrame or player.health
     check(not player.raidTarget and indicators.combat.points.RIGHT.relative == stateAnchor
         and indicators.resting.points.RIGHT.relative == stateAnchor,
         "badges return beside the player frame after the marker is disabled")

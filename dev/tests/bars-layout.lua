@@ -912,15 +912,18 @@ set("fade.sideBars", "mouseover")
 db.fadeIn, db.fadeOut, db.fadeDelay = 0.2, 0.4, 0.5
 EB:UpdateFade()
 local driver, run = EB.fadeDriver, EB.fadeDriver:GetScript("OnUpdate")
-check(driver:IsShown() and side:GetAlpha() == 0, "the fade driver runs while bars are faded")
+check(not driver:IsShown() and side:GetAlpha() == 0, "fully faded bars do not keep an idle update loop")
 side.mouseOver = true
+side:GetScript("OnEnter")(side)
+check(driver:IsShown(), "hover events wake the fade driver")
 run(driver, 0.05)
 near(side:GetAlpha(), 0.25, "hovering eases the bar in")
 for _ = 1, 3 do run(driver, 0.05) end
 near(side:GetAlpha(), 1, "the fade-in completes after its duration")
-side.mouseOver = nil
 local oldNow = __now
 __now = (__now or 0) + 1
+side.mouseOver = nil
+side:GetScript("OnLeave")(side)
 run(driver, 0.05)
 check(side:GetAlpha() == 1, "bars wait for the mouse-out delay")
 __now = __now + 0.6
@@ -928,6 +931,8 @@ run(driver, 0.05)
 check(side:GetAlpha() < 1 and side:GetAlpha() > 0.8, "bars ease out after the delay")
 for _ = 1, 10 do run(driver, 0.05) end
 near(side:GetAlpha(), 0, "the fade-out completes")
+for _ = 1, 2 do run(driver, 0.05) end
+check(not driver:IsShown(), "the fade driver stops after animations and delays complete")
 __now = oldNow
 set("fade.sideBars", "always")
 check(side:GetAlpha() == 1, "turning fading off restores the bar")

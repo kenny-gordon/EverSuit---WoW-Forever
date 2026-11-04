@@ -154,8 +154,9 @@ function A:GetOptions(moduleName)
         {"iconZoom", "Icon zoom", nil, 0, 20, 1},
         {"cooldownSwipe", "Cooldown sweep darkness", nil, 0, 100, 5},
     }
-    if moduleName == "EverFrames" or moduleName == "EverHeals" then
-        table.insert(specs, 9, {"fontContrast", "Unit-frame text contrast", EC.Media.contrastChoices})
+    if moduleName == "EverFrames" or moduleName == "EverHeals"
+        or moduleName == "EverPlates" or moduleName == "EverMeter" then
+        table.insert(specs, 9, {"fontContrast", "Bar text contrast", EC.Media.contrastChoices})
     end
     for _, spec in ipairs(specs) do
         local key = spec[1]
@@ -167,6 +168,8 @@ function A:GetOptions(moduleName)
         options[#options + 1] = {
             type = isColor and "color" or spec[4] and "range" or "select",
             key = "appearance." .. key, label = spec[2], values = not isColor and spec[3] or nil,
+            desc = key == "fontContrast" and "Adaptive black/white text keeps colored bars flat. "
+                .. "Adaptive background adds a strip on Unit and Group frames only." or nil,
             default = isColor and EC.Skin.defaults[key] or nil,
             min = spec[4], max = spec[5], step = spec[6], disabled = disabled,
             disabledReason = key == "accentColor" and function()

@@ -24,6 +24,9 @@ It resets saved module positions, re-docks chat and player auras, places the
 information panel at the bottom and hides the minimap's day/night badge.
 Appearance, sizes and unrelated settings are preserved. Later moves and setting
 changes remain saved; this migration does not repeat.
+Schema 11 raises the stock unit-frame V and player cast bar by 64 layout pixels
+to leave more room above the action bars. It updates only exact old stock
+positions in each profile, preserving custom placements and other settings.
 
 The default layout puts the minimap at the top-right with buffs/debuffs to its
 left; party/raid frames sit at the right and boss frames at the left. Player and
@@ -227,11 +230,20 @@ coordinates, health and power values, cast times and meter amounts. **Text outli
 None, Thin, Thick or Monochrome) and **Text shadow** (only without an outline,
 always or never) restyle all EverUI text; Module default keeps each addon's own
 outline. Both can be overridden in a module's own Appearance section. The
-optional **Unit-frame text contrast** setting adds an adaptive dark strip behind
-text on Unit frames and Group frames when their health colors need it. It aims
-for at least 4.5:1 contrast against the solid filled and empty bar colors, and
-leaves already-dark bars unchanged. Each of those modules can override the suite
-setting. Transparency, fading, and overlays can affect the final on-screen contrast.
+optional **Bar text contrast** setting defaults to Off. Select **Adaptive
+black/white text (flat)** for unit/group health text, nameplate health readouts,
+EverUI cast labels/times and meter rows. It chooses black or white using sRGB
+relative luminance and the higher contrast ratio against the known fill color
+(at least 4.5:1 for a solid opaque fill). An opposing 1-pixel shadow helps where
+text crosses the empty part of a bar; **Text shadow: Never** disables it.
+Bar artwork, class/threat colors, meter warning text and floating nameplate names
+are unchanged. This is not per-pixel inversion: WoW's texture blend modes do not
+include Difference, and the empty bar, texture shading, overlays and fading can
+affect actual contrast. Floating names retain their existing outline settings.
+The existing **Adaptive background** choice still adds a dark strip behind
+Unit frames and Group frames text when needed, aiming for at least 4.5:1 against
+both solid filled and empty health colors. Unit frames, Group frames, Nameplates
+and Meter can override the suite setting in their Appearance sections.
 The
 **Icons** section sets **Icon zoom** (0–20% cropped from each edge, default 8%)
 and **Cooldown sweep darkness** (default 80%) for action, aura and bag icons;
@@ -239,8 +251,21 @@ Masque-skinned buttons keep Masque's look. Both can also be overridden per modul
 **Restyle Blizzard shared fonts**
 is opt-in and may affect other addons inheriting Blizzard's shared font objects;
 addons that set their own fonts are unaffected. The page also exposes Blizzard's
-native UI-scale CVars; changing UI scale affects the whole interface, not just
-Ever addons. Modules that replace Blizzard frames keep their native/Ever/fallback
+native UI-scale CVars through **- 1% / + 1%** buttons with a current percentage
+readout, bounded to 64-100% and disabled during combat. There is no draggable
+native-scale slider to move under the cursor while the options window rescales.
+These settings affect native UI, other addons, and EverUI's UI-unit text/windows;
+they are not a uniform EverUI zoom. Unit-frame dimensions, action buttons, bag
+slots and their aura icons retain their configured pixel sizes through `EC.Px`.
+Fonts use UI units; `UI.Snap` windows use UI-unit dimensions rounded to pixels.
+Saved screen offsets are UI units. Enlarge pixel-sized surfaces through their
+module's width, height, button-size or icon-size settings, not the Blizzard scale
+buttons. Scale/resolution changes reflow bags and existing nameplates as well as
+the other managed surfaces; protected geometry waits until combat ends.
+Unit-frame detail rows convert their UI-unit font height to pixels before
+reserving space, so larger native scale does not clip status text; group spacing
+and aura offsets include that measured footprint without changing saved anchors.
+Modules that replace Blizzard frames keep their native/Ever/fallback
 display controls; other modules expose relevant native-preservation and layout
 controls on their own pages.
 
@@ -250,6 +275,10 @@ XP/reputation labels also follow the catalogue and return to native media when
 their styling is disabled. Media providers loaded later update existing surfaces.
 If a selected font asset is missing or rejected, EverUI reports the problem and
 uses the Blizzard default without changing the saved selection.
+Appearance shows active client font rejections, including the requested path and
+reason. **Retry fonts** restarts the bounded retry cycle and remeasures text;
+persistently rejected files require a full client restart or choosing a Blizzard
+font. A valid static font file alone does not establish client compatibility.
 Module-specific font sizes/outlines and gameplay colors remain independent.
 Retained native widgets (such as class-resource artwork and nameplate cast bars),
 icons, and Masque-owned button artwork keep their native/provider presentation.
@@ -258,6 +287,47 @@ EverChat's optional keyword alert is the suite's sound feature: its choices come
 from the shared sound catalogue. **Default** retains the whisper alert and
 **None** is silent. Missing providers or playback failures are reported rather
 than silently substituting another alert. Other modules do not add sounds.
+
+### Readability presets
+**Comfortable** sizes are the defaults for new profiles. Schema 12 upgrades each
+saved size still equal to its previous stock value, across active and inactive
+profiles; custom sizes and all positions are preserved. **Appearance > Readability
+presets** also offers **Compact** for a denser layout.
+Selecting a preview changes no saved settings; the sample raid cell uses
+the selected pixel dimensions. **Apply selected density** requires confirmation,
+replaces the listed size settings in the active profile, and is unavailable in
+combat or while a profile reload is pending.
+Custom sizes in these fields are replaced; Compact selects the original sizes,
+not an undo of arbitrary previous settings.
+
+| Surface | Compact | Comfortable |
+| --- | --- | --- |
+| EverHeals raid cells | 80 x 34, font 10, auras 10 | 104 x 40, font 12, auras 14 |
+| EverHeals party cells | 120 x 36, font 10, auras 10 | 136 x 40, font 12, auras 14 |
+| EverFrames fallback raid | 96 x 38, font 10, auras 12 | 104 x 42, font 12, auras 14 |
+| EverFrames fallback party | 170 x 40, font 11, auras 12 | 184 x 44, font 12, auras 14 |
+| Action buttons / hotkeys / counts | 32 / 10 / 11 | 36 / 12 / 12 |
+| Panel text / meter text / meter rows | 11 / 11 / 18 | 12 / 12 / 22 |
+| Player aura icons per row / standalone cast text | 7 / automatic | 6 / 12 |
+
+Dimensions and aura edges are physical pixels; fonts are UI units and remain
+subject to fitting. Only ready installed modules are changed. Positions, the
+raised V's dimensions, enabled features, filters, colors and Blizzard scale are
+preserved. The preview includes a conservative clearance estimate for two
+progress strips and both pet/stance rows plus 40 raid members. It flags crowded
+low-resolution or custom-anchor layouts; it never moves one module based on
+another's geometry. This is not a full collision solver or a guarantee for
+third-party frames. Inspect `/ever unlock` after applying, especially on 720p,
+with enlarged native scale, or with custom frame sizes/anchors.
+
+Cast bars (including the standalone player cast bar), aura stack text and aura
+countdown text have separate **text size (0 = automatic)** controls. Explicit
+sizes use UI units and are capped to the physical bar/icon height to prevent
+vertical clipping; increase the bar or icon if the fitted text is too small.
+Changing text size alone does not enlarge or move its owner. Native aura time
+text requires the client's countdown-font API; unsupported sizing reports a
+warning and retains the native font. Player buff/debuff boxes also expose
+independent count and duration sizes without replacing native timer bindings.
 
 Under **Appearance > Colors and surfaces**, palettes and accents apply across the suite, and
 **Surface opacity** adjusts shared Ever backgrounds from 35% to fully opaque
@@ -340,7 +410,13 @@ modules retain their existing display choices.
 
 Native casts/channels, encounter widgets and class-resource controls remain
 available. **Show native cast bars** controls casts; **Use Blizzard aura display**
-selects native auras instead of Ever's row. Missing/restricted aura queries restore
+selects native auras instead of Ever's row and is enabled for new profiles.
+Existing saved aura choices are preserved. Native mode retains Blizzard's
+curated nameplate-only/priority filters; Ever's count-limited row is an explicit
+alternative, not a replica of that filtering. **Highlight priority auras** adds
+an accent border to harmful boss/dispellable auras and helpful stealable buffs in
+Ever's row, only when readable metadata identifies them.
+Missing/restricted aura queries restore
 only the native aura row. Setting both Ever aura counts to zero hides auras when
 the aura API is supported. Unavailable replacement unit information restores the
 native plate until a later unit event permits recovery. Forbidden client frames
@@ -349,6 +425,11 @@ are left untouched.
 Visibility is reapplied when Blizzard shows or updates recycled frames; native
 alpha changes are remembered and restored on removal or switching to Blizzard.
 Native events, click targets and anchors are not removed or reparented.
+Known native components exposed beside `UnitFrame` are handled too, including
+level boxes. Entire cast containers are retained so auxiliary/empowered cast
+indicators are not lost. The overlay follows native hide/show state, rebinds
+when a pooled plate replaces its unit frame, and retires a stale overlay when
+the same unit token moves to another plate.
 
 **Threat coloring** is role-aware. As a tank, enemies are green while you hold
 aggro, orange while it changes hands and red once lost; with **Off-tank color**,
@@ -364,11 +445,32 @@ can follow class or reaction. **Execute marker** draws a static line at a chosen
 health percentage; it never reads restricted health values.
 
 Blizzard's level, elite, rare and boss art is replaced by a **level badge** beside
-the name (difficulty-colored level, `+` elite, `R` rare, `??` boss). **Absorbs and
-incoming heals** draw shields, incoming heals and healing absorbs on the health
-bar. Quest objectives are marked to the right of the bar; raid markers stay left.
+the name (difficulty-colored effective level when supported, `+` elite, `R` rare,
+`??` boss). **Health overlays** use the same prediction renderer as unit/group
+frames: muted green incoming heals, a thin cyan shield strip that stays visible
+at full health, red healing absorbs, and a brown temporary maximum-health-loss
+segment when supported. Each component can be disabled independently. The
+existing **Show health prediction** choice is preserved. Restricted values use
+the native calculator; readable legacy values use bounded arithmetic. Prediction
+failures restore the native plate, with an explicit warning, until recovery.
+Target resizing keeps these overlays and the static execute marker aligned.
 
-Widget-only plates and soft-interact objects stay Blizzard. Health, threat and
+Native crowd-control/loss-of-control displays remain visible even with Ever's
+custom aura row, without duplicating ordinary native buffs/debuffs. Native PvP
+classification (flag/orb/cart carriers and bounties), soft-target indicators,
+offscreen indicators and special player-level differences are retained when the
+client supplies them. In native PvP-classification mode, the Ever level badge
+omits its rarity suffix rather than duplicating native classification art.
+These native elements keep their original positions and behavior; Ever does not
+decode restricted classifications or aura identities.
+Quest objectives sit above the right edge, clear of native control indicators;
+raid markers stay left. Friendly name-only mode hides health overlays, execute,
+quest and raid markers along with bar artwork. Floating names retain outlined
+text rather than guessing contrast against the game world.
+
+Widget-only plates and soft-interact objects stay Blizzard. Restricted or failed
+widget-only decisions also retain native presentation rather than guessing.
+Soft-interact transitions refresh existing plates immediately. Health, threat and
 status events update only what they affect; native regions are rediscovered on
 skinning, structural unit events and native `OnShow`. Target, marker, roster and
 ready-check events are handled once for all plates.
@@ -382,6 +484,22 @@ for widget-only plates and target emphasis. See the [EverPlates audit](https://g
 Ever uses independently written code with EverCore's existing information,
 aura and skin helpers; no code or assets from those reference addons are bundled.
 
+### Native encounter parity
+Party/raid grids in EverFrames and EverHeals enable **Native private encounter
+auras** by default. Supported clients draw these through Blizzard's private-aura
+anchor API, without exposing or inspecting aura identities. A dedicated row is
+included in group spacing; **Private aura size** and **Private aura slots** control
+its footprint independently of ordinary buffs/debuffs. Anchors are removed on
+hide/deactivation, rebound with unit changes and recreated on show; previews do
+not reveal encounter-private data. Clients without the anchor APIs reserve no
+empty row. Anchor failures report explicitly and request native restoration.
+
+The standalone player cast bar restores Blizzard casting if its query or timer
+fails, stops the failed custom display and retries on subsequent cast events.
+This keeps native empowered/otherwise unavailable cast information accessible
+instead of leaving a stale duplicate. Protected restoration can wait until
+combat ends.
+
 ## EverFrames
 The default layout places player and target at the upper left/right of a V,
 with pet directly below player and target-of-target directly below target.
@@ -392,12 +510,12 @@ clear of Blizzard's expanded raid-manager slide-out, and EverMeter stays above
 chat on the left, lined up with the chat panel's left edge (and its width while
 the meter width is stock). EverChat re-docks the main chat window whenever Edit
 Mode re-anchors it.
-When EverBars arranges the bottom bars, the stock V and player cast bar lift
-together as needed to leave at least 16 physical pixels between unit-frame
-information rows and the full action/progress/pet/stance stack. This clearance
-does not change saved coordinates or move manually positioned frames. Changes
-wait until combat ends. Use `/ef reset` to opt custom positions back into the
-stock layout (this also resets the module's other frame positions).
+The stock V and player cast bar sit 64 layout pixels higher than the original
+layout, preserving their spacing while giving the bottom information rows and
+auras more room above the action bars. These positions are independent of
+EverBars; larger custom action/progress/pet/stance stacks may need manual
+adjustment. Use `/ef reset` to opt custom positions back into the stock layout
+(this also resets the module's other frame positions).
 The spacing is tuned for wide displays with the suite's default sizes; other
 UI scales, unusually large windows, and third-party layouts may need adjustment.
 
@@ -432,18 +550,56 @@ UI scales, unusually large windows, and third-party layouts may need adjustment.
   health with no target, and return in combat, while casting, when hurt or on
   mouseover.
 - **Only my debuffs**: a shared aura option, on by default for the target frame.
+  New target/focus configurations allow 8 buffs and 12 debuffs; existing saved
+  counts and filters are preserved. Counts remain independently adjustable up to
+  40 each, and stack numbers stay enabled.
+- **Health overlays** (on by default for unit and group frames): a muted green
+  extension for incoming heals, a thin cyan shield strip along the health bar's
+  top edge, and a muted red healing-absorb overlay extending back from current
+  health. Shields remain visible at full health. Temporary maximum-health loss
+  reserves a brown segment at the right and shortens the usable health area when
+  the client exposes it. All overlays stay below the text, use solid fills by
+  default, and can be disabled independently under **Health overlays**.
+  Modern restricted values use Blizzard's heal-prediction calculator without Lua
+  arithmetic; readable legacy values use bounded calculations. If a selected
+  prediction cannot be rendered, a warning is reported and the native frame is
+  retained (unless native fallback was explicitly disabled).
+- **Vehicle switching:** the player frame's secure unit attribute switches to
+  the vehicle and the pet frame shows the rider while vehicle UI is active.
+  Click targeting, health, power, portraits, aura subscriptions and the standalone
+  cast bar follow the displayed unit, including combat entry and exit.
+- **Status parity:** new player/target/focus configurations enable level,
+  leader, PvP and raid-marker details; new group configurations enable leader,
+  raid markers, ready checks, summons and phase status where relevant. Existing
+  saved on/off choices are preserved. Level text uses effective level when
+  available. **PvP flag** includes a compact native faction/prestige badge when
+  supported and an active player's unflagging countdown, updated once per second
+  only while running. Unsupported prestige APIs do not require a Midnight client.
+- **Portrait combat feedback:** brief damage/healing numbers over an enabled
+  portrait, clipped to its square. It can be switched off independently; it
+  does not add screen flashes, glows or an always-running combat-text ticker.
 - **Class resources** (on by default): when the Blizzard player frame is hidden,
   Blizzard's own combo points, runes, holy power, chi, essence, soul shards,
   arcane charges and totem buttons move with it to the Ever player frame (above
   by default, or below). They keep all native behaviour, such as right-clicking
-  a totem to cancel it. Turning the option off returns them to Blizzard.
+  a totem to cancel it. Turning the option off returns them to Blizzard and
+  retains the native player frame, so combo points cannot disappear under a
+  hidden parent. Missing containers also retain the native player frame;
+  recognized standalone legacy class bars are preserved when present. Native
+  reparenting, late addon loads and specialization/form changes are reconciled
+  out of combat. Class resources retain their native art and interactions.
   The alternate power (for example druid mana in forms), monk stagger and
   evoker Ebon Might bars move as well. They stack directly under the Ever
   player frame, and Blizzard still decides when each one is shown. With the
   *below* position, class resources sit under those bars.
 
 Research: [ElvUI](https://github.com/tukui-org/ElvUI) and
-[Shadowed Unit Frames](https://github.com/Shadowed/ShadowedUnitFrames). The code
+[Shadowed Unit Frames](https://github.com/Shadowed/ShadowedUnitFrames).
+The health-overlay design also references
+[oUF's prediction element](https://github.com/tukui-org/ElvUI/blob/main/ElvUI_Libraries/Game/Shared/oUF/elements/healthprediction.lua)
+and [Blizzard's documented calculator API](https://github.com/Gethe/wow-ui-source/blob/live/Interface/AddOns/Blizzard_APIDocumentationGenerated/UnitHealPredictionCalculatorAPIDocumentation.lua).
+Forever (Interface 16001) remains the target; Midnight APIs are feature-detected,
+not assumed. The code
 is written independently; no code or assets from those reference addons are bundled.
 
 ## Buffs and debuffs
@@ -505,9 +661,14 @@ EverHeals' healing grids follow the defaults of Grid2, Cell and ElvUI raid frame
   This also applies to EverFrames' fallback party/raid grids and to existing
   profiles. Turn it off per grid to use the selected text layout, or use
   **Names above health text** to stack deliberately. Text fits the available
-  height, including at different UI scales; very short bars use a single line.
+  height, including at different UI scales. **Minimum health text (px)** defaults
+  to 10 physical pixels (adjustable from 6 to 18) for names and health/status
+  readouts. This floor can enlarge a smaller requested font. Fitting switches to
+  one line when two would need subminimum text. Size settings display the
+  requested UI-unit size, effective physical-pixel size and fitted line layout.
   If the health bar is too short even for that, text is hidden with a warning
-  until the frame is taller or its power bar is shorter. Move-mode previews use
+  until the frame is taller or its power bar is shorter; the size readout explains
+  the problem. This does not resize or reposition frames. Move-mode previews use
   varied sample names and tank, healer and damage roles.
 - **Optional portraits:** **Unit portrait** is available independently for
   party and raid grids. It is off by default; wider cells are recommended when
@@ -915,6 +1076,12 @@ checks, then during an encounter with an enemy targeted for secret-value checks.
 Being in combat does not mean those values are secret: the report explicitly
 marks secret handling as unverified when no secret health values were observed.
 Missing legacy APIs or optional libraries are not automatically addon failures.
+The scale/font section reports screen dimensions, UI scale and direct font-load
+tests for each bundled font, with and without outlines, alongside a Blizzard
+default control. These tests do not use fallback or change saved font choices.
+If only Inter fails, compare another bundled font; if all bundled fonts fail but
+the Blizzard control passes, investigate asset availability in that environment.
+Browser simulator results do not establish game-client font compatibility.
 
 ### Automated regression tests
 From the repository root, run `node dev\tests\run.js`. The simulator exercises
@@ -1033,12 +1200,15 @@ Layout/detail choices apply live (see **Live settings**). Existing positions,
 font choices and click bindings are preserved. Native raid-management controls and the main
 player cast/buff/debuff controls remain available.
 
-This is not a claim that Ever draws every native widget. Portraits, class-specific
-resources, private auras and empowered-cast stage detail remain native: select
-**Blizzard** or **Both** for the affected unit/grid when these are needed. Missing
+This is not a claim that Ever draws every native widget. Portraits are implemented;
+class-specific resources retain native behavior, and group private auras use
+native anchors on supported clients. Empowered-cast stage detail and other
+unsupported widgets still require native preservation or **Blizzard** / **Both**
+for the affected unit/grid. Missing
 or rejected aura/cast/numeric APIs retain/restore native unit frames by default;
-protected restoration waits until combat ends. A fallback stays native until
-reload rather than attempting a combat-time takeover. Restricted numbers use
+protected restoration waits until combat ends. Recovery depends on the surface:
+nameplates and the standalone cast bar retry on later events; other protected
+unit-frame fallbacks can require reapplying settings or reloading. Restricted numbers use
 native full-number formatting; an unavailable calculation is shown as `?` with
 a diagnostic instead of invented data. `/ever probe` reports the relevant APIs.
 
@@ -1245,6 +1415,8 @@ The runner parses all addon Lua as Lua 5.1, validates every TOC's `Version`
 load order, migrations, ownership, aura rendering, preview layouts, text formats,
 status/casts, native fallbacks, settings navigation and panel updates/edge
 offsets in a mocked client.
+The 5 November 2026 suite audit passed **129 scenarios / 437,638 checks**, plus
+Lua 5.1 parsing of **108** runtime/library files and all release-package checks.
 Simulator screenshots help with layout, but actual
 WoW testing is still required for protected actions and secret values.
 

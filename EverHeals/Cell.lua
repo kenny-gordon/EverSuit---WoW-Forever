@@ -58,6 +58,8 @@ function EH:DeactivateCell(f)
     end
     f.castBar = nil
     EC.Auras:Disable(f)
+    UF.ClearPrivateAuras(f)
+    UF.ClearPrediction(f)
     f.preview = nil
     f:Hide()
 end

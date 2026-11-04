@@ -13,9 +13,9 @@ EB.FADE_GROUPS = {
     { key = "bagBar", label = "Bag buttons", frames = { "BagsBar" } },
 }
 
--- Hover is polled while any group fades; alpha steps run every frame only while easing.
+-- Hover events wake the driver; polling handles fade delays and alpha easing.
 local POLL = 0.05
-local tracked, groups, driver, polled = {}, {}, nil, 0
+local tracked, groups, hoverHooks, driver, polled = {}, {}, {}, nil, 0
 
 -- Only the outermost listed frames are faded, since alpha multiplies down the
 -- tree (MicroMenu inside MicroMenuContainer would otherwise fade twice). Every
@@ -134,7 +134,15 @@ local function Evaluate(animate)
             end
         end
     end
-    return any
+    if any then
+        for _, state in pairs(groups) do
+            if state.hideAt and now < state.hideAt then return true end
+        end
+        for _, state in pairs(tracked) do
+            if state.goal then return true end
+        end
+    end
+    return false
 end
 
 local function Step(delta)
@@ -177,6 +185,14 @@ function EB:UpdateFade(animate)
         groups[group.key] = state
         local frames, keep = Discover(group), {}
         for _, frame in ipairs(frames) do keep[frame] = true end
+        for _, frame in ipairs(frames.all) do
+            if not hoverHooks[frame] and type(frame.HookScript) == "function" then
+                hoverHooks[frame] = true
+                local wake = function() if EB.ready then EB:UpdateFade(true) end end
+                frame:HookScript("OnEnter", wake)
+                frame:HookScript("OnLeave", wake)
+            end
+        end
         for _, frame in ipairs(state.frames or {}) do if not keep[frame] then Restore(frame) end end
         state.frames = frames
     end

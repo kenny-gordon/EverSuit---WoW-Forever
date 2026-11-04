@@ -3,7 +3,7 @@ local ADDON, EC = ...
 local UF = EC.UnitFrame
 local C = {}
 EC.CastBar = C
-C.defaults = { enabled = false, showIcon = true, showTime = true, height = 14 }
+C.defaults = { enabled = false, showIcon = true, showTime = true, height = 14, fontSize = 0 }
 
 function C:IsSupported()
     return type(UnitCastingInfo) == "function" and type(UnitChannelInfo) == "function"
@@ -22,6 +22,14 @@ function C:Stop(bar)
     bar:Hide()
 end
 
+local function NotifyAvailability(bar)
+    local owner = bar.owner
+    if not owner.OnCastAvailability then return end
+    local available = not owner.informationUnavailable
+    if not available then C:Stop(bar) end
+    owner:OnCastAvailability(available)
+end
+
 local function Tick(bar, elapsed)
     bar.elapsed = (bar.elapsed or 0) + elapsed
     if bar.elapsed < 0.05 then return end
@@ -32,7 +40,12 @@ local function Tick(bar, elapsed)
         if bar.settings.showTime then
             local ok
             ok, remaining = UF.Try("cast remaining duration", bar.duration.GetRemainingDuration, bar.duration)
-            if not ok then UF.Unavailable(bar.owner, "Cast time"); bar.time:SetText("?"); return end
+            if not ok then
+                UF.Unavailable(bar.owner, "Cast time")
+                bar.time:SetText("?")
+                NotifyAvailability(bar)
+                return
+            end
         end
     elseif bar.finish then
         remaining = math.max(0, bar.finish - GetTime())
@@ -44,13 +57,20 @@ local function Tick(bar, elapsed)
     end
 end
 
-function C:Update(bar)
+local function SetColor(bar, r, g, b)
+    bar:SetStatusBarColor(r, g, b)
+    EC.Media:SetBarTextColor(bar.label, r, g, b)
+    EC.Media:SetBarTextColor(bar.time, r, g, b)
+    EC.Media:SetBarTextColor(bar.shield, r, g, b)
+end
+
+local function Update(self, bar)
     if not bar then return end
     self:Stop(bar)
     if bar.owner.preview then
         bar:SetMinMaxValues(0, 100)
         bar:SetValue(60)
-        bar:SetStatusBarColor(0.25, 0.55, 0.9)
+        SetColor(bar, 0.25, 0.55, 0.9)
         bar.label:SetText("Cast preview")
         bar.icon:SetTexture(136243)
         bar.time:SetText(bar.settings.showTime and "1.2" or "")
@@ -77,14 +97,14 @@ function C:Update(bar)
     if not EC.IsSecret(accepted) and accepted == false then iconOK = false end
     if not textOK or not iconOK then UF.Unavailable(bar.owner, "Cast labels") end
     if EC.IsSecret(blocked) then
-        bar:SetStatusBarColor(0.55, 0.55, 0.55)
+        SetColor(bar, 0.55, 0.55, 0.55)
         bar.shield:SetText("?")
         UF.Unavailable(bar.owner, "Cast interruptibility")
     elseif blocked then
-        bar:SetStatusBarColor(0.55, 0.55, 0.55)
+        SetColor(bar, 0.55, 0.55, 0.55)
         bar.shield:SetText("X")
     else
-        bar:SetStatusBarColor(0.25, 0.55, 0.9)
+        SetColor(bar, 0.25, 0.55, 0.9)
         bar.shield:SetText("")
     end
     local api = channel and UnitChannelDuration or UnitCastingDuration
@@ -113,6 +133,13 @@ function C:Update(bar)
     if bar:IsShown() and (bar.finish or bar.settings.showTime) then bar:SetScript("OnUpdate", Tick) end
 end
 
+function C:Update(bar)
+    if not bar then return end
+    if bar.owner.OnCastAvailability then bar.owner.informationUnavailable = nil end
+    Update(self, bar)
+    NotifyAvailability(bar)
+end
+
 local castEvents = {
     "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
     "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_SUCCEEDED",
@@ -120,6 +147,12 @@ local castEvents = {
     "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE",
     "UNIT_SPELLCAST_EMPOWER_START", "UNIT_SPELLCAST_EMPOWER_UPDATE", "UNIT_SPELLCAST_EMPOWER_STOP",
 }
+
+function C:ConfigureUnit(bar, unit)
+    bar:UnregisterAllEvents()
+    for _, event in ipairs(castEvents) do UF.Try(event, bar.RegisterUnitEvent, bar, event, unit) end
+    self:Stop(bar)
+end
 
 local function Build(owner)
     local bar = EC.Media:CreateStatusBar(owner)
@@ -165,7 +198,7 @@ function C:Configure(owner, cfg)
     if settings.above then bar:SetPoint("BOTTOMLEFT", owner, "TOPLEFT", EC.Px(1), EC.Px(1))
     else bar:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", EC.Px(1), -EC.Px(UF.DetailHeight(cfg) + 1)) end
     bar:SetSize(EC.Px(cfg.width - 2), EC.Px(settings.height))
-    local fontSize = math.max(8, settings.height - 2)
+    local fontSize = EC.Media:FitFontSize(settings.fontSize, math.max(8, settings.height - 2), settings.height)
     bar.icon:SetSize(EC.Px(settings.height), EC.Px(settings.height))
     bar.icon:SetShown(settings.showIcon)
     EC.Media:SetNumberFont(bar.time, fontSize, "")
@@ -175,8 +208,7 @@ function C:Configure(owner, cfg)
     bar.label:SetPoint("LEFT", bar.labelOverlay, "LEFT", EC.Px(settings.showIcon and settings.height + 2 or 2), 0)
     bar.label:SetPoint("RIGHT", bar.time, "LEFT", -EC.Px(10), 0)
     EC.Media:SetFont(bar.shield, fontSize, "")
-    bar:UnregisterAllEvents()
-    for _, event in ipairs(castEvents) do UF.Try(event, bar.RegisterUnitEvent, bar, event, owner.unit) end
+    self:ConfigureUnit(bar, owner.unit)
     owner.castBar = bar
     self:Stop(bar)
     return bar
@@ -194,6 +226,8 @@ function C:AppendOptions(list, path, hidden, apply)
         {type = "toggle", key = "showIcon", label = "Cast spell icon"},
         {type = "toggle", key = "showTime", label = "Cast remaining time"},
         {type = "range", key = "height", label = "Cast bar height", min = 10, max = 28, default = 14},
+        {type = "range", key = "fontSize", label = "Cast text size (0 = automatic)", min = 0, max = 24, default = 0,
+            desc = "UI-unit font size, independent of bar height. Fitted to the bar's physical height to avoid clipping."},
     }) do
         local key = path .. "." .. opt.key
         opt.key, opt.hidden = key, hidden

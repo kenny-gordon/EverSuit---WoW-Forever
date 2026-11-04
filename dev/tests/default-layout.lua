@@ -5,7 +5,7 @@ local function position(cfg, point, x, y, message)
 end
 local function near(a, b, message) check(math.abs(a - b) < 0.001, message) end
 
-check(EC.Database.schema == 10 and EverUIDB.schema == 10, "polished layout uses schema 10")
+check(EC.Database.schema == 12 and EverUIDB.schema == 12, "readable layout uses schema 12")
 if EverMeter and EverChat then
     local chat = EverChat.defaults
     check(EverMeter.db.width == chat.layout.width + 2 * chat.padding + 10 and EverMeter.db.x == chat.layout.x - chat.padding,
@@ -27,9 +27,22 @@ check(L.owned[EverFrames.playerAuras.holders.buffs] == EverFrames.playerAuras.do
 position(EverFrames.db.boss, "LEFT", 32, 0, "boss frames default to the left edge")
 position(EverFrames.db.raid, "RIGHT", -30, 0, "unit-frame raid layout defaults to the right")
 position(EverHeals.db.grid, "RIGHT", -30, 0, "healing raid layout defaults to the same right edge")
-position(EverFrames.db.frames.player, "BOTTOM", -260, 385, "player sits left of the central action-bar block")
-position(EverFrames.db.frames.target, "BOTTOM", 260, 385, "target mirrors the player")
-position(EverFrames.db.castbar, "BOTTOM", 0, 440, "player cast bar defaults above the player/target line")
+position(EverFrames.db.frames.player, "BOTTOM", -260, 449, "player sits left of the central action-bar block")
+position(EverFrames.db.frames.target, "BOTTOM", 260, 449, "target mirrors the player")
+position(EverFrames.db.frames.pet, "BOTTOM", -260, 394, "pet keeps its spacing below the player")
+position(EverFrames.db.frames.targettarget, "BOTTOM", 260, 394, "target of target mirrors the pet")
+position(EverFrames.db.frames.focus, "BOTTOM", 0, 349, "focus keeps the center of the V")
+position(EverFrames.db.frames.focustarget, "BOTTOM", 0, 296, "focus target raises the tip of the V above the bars")
+position(EverFrames.db.castbar, "BOTTOM", 0, 504, "player cast bar defaults above the player/target line")
+for unit, cfg in pairs(EverFrames.db.frames) do
+    local point, parent, relPoint, x, y = EverFrames.frames[unit]:GetPoint()
+    check(point == "BOTTOM" and parent == UIParent and relPoint == "BOTTOM" and x == cfg.x,
+        unit .. " remains independently anchored to the screen")
+    near(y, cfg.y, unit .. " renders at the raised saved position")
+end
+local _, castParent, _, _, castY = EverFrames.castOwner:GetPoint()
+check(castParent == UIParent, "cast bar remains independently anchored to the screen")
+near(castY, 504, "cast bar renders at the raised position")
 check(EverBars.db.cleanLayout and not EverBars.db.position and L.owned[EverBars.layoutAnchor].point == "BOTTOM",
     "action bars use the centered bottom stack")
 check(L.owned[EverBars.layoutAnchor].x == 0 and EverBars.db.bottomOffset == 40,
@@ -61,6 +74,24 @@ if __layoutMigrated then
     check(inactive.EverBars.position == nil and inactive.EverBars.bottomOffset == nil and inactive.EverBars.cleanLayout
         and inactive.custom.kept and inactive.EverFrames.frames.player.width == 333,
         "inactive profiles retain unrelated saved data")
+end
+
+if __raisedLayout then
+    local inactive = EverUIDB.profiles.Inactive.EverFrames
+    for unit, cfg in pairs(EverFrames.db.frames) do
+        check(inactive.frames[unit].y == cfg.y, "inactive stock " .. unit .. " moves up too")
+    end
+    check(inactive.castbar.y == 504 and inactive.frames.player.width == 333,
+        "stock migration keeps dimensions and moves the inactive cast bar")
+    local custom = EverUIDB.profiles.Custom.EverFrames
+    check(custom.frames.player.x == -300 and custom.frames.player.y == 385,
+        "a custom horizontal position is not moved")
+    check(custom.frames.target.y == 400, "a custom vertical position is not moved")
+    check(custom.frames.focus.point == "CENTER" and custom.frames.focus.y == 285,
+        "a custom anchor is not moved")
+    check(custom.frames.pet.relPoint == "TOP" and custom.frames.pet.y == 330,
+        "a custom relative anchor is not moved")
+    check(custom.castbar.y == 460, "a custom cast bar is not moved")
 end
 
 local savedX = EverFrames.db.frames.player.x

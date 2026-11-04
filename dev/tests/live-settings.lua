@@ -190,13 +190,28 @@ do
         if widget.opt.label then controls[widget.opt.label] = widget.opt end
     end
     local useScale, scale = controls["Use Blizzard UI scale"], controls["Blizzard UI scale"]
-    check(useScale and scale and scale.hidden(), "native scale controls are available and the slider starts hidden")
+    check(useScale and scale and scale.hidden() and scale.type == "buttons", "native scale uses buttons, not a slider")
     useScale.set(true)
-    check(useScale.get() and not scale.hidden(), "enabling Blizzard UI scale reveals the scale slider")
-    scale.set(0.85)
-    check(scale.get() == 0.85 and cvars.uiScale == "0.85", "the scale slider writes Blizzard's uiScale CVar")
+    check(useScale.get() and not scale.hidden(), "enabling Blizzard UI scale reveals the scale buttons")
+    scale.buttons[2].func()
+    check(cvars.uiScale == "0.81", "one plus click writes one native scale increment")
+    scale.buttons[1].func()
+    check(cvars.uiScale == "0.80", "one minus click reverses the increment")
+    cvars.uiScale = "1.00"
+    check(scale.buttons[2].disabled(), "maximum scale disables plus")
+    scale.buttons[2].func()
+    check(cvars.uiScale == "1.00", "plus cannot exceed the native maximum")
+    cvars.uiScale = "0.64"
+    check(scale.buttons[1].disabled(), "minimum scale disables minus")
+    scale.buttons[1].func()
+    check(cvars.uiScale == "0.64", "minus cannot exceed the native minimum")
+    __inCombat = true
+    check(scale.buttons[2].disabled() and useScale.disabled(), "scale controls are disabled in combat")
+    scale.buttons[2].func()
+    check(cvars.uiScale == "0.64", "scale does not change in combat")
+    __inCombat = false
     useScale.set(false)
-    check(not useScale.get() and scale.hidden(), "disabling Blizzard UI scale hides the scale slider")
+    check(not useScale.get() and scale.hidden(), "disabling Blizzard UI scale hides the buttons")
     GetCVar, SetCVar = oldGetCVar, oldSetCVar
 end
 

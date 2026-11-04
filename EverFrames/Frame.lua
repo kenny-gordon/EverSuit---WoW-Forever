@@ -50,6 +50,29 @@ function EF:RegisterFrameEvents(f)
     UF.RegisterStatusEvents(f)
 end
 
+function EF:ConfigureVehicle(f)
+    if f.unitToken ~= "player" and f.unitToken ~= "pet" then return end
+    if type(RegisterAttributeDriver) ~= "function" then
+        UF.Unavailable(f, "Secure vehicle unit switching")
+        return
+    end
+    local condition = f.unitToken == "player" and "[vehicleui] vehicle; player" or "[vehicleui] player; pet"
+    RegisterAttributeDriver(f, "unit", condition)
+end
+
+local function UnitChanged(f, key, value)
+    if key ~= "unit" or not f.unitToken or value == f.unit then return end
+    f.unit = value
+    f.informationUnavailable = nil
+    UF.ClearPrediction(f)
+    EF:RegisterFrameEvents(f)
+    if f.castBar then EC.CastBar:ConfigureUnit(f.castBar, value) end
+    EC.Auras:SetUnit(f.auras, value)
+    UF.UpdatePrivateAuras(f)
+    if EF.UpdateVehicleCastUnit then EF:UpdateVehicleCastUnit() end
+    if f:IsShown() then EF.UpdateAll(f) end
+end
+
 -- Reapplies size, bars and every information surface to an existing frame.
 -- Secure frames: call out of combat only (EverFrames queues this through EC:ApplyWhenSafe).
 function EF:ConfigureUnitFrame(f, cfg)
@@ -59,12 +82,16 @@ function EF:ConfigureUnitFrame(f, cfg)
     UF.ConfigureBars(f, cfg)
 
     UF.Configure(f, cfg)
+    EF:ConfigureVehicle(f)
     if f:IsShown() then EF.UpdateAll(f) end
     return f
 end
 
 -- Deactivated frames keep their objects (WoW frames cannot be destroyed) but stop all work.
 function EF:DeactivateUnitFrame(f)
+    if (f.unitToken == "player" or f.unitToken == "pet") and type(UnregisterAttributeDriver) == "function" then
+        UnregisterAttributeDriver(f, "unit")
+    end
     UnregisterUnitWatch(f)
     f:UnregisterAllEvents()
     if f.castBarFrame then
@@ -73,6 +100,8 @@ function EF:DeactivateUnitFrame(f)
     end
     f.castBar = nil
     EC.Auras:Disable(f)
+    UF.ClearPrivateAuras(f)
+    UF.ClearPrediction(f)
     f.preview = nil
     f:Hide()
 end
@@ -82,6 +111,7 @@ function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
     local f = CreateFrame("Button", name, parent or UIParent, "SecureUnitButtonTemplate")
     EC.Appearance:SetOwner(f, "EverFrames")
     f.unit = unit
+    f.unitToken = unit
     f.opts = opts
     f.nativeGroup = unit:match("^(party)") or unit:match("^(raid)") or unit:match("^(boss)") or unit
     f.fadeRange = opts.fadeRange
@@ -112,6 +142,7 @@ function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
     f.name, f.missing = UF.BuildTextOverlay(f, health, cfg)
     EF:RegisterFrameEvents(f)
     f:SetScript("OnEvent", UF.OnEvent)
+    f:SetScript("OnAttributeChanged", UnitChanged)
     f:SetScript("OnShow", EF.UpdateAll)
 
     -- Tooltip

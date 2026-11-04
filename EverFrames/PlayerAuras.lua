@@ -50,9 +50,11 @@ function PA.Grid(cfg)
 end
 
 local function StyleText(button, size)
+    local cfg = PA.appliedCfg or Settings()
+    local height = size / EC.Px(1)
     local timeSize = math.max(8, math.min(14, math.floor(size * 0.42)))
-    EC.Media:SetNumberFont(button.time, timeSize, "OUTLINE")
-    EC.Media:SetNumberFont(button.count, math.max(8, timeSize), "OUTLINE")
+    EC.Media:SetNumberFont(button.time, EC.Media:FitFontSize(cfg.durationFontSize, timeSize, height), "OUTLINE")
+    EC.Media:SetNumberFont(button.count, EC.Media:FitFontSize(cfg.stackFontSize, math.max(8, timeSize), height), "OUTLINE")
 end
 
 local function Resize(button)
@@ -332,6 +334,10 @@ function EF:AppendPlayerAuraOptions(list, d)
           desc = "Blizzard sorts the auras; restricted auras may use its default order." },
         { type = "toggle", key = "playerAuras.showDuration", label = "Aura duration text", hidden = hidden,
           desc = "Shows the time remaining on each icon." },
+        { type = "range", key = "playerAuras.stackFontSize", label = "Aura stack text size (0 = automatic)",
+          min = 0, max = 24, default = 0, hidden = hidden, desc = "UI-unit size fitted to the icon height." },
+        { type = "range", key = "playerAuras.durationFontSize", label = "Aura time text size (0 = automatic)",
+          min = 0, max = 24, default = 0, hidden = hidden, desc = "UI-unit size fitted to the icon height." },
     }) do
         opt.apply = apply
         list[#list + 1] = opt

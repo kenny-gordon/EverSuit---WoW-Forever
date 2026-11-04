@@ -22,7 +22,11 @@ end
 local function Call(fn, ...)
     if type(fn) ~= "function" then return nil end
     local ok, value = pcall(fn, ...)
-    if not ok then return nil end
+    if not ok then
+        EC.UnitFrame.Warn("nameplate-color:" .. tostring(fn), "Nameplate color query failed: "
+            .. EC.SafeString(value, "restricted error detail"))
+        return nil
+    end
     return Safe(value)
 end
 
@@ -77,7 +81,11 @@ local function ReactionColor(unit)
 end
 
 local function ClassColor(unit)
-    local _, class = UnitClass(unit)
+    local ok, name, class = pcall(UnitClass, unit)
+    if not ok then
+        EC.UnitFrame.Warn("nameplate-class", "Nameplate class query failed: " .. EC.SafeString(name, "restricted error detail"))
+        return
+    end
     class = EC.SafeString(class, nil)
     if class then return EC.ClassColor(class) end
 end
@@ -85,7 +93,15 @@ end
 -- Returns the color key for the unit's threat state, or nil to use reaction.
 function EP:ThreatState(unit, cfg)
     if not cfg.threatColor then return nil end
-    local _, status = UnitDetailedThreatSituation("player", unit)
+    if type(UnitDetailedThreatSituation) ~= "function" then
+        EC.UnitFrame.Warn("nameplate-threat", "Nameplate threat API unavailable; using unit colors.")
+        return nil
+    end
+    local ok, tanking, status = pcall(UnitDetailedThreatSituation, "player", unit)
+    if not ok then
+        EC.UnitFrame.Warn("nameplate-threat", "Nameplate threat query failed: " .. EC.SafeString(tanking, "restricted error detail"))
+        return nil
+    end
     status = Safe(status)
     if type(status) ~= "number" then return nil end
     if self:PlayerRole(cfg) == "tank" then
@@ -143,5 +159,8 @@ end
 
 -- Custom reaction colors repaint visible plates immediately.
 EC.RegisterCallback(EP, "EverCore_UnitColorsChanged", function()
-    if EP.UpdateAll then EP:UpdateAll("threat") end
+    if EP.UpdateAll then
+        EP:UpdateAll("threat")
+        EP:UpdateAll("status")
+    end
 end)

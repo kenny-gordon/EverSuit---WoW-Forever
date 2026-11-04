@@ -15,9 +15,9 @@ EM.defaults = {
     rows = 8,
     -- Same width as EverChat's default docked panel (420 chat + 2 x 4 padding + 10 scroll bar).
     width = 438,
-    barHeight = 18,
+    barHeight = 22,
     spacing = 1,
-    fontSize = 11,
+    fontSize = 12,
     showRank = true,
     perSecond = true,
     showPercent = false,

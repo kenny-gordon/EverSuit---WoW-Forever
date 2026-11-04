@@ -51,6 +51,23 @@ EM:BuildReport(1)
 check(row.entry == restrictedSnapshot and row.entry.name == __secret and row.entry.value == __secret,
     "restricted row values remain attached to their display after a report")
 
+local oldMode, oldCombat, oldTimers, oldTicker = EM.db.mode, __inCombat, __timers, EM.ticking
+__timers, EM.ticking, __inCombat = {}, nil, true
+EM.db.mode = "threat"
+EM:Tick()
+check(not EM.ticking and #__timers == 0, "threat mode does not start a per-second meter ticker")
+EM:SetMode("damage")
+check(EM.ticking and #__timers == 1, "switching back to a meter mode resumes combat updates")
+local pendingTick = __timers[1].fn
+__timers = {}
+EM.db.mode = "threat"
+pendingTick()
+check(not EM.ticking and #__timers == 0, "a pending meter tick stops after switching to threat")
+EM.db.mode = "damage"
+EM:Apply()
+check(EM.ticking and #__timers == 1, "applying a meter mode resumes ticking after threat mode")
+EM.db.mode, EM.ticking, __inCombat, __timers = oldMode, oldTicker, oldCombat, oldTimers
+
 C_DamageMeter.IsDamageMeterAvailable = function() error("synthetic availability failure") end
 EM:Refresh()
 check(EM.empty:GetText():find("synthetic availability failure", 1, true) and not row:IsShown(),

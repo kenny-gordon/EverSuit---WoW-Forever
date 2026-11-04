@@ -126,6 +126,34 @@ __castDuration = {GetRemainingDuration = function() return __remaining or 1.5 en
 function UnitCastingDuration(unit) return __casts[unit] and __castDuration end
 function UnitChannelDuration(unit) return __casts[unit] and __castDuration end
 Enum = {StatusBarTimerDirection = {ElapsedTime = 0, RemainingTime = 1}}
+Enum.UnitIncomingHealClampMode = {MissingHealth = 1}
+Enum.UnitDamageAbsorbClampMode = {MissingHealth = 1, MaximumHealth = 2}
+function CreateUnitHealPredictionCalculator()
+    return {
+        SetIncomingHealClampMode = function(self, mode) self.healClamp = mode end,
+        SetDamageAbsorbClampMode = function(self, mode) self.absorbClamp = mode end,
+        GetMaximumHealth = function(self) return self.maximum end,
+        GetIncomingHeals = function(self) return self.incoming end,
+        GetDamageAbsorbs = function(self) return self.absorbs end,
+        GetHealAbsorbs = function(self) return self.healAbsorbs end,
+    }
+end
+function UnitGetDetailedHealPrediction(unit, healer, calculator)
+    calculator.unit, calculator.maximum = unit, UnitHealthMax(unit)
+    local hp, maximum = UnitHealth(unit), calculator.maximum
+    local incoming, absorbs, healAbsorbs = UnitGetIncomingHeals(unit) or 0, UnitGetTotalAbsorbs(unit), UnitGetTotalHealAbsorbs(unit)
+    if issecretvalue(hp) or issecretvalue(maximum) or issecretvalue(incoming) or issecretvalue(absorbs) or issecretvalue(healAbsorbs) then
+        calculator.incoming, calculator.absorbs, calculator.healAbsorbs = __secret, __secret, __secret
+    else
+        calculator.incoming = math.min(math.max(0, maximum - hp), math.max(0, incoming - healAbsorbs))
+        calculator.absorbs = math.min(calculator.absorbClamp == Enum.UnitDamageAbsorbClampMode.MaximumHealth
+            and maximum or math.max(0, maximum - hp - calculator.incoming), absorbs)
+        calculator.healAbsorbs = math.min(hp, math.max(0, healAbsorbs - incoming))
+    end
+end
+function GetUnitTotalModifiedMaxHealthPercent(unit) return (__units[unit] or {}).maxHealthLoss or 0 end
+function GetPVPTimer() return __pvpTimer or 0 end
+function IsPVPTimerRunning() return __pvpTimer ~= nil and __pvpTimer > 0 end
 Enum.CustomAuraButtonDispelTypeTextureStyle = {PreserveAsset = 3}
 function CreateColor(r, g, b, a)
     return {r = r, g = g, b = b, a = a or 1,
@@ -137,6 +165,29 @@ function UnitDetailedThreatSituation() return false, 0 end
 function IsShiftKeyDown() return false end
 function RegisterUnitWatch(f) f.watched = true end
 function UnregisterUnitWatch(f) f.watched = nil end
+function RegisterAttributeDriver(frame, key, condition)
+    assert(not __inCombat, "attribute drivers must be configured out of combat")
+    frame.attributeDrivers = frame.attributeDrivers or {}
+    frame.attributeDrivers[key] = condition
+    local value = __vehicle and condition:match("^%[vehicleui%]%s*(%a+)") or condition:match(";%s*(%a+)$")
+    frame:SetAttribute(key, value)
+end
+function UnregisterAttributeDriver(frame, key)
+    assert(not __inCombat, "attribute drivers must be removed out of combat")
+    if frame.attributeDrivers then frame.attributeDrivers[key] = nil end
+end
+function __setVehicle(active)
+    __vehicle = active
+    for _, frame in ipairs(__frames) do
+        local condition = frame.attributeDrivers and frame.attributeDrivers.unit
+        if condition then
+            local value = active and condition:match("^%[vehicleui%]%s*(%a+)") or condition:match(";%s*(%a+)$")
+            __secureVisibility = true
+            frame:SetAttribute("unit", value)
+            __secureVisibility = nil
+        end
+    end
+end
 __group = "solo"
 local function applyVisibility(f)
     if not f.driver then return end
@@ -650,6 +701,10 @@ function M:SetTimerDuration(object, interpolation, direction)
     self.timerDuration, self.timerDirection = object, direction
 end
 function M:SetHideCountdownNumbers(hidden) self.hideCountdownNumbers = hidden end
+function M:GetCountdownFontString()
+    if not self.countdownText then self.countdownText = self:CreateFontString(nil, "OVERLAY") end
+    return self.countdownText
+end
 function M:Clear() self.start, self.duration, self.durationObject = nil, nil, nil end
 function M:SetOwner(owner) self.owner = owner end
 function M:GetOwner() return self.owner end

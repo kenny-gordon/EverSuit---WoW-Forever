@@ -64,10 +64,10 @@ if EverHeals then
         __inCombat = false
         __fire("PLAYER_REGEN_ENABLED")
         check(not cell.EHpending, "queued clicks apply after combat")
-        local height = EC.Px(EverHeals.db.partyGrid.height + EC.Auras:GetHeight(EverHeals.db.partyGrid))
+        local height = EC.Px(EverHeals.db.partyGrid.height + EC.UnitFrame.ExtraHeight(EverHeals.db.partyGrid))
         local _, _, _, _, y = EverHeals.cells[2]:GetPoint()
         local step = height + EC.Px(EverHeals.db.partyGrid.spacing)
-        near(y, EverHeals.db.partyGrid.growth == "up" and step or -step, "healing row spacing reserves aura footprint")
+        near(y, EverHeals.db.partyGrid.growth == "up" and step or -step, "healing row spacing reserves all information surfaces")
     end
     SlashCmdList.EVERHEALS("reset")
     check(samePosition(EverHeals.db.grid, EverHeals.db.partyGrid), "heals reset restores matching anchors")

@@ -19,6 +19,15 @@ local function BuildCastOwner()
     local owner = CreateFrame("Frame", "EverFramesCastBar", UIParent)
     EC.Appearance:SetOwner(owner, "EverFrames")
     owner.unit, owner.nativeGroup = "player", "castbar"
+    owner.OnCastAvailability = function(_, available)
+        if available then
+            EF.nativeHidden.castbar = true
+            EC.Cleaner:Hide("castbar")
+        else
+            EF.nativeHidden.castbar = nil
+            EC.Cleaner:Restore("castbar")
+        end
+    end
     owner:SetMovable(true)
     owner:SetClampedToScreen(true)
     owner:RegisterForDrag("LeftButton")
@@ -50,10 +59,11 @@ function EF:ApplyCastBar()
         return
     end
     owner = owner or BuildCastOwner()
+    owner.unit = self.frames.player and self.frames.player.unit or "player"
     owner:SetSize(Px(cfg.width), Px(cfg.height))
     EC.Layout:Place(owner, cfg, true)
     local bar = EC.CastBar:Configure(owner, { width = cfg.width + 2, cast = {
-        enabled = true, height = cfg.height, showIcon = cfg.showIcon, showTime = cfg.showTime } })
+        enabled = true, height = cfg.height, showIcon = cfg.showIcon, showTime = cfg.showTime, fontSize = cfg.fontSize } })
     bar:ClearAllPoints()
     bar:SetAllPoints(owner)
     owner:Show()
@@ -64,6 +74,17 @@ function EF:ApplyCastBar()
         self.nativeHidden.castbar = true
         EC.Cleaner:Hide("castbar")
     end
+
+end
+
+function EF:UpdateVehicleCastUnit()
+    local owner = self.castOwner
+    if not owner or not owner.castBar then return end
+    local unit = self.frames.player and self.frames.player.unit or "player"
+    if owner.unit == unit then return end
+    owner.unit = unit
+    EC.CastBar:ConfigureUnit(owner.castBar, unit)
+    EC.CastBar:Update(owner.castBar)
 end
 
 ---------------------------------------------------------------------------
@@ -175,13 +196,18 @@ end
 local driver = CreateFrame("Frame")
 EF.extrasDriver = driver
 local DRIVER_EVENTS = { "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_UPDATE_RESTING",
-    "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD" }
+    "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_SPECIALIZATION_CHANGED", "UPDATE_SHAPESHIFT_FORM" }
 local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP",
-    "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_FLAGS" }
+    "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_FLAGS",
+    "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE" }
 
-driver:SetScript("OnEvent", function()
+driver:SetScript("OnEvent", function(_, event)
     EF:UpdateIndicators()
     EF:UpdateFader()
+    EF:UpdateVehicleCastUnit()
+    if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_SPECIALIZATION_CHANGED" or event == "UPDATE_SHAPESHIFT_FORM" then
+        EF:ApplyClassResources()
+    end
 end)
 local function Throttle(self, elapsed)
     self.elapsed = (self.elapsed or 0) + elapsed
@@ -224,12 +250,38 @@ end
 local CONTAINERS = { "PlayerBottomManagedFrameContainer", "PlayerFrameBottomManagedFramesContainer" }
 local ALT_BARS = { "AlternatePowerBar", "PlayerFrameAlternatePowerBar", "PlayerFrameAlternateManaBar",
     "MonkStaggerBar", "EvokerEbonMightBar" }
+local RESOURCE_BARS = { "RogueComboPointBarFrame", "ComboFrame", "ComboPointPlayerFrame",
+    "RuneFrame", "PaladinPowerBarFrame", "MonkHarmonyBarFrame", "WarlockPowerFrame",
+    "MageArcaneChargesFrame", "EssencePlayerFrame", "TotemFrame" }
 local moved = {} -- [frame] = { parent, points }
 
 local function Container()
     for _, name in ipairs(CONTAINERS) do
         if type(_G[name]) == "table" then return _G[name] end
     end
+end
+
+local function Descendant(frame, ancestor)
+    if not ancestor then return false end
+    while frame do
+        if frame == ancestor then return true end
+        frame = frame.GetParent and frame:GetParent()
+    end
+    return false
+end
+
+local function Resources()
+    local list, seen, container = {}, {}, Container()
+    if container then list[1], seen[container] = container, true end
+    local function add(frame)
+        if type(frame) == "table" and frame.SetParent and not seen[frame]
+            and not Descendant(frame, container) then
+            list[#list + 1], seen[frame] = frame, true
+        end
+    end
+    for _, name in ipairs(RESOURCE_BARS) do add(_G[name]) end
+    if PlayerFrame then add(PlayerFrame.classPowerBar) end
+    return list
 end
 
 local function AltBars()
@@ -268,11 +320,15 @@ local function Take(frame)
     if moved[frame] then return end
     local points = {}
     for i = 1, (frame.GetNumPoints and frame:GetNumPoints() or 0) do points[i] = { frame:GetPoint(i) } end
-    moved[frame] = { parent = frame:GetParent(), points = points }
+    moved[frame] = { parent = frame:GetParent(), points = points, unit = frame.unit }
+    if frame.GetUnit and frame ~= Container() and not frame.unit then frame.unit = "player" end
     if not frame.EverFramesHooked then
         frame.EverFramesHooked = true
         -- Blizzard re-anchors these under PlayerFrame on layout and power changes.
         hooksecurefunc(frame, "SetPoint", function()
+            if moved[frame] and not EF.anchoringClass then Layout() end
+        end)
+        hooksecurefunc(frame, "SetParent", function()
             if moved[frame] and not EF.anchoringClass then Layout() end
         end)
         if frame.HookScript then
@@ -288,6 +344,7 @@ local function Release(frame)
     local saved = moved[frame]
     if not saved then return end
     moved[frame] = nil
+    frame.unit = saved.unit
     frame:SetParent(saved.parent)
     frame:ClearAllPoints()
     for _, p in ipairs(saved.points) do frame:SetPoint(unpack(p)) end
@@ -300,6 +357,9 @@ Layout = function()
         if Blocked(frame) then EF.classPending = true; return end
     end
     EF.anchoringClass = true
+    for frame in pairs(moved) do
+        if frame:GetParent() ~= UIParent then frame:SetParent(UIParent) end
+    end
     local holder = AltHolder()
     holder:ClearAllPoints()
     holder:SetPoint("TOP", player, "BOTTOM", 0, -Px(BelowPlayer()))
@@ -312,37 +372,68 @@ Layout = function()
         end
     end
     holder:SetHeight(math.max(y, 0.001))
-    local container = Container()
-    if container and moved[container] then
-        container:ClearAllPoints()
-        if EF.db.classResources.position == "below" then
-            container:SetPoint("TOP", holder, "BOTTOM", 0, -Px(4))
-        else
-            container:SetPoint("BOTTOM", player, "TOP", 0, Px(4))
+    local offset = 4
+    for _, resource in ipairs(Resources()) do
+        if moved[resource] then
+            resource:ClearAllPoints()
+            if EF.db.classResources.position == "below" then
+                resource:SetPoint("TOP", holder, "BOTTOM", 0, -Px(offset))
+            else
+                resource:SetPoint("BOTTOM", player, "TOP", 0, Px(offset))
+            end
+            if resource:IsShown() then offset = offset + 4 + resource:GetHeight() / Px(1) end
         end
     end
     EF.anchoringClass = nil
 end
 
 function EF:ApplyClassResources()
+    if InCombatLockdown() then self.classPending = true; return end
     local frames = AltBars()
-    local container = Container()
-    if container then table.insert(frames, 1, container) end
-    if #frames == 0 then return end
+    local resources = Resources()
+    for _, resource in ipairs(resources) do frames[#frames + 1] = resource end
     for _, frame in ipairs(frames) do
         if Blocked(frame) then self.classPending = true; return end
     end
     self.classPending = nil
-    local want = self.db.classResources.enabled and self.frames.player ~= nil and self.nativeHidden.player
+    if self.classRetained and self.db.classResources.enabled and #resources > 0
+        and self.frames.player and EC.UnitFrame.HideNative(self.db.frames.player, self.db.hideBlizzard, self.frames.player) then
+        EC.Cleaner:Hide("player")
+        self.nativeHidden.player = true
+        self.classRetained = nil
+    end
+    local hidden = PlayerFrame and PlayerFrame.EverKilled
+    local want = self.db.classResources.enabled and self.frames.player ~= nil and hidden
+    if self.frames.player and (hidden or self.nativeHidden.player)
+        and (not self.db.classResources.enabled or #resources == 0) then
+        EC.UnitFrame.Warn("class-resource-safety", "The Blizzard player frame is retained so class resources remain visible.")
+        EC.Cleaner:Restore("player")
+        self.nativeHidden.player = nil
+        self.classRetained = true
+        want = false
+    end
+    for frame in pairs(moved) do
+        local keep
+        for _, current in ipairs(frames) do if current == frame then keep = true; break end end
+        if not want or not keep then Release(frame) end
+    end
     for _, frame in ipairs(frames) do
         if want then Take(frame) else Release(frame) end
     end
     if want then
         Layout()
-        if container and container.Layout and container:IsShown() then pcall(container.Layout, container) end
+        local container = Container()
+        if container and container.Layout and container:IsShown() then
+            EC.UnitFrame.Try("Class resource layout", container.Layout, container)
+        end
     end
+
     self.classMoved = next(moved) ~= nil
 end
+
+EC:On("ADDON_LOADED", function()
+    if EF.ready then EF:ApplyClassResources() end
+end)
 
 EC:On("PLAYER_REGEN_ENABLED", function()
     if EF.classPending and EF.db then EF:ApplyClassResources() end

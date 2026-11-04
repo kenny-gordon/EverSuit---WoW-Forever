@@ -56,6 +56,7 @@ function EM:Apply()
     self.grip:SetShown(self.unlocked and true or false)
     self.frame:SetShown(self:ShouldShow())
     self:Refresh()
+    if InCombatLockdown() and self.frame:IsShown() then self:Tick() end
 end
 
 ---------------------------------------------------------------------------

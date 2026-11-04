@@ -57,6 +57,7 @@ M.shadowChoices = {
 }
 M.contrastChoices = {
     { value = "off", label = "Off" },
+    { value = "adaptive", label = "Adaptive black/white text (flat)" },
     { value = "auto", label = "Adaptive background" },
 }
 local OUTLINE_FLAGS = { none = "", outline = "OUTLINE", thick = "THICKOUTLINE", mono = "OUTLINE,MONOCHROME" }
@@ -249,9 +250,11 @@ function M:GetOptions()
         {
             type = "select",
             key = "media.fontContrast",
-            label = "Unit-frame text contrast",
-            desc = "Adaptive background adds a dark strip behind Unit frames and Group frames text when needed "
-                .. "for contrast against their health-bar colors. Off preserves the original appearance.",
+            label = "Bar text contrast",
+            desc = "Adaptive black/white text chooses readable text against the bar's fill color, with an opposing "
+                .. "1-pixel shadow unless shadows are disabled. Applies to health, cast and meter text; warning colors "
+                .. "are preserved. Adaptive background keeps the dark-strip option for Unit and Group frames only. "
+                .. "Off preserves the original appearance.",
             values = M.contrastChoices,
             get = function() return settings.fontContrast end,
             set = function(value) settings.fontContrast = value end,
@@ -314,6 +317,49 @@ local nativeFonts = setmetatable({}, { __mode = "k" })
 local nativeFontsActive = false
 local nativeOverrides = setmetatable({}, { __mode = "k" })
 local nativeBars = setmetatable({}, { __mode = "k" })
+local barText = setmetatable({}, { __mode = "k" })
+
+function M:RelativeLuminance(r, g, b)
+    local function linear(channel)
+        if channel <= 0.04045 then return channel / 12.92 end
+        return ((channel + 0.055) / 1.055) ^ 2.4
+    end
+    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+end
+
+function M:GetContrastColor(r, g, b)
+    local luminance = self:RelativeLuminance(r, g, b)
+    local shade = (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) and 0 or 1
+    return shade, shade, shade
+end
+
+local function ApplyBarText(fontString)
+    local entry = barText[fontString]
+    if not entry then return end
+    local owner = EC.Appearance:GetOwner(fontString)
+    local adaptive = EC:GetModuleVisual(owner, "fontContrast") == "adaptive" and not entry.preserve
+    local r, g, b = entry.r, entry.g, entry.b
+    if adaptive then r, g, b = M:GetContrastColor(entry.br, entry.bg, entry.bb) end
+    fontString:SetTextColor(r, g, b)
+    local _, _, flags = fontString:GetFont()
+    local shadowMode = EC:GetModuleVisual(owner, "fontShadow")
+    local shadowed = shadowMode == "on" or (shadowMode ~= "off"
+        and (adaptive or not (flags or ""):find("OUTLINE", 1, true)))
+    local shadow = shadowed and EC.Px(1) or 0
+    local ink = adaptive and 1 - r or 0
+    fontString:SetShadowColor(ink, ink, ink, 1)
+    fontString:SetShadowOffset(shadow, -shadow)
+end
+
+-- Supply addon-owned RGB colors, never restricted health/progress values.
+function M:SetBarTextColor(fontString, br, bg, bb, r, g, b, preserve)
+    local entry = barText[fontString] or {}
+    barText[fontString] = entry
+    entry.br, entry.bg, entry.bb = br, bg, bb
+    entry.r, entry.g, entry.b = r or 1, g or 1, b or 1
+    entry.preserve = preserve
+    ApplyBarText(fontString)
+end
 
 local function SameFont(font, size, flags, otherFont, otherSize, otherFlags)
     return font == otherFont and size == otherSize and flags == otherFlags
@@ -330,6 +376,7 @@ end
 local FONT_RETRY_DELAYS = { 0.5, 2, 5 }
 local fontFailures = {}
 local fontRetry = { attempt = 0 }
+local fontFallbacks = setmetatable({}, {__mode = "k"})
 
 local function ScheduleFontRetry()
     if fontRetry.pending then return true end
@@ -360,9 +407,11 @@ end
 local function SetFontWithFallback(object, path, size, flags)
     local ok, reason = TryFont(object, path, size, flags)
     if ok then
+        fontFallbacks[object] = nil
         if fontFailures[path] == "pending" then fontFailures[path] = nil end
         return true
     end
+    fontFallbacks[object] = {path = path, reason = reason}
     if fontFailures[path] ~= "reported" then
         if ScheduleFontRetry() then
             fontFailures[path] = "pending"
@@ -382,6 +431,60 @@ local function SetFontWithFallback(object, path, size, flags)
         geterrorhandler()("EverCore: could not apply the Blizzard default font: " .. fallbackError)
     end
     return fallbackOK
+end
+
+function M:GetFontStatus()
+    local paths, count = {}, 0
+    for _, failure in pairs(fontFallbacks) do
+        if not paths[failure.path] then
+            paths[failure.path] = failure.reason
+            count = count + 1
+        end
+    end
+    if count == 0 then return "Font loading: no client font rejections currently recorded." end
+    local names = {}
+    for path, reason in pairs(paths) do names[#names + 1] = path .. " (" .. reason .. ")" end
+    table.sort(names)
+    return "Font fallback active: " .. table.concat(names, ", ")
+        .. ". Blizzard fallback: " .. tostring(STANDARD_TEXT_FONT) .. ". Try Retry fonts; if rejection persists, fully restart the game "
+        .. "or select a Blizzard font. Saved font choices are unchanged."
+end
+
+function M:RetryFonts()
+    fontRetry.attempt = 0
+    for path in pairs(fontFailures) do fontFailures[path] = nil end
+    self:Refresh(nil, true)
+    EC:Print(self:GetFontStatus())
+end
+
+function M:ProbeFonts()
+    if not self.fontProbe then
+        self.fontProbe = UIParent:CreateFontString(nil, "OVERLAY")
+        self.fontProbe:Hide()
+    end
+    local lines, names = {}, {}
+    for name in pairs(self.font) do names[#names + 1] = name end
+    table.sort(names)
+    lines[#lines + 1] = self:GetFontStatus()
+    lines[#lines + 1] = "Direct SetFont tests at size 12; no fallback or saved-setting changes."
+    local function sample(label, path)
+        for _, flags in ipairs({"", "OUTLINE"}) do
+            -- Clear the previous result so a no-op setter cannot pass by inheritance.
+            self.fontProbe:SetFontObject(GameFontNormal)
+            local ok, reason = TryFont(self.fontProbe, path, 12, flags)
+            lines[#lines + 1] = (ok and "[yes] " or "[ NO] ") .. label
+                .. " [" .. (flags == "" and "no outline" or flags) .. "]: "
+                .. tostring(path) .. (ok and "" or " (" .. reason .. ")")
+        end
+    end
+    if type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT ~= "" then
+        sample("Blizzard default control", STANDARD_TEXT_FONT)
+    else
+        lines[#lines + 1] = "[ NO] Blizzard default control: font path unavailable"
+    end
+    for _, name in ipairs(names) do sample(name, self.font[name]) end
+    lines[#lines + 1] = "Simulator results do not certify game-client font support or rendering."
+    return lines
 end
 
 local function IsBlizzardFontObject(name, object)
@@ -437,6 +540,7 @@ local function ApplyNativeFonts()
                     object:SetFont(entry.font, entry.size, entry.flags)
                 end
                 entry.appliedFont, entry.appliedSize, entry.appliedFlags = nil, nil, nil
+                fontFallbacks[object] = nil
             end)
             if not success then
                 geterrorhandler()(("EverCore could not restore a Blizzard shared font: %s"):format(tostring(err)))
@@ -475,6 +579,7 @@ local function ApplyFont(fontString, entry)
     local shadow = shadowed and EC.Px(1) or 0
     fontString:SetShadowColor(0, 0, 0, 1)
     fontString:SetShadowOffset(shadow, -shadow)
+    ApplyBarText(fontString)
     if native then
         native.appliedFont, native.appliedSize, native.appliedFlags = fontString:GetFont()
         native.appliedShadowColor = fontString.GetShadowColor and {fontString:GetShadowColor()}
@@ -586,9 +691,33 @@ function M:SetNumberFont(fontString, size, flags)
     ApplyFont(fontString, entry)
 end
 
+-- Explicit text sizes are UI units; the fitting bound is in physical pixels.
+function M:FitFontSize(requested, automatic, pixelHeight)
+    local size = requested and requested > 0 and requested or automatic
+    return math.max(EC.Px(1), math.min(size, EC.Px(math.max(1, pixelHeight - 2))))
+end
+
+function M:SizeCooldownText(cooldown, requested, automatic, pixelHeight)
+    if type(cooldown.GetCountdownFontString) ~= "function" then
+        if requested and requested > 0 and not self.countdownSizeWarned then
+            self.countdownSizeWarned = true
+            EC:Print("Media: this client cannot size native aura countdown text; its native font is retained.")
+        end
+        return
+    end
+    local ok, text = pcall(cooldown.GetCountdownFontString, cooldown)
+    if not ok then
+        geterrorhandler()("EverCore: aura countdown font lookup failed: " .. EC.SafeString(text, "restricted error"))
+        return
+    end
+    if text then self:SetNumberFont(text, self:FitFontSize(requested, automatic, pixelHeight), "OUTLINE") end
+end
+
 -- Stops live media updates, for font objects returned to Blizzard control.
 function M:Untrack(object)
     fonts[object], bars[object], icons[object], cooldowns[object] = nil, nil, nil, nil
+    barText[object] = nil
+    fontFallbacks[object] = nil
 end
 
 local function ApplyIconCrop(texture)

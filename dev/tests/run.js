@@ -168,6 +168,28 @@ const scenarios = [
   { name: 'Global layout and alignment aids', addons, ui: true, only: ['global-layout.lua'] },
   { name: 'EverFrames player auras', addons, ui: true, only: ['player-auras.lua'] },
   { name: 'Screenshot layout defaults', addons, ui: true, only: ['default-layout.lua'], setup: 'EverUIDB = nil' },
+  { name: 'Raised V layout migration', addons, ui: true, only: ['default-layout.lua'], setup: `
+      local function profile()
+          local frames = {}
+          for unit, pos in pairs({
+              player = {-260, 385}, target = {260, 385}, pet = {-260, 330},
+              targettarget = {260, 330}, focus = {0, 285}, focustarget = {0, 232},
+          }) do
+              frames[unit] = {point = "BOTTOM", relPoint = "BOTTOM", x = pos[1], y = pos[2]}
+          end
+          return {EverFrames = {frames = frames,
+              castbar = {point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 440}}}
+      end
+      local inactive, custom = profile(), profile()
+      inactive.EverFrames.frames.player.width = 333
+      custom.EverFrames.frames.player.x = -300
+      custom.EverFrames.frames.target.y = 400
+      custom.EverFrames.frames.focus.point = "CENTER"
+      custom.EverFrames.frames.pet.relPoint = "TOP"
+      custom.EverFrames.castbar.y = 460
+      EverUIDB = {schema = 10, profiles = {Default = profile(), Inactive = inactive, Custom = custom}}
+      __raisedLayout = true
+    ` },
   { name: 'Screenshot layout migration', addons, ui: true, only: ['default-layout.lua'], setup: `
       local function profile()
           return {
@@ -270,7 +292,47 @@ const scenarios = [
   { name: 'UI polish', addons, ui: true, only: ['ui-polish.lua'] },
   { name: 'Independent appearance and AceConfig', addons, ui: true, aceUI: true, only: ['appearance.lua'] },
   { name: 'Text outline and shadow', addons, ui: true, only: ['appearance-text.lua'] },
+  { name: 'Scale controls and geometry', addons, ui: true, only: ['scale-controls.lua'] },
+  { name: 'Scale standalone bags', addons: ['EverCore', 'EverBags'], ui: true, only: ['scale-controls.lua'] },
+  { name: 'Scale standalone plates', addons: ['EverCore', 'EverPlates'], ui: true, only: ['scale-controls.lua'] },
+  { name: 'Density presets and clearance', addons, ui: true, only: ['density.lua'] },
+  { name: 'Readable stock sizing migration', addons, ui: true, only: ['density.lua'], setup: `
+      local function profile()
+          return {
+              EverHeals = {grid = {width = 80, height = 34, fontSize = 10, auras = {iconSize = 10}},
+                  partyGrid = {width = 120, height = 36, fontSize = 10, auras = {iconSize = 10}}},
+              EverFrames = {raid = {width = 96, height = 38, fontSize = 10, auras = {iconSize = 12}},
+                  party = {width = 170, height = 40, fontSize = 11, auras = {iconSize = 12}},
+                  castbar = {fontSize = 0}, playerAuras = {perRow = 7}},
+              EverBars = {buttonSize = 32, hotkeyFontSize = 10, countFontSize = 11},
+              EverPanel = {fontSize = 11}, EverMeter = {fontSize = 11, barHeight = 18},
+          }
+      end
+      local custom = profile()
+      custom.EverHeals.grid.width, custom.EverHeals.grid.fontSize = 111, 13
+      custom.EverHeals.grid.x, custom.EverHeals.grid.y = -71, 29
+      custom.EverBars.buttonSize, custom.EverMeter.barHeight = 34, 24
+      custom.EverFrames.playerAuras.perRow, custom.EverFrames.castbar.fontSize = 9, 15
+      EverUIDB = {schema = 11, profiles = {Default = profile(), Inactive = profile(), Custom = custom}}
+      __readableMigration = true
+    ` },
+  { name: 'Density standalone frames', addons: ['EverCore', 'EverFrames'], ui: true, only: ['density.lua'] },
+  { name: 'Density standalone heals', addons: ['EverCore', 'EverHeals'], ui: true, only: ['density.lua'] },
   { name: 'Unit-frame text contrast', addons, ui: true, only: ['text-contrast.lua'] },
+  { name: 'Unit-frame Blizzard parity', addons, ui: true, only: ['unit-frame-parity.lua'] },
+  { name: 'Native encounter aura and cast parity', addons, ui: true, only: ['native-parity.lua'] },
+  { name: 'Native encounter parity standalone frames', addons: ['EverCore', 'EverFrames'], ui: true, only: ['native-parity.lua'] },
+  { name: 'Native encounter parity standalone heals', addons: ['EverCore', 'EverHeals'], ui: true, only: ['native-parity.lua'] },
+  { name: 'Unit-frame parity standalone frames', addons: ['EverCore', 'EverFrames'], ui: true, only: ['unit-frame-parity.lua'] },
+  { name: 'Unit-frame parity standalone heals', addons: ['EverCore', 'EverHeals'], ui: true, only: ['unit-frame-parity.lua'] },
+  { name: 'Nameplate Blizzard parity', addons, ui: true, only: ['nameplates.lua', 'nameplate-parity.lua'] },
+  { name: 'Nameplate parity standalone', addons: ['EverCore', 'EverPlates'], ui: true,
+    only: ['nameplates.lua', 'nameplate-parity.lua'] },
+  { name: 'Nameplate saved aura preference', addons: ['EverCore', 'EverPlates'], ui: true,
+    only: ['nameplates.lua', 'nameplate-parity.lua'], setup: `
+      EverUIDB = {schema = 12, profiles = {Default = {EverPlates = {nativeAuras = false}}}}
+      __savedPlateAuras = true
+    ` },
   { name: 'Unit role and state icons', addons, ui: true, only: ['unit-role-icons.lua'] },
   { name: 'Unit role icons standalone frames', addons: ['EverCore', 'EverFrames'], ui: true,
     only: ['unit-role-icons.lua'] },

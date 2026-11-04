@@ -90,7 +90,9 @@ for _, value in ipairs({0.6, 1, 1.5}) do
             UF.ConfigureText(frame, cfg)
             local healthHeight = height - 2
             local _, fitted = frame.name:GetFont()
-            check(fitted <= requested + 0.000001, "fitting never enlarges the selected font")
+            check(fitted <= math.max(requested, EC.Px(cfg.details.minTextPixels or 10)) + 0.000001,
+                "fitting only enlarges text to enforce the configured minimum")
+            check(fitted + 0.000001 >= EC.Px(cfg.details.minTextPixels or 10), "fitting never shrinks below the pixel floor")
             if frame.stackedText then
                 check(2 * fitted + EC.Px(4) <= EC.Px(healthHeight) + 0.000001,
                     "stacked lines do not overlap at scale " .. value .. ", height " .. height)
@@ -101,7 +103,7 @@ for _, value in ipairs({0.6, 1, 1.5}) do
                         "the role badge avoids the name line at scale " .. value .. ", height " .. height)
                 end
             else
-                check(healthHeight < 20 and frame.name.points.LEFT and frame.missing.points.RIGHT,
+                check(frame.name.points.LEFT and frame.missing.points.RIGHT,
                     "short bars fall back to a single line")
             end
         end
@@ -115,7 +117,7 @@ for _, value in ipairs({0.6, 1, 1.5}) do
         UF.ConfigureText(frame, cfg)
         local power = math.min(powerHeight, cfg.height - 4)
         local healthHeight = cfg.height - 2 - (power > 0 and power + 1 or 0)
-        local fits = healthHeight >= 6
+        local fits = healthHeight - 2 >= (cfg.details.minTextPixels or 10)
         check(frame.name:IsShown() == fits and frame.missing:IsShown() == fits,
             "text only appears when the health bar has room at scale " .. value .. ", power " .. powerHeight)
         check(frame.textContrast:IsShown() == fits, "an unreadable bar is not covered by the text contrast strip")

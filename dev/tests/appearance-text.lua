@@ -17,6 +17,28 @@ M:SetFont(text, 12, "OUTLINE")
 local plain = root:CreateFontString(nil, "OVERLAY")
 M:SetFont(plain, 12, "")
 
+do
+    local path, messages = M.font.Inter, #__out
+    local selected, status = media.font, M:GetFontStatus()
+    __fontFailures[path] = "false"
+    local report = table.concat(M:ProbeFonts(), "\n")
+    check(report:find("[ NO] Inter [no outline]", 1, true)
+        and report:find("[ NO] Inter [OUTLINE]", 1, true), "probe exposes direct asset rejection with both outline modes")
+    check(report:find("[yes] Blizzard default control", 1, true)
+        and report:find("[yes] Lato", 1, true), "probe distinguishes a single asset failure from other fonts")
+    check(media.font == selected and M:GetFontStatus() == status and #__out == messages,
+        "font probe never changes selections, fallback tracking or chat warnings")
+    __fontFailures[path] = nil
+    check(table.concat(M:ProbeFonts(), "\n"):find("[yes] Inter [no outline]", 1, true),
+        "font probe reruns direct tests after recovery")
+    check(not M.fontProbe:IsShown(), "diagnostic text remains hidden")
+    EC.Probe:Run()
+    check(EC.Probe.window.edit:GetText():find("== Scale and fonts ==", 1, true)
+        and EC.Probe.window.edit:GetText():find("UIParent scale:", 1, true),
+        "copied probe includes font results and scale context")
+    EC.Probe.window:Hide()
+end
+
 -- A rejected or invalid asset falls back, but a successful no-return setter does not.
 do
     -- A cold start can reject a font the client has not loaded yet; the retry repaints quietly.
@@ -27,9 +49,12 @@ do
     M:SetFont(slow, 12, "", "Slow test")
     check(slow:GetFont() == STANDARD_TEXT_FONT and #__out == messages,
         "a first rejection uses the default without warning yet")
+    check(M:GetFontStatus():find(slowPath, 1, true) and M:GetFontStatus():find("fallback active", 1, true),
+        "Appearance reports the requested font while fallback is active")
     __fontFailures[slowPath] = nil
     __advance()
     check(slow:GetFont() == slowPath and #__out == messages, "the retry applies the font once it loads")
+    check(not M:GetFontStatus():find(slowPath, 1, true), "recovered fonts leave fallback diagnostics")
     M:Untrack(slow)
     M.font["Slow test"] = nil
 
@@ -53,6 +78,7 @@ do
         "failure of the fallback font is reported explicitly")
     __errors[#__errors], __fontFailures[STANDARD_TEXT_FONT] = nil, nil
     M:Untrack(failed)
+    check(not M:GetFontStatus():find(brokenPath, 1, true), "untracked text cannot leave a stale fallback diagnostic")
 
     local nativeFont = GameFontNormal:GetFont()
     media.font, media.styleBlizzardFonts = "Invalid test", true
@@ -63,6 +89,20 @@ do
     check(GameFontNormal:GetFont() == nativeFont, "disabling native restyling restores the original font")
     media.font, media.styleBlizzardFonts = baseline.font, baseline.styleBlizzardFonts
     __fontFailures[brokenPath], M.font["Invalid test"] = nil, nil
+end
+
+do
+    local path, probe = "Fonts\\Retry-EverUI-Test.ttf", root:CreateFontString(nil, "OVERLAY")
+    M.font["Retry test"] = path
+    __fontFailures[path] = "false"
+    M:SetFont(probe, 12, "", "Retry test")
+    for _ = 1, 4 do __advance() end
+    __fontFailures[path] = nil
+    M:RetryFonts()
+    check(probe:GetFont() == path and not M:GetFontStatus():find(path, 1, true),
+        "manual retry recovers an asset even after automatic retries are exhausted")
+    M:Untrack(probe)
+    M.font["Retry test"] = nil
 end
 
 local _, _, flags = text:GetFont()

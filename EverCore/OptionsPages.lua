@@ -585,6 +585,18 @@ local function NativeUIScale()
     return NativeCVarsAvailable() and tonumber(GetCVar("uiScale")) or nil
 end
 
+local function ScaleUnavailable(direction)
+    if not NativeUIScaleEnabled() or InCombatLockdown() or not NativeUIScale() then return true end
+    local value = NativeUIScale()
+    return direction < 0 and value <= 0.64 or direction > 0 and value >= 1
+end
+
+local function StepNativeScale(direction)
+    if ScaleUnavailable(direction) then return end
+    local percent = math.floor(NativeUIScale() * 100 + 0.5)
+    SetCVar("uiScale", string.format("%.2f", math.max(64, math.min(100, percent + direction)) / 100))
+end
+
 local function ModuleAppearanceOptions()
     local options, A = {}, EC.Appearance
     for _, info in ipairs(EC:GetModules()) do
@@ -617,6 +629,11 @@ local function GeneralOptions()
     for _, option in ipairs(EC.Media:GetOptions()) do
         options[#options + 1] = option
     end
+    options[#options + 1] = {type = "text", text = function() return EC.Media:GetFontStatus() end}
+    options[#options + 1] = {type = "buttons", buttons = {
+        {label = "Retry fonts", func = function() EC.Media:RetryFonts() end,
+            desc = "Retry selected fonts and remeasure text. If a valid bundled font is still rejected, fully exit and restart the game; /reload does not reload new font files."},
+    }}
     options[#options + 1] = { type = "header", label = "Colors and surfaces" }
     options[#options + 1] = { type = "text", text = "The flat EverUI skin used by inheriting modules. Changes apply "
         .. "live; class, threat, item-quality and debuff colors stay unchanged." }
@@ -636,24 +653,33 @@ local function GeneralOptions()
         options[#options + 1] = option
     end
     options[#options + 1] = { type = "header", label = "Blizzard UI scale" }
-    options[#options + 1] = { type = "text", text = "Uses Blizzard's own scale setting, so it affects the whole "
-        .. "interface, including other addons." }
+    options[#options + 1] = { type = "text", text = "Blizzard scale changes native UI and UI-unit text/windows. "
+        .. "EverUI unit frames, action buttons, bag slots and their aura icons keep their configured pixel sizes; "
+        .. "use each module's width, height or icon-size controls to enlarge them. Positions remain saved in UI units. "
+        .. "This is not a uniform EverUI zoom. Scale buttons are available outside combat." }
     options[#options + 1] = {
         type = "toggle", label = "Use Blizzard UI scale", hidden = function() return not NativeCVarsAvailable() end,
         get = function() return NativeUIScaleEnabled() end,
         set = function(value) SetCVar("useUiScale", value and "1" or "0") end,
+        disabled = function() return InCombatLockdown() end,
+        disabledReason = "Change interface scale after combat.",
         apply = function() O:Refresh() end,
         desc = "Controls Blizzard's native useUiScale setting for the entire interface.",
     }
-    options[#options + 1] = {
-        type = "range", label = "Blizzard UI scale", min = 0.64, max = 1, step = 0.01,
-        hidden = function() return not NativeUIScaleEnabled() or not NativeUIScale() end,
-        get = NativeUIScale,
-        set = function(value) SetCVar("uiScale", string.format("%.2f", value)) end,
-        apply = function() O:Refresh() end,
-        desc = "Controls Blizzard's native uiScale value. This affects the whole interface, including third-party addons.",
-    }
+    local function scaleHidden() return not NativeUIScaleEnabled() or not NativeUIScale() end
+    options[#options + 1] = {type = "text", hidden = scaleHidden, text = function()
+        return string.format("Blizzard UI scale: %.0f%%", (NativeUIScale() or 1) * 100)
+    end}
+    options[#options + 1] = {type = "buttons", label = "Blizzard UI scale", hidden = scaleHidden, buttons = {
+        {label = "- 1%", width = 90, func = function() StepNativeScale(-1) end,
+            disabled = function() return ScaleUnavailable(-1) end,
+            desc = "Decrease Blizzard UI scale by one percentage point (minimum 64%). Available outside combat."},
+        {label = "+ 1%", width = 90, func = function() StepNativeScale(1) end,
+            disabled = function() return ScaleUnavailable(1) end,
+            desc = "Increase Blizzard UI scale by one percentage point (maximum 100%). Available outside combat."},
+    }}
     local modules = ModuleAppearanceOptions()
+    for _, option in ipairs(EC.Density:GetOptions()) do options[#options + 1] = option end
     if #modules > 0 then
         options[#options + 1] = { type = "header", label = "Module overrides" }
         options[#options + 1] = { type = "text", text = "Choose which modules follow the suite appearance. "

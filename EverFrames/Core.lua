@@ -8,20 +8,20 @@ local EC = _G.EverCore
 local defaults = {
     hideBlizzard = true,
     frames = {
-        player       = { point = "BOTTOM", relPoint = "BOTTOM", x = -260, y = 385, width = 280, height = 36, powerHeight = 4 },
-        target       = { point = "BOTTOM", relPoint = "BOTTOM", x = 260,  y = 385, width = 280, height = 36, powerHeight = 4 },
-        targettarget = { point = "BOTTOM", relPoint = "BOTTOM", x = 260,  y = 330, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
-        pet          = { point = "BOTTOM", relPoint = "BOTTOM", x = -260, y = 330, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
-        focus        = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 285, width = 220, height = 30, powerHeight = 4 },
-        focustarget  = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 232, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        player       = { point = "BOTTOM", relPoint = "BOTTOM", x = -260, y = 449, width = 280, height = 36, powerHeight = 4 },
+        target       = { point = "BOTTOM", relPoint = "BOTTOM", x = 260,  y = 449, width = 280, height = 36, powerHeight = 4 },
+        targettarget = { point = "BOTTOM", relPoint = "BOTTOM", x = 260,  y = 394, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        pet          = { point = "BOTTOM", relPoint = "BOTTOM", x = -260, y = 394, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
+        focus        = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 349, width = 220, height = 30, powerHeight = 4 },
+        focustarget  = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 296, width = 140, height = 24, powerHeight = 0, fontSize = 11 },
     },
-    party = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,  width = 170, height = 40, powerHeight = 3, spacing = 2, fontSize = 11 },
-    raid  = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,  width = 96,  height = 38, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 10 },
+    party = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,  width = 184, height = 44, powerHeight = 3, spacing = 2, fontSize = 12 },
+    raid  = { point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,  width = 104, height = 42, powerHeight = 0, spacing = 2, perColumn = 5, fontSize = 12 },
     -- Bosses sit on the left edge, level with the right-side party/raid frames.
     boss  = { point = "LEFT",  relPoint = "LEFT",  x = 32, y = 0,   width = 200, height = 30, powerHeight = 3, spacing = 4, fontSize = 11 },
     -- ElvUI-style standalone player cast bar above the action bar block.
-    castbar = { enabled = true, point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 440, width = 220, height = 18,
-                showIcon = true, showTime = true },
+    castbar = { enabled = true, point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 504, width = 220, height = 18,
+                showIcon = true, showTime = true, fontSize = 12 },
     indicators = { combat = true, resting = true },
     fader = { enabled = false, alpha = 30 },
     -- Blizzard's class resources (combo points, runes, holy power, chi,
@@ -30,8 +30,8 @@ local defaults = {
     -- Player buffs/debuffs (PlayerAuras.lua) dock to the left of the minimap.
     -- Two stacked boxes beside the minimap: by default each is as wide as the minimap and
     -- together they are as tall as it; width/height are the size when matching is off.
-    playerAuras = { enabled = true, matchMinimap = true, width = 150, height = 72, spacing = 6, perRow = 7, growth = "left", sort = "time",
-                    showDuration = true,
+    playerAuras = { enabled = true, matchMinimap = true, width = 150, height = 72, spacing = 6, perRow = 6, growth = "left", sort = "time",
+                    showDuration = true, stackFontSize = 0, durationFontSize = 0,
                     buffs   = { docked = true, point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -170, y = -30 },
                     debuffs = { docked = true, point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -170, y = -108 } },
 }
@@ -41,6 +41,7 @@ local groupOrder = { "Party", "Raid", "Boss" }
 local function InformationDefaults(cfg, casts)
     cfg.auras = EC.DeepCopy(EC.Auras.defaults)
     cfg.details = EC.DeepCopy(EC.UnitFrame.defaults)
+    cfg.prediction = EC.DeepCopy(EC.UnitFrame.predictionDefaults)
     cfg.cast = EC.DeepCopy(EC.CastBar.defaults)
     cfg.cast.enabled = casts or false
     cfg.display, cfg.nativeFallback = "ever", true
@@ -51,13 +52,25 @@ for unit, cfg in pairs(defaults.frames) do
     cfg.healthColor = "class"
     cfg.details.showPortrait = true
 end
+for _, unit in ipairs({"player", "target", "focus"}) do
+    local cfg = defaults.frames[unit]
+    cfg.details.showLevel, cfg.details.showLeader, cfg.details.showPvP, cfg.details.showRaidTarget = true, true, true, true
+    if unit ~= "player" then
+        cfg.auras.buffCount, cfg.auras.debuffCount = 8, 12
+    end
+end
 defaults.frames.target.auras.playerDebuffs = true
 for _, key in ipairs(groupOrder) do
     InformationDefaults(defaults[key:lower()], key == "Boss")
     defaults[key:lower()].healthColor = "class"
+    local details = defaults[key:lower()].details
+    details.showRaidTarget, details.showReadyCheck, details.showSummon, details.showPhase = true, true, true, true
+    details.showLeader = key ~= "Boss"
     -- Compact raid cells stay portrait-free so names keep their room.
     defaults[key:lower()].details.showPortrait = key ~= "Raid"
     if key ~= "Boss" then
+        defaults[key:lower()].auras.iconSize = 14
+        details.showPrivateAuras = true
         defaults[key:lower()].details.showRoleIcon = true
         defaults[key:lower()].details.autoStackText = true
     end
@@ -412,7 +425,12 @@ local function SizeOptions(list, label, path, d, extra)
     add({ type = "range", key = path .. ".powerHeight", label = "Power bar height", min = 0, max = 12,
           default = d.powerHeight, desc = "0 hides the power bar." })
     add({ type = "range", key = path .. ".fontSize", label = "Font size", min = 6, max = 24,
-          default = d.fontSize or 12 })
+          default = d.fontSize or 12, desc = "UI-unit text size, affected by Blizzard UI scale and constrained by the health bar and minimum text size." })
+    list[#list + 1] = {type = "text", hidden = hidden, text = function()
+        local cfg = EF.db
+        for key in path:gmatch("[^%.]+") do cfg = cfg and cfg[key] end
+        return EC.UnitFrame.TextSizeSummary(cfg, "EverFrames")
+    end}
     if extra and extra.spacing then
         add({ type = "range", key = path .. ".spacing", label = "Spacing", min = 0, max = 20,
               default = d.spacing })
@@ -444,6 +462,8 @@ local function BuildOptions()
           desc = "Replaces the Blizzard player cast bar with a flat bar above the action bars." },
         { type = "range", key = "castbar.width", label = "Cast bar width", min = 100, max = 600, default = defaults.castbar.width },
         { type = "range", key = "castbar.height", label = "Cast bar height", min = 10, max = 40, default = defaults.castbar.height },
+        { type = "range", key = "castbar.fontSize", label = "Cast text size (0 = automatic)", min = 0, max = 24,
+          default = 0, desc = "UI-unit size, fitted within the cast bar's physical height." },
         { type = "toggle", key = "castbar.showIcon", label = "Cast bar spell icon" },
         { type = "toggle", key = "castbar.showTime", label = "Cast bar remaining time" },
         { type = "header", label = "Indicators and fading" },
@@ -454,7 +474,7 @@ local function BuildOptions()
         { type = "range", key = "fader.alpha", label = "Faded opacity (%)", min = 0, max = 100, default = defaults.fader.alpha },
         { type = "header", label = "Class resources" },
         { type = "toggle", key = "classResources.enabled", label = "Keep class resources with the player frame",
-          desc = "Moves Blizzard's combo points, runes, holy power, chi, essence, soul shards, arcane charges, totems and the alternate power, stagger and Ebon Might bars to the Ever player frame." },
+          desc = "Moves Blizzard's combo points, runes, holy power, chi, essence, soul shards, arcane charges, totems and the alternate power, stagger and Ebon Might bars to the Ever player frame. If disabled or unavailable, the Blizzard player frame is retained so resources cannot disappear." },
         { type = "select", key = "classResources.position", label = "Class resource position",
           values = { { value = "above", label = "Above the player frame" }, { value = "below", label = "Below the player frame" } } },
     }) do

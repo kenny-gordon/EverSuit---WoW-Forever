@@ -19,13 +19,13 @@ local RAID_DRIVER  = "[group:raid] show; hide"
 local defaults = {
     hideBlizzard = true,
     partyGrid = {
-        width = 120, height = 36, spacing = 2, perColumn = 5, fontSize = 10,
+        width = 136, height = 40, spacing = 2, perColumn = 5, fontSize = 12,
         point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,
         orientation = "vertical", growth = "down",
         showSolo = false,
     },
     grid = {
-        width = 80, height = 34, spacing = 2, perColumn = 5, fontSize = 10,
+        width = 104, height = 40, spacing = 2, perColumn = 5, fontSize = 12,
         point = "RIGHT", relPoint = "RIGHT", x = -30, y = 0,
         orientation = "vertical", growth = "down",
     },
@@ -38,9 +38,13 @@ local function Owns(capability)
 end
 for _, cfg in ipairs({ defaults.partyGrid, defaults.grid }) do
     cfg.auras = EC.DeepCopy(EC.Auras.defaults)
-    cfg.auras.iconSize = 10
+    cfg.auras.iconSize = 14
     cfg.details = EC.DeepCopy(EC.UnitFrame.defaults)
+    cfg.prediction = EC.DeepCopy(EC.UnitFrame.predictionDefaults)
     cfg.details.showRoleIcon = true
+    cfg.details.showLeader, cfg.details.showRaidTarget = true, true
+    cfg.details.showReadyCheck, cfg.details.showSummon, cfg.details.showPhase = true, true, true
+    cfg.details.showPrivateAuras = true
     cfg.details.autoStackText = true
     cfg.cast = EC.DeepCopy(EC.CastBar.defaults)
     cfg.powerHeight, cfg.display, cfg.nativeFallback = 0, "ever", true
@@ -393,7 +397,11 @@ local function GridOptions(list, label, path, d, maxPerColumn)
         values = { { value = "up", label = "Up from the anchor" }, { value = "down", label = "Down from the anchor" } } })
     add({ type = "range", key = path .. ".perColumn", label = "Cells per column / row", min = 1,
           max = maxPerColumn, default = d.perColumn })
-    add({ type = "range", key = path .. ".fontSize", label = "Font size", min = 6, max = 24, default = d.fontSize })
+    add({ type = "range", key = path .. ".fontSize", label = "Font size", min = 6, max = 24, default = d.fontSize,
+        desc = "UI-unit text size, affected by Blizzard UI scale and constrained by the health bar and minimum text size." })
+    list[#list + 1] = {type = "text", hidden = hidden, text = function()
+        return EC.UnitFrame.TextSizeSummary(EH.db and EH.db[path], "EverHeals")
+    end}
     add({ type = "range", key = path .. ".powerHeight", label = "Power bar height", min = 0, max = 12,
         default = 0, desc = "0 hides the bar; power text can still be shown." })
     add({ type = "select", key = path .. ".healthColor", label = "Health color",

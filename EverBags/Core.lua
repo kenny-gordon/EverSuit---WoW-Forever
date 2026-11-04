@@ -80,6 +80,10 @@ function EB:ApplySettings()
     return EC:ApplyWhenSafe("EverBags", ApplyNow)
 end
 
+EC.RegisterCallback(EB, "EverCore_GeometryChanged", function(_, moduleName)
+    if EB.ready and (not moduleName or moduleName == "EverBags") then EB:ApplySettings() end
+end)
+
 local function Setup()
     EB.db = EC:GetModuleDB("EverBags", defaults)
     ApplyNow()

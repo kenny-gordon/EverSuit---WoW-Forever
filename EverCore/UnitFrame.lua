@@ -12,13 +12,15 @@ EC.UnitFrame = EC.UnitFrame or {}
 local UF = EC.UnitFrame
 
 UF.defaults = {
-    showName = true, showPortrait = false, healthFormat = "missing", powerFormat = "none",
+    showName = true, showPortrait = false, showCombatFeedback = true, healthFormat = "missing", powerFormat = "none",
     numberStyle = "short", stackText = false, autoStackText = false, stackDetails = false, showStatus = true,
+    minTextPixels = 10,
     showLevel = false, showRole = false, showRoleIcon = false, roleIconStyle = "symbols",
     showLeader = false, showPvP = false,
     showRaidTarget = false, showThreat = false, showAbsorbs = false,
     showIncomingHeals = false, showHealAbsorbs = false,
     showReadyCheck = false, showSummon = false, showPhase = false,
+    showPrivateAuras = false, privateAuraSize = 14, privateAuraCount = 2,
 }
 UF.numberFormats = {
     {value = "none", label = "Hidden"}, {value = "missing", label = "Missing"},
@@ -26,17 +28,12 @@ UF.numberFormats = {
     {value = "currentMax", label = "Current / maximum"}, {value = "percent", label = "Percentage"},
     {value = "currentPercent", label = "Current / percentage"},
 }
-local function Linear(channel)
-    if channel <= 0.04045 then return channel / 12.92 end
-    return ((channel + 0.055) / 1.055) ^ 2.4
-end
-
 local function Luminance(r, g, b)
-    return 0.2126 * Linear(r) + 0.7152 * Linear(g) + 0.0722 * Linear(b)
+    return EC.Media:RelativeLuminance(r, g, b)
 end
 
 local function ContrastOpacity(colors, shade)
-    local limit = (Linear(shade) + 0.05) / 4.5 - 0.05
+    local limit = (Luminance(shade, shade, shade) + 0.05) / 4.5 - 0.05
     local function brightest(alpha)
         local scale = 1 - alpha
         return math.max(Luminance(colors[1] * scale, colors[2] * scale, colors[3] * scale),
@@ -61,6 +58,9 @@ end
 
 local function SetContrastColors(frame, r, g, b, br, bg, bb)
     if not frame.textContrast then return end
+    local shade = frame.contrastShade or 1
+    EC.Media:SetBarTextColor(frame.name, r, g, b, shade, shade, shade)
+    EC.Media:SetBarTextColor(frame.missing, r, g, b)
     local colors = frame.contrastColors
     if colors[1] == r and colors[2] == g and colors[3] == b
         and colors[4] == br and colors[5] == bg and colors[6] == bb then return end
@@ -134,16 +134,21 @@ end
 
 local detailFlags = { "showLevel", "showRole", "showLeader", "showPvP", "showThreat",
     "showAbsorbs", "showIncomingHeals", "showHealAbsorbs", "showReadyCheck", "showSummon", "showPhase" }
+function UF.DetailLineHeight(cfg)
+    local size = cfg.fontSize or cfg.nameFontSize or 12
+    return math.max(size, math.ceil(size / EC.Px(1))) + 2
+end
+
 function UF.DetailHeight(cfg)
     local d = cfg.details or UF.defaults
     local count = d.powerFormat and d.powerFormat ~= "none" and 1 or 0
     for _, key in ipairs(detailFlags) do if d[key] then count = count + 1 end end
     if not d.stackDetails then count = math.min(1, count) end
-    return count * ((cfg.fontSize or cfg.nameFontSize or 12) + 2)
+    return count * UF.DetailLineHeight(cfg)
 end
 
 function UF.ExtraHeight(cfg)
-    return UF.DetailHeight(cfg) + EC.CastBar:GetHeight(cfg) + EC.Auras:GetHeight(cfg)
+    return UF.DetailHeight(cfg) + EC.CastBar:GetHeight(cfg) + EC.Auras:GetHeight(cfg) + UF.PrivateAuraHeight(cfg)
 end
 
 function UF.SetValueText(text, mode, style, unit, power, preview)
@@ -297,6 +302,7 @@ function UF.UpdateHealth(self)
         health:SetMinMaxValues(0, 100)
         health:SetValue(pct)
         UF.SetValueText(self.missing, d.healthFormat, d.numberStyle, self.unit, false, pct)
+        UF.UpdatePrediction(self)
         return
     end
     local unit = self.unit
@@ -308,6 +314,7 @@ function UF.UpdateHealth(self)
     local textOK = UF.SetValueText(self.missing, d.healthFormat, d.numberStyle, unit)
     if not rangeOK or not valueOK or textOK == false then UF.Unavailable(self, "Health display") end
     if self.cfg and self.cfg.healthColor == "gradient" then UF.UpdateColor(self) end
+    UF.UpdatePrediction(self)
 end
 
 function UF.UpdatePower(self)
@@ -488,6 +495,10 @@ function UF.UpdateStatus(self)
         textShade = 0.6
     end
     SetContrastShade(self, textShade)
+    if self.contrastColors and self.contrastColors[1] then
+        EC.Media:SetBarTextColor(self.name, self.contrastColors[1], self.contrastColors[2],
+            self.contrastColors[3], textShade, textShade, textShade)
+    end
 
     if self.fadeRange and not self.preview then
         local inRange, checked = UnitInRange(unit)
@@ -496,11 +507,12 @@ function UF.UpdateStatus(self)
             self:SetAlpha(0.45)
         end
     end
+    UF.UpdatePvP(self)
     if self.info then
         local parts, args = {}, {}
         local function add(label) parts[#parts + 1] = label end
         if d.showLevel then
-            local level = self.preview and 60 or read("UnitLevel")
+            local level = self.preview and 60 or read("UnitEffectiveLevel", UnitEffectiveLevel or UnitLevel)
             local label = type(level) == "number" and (level < 0 and "Boss" or tostring(level)) or ""
             local classification = self.preview and "elite" or read("UnitClassification")
             if classification and classification ~= "normal" then label = label .. " " .. classification end
@@ -514,7 +526,13 @@ function UF.UpdateStatus(self)
             if self.preview or read("UnitIsGroupLeader") then add("Leader")
             elseif read("UnitIsGroupAssistant") then add("Assist") end
         end
-        if d.showPvP and (self.preview or read("UnitIsPVP")) then add("PvP") end
+        if d.showPvP and (self.preview or read("UnitIsPVP")) then
+            if self.pvpTimer then
+                add(string.format("PvP %d:%02d", math.floor(self.pvpTimer / 60), self.pvpTimer % 60))
+            else
+                add("PvP")
+            end
+        end
         if d.showThreat then
             local threat = self.preview and 2 or read("UnitThreatSituation")
             if type(threat) == "number" then add("Threat " .. threat) end
@@ -562,6 +580,7 @@ function UF.UpdateStatus(self)
 end
 
 function UF.UpdateAll(self)
+    UF.UpdatePrivateAuras(self)
     if not self.preview then
         local ok, exists = pcall(UnitExists, self.unit)
         if not ok or EC.IsSecret(exists) or not exists then
@@ -572,6 +591,7 @@ function UF.UpdateAll(self)
             if self.raidTarget then self.raidTarget:Hide() end
             HideRoleIcon(self)
             if self.portrait then self.portrait:SetTexture(nil) end
+            UF.ClearPrediction(self)
             EC.Auras:Update(self.auras)
             return
         end
@@ -591,8 +611,8 @@ end
 -- Shared event dispatch. Register UNIT_* and roster events on the frame,
 -- then f:SetScript("OnEvent", EC.UnitFrame.OnEvent).
 ---------------------------------------------------------------------------
-local healthEvents = { UNIT_HEALTH = true, UNIT_MAXHEALTH = true }
-local powerEvents  = { UNIT_POWER_UPDATE = true, UNIT_MAXPOWER = true,
+local healthEvents = { UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_MAX_HEALTH_MODIFIERS_CHANGED = true }
+local powerEvents  = { UNIT_POWER_UPDATE = true, UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true,
                        UNIT_DISPLAYPOWER = true }
 local portraitEvents = { UNIT_PORTRAIT_UPDATE = true, UNIT_MODEL_CHANGED = true }
 local statusEvents = { UNIT_CONNECTION = true, UNIT_IN_RANGE_UPDATE = true, UNIT_FLAGS = true,
@@ -604,7 +624,8 @@ local statusEvents = { UNIT_CONNECTION = true, UNIT_IN_RANGE_UPDATE = true, UNIT
     RAID_TARGET_UPDATE = true, PLAYER_ROLES_ASSIGNED = true, PARTY_LEADER_CHANGED = true,
     UNIT_ENTERED_VEHICLE = true, UNIT_EXITED_VEHICLE = true }
 
-function UF.OnEvent(self, event)
+function UF.OnEvent(self, event, unit, ...)
+    if event == "UNIT_COMBAT" then UF.CombatFeedback(self, ...); return end
     if event == "READY_CHECK" then self.readyCheckActive = true
     elseif event == "READY_CHECK_FINISHED" then self.readyCheckActive = false end
     if event == "PLAYER_ROLES_ASSIGNED" or event == "UNIT_ENTERED_VEHICLE" or event == "UNIT_EXITED_VEHICLE" then
@@ -635,10 +656,10 @@ end
 -- Shared text overlay. The .missing field name is retained for existing callers.
 -- Returns nameText, missingText. ConfigureText reapplies settings to the same strings.
 ---------------------------------------------------------------------------
-local function BarGeometry(frame, cfg)
+local function BarGeometry(frame, cfg, owner)
     local height = cfg.height or (cfg.fontSize or cfg.nameFontSize or 12) + 2
     local width = cfg.width or 110
-    local owner = EC.Appearance:GetOwner(frame)
+    owner = owner or EC.Appearance:GetOwner(frame)
     local defaultPower = owner == "EverFrames" and 4 or 0
     local powerHeight = math.min(cfg.powerHeight or defaultPower, math.max(0, height - 4))
     local portrait = 0
@@ -650,14 +671,51 @@ local function BarGeometry(frame, cfg)
         math.max(0, height - 2 - (powerHeight > 0 and powerHeight + 1 or 0)), powerHeight, portrait
 end
 
+function UF.TextMetrics(cfg, owner)
+    local d = EC.MergeDefaults(EC.DeepCopy(cfg.details or {}), UF.defaults)
+    local width, height = BarGeometry(nil, cfg, owner)
+    local requested = cfg.fontSize or 12
+    local minimum = math.max(6, math.min(18, d.minTextPixels))
+    local selected = math.max(requested, EC.Px(minimum))
+    local both = d.showName and (d.healthFormat ~= "none" or d.showStatus)
+    local stacked = d.stackText or (d.autoStackText and both
+        and EC.Px(math.max(0, (width - 8) * 0.5 - 6)) < selected * 4)
+    local function available()
+        local lines = stacked and both and 2 or 1
+        return (height - 2 - (lines == 2 and 2 or 0)) / lines
+    end
+    if height < 20 or available() < minimum then stacked = false end
+    local fits = available() >= minimum
+    return {size = fits and math.min(selected, EC.Px(available())) or EC.Px(minimum),
+        stacked = stacked, fits = fits, minimum = minimum, requested = requested}
+end
+
+function UF.TextSizeSummary(cfg, owner)
+    if not cfg then return "Text sizing is available when this frame is configured." end
+    local metrics = UF.TextMetrics(cfg, owner)
+    if not metrics.fits then
+        return "Health text cannot fit the minimum " .. metrics.minimum
+            .. " px. Increase frame height or reduce power-bar height. Health text is hidden, not shrunk below the minimum."
+    end
+    return string.format("Health text: requested %.1f UI units; effective %.1f px (%s). Minimum %.0f px. "
+        .. "Frame dimensions use pixels; Blizzard scale affects UI-unit text, which is fitted within the unchanged frame.",
+        metrics.requested, metrics.size / EC.Px(1), metrics.stacked and "stacked" or "single line", metrics.minimum)
+end
+
 function UF.ConfigureBars(frame, cfg)
     local _, _, powerHeight, portraitSize = BarGeometry(frame, cfg)
     local inset = portraitSize > 0 and portraitSize + 1 or 0
     local b = EC.Px(1)
-    frame.health:ClearAllPoints()
-    frame.health:SetPoint("TOPLEFT", frame, "TOPLEFT", EC.Px(1 + inset), -b)
-    frame.health:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -b,
+    if not frame.healthBounds then frame.healthBounds = CreateFrame("Frame", nil, frame) end
+    local bounds = frame.healthBounds
+    bounds:ClearAllPoints()
+    bounds:SetPoint("TOPLEFT", frame, "TOPLEFT", EC.Px(1 + inset), -b)
+    bounds:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -b,
         b + (powerHeight > 0 and EC.Px(powerHeight) + b or 0))
+    frame.health:ClearAllPoints()
+    frame.health:SetPoint("TOPLEFT", bounds, "TOPLEFT")
+    frame.health:SetPoint("BOTTOMRIGHT", bounds, "BOTTOMRIGHT")
+    frame.appliedHealthLoss = nil
     if powerHeight > 0 and not frame.power then
         frame.power = EC.Media:CreateStatusBar(frame)
         frame.power.bg = frame.power:CreateTexture(nil, "BACKGROUND")
@@ -763,18 +821,18 @@ function UF.ConfigureText(frame, cfg)
     frame.stackedText = d.stackText or (isUnitFrame and d.autoStackText and hasBoth
         and EC.Px(inlineNameWidth) < fontSize * 4)
     if isUnitFrame then
-        if hasBoth and healthHeight < 20 then frame.stackedText = false end
-        local textFits = healthHeight >= 6
+        local metrics = UF.TextMetrics(cfg, owner)
+        frame.textMetrics = metrics
+        frame.stackedText = metrics.stacked
+        fontSize = metrics.size
+        local textFits = metrics.fits
         nameText:SetShown(textFits)
         missing:SetShown(textFits)
         if frame.textContrast then frame.textContrast:SetShown(textFits) end
-        if textFits then
-            local lines = frame.stackedText and hasBoth and 2 or 1
-            local available = (healthHeight - 2 - (lines == 2 and 2 or 0)) / lines
-            fontSize = math.min(fontSize, EC.Px(available))
-        elseif d.showName or d.healthFormat ~= "none" or d.showStatus then
+        if not textFits and (d.showName or d.healthFormat ~= "none" or d.showStatus) then
             UF.Warn("short-health-bar:" .. owner, owner .. " health bar is too short to show text; "
-                .. "increase frame height or reduce power-bar height.")
+                .. "increase frame height or reduce power-bar height. Minimum health text is "
+                .. metrics.minimum .. " px; it will not be shrunk below that size.")
         end
     end
     EC.Media:SetNumberFont(missing, fontSize, cfg.fontFlags or "OUTLINE")
@@ -862,7 +920,7 @@ function UF.ConfigureDetails(frame, cfg)
         if d.stackDetails then
             info:SetPoint("TOPLEFT", row, "TOPLEFT", EC.Px(2), 0)
             info:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -EC.Px(2),
-                EC.Px(d.powerFormat ~= "none" and fontSize + 2 or 0))
+                EC.Px(d.powerFormat ~= "none" and UF.DetailLineHeight(cfg) or 0))
             info:SetJustifyV("TOP")
         else
             info:SetPoint("LEFT", row, "LEFT", EC.Px(2), 0)
@@ -907,6 +965,14 @@ function UF.RegisterStatusEvents(frame)
     end
     local owner = EC.Appearance:GetOwner(frame)
     if owner == "EverFrames" or owner == "EverHeals" then
+        if frame.details and frame.details.showCombatFeedback then
+            UF.Try("UNIT_COMBAT", frame.RegisterUnitEvent, frame, "UNIT_COMBAT", frame.unit)
+        end
+        if type(GetUnitTotalModifiedMaxHealthPercent) == "function" then
+            UF.Try("UNIT_MAX_HEALTH_MODIFIERS_CHANGED", frame.RegisterUnitEvent, frame,
+                "UNIT_MAX_HEALTH_MODIFIERS_CHANGED", frame.unit)
+        end
+        UF.Try("UNIT_POWER_FREQUENT", frame.RegisterUnitEvent, frame, "UNIT_POWER_FREQUENT", frame.unit)
         for event in pairs(portraitEvents) do
             UF.Try(event, frame.RegisterUnitEvent, frame, event, frame.unit)
         end
@@ -915,6 +981,7 @@ end
 
 function UF.BuildDetails(frame, cfg)
     UF.ConfigureDetails(frame, cfg)
+    UF.ConfigureStatus(frame, cfg)
     UF.RegisterStatusEvents(frame)
 end
 
@@ -925,11 +992,15 @@ function UF.Configure(frame, cfg, auraAbove)
     configured[frame] = true
     frame.nativeFallback = cfg.nativeFallback
     UF.ConfigureText(frame, cfg)
+    UF.ConfigurePrediction(frame, cfg)
     RefreshContrast(frame)
     UF.ConfigureDetails(frame, cfg)
+    UF.ConfigureStatus(frame, cfg)
+    UF.ConfigurePrivateAuras(frame, cfg)
     EC.CastBar:Configure(frame, cfg)
     EC.Auras:Configure(frame, frame.unit, cfg, auraAbove)
     UF.BindAuras(frame)
+    UF.RegisterStatusEvents(frame)
 end
 
 EC.RegisterCallback(UF, "EverCore_MediaChanged", function(_, _, _, _, _, owner)
@@ -969,12 +1040,18 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
     if not plate then
         add({type = "toggle", key = "details.showPortrait", label = "Unit portrait",
             desc = "Optional 2D portrait inside the frame. Preserves its outer size and position; compact grids keep portraits off by default."})
+        add({type = "toggle", key = "details.showCombatFeedback", label = "Portrait combat feedback", advanced = true,
+            desc = "Brief damage/healing numbers over an enabled portrait. No screen flashes or scrolling combat text."})
         local powerFormats = EC.DeepCopy(formats)
         table.remove(powerFormats, 2)
         add({type = "select", key = "details.powerFormat", label = "Power text", values = powerFormats})
         add({type = "toggle", key = "details.stackText", label = "Names above health text", advanced = true})
         add({type = "toggle", key = "details.autoStackText", label = "Fit text on compact frames",
             desc = "Stack the name and health or status when they would otherwise be cramped. Turn off to keep the selected text layout."})
+        add({type = "range", key = "details.minTextPixels", label = "Minimum health text (px)",
+            min = 6, max = 18, step = 1, default = UF.defaults.minTextPixels,
+            desc = "Physical-pixel floor for names and health/status text. Fitting uses one line if two cannot fit. "
+                .. "If even one line cannot fit, text is hidden with a warning; increase frame height. Saved positions are unchanged."})
     end
     add({type = "select", key = "details.numberStyle", label = "Numbers", advanced = true, values = {
         {value = "short", label = "Abbreviated"}, {value = "full", label = "Full"},
@@ -988,6 +1065,12 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
         add({type = "select", key = "details.roleIconStyle", label = "Role icon artwork", values = {
             {value = "symbols", label = "Flat symbols"}, {value = "blizzard", label = "Blizzard"},
         }})
+        add({type = "toggle", key = "details.showPrivateAuras", label = "Native private encounter auras",
+            desc = "Shows Blizzard-rendered private auras in a reserved row without reading their identities. Requires the client anchor APIs."})
+        add({type = "range", key = "details.privateAuraSize", label = "Private aura size (px)",
+            min = 8, max = 24, step = 1, default = 14})
+        add({type = "range", key = "details.privateAuraCount", label = "Private aura slots",
+            min = 1, max = 4, step = 1, default = 2})
     end
     for _, entry in ipairs({
         {"showStatus", "Offline / dead / feign death / AFK / resurrection status"},
@@ -998,6 +1081,7 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
         {"showHealAbsorbs", "Healing absorb amount", true},
         {"showReadyCheck", "Ready checks"}, {"showSummon", "Summon status", true}, {"showPhase", "Other-phase status", true},
     }) do add({type = "toggle", key = "details." .. entry[1], label = entry[2], advanced = entry[3]}) end
+    if not plate then UF.AppendPredictionOptions(list, path, hidden, apply) end
 end
 
 -- Unit color choices repaint shown frames without waiting for a unit event.

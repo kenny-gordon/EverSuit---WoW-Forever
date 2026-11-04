@@ -56,7 +56,7 @@ EP:ApplySettings()
 check(not f.info and native.LevelFrame:GetAlpha() == 0, "disabling level hides both level presentations")
 check(f.levelText:IsShown() and f.levelText.text == "60+" and f.name.points.BOTTOMRIGHT.relative == f.levelText,
     "level badge restores Blizzard's level and elite art beside the name")
-check(f.quest.points.LEFT and f.quest.points.LEFT.relativePoint == "RIGHT"
+check(f.quest.points.BOTTOMLEFT and f.quest.points.BOTTOMLEFT.relativePoint == "TOPRIGHT"
     and f.raidTarget.points.RIGHT.relativePoint == "LEFT", "quest and raid markers sit on opposite sides")
 local levelAPI, classAPI, healAbsorbAPI = UnitLevel, UnitClassification, UnitGetTotalHealAbsorbs
 UnitLevel = function() return -1 end
@@ -77,25 +77,27 @@ check(f.levelText:IsShown(), "level badge returns when re-enabled")
 
 UnitGetTotalHealAbsorbs = function() return 30 end
 __fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "target")
-check(f.health.clipsChildren and f.absorbBar:IsShown() and f.absorbBar.value == 125
-    and f.absorbBar.maximum == UnitHealthMax("target"), "absorb shields draw on the health bar")
-check(f.healPrediction:IsShown() and f.healPrediction.value == 200, "incoming heals draw on the health bar")
-check(f.healAbsorbBar:IsShown() and f.healAbsorbBar.value == 30 and f.healAbsorbBar.reverseFill,
+local prediction = f.prediction
+check(prediction.clipsChildren and prediction.absorbs:IsShown() and prediction.absorbs.value == math.min(125, UnitHealthMax("target"))
+    and prediction.absorbs.maximum == UnitHealthMax("target"), "absorb shields draw on the health bar")
+check(prediction.incoming:IsShown() and prediction.incoming.value == math.min(170, UnitHealthMax("target") - UnitHealth("target")),
+    "incoming heals account for healing absorbs and missing health")
+check(prediction.healAbsorbs:IsShown() and prediction.healAbsorbs.value == 0 and prediction.healAbsorbs.reverseFill,
     "healing absorbs eat back into the health fill")
-check(f.healPrediction.points.TOPLEFT.relative == f.health:GetStatusBarTexture()
-    and f.absorbBar.points.TOPLEFT.relative == f.healPrediction:GetStatusBarTexture(),
-    "overlays continue from the current health edge")
+check(prediction.incoming.points.LEFT.relative == f.health:GetStatusBarTexture()
+    and prediction.absorbs.points.TOPRIGHT.relative == f.health,
+    "heals continue from current health and shields remain independent")
 __absorb = __secret
 __fire("UNIT_ABSORB_AMOUNT_CHANGED", "target")
-check(f.absorbBar:IsShown() and f.absorbBar.value == __secret, "restricted absorbs pass straight to the bar")
+check(prediction.absorbs:IsShown() and prediction.absorbs.value == __secret, "restricted absorbs pass straight to the bar")
 __absorb = nil
 UnitGetTotalHealAbsorbs = nil
 __fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "target")
-check(not f.healAbsorbBar:IsShown(), "a missing prediction API hides only its overlay")
+check(not f:IsShown() and f.informationUnavailable, "failed prediction retains native information")
 settings("showPrediction", false)
-check(not f.absorbBar:IsShown() and not f.healPrediction:IsShown(), "prediction overlays can be disabled")
-settings("showPrediction", true)
+check(not prediction.absorbs:IsShown() and not prediction.incoming:IsShown(), "prediction overlays can be disabled")
 UnitGetTotalHealAbsorbs = healAbsorbAPI
+settings("showPrediction", true)
 check(widget:GetAlpha() == 1 and resource:GetAlpha() == 1, "native widgets and resources retained")
 check(f.EverEdges[1].color[1] == 1, "target has bright border")
 EP:ApplyLayout()
@@ -299,13 +301,16 @@ check(not g.hover:IsShown(), "mouseover highlight can be disabled")
 __units.mouseover, UnitIsUnit = nil, isUnit
 settings("mouseoverHighlight", true)
 
+local executeAttack = UnitCanAttack
+UnitCanAttack = function() return true end
 EP.db.executePercent = 20
 EP:ApplyLayout()
-check(g.execute:IsShown() and g.execute.points.TOPLEFT.x == EC.Px((EP.db.width - 2) * 20 / 100),
+check(g.execute:IsShown() and math.abs(g.execute.points.TOPLEFT.x - EC.Px((EP.db.width - 2) * 20 / 100)) < 0.00001,
     "execute marker sits at the configured percentage")
 EP.db.executePercent = 0
 EP:ApplyLayout()
 check(not g.execute:IsShown(), "execute marker turns off at zero")
+UnitCanAttack = executeAttack
 
 UnitNameplateShowsWidgetsOnly = function() return true end
 EP:SkinPlate(plate2, "target")

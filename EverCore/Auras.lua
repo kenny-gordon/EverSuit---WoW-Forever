@@ -5,6 +5,7 @@ EC.Auras = A
 
 A.defaults = {
     buffCount = 3, debuffCount = 3, iconSize = 12,
+    stackFontSize = 0, durationFontSize = 0,
     showCooldown = true, showDurationText = false, showStacks = true, playerDebuffs = false, playerBuffs = false,
 }
 local warnings = {}
@@ -165,11 +166,17 @@ function A:Layout(row, cfg)
             (cfg.nameFontSize or 11) + EC.Px(3 + EC.UnitFrame.DetailHeight(row.owner.layoutCfg or cfg)))
     else
         row:SetPoint("TOPLEFT", row.owner, "BOTTOMLEFT", px,
-            -px - EC.Px(EC.UnitFrame.DetailHeight(cfg) + (cfg.cast and cfg.cast.above and 0 or EC.CastBar:GetHeight(cfg))))
+            -px - EC.Px(EC.UnitFrame.DetailHeight(cfg) + EC.UnitFrame.PrivateAuraHeight(cfg)
+                + (cfg.cast and cfg.cast.above and 0 or EC.CastBar:GetHeight(cfg))))
     end
     for i, slot in ipairs(row.slots) do
         local col, line = (i - 1) % columns, math.floor((i - 1) / columns)
         slot:SetSize(EC.Px(size), EC.Px(size))
+        EC.Media:SetNumberFont(slot.stack,
+            EC.Media:FitFontSize(row.settings.stackFontSize, math.max(8, size - 3), size), "OUTLINE")
+        if row.settings.showDurationText then
+            EC.Media:SizeCooldownText(slot.cooldown, row.settings.durationFontSize, math.max(8, size - 3), size)
+        end
         slot:ClearAllPoints()
         slot:SetPoint("TOPLEFT", row, "TOPLEFT", EC.Px(col * (size + 1)), -EC.Px(line * (size + 1)))
         EC.Skin.Flat(slot, nil, slot.filter == "HARMFUL" and {0.8, 0.15, 0.15, 1} or nil)
@@ -242,7 +249,6 @@ function A:Configure(owner, unit, cfg, above)
             slot.queryFilter = group[1] == "HARMFUL" and settings.playerDebuffs and "HARMFUL|PLAYER"
                 or group[1] == "HELPFUL" and settings.playerBuffs and "HELPFUL|PLAYER" or nil
             slot.cooldown:SetHideCountdownNumbers(not settings.showDurationText)
-            EC.Media:SetNumberFont(slot.stack, math.max(8, settings.iconSize - 3), "OUTLINE")
             row.slots[#row.slots + 1] = slot
         end
     end
@@ -274,6 +280,11 @@ function A:AppendOptions(list, path, hidden, apply)
     add({ type = "toggle", key = "showDurationText", label = "Aura time text", advanced = true,
         desc = "Native countdown text; requires aura cooldowns to be enabled." })
     add({ type = "toggle", key = "showStacks", label = "Aura stack counts", advanced = true })
+    add({ type = "range", key = "stackFontSize", label = "Aura stack text size (0 = automatic)",
+        min = 0, max = 24, default = 0, desc = "UI-unit size, fitted within the icon's physical height." })
+    add({ type = "range", key = "durationFontSize", label = "Aura time text size (0 = automatic)",
+        min = 0, max = 24, default = 0,
+        desc = "UI-unit size for native countdown text when enabled. Fitted within the icon; requires client countdown-font support." })
     add({ type = "toggle", key = "playerDebuffs", label = "Only my debuffs",
         desc = "Shows only debuffs you applied, as ElvUI does on target frames." })
     add({ type = "toggle", key = "playerBuffs", label = "Only my buffs",

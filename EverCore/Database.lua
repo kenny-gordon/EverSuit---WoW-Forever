@@ -6,7 +6,7 @@ local DB = {}
 EC.Database = DB
 
 -- Schema 8 is the development baseline; later migrations apply to every profile.
-local SCHEMA = 10
+local SCHEMA = 12
 DB.schema = SCHEMA
 
 -- Add migrations for changes after the baseline: [n] = function(db, context) ... end
@@ -73,6 +73,64 @@ local migrations = {
             local meter = type(profile) == "table" and profile.EverMeter
             if type(meter) == "table" and meter.width == 240 then meter.width = nil end
         end
+    end,
+    [11] = function(db)
+        local positions = {
+            player = {-260, 385}, target = {260, 385},
+            pet = {-260, 330}, targettarget = {260, 330},
+            focus = {0, 285}, focustarget = {0, 232}, castbar = {0, 440},
+        }
+        for _, profile in pairs(db.profiles) do
+            local frames = type(profile) == "table" and profile.EverFrames
+            if type(frames) == "table" then
+                for unit, old in pairs(positions) do
+                    local cfg
+                    if unit == "castbar" then cfg = frames.castbar
+                    elseif type(frames.frames) == "table" then cfg = frames.frames[unit] end
+                    if type(cfg) == "table" and cfg.point == "BOTTOM" and cfg.relPoint == "BOTTOM"
+                        and cfg.x == old[1] and cfg.y == old[2] then
+                        cfg.y = cfg.y + 64
+                    end
+                end
+            end
+        end
+    end,
+    [12] = function(db)
+        local changes = {
+            EverHeals = {
+                ["grid.width"] = {80, 104}, ["grid.height"] = {34, 40},
+                ["grid.fontSize"] = {10, 12}, ["grid.auras.iconSize"] = {10, 14},
+                ["partyGrid.width"] = {120, 136}, ["partyGrid.height"] = {36, 40},
+                ["partyGrid.fontSize"] = {10, 12}, ["partyGrid.auras.iconSize"] = {10, 14},
+            },
+            EverFrames = {
+                ["raid.width"] = {96, 104}, ["raid.height"] = {38, 42},
+                ["raid.fontSize"] = {10, 12}, ["raid.auras.iconSize"] = {12, 14},
+                ["party.width"] = {170, 184}, ["party.height"] = {40, 44},
+                ["party.fontSize"] = {11, 12}, ["party.auras.iconSize"] = {12, 14},
+                ["playerAuras.perRow"] = {7, 6}, ["castbar.fontSize"] = {0, 12},
+            },
+            EverBars = {buttonSize = {32, 36}, hotkeyFontSize = {10, 12}, countFontSize = {11, 12}},
+            EverPanel = {fontSize = {11, 12}},
+            EverMeter = {fontSize = {11, 12}, barHeight = {18, 22}},
+        }
+        for _, profile in pairs(db.profiles) do
+            if type(profile) == "table" then
+                for module, fields in pairs(changes) do
+                    for path, values in pairs(fields) do
+                        local parent, key = profile[module], nil
+                        for part in path:gmatch("[^%.]+") do
+                            if key then parent = type(parent) == "table" and parent[key] or nil end
+                            key = part
+                        end
+                        if type(parent) == "table" and parent[key] == values[1] then
+                            parent[key] = values[2]
+                        end
+                    end
+                end
+            end
+        end
+        EC:Print("Updated stock sizes for readability. Custom sizes and all saved positions were preserved; Compact remains available in Appearance.")
     end,
 }
 

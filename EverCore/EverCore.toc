@@ -49,6 +49,8 @@ Media.lua
 Colors.lua
 Auras.lua
 UnitFrame.lua
+UnitFrameHealth.lua
+UnitFrameStatus.lua
 CastBar.lua
 Cleaner.lua
 Layout.lua
@@ -58,6 +60,7 @@ ColorPicker.lua
 Movers.lua
 OptionsModel.lua
 OptionsControls.lua
+Density.lua
 OptionsPages.lua
 OptionsSearch.lua
 OptionsWindow.lua

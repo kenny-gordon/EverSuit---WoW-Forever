@@ -16,6 +16,7 @@ local function Call(fn, ...)
     if type(fn) ~= "function" then return nil end
     local ok, value = pcall(fn, ...)
     if ok then return Safe(value) end
+    UF.Warn("nameplate-query:" .. tostring(fn), "Nameplate query failed: " .. EC.SafeString(value, "restricted error detail"))
 end
 
 local function PaintAuraBorder(slot, color)
@@ -49,7 +50,8 @@ end
 local hiddenSet, keptSet, visitedSet = {}, {}, {}
 local walkFrame, walkHiding
 local fallbackKeys = {"healthBar", "name", "healthBarTexture", "LevelFrame",
-    "ClassificationFrame", "RaidTargetFrame", "castBar", "CastBar", "BuffFrame", "AurasFrame", "CastBarsContainer"}
+    "ClassificationFrame", "RaidTargetFrame", "castBar", "CastBar", "BuffFrame", "AurasFrame", "CastBarsContainer",
+    "HealthBarsContainer", "WidgetContainer", "ClassPowerBar", "SoftTargetFrame", "PlayerLevelDiffFrame", "behindCameraIcon"}
 
 -- Forever's plates nest the cast bar in CastBarsContainer and auras in AurasFrame;
 -- older layouts expose castBar/CastBar and BuffFrame directly.
@@ -62,8 +64,30 @@ local function NativeBuff(uf)
     return uf.BuffFrame or uf.AurasFrame
 end
 
+local function NativeHealth(uf)
+    return uf.healthBar or (uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar)
+end
+
+local function Component(f, key)
+    return f.nativeUnit[key] or f:GetParent()[key]
+end
+
+local function Forbidden(region)
+    return region and region.IsForbidden and region:IsForbidden()
+end
+
+local function KeepClassification(f)
+    local classification = Component(f, "ClassificationFrame")
+    if Forbidden(classification) then return true end
+    if not classification or type(classification.ShouldShowPvPClassificationIndicator) ~= "function" then return false end
+    local ok, enabled = UF.Try("nameplate PvP classification",
+        classification.ShouldShowPvPClassificationIndicator, classification)
+    return not ok or EC.IsSecret(enabled) or enabled == true
+end
+
 local function Keep(f, region)
-    if not region then return end
+    if not region or Forbidden(region) then return end
+    f.retained[region] = true
     keptSet[region] = true
     local stop = f:GetParent()
     local parent = region.GetParent and region:GetParent()
@@ -104,35 +128,46 @@ end
 -- full updates call this; health and threat events never walk the tree.
 function EP:SyncNative(f)
     local uf = f.nativeUnit
-    if type(uf) ~= "table" then return end
-    f.nativeCast = NativeCast(uf)
-    f.nativeBuff = NativeBuff(uf)
+    if type(uf) ~= "table" or Forbidden(uf) or Forbidden(f:GetParent()) then return end
+    f.nativeCast = NativeCast(uf) or NativeCast(f:GetParent())
+    f.nativeBuff = NativeBuff(uf) or NativeBuff(f:GetParent())
     local retained = f.retained
     wipe(retained)
-    -- Any of these can be nil, so avoid ipairs stopping at the first hole.
-    local surfaces = {f.nativeCast, f.nativeBuff, uf.WidgetContainer, uf.ClassPowerBar}
-    for i = 1, 4 do
-        if surfaces[i] then retained[surfaces[i]] = true end
-    end
+    f.keepClassification = KeepClassification(f)
     local cfg = f.layoutCfg
     local replacing = f.nativeActive and cfg.display == "ever"
     local hiding = f.nativeActive and cfg.display == "hidden"
     if replacing then
-        if cfg.showCast then Keep(f, f.nativeCast) end
+        if cfg.showCast then
+            Keep(f, Component(f, "CastBarsContainer"))
+            Keep(f, f.nativeCast)
+        end
         if NativeAurasNeeded(f, cfg) then Keep(f, f.nativeBuff) end
-        Keep(f, uf.WidgetContainer)
-        Keep(f, uf.ClassPowerBar)
+        Keep(f, Component(f, "WidgetContainer"))
+        Keep(f, Component(f, "ClassPowerBar"))
+        Keep(f, Component(f, "SoftTargetFrame"))
+        Keep(f, Component(f, "PlayerLevelDiffFrame"))
+        Keep(f, Component(f, "behindCameraIcon"))
+        if f.keepClassification then Keep(f, Component(f, "ClassificationFrame")) end
+        local auras = Component(f, "AurasFrame")
+        if auras and not Forbidden(auras) then
+            Keep(f, auras.CrowdControlListFrame)
+            Keep(f, auras.LossOfControlFrame)
+        end
     end
     if replacing or hiding then
         walkFrame, walkHiding = f, hiding
         Visit(uf, true)
         -- Older clients can expose native elements outside the UnitFrame subtree.
-        for _, key in ipairs(fallbackKeys) do Visit(uf[key]) end
+        for _, key in ipairs(fallbackKeys) do
+            Visit(uf[key])
+            Visit(f:GetParent()[key])
+        end
         walkFrame, walkHiding = nil, nil
     end
     for _, entry in ipairs(f.nativeRegions) do
         local suppress = hiddenSet[entry] == true
-        if entry.hidden ~= suppress then
+        if not Forbidden(entry.region) and entry.hidden ~= suppress then
             entry.hidden, entry.changing = suppress, true
             entry.region:SetAlpha(suppress and 0 or entry.alpha)
             entry.changing = nil
@@ -144,6 +179,7 @@ end
 function EP:Deactivate(f)
     f.nativeActive = nil
     f:UnregisterAllEvents()
+    UF.ClearPrediction(f)
     EC.Auras:Deactivate(f.auras)
     if f.hover then f.hover:Hide() end
     if self.mouseoverPlate == f then self.mouseoverPlate = nil end
@@ -178,6 +214,7 @@ local function ApplyNameOnly(f)
         end
     end
     if f.detailRow then f.detailRow:SetShown(not nameOnly) end
+    if nameOnly and f.hover then f.hover:Hide() end
 end
 
 -- Resizes rather than scales so 1px borders stay pixel-perfect.
@@ -206,33 +243,14 @@ local function ApplySize(f)
     scale = math.min(2, math.max(0.5, scale))
     local width, height = (cfg.width or 110) * scale, (cfg.height or 10) * scale
     f:SetSize(EC.Px(width), EC.Px(height))
-    local inner = math.max(0, width - 2)
-    local fill = f.health.GetStatusBarTexture and f.health:GetStatusBarTexture()
-    local heal, absorb, healAbsorb = f.healPrediction, f.absorbBar, f.healAbsorbBar
-    -- Overlays continue from the health fill edge; the health bar clips overflow.
-    if fill and heal and absorb and healAbsorb then
-        local barWidth = EC.Px(inner)
-        heal:ClearAllPoints()
-        heal:SetPoint("TOPLEFT", fill, "TOPRIGHT", 0, 0)
-        heal:SetPoint("BOTTOMLEFT", fill, "BOTTOMRIGHT", 0, 0)
-        heal:SetWidth(barWidth)
-        local healFill = heal:GetStatusBarTexture() or fill
-        absorb:ClearAllPoints()
-        absorb:SetPoint("TOPLEFT", healFill, "TOPRIGHT", 0, 0)
-        absorb:SetPoint("BOTTOMLEFT", healFill, "BOTTOMRIGHT", 0, 0)
-        absorb:SetWidth(barWidth)
-        healAbsorb:ClearAllPoints()
-        healAbsorb:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
-        healAbsorb:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
-        healAbsorb:SetWidth(barWidth)
+    if f.detailRow then f.detailRow:SetWidth(EC.Px(math.max(0, width - 2))) end
+    f.predictionTextWidth = EC.Px(math.max(0, width - 4))
+    f.missing:SetWidth(f.predictionTextWidth)
+    if f.predictionSettings then
+        f.predictionSettings.enabled = cfg.showPrediction and not f.nameOnly
+        if not f.predictionSettings.enabled then UF.ClearPrediction(f) end
     end
-    local marker, pct = f.execute, cfg.executePercent or 0
-    if marker then
-        marker:ClearAllPoints()
-        marker:SetPoint("TOPLEFT", f.health, "TOPLEFT", EC.Px(inner * pct / 100), 0)
-        marker:SetPoint("BOTTOMLEFT", f.health, "BOTTOMLEFT", EC.Px(inner * pct / 100), 0)
-        marker:SetWidth(EC.Px(1, f))
-    end
+    if f.execute then f.execute:SetWidth(EC.Px(1, f)) end
 end
 
 -- isTarget is true, false or nil when the comparison is restricted.
@@ -257,7 +275,10 @@ local function UpdateExecute(f)
     local marker = f.execute
     if not marker then return end
     local pct = f.layoutCfg.executePercent or 0
-    marker:SetShown(pct > 0 and Call(UnitCanAttack, "player", f.unit) ~= false)
+    local offset = f.health:GetWidth() * pct / 100
+    marker:SetPoint("TOPLEFT", f.health, "TOPLEFT", offset, 0)
+    marker:SetPoint("BOTTOMLEFT", f.health, "BOTTOMLEFT", offset, 0)
+    marker:SetShown(not f.nameOnly and pct > 0 and Call(UnitCanAttack, "player", f.unit) == true)
 end
 
 local classificationSuffix = {elite = "+", rare = " |cffc0c0c0R|r", rareelite = "+ |cffc0c0c0R|r"}
@@ -270,13 +291,13 @@ local function UpdateLevel(f)
     local label, r, g, b = "", 1, 1, 1
     local unit = f.unit
     if f.layoutCfg.showLevelBadge and unit then
-        local level = Call(UnitLevel, unit)
+        local level = Call(type(UnitEffectiveLevel) == "function" and UnitEffectiveLevel or UnitLevel, unit)
         local classification = Call(UnitClassification, unit)
         if type(level) ~= "number" then level = nil end
         if classification == "worldboss" or (level and level < 0) then
             label, r, g, b = "??", 1, 0.2, 0.2
         elseif level and level > 0 then
-            label = tostring(level) .. (classificationSuffix[classification] or "")
+            label = tostring(level) .. (KeepClassification(f) and "" or classificationSuffix[classification] or "")
             if Call(UnitCanAttack, "player", unit) == true then
                 local color = Call(GetCreatureDifficultyColor, level) or Call(GetQuestDifficultyColor, level)
                 if type(color) == "table" then
@@ -294,32 +315,6 @@ local function UpdateLevel(f)
     ApplyNameOnly(f)
 end
 
-local predictionAPIs = {
-    {"healPrediction", "UnitGetIncomingHeals"},
-    {"absorbBar", "UnitGetTotalAbsorbs"},
-    {"healAbsorbBar", "UnitGetTotalHealAbsorbs"},
-}
-
--- Values go straight to the status bars, which accept restricted numbers.
-local function UpdatePrediction(f)
-    local enabled = f.layoutCfg.showPrediction and not f.nameOnly
-    local maxHP = enabled and UnitHealthMax(f.unit)
-    for _, entry in ipairs(predictionAPIs) do
-        local bar, fn = f[entry[1]], _G[entry[2]]
-        if bar then
-            local shown = false
-            if enabled and type(fn) == "function" then
-                local ok, value = UF.Try(entry[2], fn, f.unit)
-                if ok and (EC.IsSecret(value) or type(value) == "number") then
-                    shown = UF.Try("prediction range", bar.SetMinMaxValues, bar, 0, maxHP)
-                        and UF.Try("prediction value", bar.SetValue, bar, value)
-                end
-            end
-            bar:SetShown(shown and true or false)
-        end
-    end
-end
-
 local function UpdateNameColor(f)
     if f.layoutCfg.nameColor ~= "unit" or not f.unit then return end
     if Call(UnitIsDeadOrGhost, f.unit) then return end
@@ -332,11 +327,13 @@ local function UpdateColor(f)
     f.colorState = state
     f.health:SetStatusBarColor(r, g, b)
     if f.health.bg then f.health.bg:SetColorTexture(EC.Darken(r, g, b, 0.22)) end
+    EC.Media:SetBarTextColor(f.missing, r, g, b)
 end
 
 local function RefreshStatus(f)
     UF.UpdateStatus(f)
     UpdateNameColor(f)
+    if f.nameOnly and f.raidTarget then f.raidTarget:Hide() end
 end
 
 -- Highlights the plate under the cursor. The driver frame polls only while a
@@ -345,8 +342,8 @@ function EP:UpdateMouseover()
     local found
     if Call(UnitExists, "mouseover") == true then
         for unit, f in pairs(self.platesByUnit or {}) do
-            if f.nativeActive and f.hover and f.layoutCfg.mouseoverHighlight
-                and Safe(UnitIsUnit(unit, "mouseover")) == true then
+            if f.nativeActive and not f.nameOnly and f.hover and f.layoutCfg.mouseoverHighlight
+                and Call(UnitIsUnit, unit, "mouseover") == true then
                 found = f
                 break
             end
@@ -362,11 +359,12 @@ function EP:UpdateMouseover()
     return found
 end
 
--- Called on PLAYER_TARGET_CHANGED: borders, size and fading only.
+-- Target changes resize presentation and refresh health geometry without a native walk.
 function EP:UpdateTargets()
     for _, f in pairs(self.platesByUnit or {}) do
         if f.nativeActive and f.layoutCfg then
             UpdateTarget(f)
+            self:UpdatePlate(f, "health")
             f:SetAlpha(f.baseAlpha)
         end
     end
@@ -380,6 +378,11 @@ end
 function EP:UpdatePlate(f, scope)
     local unit = f.unit
     if not unit then return end
+    if Forbidden(f:GetParent()) or Forbidden(f.nativeUnit) then
+        self:Deactivate(f)
+        UF.Warn("nameplate-forbidden", "This client forbids styling this nameplate; Blizzard is retained.")
+        return
+    end
     local exists = UnitExists(unit)
     if EC.IsSecret(exists) or not exists then return end
 
@@ -391,7 +394,7 @@ function EP:UpdatePlate(f, scope)
         if f.details and f.details.showThreat then RefreshStatus(f) end
     elseif scope == "health" then
         UF.UpdateHealth(f)
-        UpdatePrediction(f)
+        UpdateExecute(f)
         if f.layoutCfg.healthGradient then UpdateColor(f) end
         RefreshStatus(f)
     elseif scope == "status" then
@@ -400,10 +403,9 @@ function EP:UpdatePlate(f, scope)
         UpdateLevel(f)
     else
         UF.UpdateName(f)
-        UF.UpdateHealth(f)
         UpdateTarget(f)
+        UF.UpdateHealth(f)
         UpdateLevel(f)
-        UpdatePrediction(f)
         RefreshStatus(f)
         self:UpdateQuest(f)
     end
@@ -423,6 +425,7 @@ function EP:UpdatePlate(f, scope)
     UpdateColor(f)
     UpdateExecute(f)
     self:SyncNative(f)
+    f:SetShown(type(f.nativeUnit.IsShown) ~= "function" or f.nativeUnit:IsShown())
 end
 
 -- Runs one scope on every active plate, for group-wide events.
@@ -438,6 +441,7 @@ local healthEvents = {
     UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_ABSORB_AMOUNT_CHANGED = true,
     UNIT_HEAL_PREDICTION = true, UNIT_HEAL_ABSORB_AMOUNT_CHANGED = true,
     INCOMING_RESURRECT_CHANGED = true, UNIT_CONNECTION = true,
+    UNIT_MAX_HEALTH_MODIFIERS_CHANGED = true,
 }
 local threatEvents = {UNIT_THREAT_LIST_UPDATE = true, UNIT_THREAT_SITUATION_UPDATE = true}
 local unitEvents = {
@@ -450,7 +454,7 @@ local unitEvents = {
 
 function EP:UpdateQuest(f)
     if not f or not f.quest then return end
-    if not f.layoutCfg or not f.layoutCfg.showQuestMarker then
+    if not f.layoutCfg or not f.layoutCfg.showQuestMarker or f.nameOnly then
         f.quest:Hide()
         return
     end
@@ -474,6 +478,13 @@ function EP:UpdateQuests()
 end
 
 local function OnEvent(f, event, unit)
+    if event == "UNIT_AURA" then
+        if KeepClassification(f) ~= f.keepClassification then
+            UpdateLevel(f)
+            EP:SyncNative(f)
+        end
+        return
+    end
     if event == "UNIT_TARGET" then
         -- The unit's target only matters to off-tank coloring.
         return EP:UpdatePlate(f, "threat")
@@ -493,16 +504,26 @@ local function ApplyPlateLayout(f)
     local inset = EC.Px(1, f)
     local fontSize = cfg.nameFontSize or 11
     f.health:ClearAllPoints()
-    f.health:SetPoint("TOPLEFT", f, "TOPLEFT", inset, -inset)
-    f.health:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
+    f.healthBounds:ClearAllPoints()
+    f.healthBounds:SetPoint("TOPLEFT", f, "TOPLEFT", inset, -inset)
+    f.healthBounds:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
+    f.health:SetPoint("TOPLEFT", f.healthBounds, "TOPLEFT")
+    f.health:SetPoint("BOTTOMRIGHT", f.healthBounds, "BOTTOMRIGHT")
+    f.appliedHealthLoss = nil
     EC.Media:SetFont(f.name, fontSize, "OUTLINE")
     EC.Media:SetNumberFont(f.missing, fontSize, "OUTLINE")
     if f.levelText then EC.Media:SetNumberFont(f.levelText, fontSize, "OUTLINE") end
-    f.missing:SetWidth(EC.Px(cfg.width - 4))
+    UF.ConfigurePrediction(f, cfg)
+    f.predictionSettings.enabled = cfg.showPrediction and not f.nameOnly
+    if f.unit and f.nativeActive then
+        EP:UpdatePlate(f, "health")
+    end
+    f.quest:ClearAllPoints()
+    f.quest:SetPoint("BOTTOMLEFT", f, "TOPRIGHT", EC.Px(2), fontSize + EC.Px(2))
     if f.detailRow and f.info then
         f.detailRow:ClearAllPoints()
         f.detailRow:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, fontSize + EC.Px(1))
-        f.detailRow:SetWidth(EC.Px(cfg.width - 2))
+        f.detailRow:SetWidth(math.max(0, f:GetWidth() - EC.Px(2)))
         EC.Media:SetFont(f.info, fontSize, "")
     end
     if f.hover then f.hover:SetColorTexture(1, 1, 1, 0.12) end
@@ -551,7 +572,9 @@ local function Configure(f)
             local bossAura = not EC.IsSecret(data.isBossAura) and data.isBossAura == true
             local dispel = data.dispelName
             local dispellable = not EC.IsSecret(dispel) and type(dispel) == "string" and dispel ~= ""
-            local color = highlighted and (bossAura or dispellable) and EC.Skin.colors.accent
+            local stealable = f.layoutCfg.highlightPriorityAuras and slot.filter == "HELPFUL"
+                and not EC.IsSecret(data.isStealable) and data.isStealable == true
+            local color = (stealable or (highlighted and (bossAura or dispellable))) and EC.Skin.colors.accent
                 or slot.filter == "HARMFUL" and harmfulAuraBorder or neutralAuraBorder
             PaintAuraBorder(slot, color)
         end
@@ -577,10 +600,34 @@ function EP:ApplySettings()
     self:UpdateMouseover()
 end
 
+EC.RegisterCallback(EP, "EverCore_GeometryChanged", function(_, moduleName)
+    if EP.ready and (not moduleName or moduleName == "EverPlates") then EP:ApplySettings() end
+end)
+
 -- Widget-only plates (objectives, vehicles) and soft-interact objects stay Blizzard.
 local function KeepNative(unit)
-    if Call(UnitNameplateShowsWidgetsOnly, unit) == true then return true end
+    if type(UnitNameplateShowsWidgetsOnly) == "function" then
+        local ok, widgetsOnly = UF.Try("nameplate widgets-only mode", UnitNameplateShowsWidgetsOnly, unit)
+        if not ok or EC.IsSecret(widgetsOnly) or widgetsOnly == true then return true end
+    end
     return Call(UnitIsUnit, unit, "softinteract") == true and Call(UnitIsUnit, unit, "target") ~= true
+end
+
+local function BindNative(f, uf)
+    f.nativeUnit = uf
+    f.nativeRoots = f.nativeRoots or setmetatable({}, {__mode = "k"})
+    if not f.nativeRoots[uf] and uf.HookScript then
+        f.nativeRoots[uf] = true
+        uf:HookScript("OnShow", function()
+            if f.nativeUnit == uf and f.unit then EP:SkinPlate(f:GetParent(), f.unit) end
+        end)
+        uf:HookScript("OnHide", function()
+            if f.nativeUnit == uf then f:Hide() end
+        end)
+    end
+    local nativeHealth = NativeHealth(uf) or NativeHealth(f:GetParent())
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", nativeHealth or f:GetParent(), "CENTER", 0, 0)
 end
 
 local function CreateOverlay(plate, uf)
@@ -589,14 +636,7 @@ local function CreateOverlay(plate, uf)
     f.nativeRegions, f.nativeLookup, f.retained, f.nativeUnit = {}, {}, {}, uf
     f.nativeCast = NativeCast(uf)
     f.nativeBuff = NativeBuff(uf)
-    if uf.HookScript then
-        uf:HookScript("OnShow", function() EP:SyncNative(f) end)
-    end
-    if uf.healthBar then
-        f:SetPoint("CENTER", uf.healthBar, "CENTER", 0, 0)
-    else
-        f:SetPoint("CENTER", plate, "CENTER", 0, 0)
-    end
+    BindNative(f, uf)
 
     local health = EC.Media:CreateStatusBar(f)
     health:SetStatusBarColor(0.6, 0.6, 0.6)
@@ -606,6 +646,7 @@ local function CreateOverlay(plate, uf)
     health.bg:SetAllPoints(health)
     health.bg:SetColorTexture(0.1, 0.1, 0.1, 1)
     f.health = health
+    f.healthBounds = CreateFrame("Frame", nil, f)
     f.name, f.missing = UF.BuildTextOverlay(f, health, EP.layoutCfg)
 
     -- Created once with the overlay so live setting changes never allocate frames.
@@ -620,8 +661,6 @@ local function CreateOverlay(plate, uf)
     local quest = f.textOverlay:CreateTexture(nil, "OVERLAY")
     quest:SetTexture("Interface\\GossipFrame\\AvailableQuestIcon")
     quest:SetSize(EC.Px(12), EC.Px(12))
-    -- Right of the bar so it never covers the raid marker on the left.
-    quest:SetPoint("LEFT", f, "RIGHT", EC.Px(2), 0)
     quest:Hide()
     f.quest = quest
     local levelText = f.textOverlay:CreateFontString(nil, "OVERLAY")
@@ -629,19 +668,6 @@ local function CreateOverlay(plate, uf)
     levelText:SetWordWrap(false)
     levelText:Hide()
     f.levelText = levelText
-    if health.SetClipsChildren then health:SetClipsChildren(true) end
-    local function PredictionBar(r, g, b, a, reverse)
-        local bar = EC.Media:CreateStatusBar(health)
-        bar:SetStatusBarColor(r, g, b, a)
-        bar:SetMinMaxValues(0, 1)
-        bar:SetValue(0)
-        if reverse and bar.SetReverseFill then bar:SetReverseFill(true) end
-        bar:Hide()
-        return bar
-    end
-    f.healPrediction = PredictionBar(0.35, 0.9, 0.4, 0.45)
-    f.absorbBar = PredictionBar(0.85, 0.95, 1, 0.45)
-    f.healAbsorbBar = PredictionBar(0.45, 0.05, 0.1, 0.7, true)
 
     f:SetScript("OnEvent", OnEvent)
     plate.EverFrame = f
@@ -651,22 +677,33 @@ end
 
 function EP:SkinPlate(plate, unit)
     if not plate or not unit then return end
+    if Forbidden(plate) then
+        UF.Warn("nameplate-forbidden", "This client forbids styling this nameplate; Blizzard is retained.")
+        return
+    end
     local uf = plate.UnitFrame
     if not uf then return end
-    if uf.IsForbidden and uf:IsForbidden() then
+    if Forbidden(uf) then
+        if plate.EverFrame then plate.EverFrame:Hide() end
         UF.Warn("nameplate-forbidden", "This client forbids styling this nameplate; Blizzard is retained.")
         return
     end
 
     local f = plate.EverFrame or CreateOverlay(plate, uf)
+    self:Deactivate(f)
+    if f.nativeUnit ~= uf then BindNative(f, uf) end
     if not f.layoutCfg or f.configVersion ~= self.configVersion then Configure(f) end
     self.platesByUnit = self.platesByUnit or {}
+    local previous = self.platesByUnit[unit]
+    if previous and previous ~= f then
+        self:Deactivate(previous)
+        previous.unit, previous.isTarget, previous.readyCheckActive = nil, nil, nil
+    end
     if f.unit and self.platesByUnit[f.unit] == f then self.platesByUnit[f.unit] = nil end
     if f.unit ~= unit then f.readyCheckActive = nil end
     f.unit = unit
     self.platesByUnit[unit] = f
     ApplyPlateLayout(f)
-    self:Deactivate(f)
     f.informationUnavailable = nil
     if KeepNative(unit) then return end
     f.nativeActive = true
@@ -678,6 +715,10 @@ function EP:SkinPlate(plate, unit)
     EC.Auras:SetUnit(f.auras, unit)
     for _, event in ipairs(unitEvents) do
         UF.Try(event, f.RegisterUnitEvent, f, event, unit)
+    end
+    UF.Try("UNIT_AURA", f.RegisterUnitEvent, f, "UNIT_AURA", unit)
+    if type(GetUnitTotalModifiedMaxHealthPercent) == "function" then
+        UF.Try("UNIT_MAX_HEALTH_MODIFIERS_CHANGED", f.RegisterUnitEvent, f, "UNIT_MAX_HEALTH_MODIFIERS_CHANGED", unit)
     end
     f:Show()
     self:UpdatePlate(f)

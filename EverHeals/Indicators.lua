@@ -60,10 +60,15 @@ function EH.FindDispel(unit, onlyMine)
     if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return end
     local filter = onlyMine and "HARMFUL|RAID" or "HARMFUL"
     for i = 1, 40 do
-        local ok, data = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
-        if not ok or not data then return end
+        local ok, data = EC.UnitFrame.Try("healing dispel query", C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
+        if not ok then return end
+        if EC.IsSecret(data) then
+            EC.UnitFrame.Warn("healing-dispel-secret", "Private/restricted aura records cannot be inspected for dispel highlights.")
+            return
+        end
+        if not data then return end
         local kind = data.dispelName
-        if kind and not EC.IsSecret(kind) and DISPEL[kind] then return kind end
+        if not EC.IsSecret(kind) and type(kind) == "string" and DISPEL[kind] then return kind end
     end
 end
 

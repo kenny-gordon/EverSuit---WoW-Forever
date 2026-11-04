@@ -6,7 +6,7 @@ local UI = EC.UI
 local function Colors() return EC.Skin:GetColors("EverPanel") end
 
 local defaults = {
-    enabled = true, position = "BOTTOM", height = 24, fontSize = 11,
+    enabled = true, position = "BOTTOM", height = 24, fontSize = 12,
     location = true, xp = false, friends = true, guild = true,
     gold = true, bags = true, durability = true, performance = true, clock = true, addons = false,
     showLabels = true, valueColor = "accent", clockSource = "local", clock24 = true,

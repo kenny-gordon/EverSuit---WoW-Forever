@@ -84,17 +84,17 @@ for _, case in ipairs(cases) do
     local size = math.min(height - 2, width - 42)
     check(near(holder:GetWidth(), EC.Px(size)) and near(holder:GetHeight(), EC.Px(size)),
         "portraits are square and leave usable bar width")
-    check(near(frame.health.points.TOPLEFT.x, EC.Px(size + 2))
+    check(near(frame.healthBounds.points.TOPLEFT.x, EC.Px(size + 2))
         and near(frame.health:GetWidth(), EC.Px(width - size - 3)),
         "the health bar reserves a separate portrait column")
     check(frame.name:GetWidth() > 0 and frame.name:GetWidth() <= frame.health:GetWidth(),
         "text is fitted to the narrower health bar")
     set("powerHeight", 6)
-    check(frame.power and near(frame.power.points.BOTTOMLEFT.x, frame.health.points.TOPLEFT.x),
+    check(frame.power and near(frame.power.points.BOTTOMLEFT.x, frame.healthBounds.points.TOPLEFT.x),
         "power and health align beside the portrait")
     set("powerHeight", powerHeight)
     if case.path == "frames.player" then
-        check(frame.indicators.combat.points.RIGHT.relative == holder,
+        check(frame.indicators.combat.points.RIGHT.relative == (frame.raidTarget or holder),
             "player state icons stay outside the portrait")
     end
 
@@ -111,7 +111,7 @@ for _, case in ipairs(cases) do
     check(frame.portrait == portrait and holder:IsShown(), "portrait layout changes wait until combat ends")
     __inCombat = false
     __fire("PLAYER_REGEN_ENABLED")
-    check(not frame.portrait and not holder:IsShown() and near(frame.health.points.TOPLEFT.x, EC.Px(1)),
+    check(not frame.portrait and not holder:IsShown() and near(frame.healthBounds.points.TOPLEFT.x, EC.Px(1)),
         "disabling portraits restores full-width bars after combat")
     set("details.showPortrait", true)
     check(frame.portraitFrame == holder and frame.portrait == portrait, "re-enabling reuses the portrait")
