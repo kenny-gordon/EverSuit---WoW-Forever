@@ -38,8 +38,10 @@ local function ColorBar(self, unit)
             bar:SetStatusBarColor(r, g, b)
             self.coloringBar = nil
             self.barColored = { r, g, b }
+            return
         end
-    elseif self.barColored then
+    end
+    if self.barColored then
         self.barColored = nil
         self.coloringBar = true
         bar:SetStatusBarColor(unpack(self.healthColor))
@@ -61,11 +63,13 @@ function ET:UpdateHealth()
     bar:SetHeight(settings.healthFormat ~= "none" and settings.healthBarHeight or self.healthHeight)
     if not settings.showHealthBar then return end
     if not GameTooltip.GetUnit then
+        ColorBar(self)
         UF.Warn("tooltip-unit", "Tooltip unit data is unavailable; native tooltip content is unchanged.")
         return
     end
     local unit, restricted = self:GetTooltipUnit(GameTooltip)
     if restricted then
+        ColorBar(self)
         if settings.healthFormat ~= "none" then
             UF.Warn("tooltip-unit", "Tooltip unit data is restricted; native tooltip content is unchanged.")
         end

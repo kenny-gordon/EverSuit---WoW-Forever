@@ -962,7 +962,9 @@ and `/ever plates options`, independently for each owned frame/grid section:
   on screen; tooltips that set their own anchors are unchanged. Tooltips can
   also hide in combat by type with a Shift/Ctrl/Alt override, scale, and use a
   separate title size. See the [EverTips audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/evertips-audit.md).
-  Tooltip font settings affect tooltip-specific fonts only; global numeric
+  When a unit's color is unavailable, the health bar returns to its native
+  color instead of retaining the previous unit's color. Tooltip font settings
+  affect tooltip-specific fonts only; global numeric
   fonts remain controlled by EverCore's **Restyle Blizzard shared fonts** option.
 
 Layout/detail choices apply live (see **Live settings**). Existing positions,

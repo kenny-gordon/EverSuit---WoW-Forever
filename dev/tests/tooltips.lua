@@ -309,6 +309,29 @@ ET:UpdateHealth()
 check(same(GameTooltipStatusBar.barColor, mage.r, mage.g, mage.b), "health bar uses the unit color")
 GameTooltipStatusBar:SetStatusBarColor(0, 1, 0)
 check(same(GameTooltipStatusBar.barColor, mage.r, mage.g, mage.b), "native recoloring keeps the unit color")
+local unitColor = ET.UnitColor
+ET.UnitColor = function(self, unit)
+    if unit == "unreadable" then return nil end
+    return unitColor(self, unit)
+end
+GameTooltip.tooltipUnit = "unreadable"
+ET:UpdateHealth()
+check(same(GameTooltipStatusBar.barColor, 0, 1, 0), "an unknown unit color restores the native bar color")
+GameTooltip.tooltipUnit = "player"
+ET:UpdateHealth()
+check(same(GameTooltipStatusBar.barColor, mage.r, mage.g, mage.b), "a readable unit restores its color")
+GameTooltip.tooltipUnit = __secret
+ET:UpdateHealth()
+check(same(GameTooltipStatusBar.barColor, 0, 1, 0), "a restricted unit restores the native bar color")
+GameTooltip.tooltipUnit = "player"
+ET.UnitColor = unitColor
+ET:UpdateHealth()
+local getUnit = GameTooltip.GetUnit
+GameTooltip.GetUnit = false
+ET:UpdateHealth()
+check(same(GameTooltipStatusBar.barColor, 0, 1, 0), "an unavailable unit API restores the native bar color")
+GameTooltip.GetUnit = getUnit
+ET:UpdateHealth()
 set("healthBarColor", "native")
 check(same(GameTooltipStatusBar.barColor, 0, 1, 0), "native health color is restored")
 set("healthBarColor", "unit")
