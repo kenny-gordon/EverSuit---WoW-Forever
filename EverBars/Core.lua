@@ -27,6 +27,8 @@ local defaults = {
     styleMicroMenu = true,
     manageMicroMenuPosition = false,
     microMenuPosition = nil,
+    styleBagBar = true,
+    manageBagBarPosition = false,
     hotkeyFontSize = 12,
     countFontSize = 12,
     nameFontSize = 9,
@@ -253,8 +255,10 @@ EC:RegisterModule("EverBars", {
         if not EB.db then return false end
         if EB.layoutAnchor then EC.Layout:CancelMove(EB.layoutAnchor) end
         if EB.microMenuRoot then EC.Layout:CancelMove(EB.microMenuRoot) end
+        if EB.bagBarRoot then EC.Layout:CancelMove(EB.bagBarRoot) end
         EB.db.position = nil
         EB.db.microMenuPosition = nil
+        EB.db.bagBarPosition = nil
         EB:Apply()
         return true
     end,
@@ -362,6 +366,11 @@ EC:RegisterModule("EverBars", {
           desc = "Apply EverBars' flat button background and border while preserving Blizzard's button actions." },
         { type = "toggle", key = "manageMicroMenuPosition", label = "Position micro menu with EverUI", apply = Apply,
           desc = "Adds Blizzard's native micro menu to /ever unlock. Drag it to a clear screen edge; it returns to Blizzard's position when disabled. Changes wait until combat ends." },
+        { type = "header", label = "Bag bar" },
+        { type = "toggle", key = "styleBagBar", label = "Skin Blizzard's bag buttons", apply = Apply,
+          desc = "Flat backgrounds and borders for Blizzard's backpack, equipped bags and keyring. Native clicks, bag swapping and tooltips are preserved." },
+        { type = "toggle", key = "manageBagBarPosition", label = "Position bag bar with EverUI", apply = Apply,
+          desc = "Adds Blizzard's BagsBar to /ever unlock. Turn off to restore Blizzard's position. Changes wait until combat ends. EverPanel's Bags readout still opens bags independently." },
         { type = "range", key = "fadeOpacity", label = "Faded opacity (%)", min = 0, max = 100,
           default = defaults.fadeOpacity, apply = function() EB:UpdateFade() end },
         { type = "range", key = "fadeIn", label = "Fade-in time (seconds)", min = 0, max = 2, step = 0.05,

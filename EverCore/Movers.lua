@@ -139,8 +139,15 @@ function L:Nudge(frame, dx, dy)
     if IsShiftKeyDown() and not settings.snapToGrid then step = 10 end
     local point, relative, relativePoint, x, y = frame:GetPoint()
     if not point then return false end
-    frame:ClearAllPoints()
-    frame:SetPoint(point, relative, relativePoint, x + dx * step, y + dy * step)
+    local native = self.native[frame]
+    local applying = native and native.applying
+    if native then native.applying = true end
+    local ok, err = pcall(function()
+        frame:ClearAllPoints()
+        frame:SetPoint(point, relative, relativePoint, x + dx * step, y + dy * step)
+    end)
+    if native then native.applying = applying end
+    if not ok then error(err) end
     return self:CommitMove(frame)
 end
 

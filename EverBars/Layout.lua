@@ -19,31 +19,23 @@ local MICRO_BUTTONS = {
     "LFDMicroButton", "CollectionsMicroButton", "EJMicroButton",
     "StoreMicroButton", "MainMenuMicroButton", "HelpMicroButton",
 }
-local microButtonSkins = setmetatable({}, {__mode = "k"})
+local BAG_BUTTONS = {
+    "MainMenuBarBackpackButton", "CharacterBag0Slot", "CharacterBag1Slot",
+    "CharacterBag2Slot", "CharacterBag3Slot", "CharacterBag4Slot", "CharacterBag5Slot",
+    "KeyRingButton",
+}
+local menuButtonSkins = setmetatable({}, {__mode = "k"})
 
-local function MicroMenuRoot()
-    return _G.MicroMenuContainer or _G.MicroMenu or _G.MicroButtonAndBagsBar
-end
-
-local function ApplyMicroMenu()
-    local root = MicroMenuRoot()
-    if EB.microMenuRoot and EB.microMenuRoot ~= root then
-        L:ReleaseNative(EB.microMenuRoot, "EverBars")
-        EB.microMenuRoot = nil
-    end
-    if not root then return end
-    EB.microMenuRoot = root
-
-    local style = EB.active and EB.db.styleMicroMenu
-    for _, name in ipairs(MICRO_BUTTONS) do
+local function ApplyMenuButtons(buttons, style)
+    for _, name in ipairs(buttons) do
         local button = _G[name]
         if button and button.SetAlpha and not (button.IsForbidden and button:IsForbidden()) then
-            local state = microButtonSkins[button]
+            local state = menuButtonSkins[button]
             local normal = button.GetNormalTexture and button:GetNormalTexture()
             if style then
                 if not state then
                     state = {normal = normal, normalAlpha = normal and normal.GetAlpha and normal:GetAlpha()}
-                    microButtonSkins[button] = state
+                    menuButtonSkins[button] = state
                 end
                 EC.Appearance:SetOwner(button, "EverBars")
                 EC.Skin.Flat(button, EC.Skin.colors.panel, EC.Skin.colors.border)
@@ -56,20 +48,33 @@ local function ApplyMicroMenu()
                 end
                 if button.EverBG then button.EverBG:Hide() end
                 for _, edge in ipairs(button.EverEdges or {}) do edge:Hide() end
-                microButtonSkins[button] = nil
+                menuButtonSkins[button] = nil
             end
         end
     end
+end
 
-    if not EB.active or not EB.db.manageMicroMenuPosition or L.editMode then
+local function ApplyMenuPosition(root, rootKey, positionKey, managed, label)
+    if EB[rootKey] and EB[rootKey] ~= root then
+        L:ReleaseNative(EB[rootKey], "EverBars")
+    end
+    EB[rootKey] = root
+    if not root then
+        if EB.active and managed and not warnings[rootKey] then
+            warnings[rootKey] = true
+            EC:PrintAs("EverBars", "The native " .. label .. " frame is unavailable on this client; its position cannot be managed.")
+        end
+        return
+    end
+    if not EB.active or not managed or L.editMode then
         L:ReleaseNative(root, "EverBars")
         return
     end
-    local cfg = EB.db.microMenuPosition or L:CaptureNativePosition(root, "EverBars", false)
+    local cfg = EB.db[positionKey] or L:CaptureNativePosition(root, "EverBars", false)
     if cfg and L:PlaceNative(root, cfg, "EverBars", false) then
-        EB.db.microMenuPosition = cfg
+        EB.db[positionKey] = cfg
         EC.Appearance:SetOwner(root, "EverBars")
-        L:SetMoverLabel(root, "EverBars - micro menu")
+        L:SetMoverLabel(root, "EverBars - " .. label)
     end
 end
 
@@ -727,7 +732,11 @@ function EB:ApplyLayout()
         ReleaseUnused()
         ReleaseProgressSkins()
         for region, entry in pairs(layers) do if not entry.used then Suppress(region, false) end end
-        ApplyMicroMenu()
+        ApplyMenuButtons(MICRO_BUTTONS, EB.active and EB.db.styleMicroMenu)
+        ApplyMenuButtons(BAG_BUTTONS, EB.active and EB.db.styleBagBar)
+        ApplyMenuPosition(_G.MicroMenuContainer or _G.MicroMenu or _G.MicroButtonAndBagsBar,
+            "microMenuRoot", "microMenuPosition", EB.db.manageMicroMenuPosition, "micro menu")
+        ApplyMenuPosition(_G.BagsBar, "bagBarRoot", "bagBarPosition", EB.db.manageBagBarPosition, "bag bar")
         self.layoutTop = layoutTop
     end)
     self.layoutApplying = nil
@@ -757,6 +766,8 @@ EC.RegisterCallback(EB, "EverCore_MoverSaved", function(_, frame)
         EB:QueueLayout()
     elseif frame == EB.microMenuRoot then
         EB.db.microMenuPosition = L.owned[frame]
+    elseif frame == EB.bagBarRoot then
+        EB.db.bagBarPosition = L.owned[frame]
     end
 end)
 

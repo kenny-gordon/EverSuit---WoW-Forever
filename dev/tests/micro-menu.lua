@@ -51,4 +51,56 @@ CharacterMicroButton.activated = nil
 EP.microMenu.rows[1]:GetScript("OnClick")(EP.microMenu.rows[1], "LeftButton")
 check(not CharacterMicroButton.activated, "the panel launcher does not invoke Blizzard UI actions in combat")
 __inCombat = false
+local bagButton = MainMenuBarBackpackButton
+check(bagButton.EverBG and bagButton.EverBG:IsShown() and KeyRingButton.EverBG:IsShown(),
+    "native backpack and keyring receive the same optional skin as micro buttons")
+check(bagButton.icon:GetTexture() == "bag-icon" and bagButton:GetNormalTexture():GetAlpha() == 0,
+    "bag skin retains the item icon while hiding decorative art")
+bagButton:GetScript("OnClick")(bagButton)
+bagButton:GetScript("OnReceiveDrag")(bagButton)
+bagButton:GetScript("OnEnter")(bagButton)
+check(bagButton.activated and bagButton.swapped and bagButton.tooltipShown,
+    "bag styling preserves native clicks, swapping and tooltips")
+EC.Options:SetOption("EverBars", "styleBagBar", false)
+__advance()
+check(not bagButton.EverBG:IsShown() and bagButton:GetNormalTexture():GetAlpha() == 1,
+    "bag skin can be disabled and native art restored")
+check(CharacterMicroButton.EverBG:IsShown(), "bag styling is independent of micro-menu styling")
+
+EC.Options:SetOption("EverBars", "manageBagBarPosition", true)
+__advance()
+check(EC.Layout.owned[BagsBar] == EB.db.bagBarPosition and EC.Layout.native[BagsBar].owner == "EverBars",
+    "the bag bar has its own persistent mover configuration")
+check(not EC.Layout.owned[MicroMenu], "moving bags does not claim the micro-menu root")
+EC:SetMoveMode(true)
+check(EC.Layout:Nudge(BagsBar, 1, 0), "the bag bar can be repositioned using the shared editor")
+EC:SetMoveMode(false)
+local position = EB.db.bagBarPosition
+check(position.x == 13, "bag-bar editor changes are saved in the profile")
+
+__inCombat = true
+EC.Options:SetOption("EverBars", "manageBagBarPosition", false)
+EC.Options:SetOption("EverBars", "styleBagBar", true)
+check(EC.Layout.owned[BagsBar] and not bagButton.EverBG:IsShown(),
+    "protected bag geometry and styling changes wait during combat")
+__inCombat = false
+__fire("PLAYER_REGEN_ENABLED")
+__advance()
+check(not EC.Layout.owned[BagsBar] and bagButton.EverBG:IsShown(),
+    "queued bag styling and native-position restoration apply after combat")
+local _, _, _, bagX = BagsBar:GetPoint()
+check(bagX == 12, "turning off bag positioning restores Blizzard's anchor")
+EC.Options:SetOption("EverBars", "manageBagBarPosition", true)
+__advance()
+check(EB.db.bagBarPosition == position and select(4, BagsBar:GetPoint()) == 13,
+    "re-enabling bag positioning restores the saved placement")
+EC.Layout:SetEditMode(true)
+check(not EC.Layout.owned[BagsBar], "Blizzard Edit Mode releases the bag-bar position")
+EC.Layout:SetEditMode(false)
+__advance()
+check(EC.Layout.owned[BagsBar], "bag placement resumes when Blizzard Edit Mode closes")
+EC.Options:SetOption("EverBars", "enabled", false)
+__advance()
+check(not EC.Layout.owned[BagsBar] and not bagButton.EverBG:IsShown(),
+    "disabling EverBars restores native bag placement and artwork")
 check(#__errors == 0, table.concat(__errors, "\n"))
