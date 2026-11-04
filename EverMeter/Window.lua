@@ -460,18 +460,21 @@ function EM:CreateWindow()
     empty:SetWordWrap(true)
 
     local grip = CreateFrame("Button", nil, f)
-    grip:SetSize(UI.Snap(12), UI.Snap(12))
-    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    grip:SetSize(UI.Snap(14), UI.Snap(14))
+    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -UI.Snap(2), UI.Snap(2))
     grip:SetFrameLevel(f:GetFrameLevel() + 10)
-    grip.texture = grip:CreateTexture(nil, "OVERLAY")
-    grip.texture:SetAllPoints(grip)
-    UI.SetTextureColor(grip.texture, UI.colors.accent)
+    local PaintGrip = UI.GripDots(grip, UI.colors.muted)
+    grip:SetScript("OnEnter", function() PaintGrip(UI.colors.accent) end)
+    grip:SetScript("OnLeave", function() if not EM.sizing then PaintGrip(UI.colors.muted) end end)
     grip:SetScript("OnMouseDown", function()
         if not EM.unlocked then return end
         EM.sizing = true
         f:StartSizing("BOTTOMRIGHT")
     end)
-    grip:SetScript("OnMouseUp", FinishSizing)
+    grip:SetScript("OnMouseUp", function(self)
+        FinishSizing()
+        if not self:IsMouseOver() then PaintGrip(UI.colors.muted) end
+    end)
     grip:Hide()
     UI.Tooltip(grip, "Resize", "Drag to change the width and number of bars.")
 

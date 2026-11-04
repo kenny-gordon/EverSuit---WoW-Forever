@@ -167,9 +167,9 @@ end
 ---------------------------------------------------------------------------
 -- Setup and apply
 ---------------------------------------------------------------------------
-local function UpdateToggleText()
+local function UpdateToggleIcon()
     local toggle = EM.toggle
-    toggle.text:SetText(EM.drawer:IsShown() and "-" or "+")
+    EC.Skin.VertexColor(toggle.icon, EM.drawer:IsShown() and UI.colors.accent or UI.colors.text)
 end
 
 local function HookLibDBIcon()
@@ -189,8 +189,8 @@ function EM:SetupButtons()
     toggle:SetPoint("TOPRIGHT", Minimap, "TOPRIGHT", -UI.Snap(3), -UI.Snap(3))
     toggle:SetFrameLevel(Minimap:GetFrameLevel() + 5)
     EC.Skin.Flat(toggle, UI.colors.control, UI.colors.border)
-    toggle.text = UI.Text(toggle, "+", 12, UI.colors.accent)
-    toggle.text:SetPoint("CENTER", toggle, "CENTER", 0, 0)
+    toggle.icon = UI.Glyph(toggle, "apps", 12, UI.colors.text)
+    toggle.icon:SetPoint("CENTER", toggle, "CENTER", 0, 0)
     UI.Tooltip(toggle, "Addon buttons", function()
         return (EM.shownButtons or 0) .. " collected button(s). Click to show or hide them; Escape closes the drawer."
     end)
@@ -201,8 +201,8 @@ function EM:SetupButtons()
     EC.Skin.Flat(drawer, UI.colors.window, UI.colors.border)
     EC.Skin.Shadow(drawer)
     drawer:Hide()
-    drawer:SetScript("OnShow", UpdateToggleText)
-    drawer:SetScript("OnHide", UpdateToggleText)
+    drawer:SetScript("OnShow", UpdateToggleIcon)
+    drawer:SetScript("OnHide", UpdateToggleIcon)
     toggle:SetScript("OnClick", function()
         if not drawer:IsShown() then AnchorDrawer() end
         drawer:SetShown(not drawer:IsShown())

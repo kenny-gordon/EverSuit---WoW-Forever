@@ -681,9 +681,11 @@ if EverMaps then
         for _, name in ipairs(UISpecialFrames) do listedDrawer = listedDrawer or name == "EverMapsDrawer" end
         check(listedDrawer, "Escape is registered to close the drawer")
         EM.toggle.scripts.OnClick(EM.toggle)
-        check(EM.drawer:IsShown() and EM.toggle.text:GetText() == "-", "drawer toggle shows and updates its label")
+        check(EM.drawer:IsShown() and EM.toggle.icon.texture == EC.UI.ICON_PATH .. "apps.tga"
+            and EM.toggle.icon.vertexColor[1] == EC.Skin.colors.accent[1], "drawer toggle shows and lights its icon")
         EM.toggle.scripts.OnClick(EM.toggle)
-        check(not EM.drawer:IsShown() and EM.toggle.text:GetText() == "+", "drawer toggle hides and updates its label")
+        check(not EM.drawer:IsShown() and EM.toggle.icon.vertexColor[1] == EC.Skin.colors.text[1],
+            "drawer toggle hides and dims its icon")
 
         local nativeWidth, nativeHeight = Minimap:GetWidth(), Minimap:GetHeight()
         EC.Options:SetOption("EverMaps", "customSize", true)

@@ -53,4 +53,39 @@ check(near(grip.dots[1].color[1], C.accent[1]), "the grip lights up in the accen
 grip:GetScript("OnLeave")(grip)
 check(near(grip.dots[1].color[1], C.muted[1]), "the grip returns to muted when the cursor leaves")
 O.frame:Hide()
+
+-- Material Symbols icons replace text glyphs in shared controls.
+local function tinted(texture, color) return texture.vertexColor and near(texture.vertexColor[1], color[1])
+    and near(texture.vertexColor[2], color[2]) and near(texture.vertexColor[3], color[3]) end
+local close = UI.CloseButton(UIParent, 20)
+check(close.icon and close.icon.texture == UI.ICON_PATH .. "close.tga" and close.label:GetText() == "",
+    "close buttons show the flat close icon instead of a letter")
+check(tinted(close.icon, C.text), "icons rest in the text color")
+close:GetScript("OnEnter")(close)
+check(tinted(close.icon, C.accent), "icon buttons light the icon in the accent on hover")
+close:GetScript("OnLeave")(close)
+check(tinted(close.icon, C.text), "icon buttons restore the icon on leave")
+close:Disable()
+check(tinted(close.icon, C.muted), "disabled icon buttons mute their icon")
+close:Enable()
+
+local value = 1
+local cycle = UI.Cycle(UIParent, 160, 24, {{value = 1, label = "One"}, {value = 2, label = "Two"}},
+    function() return value end, function(v) value = v end)
+check(cycle.prevButton.icon.texture == UI.ICON_PATH .. "chevron_left.tga"
+    and cycle.nextButton.icon.texture == UI.ICON_PATH .. "chevron_right.tga", "cycle arrows use chevron icons")
+check(tinted(cycle.prevButton.icon, C.muted) and tinted(cycle.nextButton.icon, C.text),
+    "the cycle arrow at the end of the list is muted")
+cycle:Step(1)
+check(value == 2 and tinted(cycle.prevButton.icon, C.text) and tinted(cycle.nextButton.icon, C.muted),
+    "stepping updates which chevron is muted")
+
+local search = UI.SearchBox(UIParent, 160, 22, "Search")
+check(search.icon and search.icon.texture == UI.ICON_PATH .. "search.tga", "search boxes lead with a magnifier")
+check(search.icon:IsShown() and search.placeholder ~= nil, "the magnifier sits beside the placeholder")
+search:GetScript("OnEditFocusGained")(search)
+check(tinted(search.icon, C.accent), "the magnifier lights while typing")
+search:GetScript("OnEditFocusLost")(search)
+check(tinted(search.icon, C.muted), "the magnifier dims when focus leaves")
+
 check(#__errors == 0, "flat UI raises no errors: " .. tostring(__errors[1]))

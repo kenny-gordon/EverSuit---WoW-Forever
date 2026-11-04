@@ -169,12 +169,13 @@ local function Paint(region, entry)
     if owner and roles[c] then c = Skin:GetColors(owner)[roles[c]] end
     local r, g, b, a = c[1] * factor, c[2] * factor, c[3] * factor, entry.alpha or c[4] or 1
     if entry.text then region:SetTextColor(r, g, b, a)
+    elseif entry.vertex then region:SetVertexColor(r, g, b, a)
     else region:SetColorTexture(r, g, b, a) end
 end
 
-local function Bind(region, color, text, alpha, factor)
+local function Bind(region, color, text, alpha, factor, vertex)
     local entry = regions[region] or {}
-    entry.color, entry.text, entry.alpha, entry.factor = color, text, alpha, factor
+    entry.color, entry.text, entry.alpha, entry.factor, entry.vertex = color, text, alpha, factor, vertex
     regions[region] = entry
     Paint(region, entry)
 end
@@ -185,6 +186,11 @@ end
 
 function Skin.TextColor(text, color)
     Bind(text, color, true)
+end
+
+-- Tints a texture file (such as a white icon) with a palette color.
+function Skin.VertexColor(texture, color, alpha)
+    Bind(texture, color, false, alpha, nil, true)
 end
 
 function Skin:GetSettings()

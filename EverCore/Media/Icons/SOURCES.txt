@@ -1,0 +1,16 @@
+Google Material Symbols (Outlined, 24px, default weight)
+Copyright Google LLC. Licensed under Apache License 2.0; see LICENSE.txt.
+
+Source repository: https://github.com/google/material-design-icons
+Downloaded from symbols/web/<name>/materialsymbolsoutlined/<name>_24px.svg:
+  close          window close buttons
+  search         search fields
+  chevron_left   option cycle arrows
+  chevron_right  option cycle arrows
+  apps           EverMaps addon-button drawer
+  sort           EverBags sort
+  sell           EverBags sell junk
+
+The original SVGs are included. The matching TGA files are white, antialiased
+32x32 rasterizations with straight alpha, converted to uncompressed 32-bit BGRA
+by dev\tools\icons.py. EverCore widgets tint them with the current palette.

@@ -276,7 +276,7 @@ local probe = EC.Probe.window
 check(probe and probe.EverBG.color[1] == EC.Skin.colors.window[1], "diagnostics use the selected palette")
 local close
 for _, child in ipairs(probe.children) do
-    if child.kind == "Button" and child.label and child.label:GetText() == "x" then close = child end
+    if child.kind == "Button" and child.icon and child.icon.texture == UI.ICON_PATH .. "close.tga" then close = child end
 end
 check(close and close.EverBG, "diagnostics have a visible shared close button")
 local settings = EC.Skin:GetSettings()

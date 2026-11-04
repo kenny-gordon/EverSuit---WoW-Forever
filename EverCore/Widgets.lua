@@ -124,10 +124,8 @@ function UI.Button(parent, text, width, height, onClick)
 end
 
 -- Flat resize grip: a small triangle of squares in the bottom-right corner.
-function UI.ResizeGrip(frame, onDone)
-    local grip = CreateFrame("Button", nil, frame)
-    grip:SetSize(S(16), S(16))
-    grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -S(3), S(3))
+-- GripDots draws the triangle on any frame and returns its paint function.
+function UI.GripDots(grip, color)
     grip.dots = {}
     local dot, gap = EC.Px(2), EC.Px(4)
     for row = 0, 2 do
@@ -135,13 +133,20 @@ function UI.ResizeGrip(frame, onDone)
             local t = grip:CreateTexture(nil, "ARTWORK")
             t:SetSize(dot, dot)
             t:SetPoint("BOTTOMRIGHT", grip, "BOTTOMRIGHT", -col * gap, (2 - row) * gap)
-            UI.SetTextureColor(t, C.muted)
+            UI.SetTextureColor(t, color or C.muted)
             grip.dots[#grip.dots + 1] = t
         end
     end
-    local function Paint(color)
-        for _, t in ipairs(grip.dots) do UI.SetTextureColor(t, color) end
+    return function(paint)
+        for _, t in ipairs(grip.dots) do UI.SetTextureColor(t, paint) end
     end
+end
+
+function UI.ResizeGrip(frame, onDone)
+    local grip = CreateFrame("Button", nil, frame)
+    grip:SetSize(S(16), S(16))
+    grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -S(3), S(3))
+    local Paint = UI.GripDots(grip, C.muted)
     grip:SetScript("OnEnter", function() Paint(C.accent) end)
     grip:SetScript("OnLeave", function() if not grip.sizing then Paint(C.muted) end end)
     grip:SetScript("OnMouseDown", function()
@@ -157,8 +162,35 @@ function UI.ResizeGrip(frame, onDone)
     return grip
 end
 
+-- Flat Material Symbols icons (EverCore\Media\Icons, see SOURCES.txt), tinted by palette.
+UI.ICON_PATH = "Interface\\AddOns\\EverCore\\Media\\Icons\\"
+
+function UI.Glyph(parent, name, size, color, layer)
+    local t = parent:CreateTexture(nil, layer or "OVERLAY")
+    t:SetTexture(UI.ICON_PATH .. name .. ".tga")
+    t:SetSize(S(size or 14), S(size or 14))
+    EC.Skin.VertexColor(t, color or C.text)
+    return t
+end
+
+-- Square button showing a glyph instead of a label; the glyph follows the button state.
+function UI.IconButton(parent, icon, size, onClick, iconSize)
+    local b = UI.Button(parent, "", size, size, onClick)
+    b.icon = UI.Glyph(b, icon, iconSize or math.min(16, math.floor((size or 24) * 0.7)))
+    b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+    b:HookScript("OnEnter", function(self)
+        if self:IsEnabled() then EC.Skin.VertexColor(self.icon, C.accent) end
+    end)
+    b:HookScript("OnLeave", function(self)
+        EC.Skin.VertexColor(self.icon, self:IsEnabled() and C.text or C.muted)
+    end)
+    b:HookScript("OnEnable", function(self) EC.Skin.VertexColor(self.icon, C.text) end)
+    b:HookScript("OnDisable", function(self) EC.Skin.VertexColor(self.icon, C.muted) end)
+    return b
+end
+
 function UI.CloseButton(parent, size, onClick)
-    local b = UI.Button(parent, "x", size or 24, size or 24, onClick or function() parent:Hide() end)
+    local b = UI.IconButton(parent, "close", size or 24, onClick or function() parent:Hide() end)
     UI.Tooltip(b, "Close", "Close this window. Escape also closes it.")
     return b
 end
@@ -294,12 +326,12 @@ local function OpenChoices(owner, list)
     RenderChoices()
 end
 
-local function Arrow(owner, text, point, delta)
+local function Arrow(owner, icon, point, delta)
     local a = CreateFrame("Button", nil, owner)
     a:SetSize(S(18), owner:GetHeight())
     a:SetPoint(point, owner, point, 0, 0)
-    a.text = UI.Text(a, text, 12, C.muted)
-    a.text:SetPoint("CENTER", a, "CENTER", 0, 0)
+    a.icon = UI.Glyph(a, icon, 14, C.muted)
+    a.icon:SetPoint("CENTER", a, "CENTER", 0, 0)
     a:SetScript("OnClick", function(self)
         if self:IsEnabled() then owner:Step(delta) end
     end)
@@ -307,12 +339,12 @@ local function Arrow(owner, text, point, delta)
     a:SetScript("OnEnter", function(self)
         local enter = owner:GetScript("OnEnter")
         if enter then enter(owner) end
-        if self:IsEnabled() then SetColor(self.text, C.accent) end
+        if self:IsEnabled() then EC.Skin.VertexColor(self.icon, C.accent) end
     end)
     a:SetScript("OnLeave", function(self)
         local leave = owner:GetScript("OnLeave")
         if leave then leave(owner) end
-        SetColor(self.text, self:IsEnabled() and C.text or C.muted)
+        EC.Skin.VertexColor(self.icon, self:IsEnabled() and C.text or C.muted)
     end)
     return a
 end
@@ -326,12 +358,12 @@ function UI.Cycle(parent, width, height, values, get, set)
     b.label:SetPoint("RIGHT", b, "RIGHT", -S(18), 0)
     EC.Media:SetFont(b.label, LABEL, "")
     b.getValue = get
-    b.prevButton = Arrow(b, "<", "LEFT", -1)
-    b.nextButton = Arrow(b, ">", "RIGHT", 1)
+    b.prevButton = Arrow(b, "chevron_left", "LEFT", -1)
+    b.nextButton = Arrow(b, "chevron_right", "RIGHT", 1)
 
     local function SetArrow(arrow, enabled)
         arrow:SetEnabled(enabled)
-        SetColor(arrow.text, enabled and C.text or C.muted)
+        EC.Skin.VertexColor(arrow.icon, enabled and C.text or C.muted)
     end
     b.Refresh = function(self)
         local list = List()
@@ -625,5 +657,19 @@ function UI.EditBox(parent, width, height, placeholder)
     end)
     e:SetScript("OnTextChanged", UpdatePlaceholder)
     UpdatePlaceholder(e)
+    return e
+end
+
+-- EditBox with a leading magnifier glyph that lights up while focused.
+function UI.SearchBox(parent, width, height, placeholder)
+    local e = UI.EditBox(parent, width, height, placeholder)
+    local size = math.min(14, (height or 22) - 6)
+    e.icon = UI.Glyph(e, "search", size, C.muted)
+    e.icon:SetPoint("LEFT", e, "LEFT", S(5), 0)
+    local inset = S(5 + size + 4)
+    e:SetTextInsets(inset, S(6), 0, 0)
+    if e.placeholder then e.placeholder:SetPoint("LEFT", e, "LEFT", inset, 0) end
+    e:HookScript("OnEditFocusGained", function(self) EC.Skin.VertexColor(self.icon, C.accent) end)
+    e:HookScript("OnEditFocusLost", function(self) EC.Skin.VertexColor(self.icon, C.muted) end)
     return e
 end

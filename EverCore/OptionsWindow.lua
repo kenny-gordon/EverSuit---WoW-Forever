@@ -110,7 +110,7 @@ function O:Build()
     UI.SetTextureColor(sideLine, C.border)
     self.sidebar = side
 
-    local search = UI.EditBox(side, SIDEBAR_W - 20, SEARCH_H, "Search settings")
+    local search = UI.SearchBox(side, SIDEBAR_W - 20, SEARCH_H, "Search settings")
     search:SetPoint("TOPLEFT", side, "TOPLEFT", S(10), -S(10))
     search:HookScript("OnTextChanged", function(selfBox) O:Search(selfBox:GetText()) end)
     search:SetScript("OnEscapePressed", function(selfBox)

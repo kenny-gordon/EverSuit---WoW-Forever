@@ -1218,11 +1218,21 @@ EverCore) into `dev\dist\`. See the [release checklist](https://github.com/kenny
 - Modules crop icons with `EC.Media:CropIcon(texture)` and style cooldowns with
   `EC.Media:StyleCooldown(cooldown)` instead of fixed texcoords or swipe colors,
   so Icon zoom and Cooldown sweep darkness repaint them live.
+- Flat interface symbols are Google Material Symbols (Apache 2.0) in
+  `EverCore\Media\Icons`, with SVG sources and attribution in `SOURCES.txt`.
+  Use `UI.Glyph(parent, name, size, color)` for a palette-tinted symbol,
+  `UI.IconButton(parent, name, size, onClick)` for a square button, or
+  `UI.SearchBox` for a search field with a magnifier; close buttons, option
+  arrows, the bag Sort/Sell junk buttons and the minimap drawer toggle already
+  use them. Add a symbol with
+  `python dev\tools\icons.py EverCore\Media\Icons <name>`, which writes the
+  white 32x32 TGA and the SVG source; then list it in `SOURCES.txt` and in the
+  icon check in `dev\tests\run.js`.
 - Numeric text (counts, timers, health/power values) uses
   `EC.Media:SetNumberFont(fontString, size, flags)` instead of `SetFont`, so it
   follows the Appearance **Number font**.
 - EverCore registers its bundled fonts and status bar textures with
-  LibSharedMedia-3.0, which is embedded in `EverCore\libs` (with LibStub and
+  LibSharedMedia-3.0, which is embedded in `EverCore\Libs` (with LibStub and
   CallbackHandler-1.0) so the bridge always works. LibStub versioning ensures the
   newest copy wins when other addons also ship the library. LibSharedMedia carries
   other providers' fonts and status bar textures into the suite dropdowns, and

@@ -305,14 +305,14 @@ function EB:CreateWindow()
     local close = UI.CloseButton(f, 20)
     close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -Px(2), -Px(2))
 
-    local sort = UI.Button(f, "Sort", 42, 18, function() EB:Sort() end)
+    local sort = UI.IconButton(f, "sort", 18, function() EB:Sort() end, 14)
     sort:SetPoint("RIGHT", close, "LEFT", -Px(4), 0)
     UI.Tooltip(sort, "Sort bags", function()
         if EB:CanSort() then return "Runs Blizzard's bag cleanup. Not available in combat." end
         return "This client has no bag sorting."
     end)
 
-    local junk = UI.Button(f, "Junk", 44, 18, function() EB:SellJunk() end)
+    local junk = UI.IconButton(f, "sell", 18, function() EB:SellJunk() end, 14)
     junk:SetPoint("RIGHT", sort, "LEFT", -Px(4), 0)
     junk:Hide()
     UI.Tooltip(junk, "Sell junk", function()
@@ -325,7 +325,7 @@ function EB:CreateWindow()
             count, count == 1 and "" or "s")
     end)
 
-    local search = UI.EditBox(f, 100, 18, "Search")
+    local search = UI.SearchBox(f, 100, 18, "Search")
     search:SetPoint("LEFT", title, "RIGHT", Px(8), 0)
     search:SetPoint("RIGHT", sort, "LEFT", -Px(6), 0)
     search:HookScript("OnTextChanged", function(self) EB:SetSearch(self:GetText()) end)

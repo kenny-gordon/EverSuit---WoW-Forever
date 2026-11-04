@@ -92,32 +92,47 @@ console.log(`Module boundaries: ${modules.length} modules isolated`);
 }
 
 {
-  const media = path.join(root, 'EverChat', 'Media');
-  const icons = ['menu', 'forum', 'expand_less', 'expand_more', 'keyboard_double_arrow_down', 'group'];
-  for (const name of icons) {
-    const bytes = fs.readFileSync(path.join(media, name + '.tga'));
-    if (bytes.length !== 18 + 32 * 32 * 4 || bytes[2] !== 2 ||
-        bytes.readUInt16LE(12) !== 32 || bytes.readUInt16LE(14) !== 32 ||
-        bytes[16] !== 32 || bytes[17] !== 40) throw new Error(`Invalid chat icon TGA: ${name}`);
-    const alpha = [];
-    for (let i = 18; i < bytes.length; i += 4) {
-      alpha.push(bytes[i + 3]);
-      if (bytes[i + 3] && (bytes[i] !== 255 || bytes[i + 1] !== 255 || bytes[i + 2] !== 255)) {
-        throw new Error(`Chat icon must be white for palette tinting: ${name}`);
+  // Flat Material Symbols icons: white 32x32 straight-alpha TGAs with SVG source and attribution.
+  const sets = [
+    ['Chat', path.join(root, 'EverChat', 'Media'),
+      ['menu', 'forum', 'expand_less', 'expand_more', 'keyboard_double_arrow_down', 'group']],
+    ['Suite', path.join(root, 'EverCore', 'Media', 'Icons'),
+      ['close', 'search', 'chevron_left', 'chevron_right', 'apps', 'sort', 'sell']],
+  ];
+  for (const [label, media, icons] of sets) {
+    const sources = fs.readFileSync(path.join(media, 'SOURCES.txt'), 'utf8');
+    if (!fs.readFileSync(path.join(media, 'LICENSE.txt'), 'utf8').includes('Apache License') ||
+        !sources.includes('Google Material Symbols')) {
+      throw new Error(`${label} icons need their upstream license and attribution`);
+    }
+    for (const name of icons) {
+      const bytes = fs.readFileSync(path.join(media, name + '.tga'));
+      if (bytes.length !== 18 + 32 * 32 * 4 || bytes[2] !== 2 ||
+          bytes.readUInt16LE(12) !== 32 || bytes.readUInt16LE(14) !== 32 ||
+          bytes[16] !== 32 || bytes[17] !== 40) throw new Error(`Invalid ${label} icon TGA: ${name}`);
+      const alpha = [];
+      for (let i = 18; i < bytes.length; i += 4) {
+        alpha.push(bytes[i + 3]);
+        if (bytes[i + 3] && (bytes[i] !== 255 || bytes[i + 1] !== 255 || bytes[i + 2] !== 255)) {
+          throw new Error(`${label} icon must be white for palette tinting: ${name}`);
+        }
+      }
+      if (!alpha.includes(0) || !alpha.includes(255) || !alpha.some(a => a > 0 && a < 255)) {
+        throw new Error(`${label} icon needs transparent, opaque and antialiased pixels: ${name}`);
+      }
+      if (!fs.readFileSync(path.join(media, name + '.svg'), 'utf8').includes('<svg')) {
+        throw new Error(`Missing ${label} icon SVG source: ${name}`);
+      }
+      if (!new RegExp(`^\\s+${name}\\s`, 'm').test(sources)) {
+        throw new Error(`${label} icon is not attributed in SOURCES.txt: ${name}`);
       }
     }
-    if (!alpha.includes(0) || !alpha.includes(255) || !alpha.some(a => a > 0 && a < 255)) {
-      throw new Error(`Chat icon needs transparent, opaque and antialiased pixels: ${name}`);
+    for (const file of fs.readdirSync(media)) {
+      const match = /^(.+)\.tga$/.exec(file);
+      if (match && !icons.includes(match[1])) throw new Error(`Unvalidated ${label} icon: ${file}`);
     }
-    if (!fs.readFileSync(path.join(media, name + '.svg'), 'utf8').includes('<svg')) {
-      throw new Error(`Missing chat icon SVG source: ${name}`);
-    }
+    console.log(`${label} icons: ${icons.length} licensed 32x32 textures validated`);
   }
-  if (!fs.readFileSync(path.join(media, 'LICENSE.txt'), 'utf8').includes('Apache License') ||
-      !fs.readFileSync(path.join(media, 'SOURCES.txt'), 'utf8').includes('Google Material Symbols')) {
-    throw new Error('Chat icons need their upstream license and attribution');
-  }
-  console.log(`Chat icons: ${icons.length} licensed 32x32 textures validated`);
 }
 
 function execute(L, text, name) {

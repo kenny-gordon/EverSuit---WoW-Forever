@@ -85,7 +85,7 @@ local surfaces = {
     EverMaps = {roots = {EverMaps.border, EverMaps.toggle, EverMaps.zone, EverMaps.coords},
         colors = {{EverMaps.border.EverBG, "window"}, {EverMaps.toggle.EverBG, "control"},
             {EverMaps.drawer.EverBG, "window"}},
-        fonts = {EverMaps.zone.text, EverMaps.coords.text, EverMaps.toggle.text}},
+        fonts = {EverMaps.zone.text, EverMaps.coords.text}},
     EverMeter = {roots = {EverMeter.frame},
         colors = {{EverMeter.frame.EverBG, "window"}},
         fonts = {EverMeter.title, EverMeter.segment.text, EverMeter.rows[1].left, EverMeter.rows[1].right},
@@ -189,8 +189,8 @@ A:Refresh()
 verify("suite refresh with all local overrides")
 A:SetOverride("EverMaps", false)
 verify("Maps returns to suite without changing other modules")
-check(same(EverMaps.toggle.text.textColor, EC.Skin:GetColors("EverMaps").accent),
-    "existing Maps drawer label updates to inherited suite accent")
+check(same(EverMaps.toggle.icon.vertexColor, EC.Skin:GetColors("EverMaps").text),
+    "existing Maps drawer icon updates to the inherited suite text color")
 check(select(2, ChatFrame1Tab.Text:GetFont()) == tabSize and select(2, ChatFrame1:GetFont()) == chatSize
     and select(2, progress[1].OverlayFrame.Text:GetFont()) == progressSize,
     "independent font changes preserve module/native font sizes")
