@@ -180,7 +180,10 @@ function ECh.Transform(text, frame)
         end
     end
     local nativeStamp = _G.CHAT_TIMESTAMP_FORMAT
-    if frame and ECh.db.timestamps ~= "" and (not nativeStamp or nativeStamp == "") and type(date) == "function" then
+    -- Blank spacer lines stay blank instead of becoming a lone timestamp.
+    local blank = not text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("%S")
+    if frame and not blank and ECh.db.timestamps ~= "" and (not nativeStamp or nativeStamp == "")
+        and type(date) == "function" then
         text = HexColor(colors.muted) .. date(ECh.db.timestamps) .. "|r " .. text
     end
     return text

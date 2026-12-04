@@ -19,7 +19,8 @@ local function MenuFont(size, flags)
         fontCount = fontCount + 1
         font = CreateFont("EverChatMenuFont" .. fontCount)
         EC.Appearance:SetOwner(font, "EverChat")
-        EC.Media:SetFont(font, size, flags)
+        -- Blizzard menus keep their native row sizes, so their text keeps its native size.
+        EC.Media:SetRawFont(font, size, flags)
         menuFonts[key] = font
     end
     return font
