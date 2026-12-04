@@ -55,10 +55,28 @@ end
 local function Parse(rest)
     local count, channel, target
     local words = {}
-    for word in EC.SafeString(rest, ""):gmatch("%S+") do words[#words + 1] = word end
+    local remaining = EC.SafeString(rest, "")
+    while true do
+        remaining = remaining:match("^%s*(.*)$")
+        if remaining == "" then break end
+        local word, tail, quoted
+        if remaining:sub(1, 1) == '"' then
+            word, tail = remaining:match('^"([^"]*)"(.*)$')
+            if not word then return nil, nil, nil, "Close the quoted player name." end
+            if tail ~= "" and not tail:match("^%s") then
+                return nil, nil, nil, "Separate the quoted player name from other arguments."
+            end
+            quoted = true
+        else
+            word, tail = remaining:match("^(%S+)(.*)$")
+        end
+        words[#words + 1] = {value = word, quoted = quoted}
+        remaining = tail
+    end
     local i = 1
     while i <= #words do
-        local word = words[i]
+        local word = words[i].value
+        if words[i].quoted then return nil, nil, nil, "A quoted name must follow whisper." end
         local lower = word:lower()
         local parsed = tonumber(word)
         if parsed then
@@ -69,8 +87,8 @@ local function Parse(rest)
             count = parsed
         elseif lower == "whisper" or lower == "w" then
             if channel then return nil, nil, nil, "Specify one report channel." end
-            channel, target = "whisper", words[i + 1]
-            if not target then return nil, nil, nil, "Name a player to whisper." end
+            channel, target = "whisper", words[i + 1] and words[i + 1].value
+            if not target or not target:match("%S") then return nil, nil, nil, "Name a player to whisper." end
             i = i + 1
         elseif CHAT[lower] or lower == "self" or lower == "auto" then
             if channel then return nil, nil, nil, "Specify one report channel." end

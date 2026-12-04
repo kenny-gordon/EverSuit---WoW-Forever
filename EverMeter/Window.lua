@@ -1,18 +1,23 @@
 -- EverMeter window: one compact Details!-style window. Click or wheel the
 -- header to change display, click or wheel the segment to browse fights,
--- wheel the bars to scroll, hover a bar for its top spells.
+-- wheel the bars to scroll, hover a bar for its top spells, click it for all of them.
 local ADDON, EM = ...
 local EC = _G.EverCore
 local UI = EC.UI
 
 local HEADER = 20
 local SEGMENT_WIDTH = 92
+local COMPACT_WIDTH, CLASSIC_COMPACT_WIDTH = 290, 260
 local THREAT_COLORS = {
     [0] = { 0.69, 0.69, 0.69 }, [1] = { 1, 1, 0.47 }, [2] = { 1, 0.6, 0 }, [3] = { 1, 0.2, 0.2 },
 }
 
-local function RowHeight() return UI.Snap(EM.db.barHeight) end
-local function RowStep() return RowHeight() + UI.Snap(EM.db.spacing) end
+local function RowHeight() return UI.Size(EM.compactPreset and 18 or EM.db.barHeight) end
+local function RowStep() return RowHeight() + UI.Size(EM.db.spacing) end
+local function WindowWidth()
+    if not EM.compactPreset then return UI.Size(EM.db.width) end
+    return UI.Size(EM.compactClassicNarrow and CLASSIC_COMPACT_WIDTH or COMPACT_WIDTH)
+end
 
 ---------------------------------------------------------------------------
 -- Placement. The meter only uses its own saved position, so it behaves the
@@ -21,9 +26,45 @@ local function RowStep() return RowHeight() + UI.Snap(EM.db.spacing) end
 function EM:Place()
     if not self.frame or not self.db then return end
     if not self.db.enabled then EC.Layout:Forget(self.frame); return end
-    local width = UI.Snap(self.db.width)
+    local preset = self.db.presetPosition or (self.db.everPresetPosition and "ever")
+    local compact, narrowClassic
+    if preset then
+        local d = self.defaults
+        local x = preset == "ever" and d.x or math.floor(22 + EC.Px(160) + 0.5)
+        local y = preset == "ever" and d.y or math.floor(145 + EC.Px(188) + 18 + 0.5)
+        local fullHeight = UI.Size(HEADER) + self.db.rows * (UI.Size(self.db.barHeight) + UI.Size(self.db.spacing)) + EC.Px(1)
+        -- Reserve stock group and player footprints without reading another module's frames.
+        local raidBottom = UIParent:GetHeight() - (preset == "classic" and 145 or 16) - EC.Px(380)
+        local playerLeft = UIParent:GetWidth() / 2 - 260 - EC.Px(140)
+        if preset == "ever" then
+            playerLeft = math.min(playerLeft, UIParent:GetWidth() / 2
+                - EC.Px((12 * 36 + 11 * 4) / 2 + 8 + 280 + 32))
+        end
+        local crowded = y + EC.Layout.bottom + fullHeight + EC.Px(8) > raidBottom
+            or preset == "ever" and x + UI.Size(self.db.width) + EC.Px(8) > playerLeft
+        if crowded and self.db.width == d.width and self.db.rows == d.rows
+            and self.db.barHeight == d.barHeight and self.db.spacing == d.spacing then
+            compact = true
+            x = d.x
+            y = (preset == "ever" and 64 or 145) + EC.Px(186)
+        end
+        self.db.point, self.db.relPoint, self.db.x, self.db.y = d.point, d.relPoint, x, y
+        if compact and preset == "classic" then
+            local extraTop = EC.Px(112 + 140 * UIParent:GetScale() + 3 * 36 + 2 * 4)
+            narrowClassic = y - EC.Px(20) >= extraTop
+            self.db.relPoint = "BOTTOM"
+            self.db.x = narrowClassic and -54 or 25
+            self.db.y = narrowClassic and y - EC.Px(20) or y
+        end
+    end
+    if self.compactPreset ~= compact or self.compactClassicNarrow ~= narrowClassic then
+        self.compactPreset, self.compactClassicNarrow = compact, narrowClassic
+        self:Layout()
+        self:Refresh()
+    end
+    local width = WindowWidth()
     if math.abs(self.frame:GetWidth() - width) > 0.001 then self.frame:SetWidth(width) end
-    EC.Layout:Place(self.frame, self.db)
+    EC.Layout:Place(self.frame, self.db, self.db.nativePresetPosition)
 end
 
 function EM:QueuePosition()
@@ -35,13 +76,21 @@ function EM:QueuePosition()
     end)
 end
 
+EC.RegisterCallback(EM, "EverCore_MoverSaved", function(_, frame)
+    if frame == EM.frame and EM.db then
+        EM.db.presetPosition, EM.db.everPresetPosition = nil, nil
+        EM:Place()
+    end
+end)
+
 ---------------------------------------------------------------------------
 -- Rows
 ---------------------------------------------------------------------------
 local function ShowTooltip(row)
     if not row.entry then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-    EM:FillTooltip(GameTooltip, row.entry)
+    local owner = row.owner or EM
+    owner:FillTooltip(GameTooltip, row.entry)
     GameTooltip:Show()
 end
 
@@ -61,34 +110,38 @@ local function CreateRow(parent)
     row.left = UI.Text(row, "", EM.db.fontSize)
     row.left:SetWordWrap(false)
     row.right = UI.Text(row, "", EM.db.fontSize)
-    row.right:SetPoint("RIGHT", row, "RIGHT", -UI.Snap(4), 0)
+    row.right:SetPoint("RIGHT", row, "RIGHT", -UI.Size(4), 0)
     row.right:SetJustifyH("RIGHT")
-    row.left:SetPoint("LEFT", row, "LEFT", UI.Snap(4), 0)
-    row.left:SetPoint("RIGHT", row.right, "LEFT", -UI.Snap(4), 0)
+    row.left:SetPoint("LEFT", row, "LEFT", UI.Size(4), 0)
+    row.left:SetPoint("RIGHT", row.right, "LEFT", -UI.Size(4), 0)
     row:EnableMouse(true)
     row:EnableMouseWheel(true)
     row:SetScript("OnEnter", ShowTooltip)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    row:SetScript("OnMouseWheel", function(_, delta) EM:Scroll(-delta) end)
+    row:SetScript("OnMouseWheel", function(self, delta) (self.owner or EM):Scroll(-delta) end)
+    row:SetScript("OnMouseUp", function(self, button)
+        if button == "LeftButton" and self.entry and EM.ToggleBreakdown then (self.owner or EM):ToggleBreakdown(self.entry) end
+    end)
     return row
 end
 
 function EM:Layout()
     local f, db = self.frame, self.db
     local px, height, step = EC.Px(1), RowHeight(), RowStep()
-    f:SetSize(UI.Snap(db.width), UI.Snap(HEADER) + db.rows * step + px)
+    f:SetSize(WindowWidth(), UI.Size(HEADER) + db.rows * step + px)
     for i = 1, math.max(db.rows, #self.rows) do
         local row = self.rows[i]
         if i <= db.rows then
             row = row or CreateRow(f)
+            row.owner = self
             self.rows[i] = row
             row:ClearAllPoints()
-            local top = UI.Snap(HEADER) + (i - 1) * step
+            local top = UI.Size(HEADER) + (i - 1) * step
             row:SetPoint("TOPLEFT", f, "TOPLEFT", px, -top)
             row:SetPoint("TOPRIGHT", f, "TOPRIGHT", -px, -top)
             row:SetHeight(height)
             row.icon:SetSize(height, height)
-            row.mark:SetWidth(UI.Snap(2))
+            row.mark:SetWidth(UI.Size(2))
             EC.Media:SetFont(row.left, db.fontSize, "")
             EC.Media:SetNumberFont(row.right, db.fontSize, "")
         elseif row then
@@ -100,8 +153,8 @@ function EM:Layout()
     EC.Media:SetFont(self.segment.text, db.fontSize, "")
     EC.Media:SetFont(self.empty, db.fontSize, "")
     if self.frame.SetResizeBounds then
-        local minH = UI.Snap(HEADER) + step + px
-        self.frame:SetResizeBounds(140, minH, 480, UI.Snap(HEADER) + 25 * step + px)
+        local minH = UI.Size(HEADER) + step + px
+        self.frame:SetResizeBounds(UI.Size(140), minH, UI.Size(480), UI.Size(HEADER) + 25 * step + px)
     end
 end
 
@@ -128,7 +181,7 @@ local function SetIcon(row, entry, show)
     local icon = show and entry.icon
     if icon and not pcall(row.icon.SetTexture, row.icon, icon) then icon = nil end
     row.icon:SetShown(icon and true or false)
-    local x = UI.Snap(4) + (icon and RowHeight() or 0)
+    local x = UI.Size(4) + (icon and RowHeight() or 0)
     if row.iconOffset ~= x then
         row.iconOffset = x
         row.left:SetPoint("LEFT", row, "LEFT", x, 0)
@@ -194,6 +247,7 @@ function EM:UpdateRow(row, entry, mode, info, maximum)
 end
 
 function EM:Refresh()
+    if self == EM and self.second then self.second:Refresh() end
     self.refreshPending = nil
     local f = self.frame
     if not f or not f:IsShown() then return end
@@ -228,6 +282,7 @@ function EM:Refresh()
         end
     end
     self.listSize = #list
+    if self.RefreshBreakdown then self:RefreshBreakdown() end
 end
 
 function EM:QueueRefresh()
@@ -388,9 +443,11 @@ local function FinishSizing()
     if not EM.sizing then return end
     EM.sizing = nil
     f:StopMovingOrSizing()
-    db.width = math.max(140, math.min(480, math.floor(f:GetWidth() + 0.5)))
-    local rows = math.floor((f:GetHeight() - UI.Snap(HEADER) - EC.Px(1)) / RowStep() + 0.5)
+    -- The saved width is in EverSuit units, like the meter's other sizes.
+    db.width = math.max(140, math.min(480, math.floor(f:GetWidth() / EC.Unit() + 0.5)))
+    local rows = math.floor((f:GetHeight() - UI.Size(HEADER) - EC.Px(1)) / RowStep() + 0.5)
     db.rows = math.max(1, math.min(25, rows))
+    db.presetPosition, db.everPresetPosition = nil, nil
     EC.Layout:Save(f, db)
     EM:Layout()
     EM:Place()
@@ -417,7 +474,7 @@ function EM:CreateWindow()
     local header = CreateFrame("Button", nil, f)
     header:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
     header:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-    header:SetHeight(UI.Snap(HEADER))
+    header:SetHeight(UI.Size(HEADER))
     header:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     header:RegisterForDrag("LeftButton")
     header:EnableMouseWheel(true)
@@ -431,25 +488,27 @@ function EM:CreateWindow()
     header:SetScript("OnDragStop", function()
         if EC.Layout:FinishMove(f) and EM.unlocked then
             EC.Layout:Save(f, EM.db)
+            EM.db.presetPosition, EM.db.everPresetPosition = nil, nil
             EM:Place()
         end
+
     end)
     UI.Tooltip(header, "EverMeter", HeaderHelp)
 
     local title = UI.Text(header, "", 11, UI.colors.accent)
-    title:SetPoint("LEFT", header, "LEFT", UI.Snap(6), 0)
+    title:SetPoint("LEFT", header, "LEFT", UI.Size(6), 0)
 
     local segment = CreateFrame("Button", nil, header)
     segment:SetPoint("TOPRIGHT", header, "TOPRIGHT", 0, 0)
     segment:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
-    segment:SetWidth(UI.Snap(SEGMENT_WIDTH))
+    segment:SetWidth(UI.Size(SEGMENT_WIDTH))
     segment:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     segment:EnableMouseWheel(true)
-    title:SetPoint("RIGHT", segment, "LEFT", -UI.Snap(6), 0)
+    title:SetPoint("RIGHT", segment, "LEFT", -UI.Size(6), 0)
     title:SetWordWrap(false)
     segment.text = UI.Text(segment, "", 11, UI.colors.muted)
-    segment.text:SetPoint("RIGHT", segment, "RIGHT", -UI.Snap(6), 0)
-    segment.text:SetPoint("LEFT", segment, "LEFT", UI.Snap(4), 0)
+    segment.text:SetPoint("RIGHT", segment, "RIGHT", -UI.Size(6), 0)
+    segment.text:SetPoint("LEFT", segment, "LEFT", UI.Size(4), 0)
     segment.text:SetWordWrap(false)
     segment.text:SetJustifyH("RIGHT")
     segment:SetScript("OnClick", function(_, button)
@@ -462,13 +521,13 @@ function EM:CreateWindow()
     UI.Tooltip(segment, "Segment", SegmentHelp)
 
     local empty = UI.Text(f, "", 11, UI.colors.muted)
-    empty:SetPoint("TOPLEFT", f, "TOPLEFT", UI.Snap(6), -UI.Snap(HEADER + 6))
-    empty:SetPoint("RIGHT", f, "RIGHT", -UI.Snap(6), 0)
+    empty:SetPoint("TOPLEFT", f, "TOPLEFT", UI.Size(6), -UI.Size(HEADER + 6))
+    empty:SetPoint("RIGHT", f, "RIGHT", -UI.Size(6), 0)
     empty:SetWordWrap(true)
 
     local grip = CreateFrame("Button", nil, f)
-    grip:SetSize(UI.Snap(14), UI.Snap(14))
-    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -UI.Snap(2), UI.Snap(2))
+    grip:SetSize(UI.Size(14), UI.Size(14))
+    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -UI.Size(2), UI.Size(2))
     grip:SetFrameLevel(f:GetFrameLevel() + 10)
     local PaintGrip = UI.GripDots(grip, UI.colors.muted)
     grip:SetScript("OnEnter", function() PaintGrip(UI.colors.accent) end)
