@@ -21,7 +21,7 @@ local defaults = {
     autoSellJunk  = false,
     protectedJunk = {},
     reverseSort   = false,
-    slotSize      = 36,
+    slotSize      = 32,
     spacing       = 2,
     perRow        = 10,
     fontSize      = 11,
@@ -29,6 +29,8 @@ local defaults = {
     relPoint      = "BOTTOMRIGHT",
     x             = -32,
     y             = 40,
+    bankWindow    = true,
+    bank          = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 24, y = -120 },
 }
 
 ---------------------------------------------------------------------------
@@ -73,6 +75,7 @@ local function ApplyNow()
         EC.Cleaner:Hide("containerFrames")
         EB.blizzardHidden = true
     end
+    if EB.ApplyBank then EB:ApplyBank() end
 end
 
 function EB:ApplySettings()
@@ -249,6 +252,8 @@ local function ResetPosition(quiet)
     EB.db.point, EB.db.relPoint = defaults.point, defaults.relPoint
     EB.db.x, EB.db.y = defaults.x, defaults.y
     if EB.window then ApplyPosition(EB.window, EB.db) end
+    EB.db.bank = EC.DeepCopy(defaults.bank)
+    if EB.bankWindow then ApplyPosition(EB.bankWindow, EB.db.bank) end
     if not quiet then EC:PrintAs("EverBags", "Position reset.") end
 end
 
@@ -378,6 +383,10 @@ EC:RegisterModule("EverBags", {
         { type = "toggle", key = "showKeyring", label = "Show keyring",
           desc = "Adds the keyring's slots after your bags.",
           hidden = NoKeyring, apply = ApplySettings },
+        { type = "toggle", key = "bankWindow", label = "Use the EverBags bank window",
+          desc = "Shows the bank in the same flat style as your bags, with search, sorting and bank bag slots. "
+              .. "Off shows Blizzard's bank frame.",
+          hidden = function() return not EB:ClassicBank() end, apply = ApplySettings },
         { type = "buttons", buttons = {
             { label = "Open bags", func = ToggleWindow },
             { label = "Sort", func = SortBags },

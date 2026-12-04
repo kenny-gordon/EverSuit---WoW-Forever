@@ -111,16 +111,18 @@ end
 -- A sale is only counted once the item has left its slot; UseContainerItem
 -- returns before the server answers, and may do nothing at all.
 local function Pending(result)
-    local waiting = false
+    local waiting = 0
     for _, entry in ipairs(result.attempted) do
         if not entry.done then
-            local info = EB:GetItemInfo(entry.bag, entry.slot)
-            if not info or info.itemID ~= entry.itemID then
+            local info, readable = EB:GetItemInfo(entry.bag, entry.slot)
+            if not readable then
+                waiting = waiting + 1
+            elseif not info or info.itemID ~= entry.itemID then
                 entry.done = true
                 result.sold = result.sold + 1
                 result.value = result.value + entry.value
-            elseif info.isLocked then
-                waiting = true
+            elseif EC.IsSecret(info.isLocked) or info.isLocked then
+                waiting = waiting + 1
             end
         end
     end
@@ -129,7 +131,8 @@ end
 
 local function Finish(quiet)
     local result = EB.selling
-    if Pending(result) and result.tries < CONFIRM_TRIES then
+    local waiting = Pending(result)
+    if waiting > 0 and result.tries < CONFIRM_TRIES then
         result.tries = result.tries + 1
         C_Timer.After(SELL_INTERVAL, function() Finish(quiet) end)
         return
@@ -139,8 +142,12 @@ local function Finish(quiet)
         local value = result.value > 0 and (" for " .. EB.FormatMoney(result.value)) or ""
         EC:PrintAs("EverBags", string.format("Sold %d junk item%s%s.", result.sold,
             result.sold == 1 and "" or "s", value))
-    elseif not quiet then
+    elseif not quiet and waiting == 0 then
         EC:PrintAs("EverBags", "No junk was sold.")
+    end
+    if waiting > 0 then
+        EC:PrintAs("EverBags", string.format("Could not confirm %d attempted junk sale%s; check your bags and merchant.",
+            waiting, waiting == 1 and "" or "s"))
     end
     if EB.UpdateHeader then EB:UpdateHeader() end
 end
