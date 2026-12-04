@@ -1,33 +1,39 @@
--- Mouseover/combat/target fading for native bar groups, after Bartender4/Dominos
--- fade options. Only alpha changes: secure buttons stay clickable and bindable, and
--- alpha is not protected, so fading continues during combat.
+-- Fading for each EverBars bar and for Blizzard's micro menu and bag bar, after the
+-- Bartender4/Dominos fade options. Only alpha changes: buttons stay clickable and bound,
+-- and alpha is not protected, so fading keeps working in combat. A bar's custom fade
+-- rule is a macro condition read with SecureCmdOptionParse (outside secure code, so
+-- nothing is tainted); "show" (or any result other than "fade"/"hide") shows the bar.
 local ADDON, EB = ...
 local EC = EverCore
 
-EB.FADE_GROUPS = {
-    { key = "mainBars", label = "Bottom action bars", frames = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight" } },
-    { key = "sideBars", label = "Side bars", frames = { "MultiBarRight", "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7" } },
-    { key = "petBar", label = "Pet bar", frames = { "PetActionBar", "PetActionBarFrame" } },
-    { key = "stanceBar", label = "Stance bar", frames = { "StanceBar", "StanceBarFrame" } },
-    { key = "microMenu", label = "Micro menu", frames = { "MicroMenuContainer", "MicroMenu", "MicroButtonAndBagsBar" } },
-    { key = "bagBar", label = "Bag buttons", frames = { "BagsBar" } },
+-- Frames faded as groups (EverBars' action bars are added per bar).
+local MENU_GROUPS = {
+    { key = "microMenu", label = "Micro menu", menu = true, frames = { "MicroMenuContainer", "MicroMenu", "MicroButtonAndBagsBar" } },
+    { key = "bagBar", label = "Bag buttons", menu = true, frames = { "BagsBar" } },
+    -- EverBars' own XP/reputation bars: the holder fades, each bar counts for hover.
+    { key = "progress", label = "XP and reputation", frames = { "EverBarsProgress", "EverBarsProgressXP",
+        "EverBarsProgressRep", "EverBarsProgressHonor" } },
 }
 
--- Hover events wake the driver; polling handles fade delays and alpha easing.
 local POLL = 0.05
 local tracked, groups, hoverHooks, driver, polled = {}, {}, {}, nil, 0
 
--- Only the outermost listed frames are faded, since alpha multiplies down the
--- tree (MicroMenu inside MicroMenuContainer would otherwise fade twice). Every
--- listed frame still counts for hover.
-local function Discover(group)
+local function Visible(frame)
+    return type(frame) == "table" and frame.SetAlpha and not (frame.IsForbidden and frame:IsForbidden())
+end
+
+-- Only the outermost frames are faded, since alpha multiplies down the tree; every listed
+-- frame (and each button) still counts for hover.
+local function Discover(spec)
     local all, set = {}, {}
-    for _, name in ipairs(group.frames) do
-        local frame = _G[name]
-        if type(frame) == "table" and frame.SetAlpha and not (frame.IsForbidden and frame:IsForbidden())
-            and not set[frame] then
-            all[#all + 1], set[frame] = frame, true
-        end
+    local function add(frame)
+        if Visible(frame) and not set[frame] then all[#all + 1], set[frame] = frame, true end
+    end
+    if spec.bar then
+        add(spec.bar.frame)
+        for _, button in ipairs(spec.bar.buttons) do add(button) end
+    else
+        for _, name in ipairs(spec.frames) do add(_G[name]) end
     end
     local list = { all = all }
     for _, frame in ipairs(all) do
@@ -41,9 +47,24 @@ local function Discover(group)
     return list
 end
 
+local function FlyoutOwner()
+    local lab = LibStub and LibStub("LibActionButton-1.0", true)
+    local flyout = lab and lab.GetSpellFlyoutFrame and lab:GetSpellFlyoutFrame()
+    if not (flyout and flyout:IsShown()) then return nil end
+    local _, relative = flyout:GetPoint(1)
+    return relative, flyout
+end
+
 local function Hovered(frames)
-    for _, frame in ipairs(frames.all or frames) do
+    for _, frame in ipairs(frames.all) do
         if frame:IsVisible() and frame.IsMouseOver and frame:IsMouseOver() then return true end
+    end
+    -- An open flyout keeps its bar shown while the mouse is on the flyout.
+    local owner, flyout = FlyoutOwner()
+    if owner and flyout:IsMouseOver() then
+        for _, frame in ipairs(frames.all) do
+            if frame == owner then return true end
+        end
     end
     return false
 end
@@ -75,19 +96,39 @@ local function Seconds(key)
     return type(value) == "number" and value > 0 and value or 0
 end
 
-function EB:GetFadeMode(key)
-    local modes = self.db and self.db.fade
-    return modes and modes[key] or "always"
-end
-
 local function InCombat()
     return InCombatLockdown() or (UnitAffectingCombat and UnitAffectingCombat("player")) and true or false
 end
 
+function EB:GetFadeMode(spec)
+    if spec.bar then return spec.bar:Config().fade or "always" end
+    local modes = self.db and self.db.fade
+    return modes and modes[spec.key] or "always"
+end
+
+-- Bar alpha when fully shown (a bar may be set to stay half transparent).
+local function ShownAlpha(spec)
+    if spec.bar then
+        local alpha = spec.bar:Config().alpha
+        if type(alpha) == "number" then return math.max(0, math.min(1, alpha / 100)) end
+    end
+    return 1
+end
+
+local function CustomShows(spec)
+    local condition = spec.bar and spec.bar:Config().fadeCondition
+    if type(condition) ~= "string" or not condition:find("%S") or type(SecureCmdOptionParse) ~= "function" then
+        return false
+    end
+    local ok, result = pcall(SecureCmdOptionParse, condition)
+    return ok and result ~= nil and result ~= "fade" and result ~= "hide"
+end
+
+-- Micro menu and bag bar can be fully hidden; the change waits for combat to end.
 local function SetGroupHidden(state, hidden)
     state.visibility = state.visibility or {}
     if hidden then
-        for _, frame in ipairs(state.frames.all or state.frames) do
+        for _, frame in ipairs(state.frames.all) do
             if frame.IsShown and state.visibility[frame] == nil then
                 state.visibility[frame] = frame:IsShown()
             end
@@ -104,15 +145,28 @@ local function SetGroupHidden(state, hidden)
 end
 
 -- Returns the alpha a group should have right now, or nil when it is not faded.
-function EB:FadeTarget(group, frames)
-    local mode = self:GetFadeMode(group.key)
-    if not self.active or mode == "always" or EC.Layout.editMode then return nil end
-    if (mode == "combat" or mode == "target") and InCombat() then return 1 end
-    if mode == "target" and UnitExists and UnitExists("target") then return 1 end
+function EB:FadeTarget(spec, frames)
+    local mode = self:GetFadeMode(spec)
+    local shown = ShownAlpha(spec)
+    if spec.menu and not self:MenusActive() then return nil end
+    if not self.active or EC.Layout.editMode or EC.moveMode then return shown < 1 and shown or nil end
+    if mode == "always" then return shown < 1 and shown or nil end
+    if (mode == "combat" or mode == "target") and InCombat() then return shown end
+    if mode == "target" and UnitExists and UnitExists("target") then return shown end
+    if mode == "custom" and CustomShows(spec) then return shown end
     -- Dragging a spell or item shows every bar so it can be placed.
-    if GetCursorInfo and GetCursorInfo() then return 1 end
-    if Hovered(frames) then return 1 end
-    return (self.db.fadeOpacity or 0) / 100
+    if GetCursorInfo and GetCursorInfo() then return shown end
+    if Hovered(frames) then return shown end
+    return math.min(shown, (self.db.fadeOpacity or 0) / 100)
+end
+
+function EB:FadeGroups()
+    local list = {}
+    for _, bar in ipairs(self.barList) do
+        list[#list + 1] = { key = "bar:" .. bar.key, label = bar.spec.label, bar = bar }
+    end
+    for _, spec in ipairs(MENU_GROUPS) do list[#list + 1] = spec end
+    return list
 end
 
 -- animate eases toward the target (with the mouse-out delay); otherwise alpha snaps,
@@ -120,18 +174,12 @@ end
 local function Evaluate(animate)
     local now, delay, any = GetTime and GetTime() or 0, Seconds("fadeDelay"), false
     local easing = animate and (Seconds("fadeIn") > 0 or Seconds("fadeOut") > 0)
-    for _, group in ipairs(EB.FADE_GROUPS) do
-        local state = groups[group.key]
-        if not state then
-            state = { frames = Discover(group) }
-            groups[group.key] = state
-        end
-        local visibilityGroup = group.key == "bagBar" or group.key == "microMenu"
-        local hidden = visibilityGroup and EB.active
-            and EB:GetFadeMode(group.key) == "hidden" and not EC.Layout.editMode
-        if visibilityGroup then SetGroupHidden(state, hidden) end
+    for key, state in pairs(groups) do
+        local spec = state.spec
+        local hidden = spec.menu and EB:MenusActive() and EB:GetFadeMode(spec) == "hidden" and not EC.Layout.editMode
+        if spec.menu then SetGroupHidden(state, hidden) end
         local target
-        if not hidden then target = EB:FadeTarget(group, state.frames) end
+        if not hidden then target = EB:FadeTarget(spec, state.frames) end
         if not target then
             for _, frame in ipairs(state.frames) do Restore(frame) end
             state.goal, state.hideAt = nil, nil
@@ -202,23 +250,35 @@ local function OnUpdate(_, delta)
     if not fading and not easing then driver:Hide() end
 end
 
+-- Hover on any button or frame of a group wakes the driver, which sleeps once fades and
+-- mouse-out delays are settled.
+local function Wake() if EB.ready then EB:UpdateFade(true) end end
+local function HookHover(frame)
+    if hoverHooks[frame] or type(frame.HookScript) ~= "function" then return end
+    hoverHooks[frame] = true
+    frame:HookScript("OnEnter", Wake)
+    frame:HookScript("OnLeave", Wake)
+end
+
 -- Rediscovers frames (cheap, and only on settings or state changes), then applies.
 function EB:UpdateFade(animate)
-    for _, group in ipairs(self.FADE_GROUPS) do
-        local state = groups[group.key] or {}
-        groups[group.key] = state
-        local frames, keep = Discover(group), {}
+    local seen = {}
+    for _, spec in ipairs(self:FadeGroups()) do
+        seen[spec.key] = true
+        local state = groups[spec.key] or {}
+        groups[spec.key] = state
+        state.spec = spec
+        local frames, keep = Discover(spec), {}
         for _, frame in ipairs(frames) do keep[frame] = true end
-        for _, frame in ipairs(frames.all) do
-            if not hoverHooks[frame] and type(frame.HookScript) == "function" then
-                hoverHooks[frame] = true
-                local wake = function() if EB.ready then EB:UpdateFade(true) end end
-                frame:HookScript("OnEnter", wake)
-                frame:HookScript("OnLeave", wake)
-            end
-        end
+        for _, frame in ipairs(frames.all) do HookHover(frame) end
         for _, frame in ipairs(state.frames or {}) do if not keep[frame] then Restore(frame) end end
         state.frames = frames
+    end
+    for key, state in pairs(groups) do
+        if not seen[key] then
+            for _, frame in ipairs(state.frames or {}) do Restore(frame) end
+            groups[key] = nil
+        end
     end
     local any = Evaluate(animate)
     if driver then
@@ -240,10 +300,13 @@ function EB:ApplyFade()
 end
 
 -- Bars appear instantly when combat starts or a spell is picked up; leaving combat
--- eases out after the mouse-out delay.
+-- eases out after the mouse-out delay. Custom rules are re-read on the events most
+-- conditions depend on (modifiers, forms, mounts, stealth, vehicles, groups).
 for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "CURSOR_CHANGED" }) do
     EC:On(event, function() if EB.ready then EB:UpdateFade() end end)
 end
-for _, event in ipairs({ "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED" }) do
+for _, event in ipairs({ "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED", "MODIFIER_STATE_CHANGED",
+    "UPDATE_SHAPESHIFT_FORM", "UPDATE_STEALTH", "PLAYER_MOUNT_DISPLAY_CHANGED", "UNIT_ENTERED_VEHICLE",
+    "UNIT_EXITED_VEHICLE", "GROUP_ROSTER_UPDATE", "PLAYER_FOCUS_CHANGED", "ZONE_CHANGED_NEW_AREA" }) do
     EC:On(event, function() if EB.ready then EB:UpdateFade(true) end end)
 end

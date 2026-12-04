@@ -1,5 +1,6 @@
 -- EverBars button skin: flat square buttons (or Masque), equipped-item border,
--- and per-button geometry and fonts.
+-- and per-button geometry and fonts, for EverBars' LibActionButton buttons and the
+-- Blizzard pet, stance, vehicle and extra-action buttons it shows.
 local ADDON, EB = ...
 local EC = _G.EverCore
 local UI = EC.UI
@@ -10,6 +11,8 @@ local RefreshActionCooldown = internal.RefreshActionCooldown
 
 -- Ornate button layers that the flat style replaces.
 local HIDDEN_LAYERS = { "NormalTexture", "SlotArt", "SlotBackground", "FloatingBG", "Border", "IconMask" }
+local OVERLAYS = { "Flash", "NewActionTexture", "SpellHighlightTexture", "AutoCastable", "AutoCastShine",
+    "AutoCastOverlay" }
 
 ---------------------------------------------------------------------------
 -- Equipped items: Blizzard marks them with a green Border texture, which the
@@ -44,7 +47,7 @@ function EB:GetMasqueGroup()
     if self.masqueGroup == nil then
         local masque = LibStub and LibStub("Masque", true)
         local ok, group = false, nil
-        if masque then ok, group = pcall(masque.Group, masque, "EverUI", "Action Bars") end
+        if masque then ok, group = pcall(masque.Group, masque, "EverSuit", "Action Bars") end
         self.masqueGroup = ok and group or false
     end
     return self.masqueGroup or nil
@@ -61,7 +64,6 @@ local function HookButton(button, hotkey)
         end
         button.EverBarsHotkeyColor = color
     end
-    if type(button.UpdateUsable) == "function" then hooksecurefunc(button, "UpdateUsable", EB.UpdateUsable) end
     if hotkey and not hotkey.EverBarsHooked then
         hotkey.EverBarsHooked = true
         hooksecurefunc(hotkey, "SetText", UpdateHotkey)
@@ -80,7 +82,9 @@ function EB:SkinButton(button)
     if masque and not button.EverBarsSkinned then
         HookButton(button, hotkey)
         button.EverBarsMasque = true
-        local ok, err = pcall(masque.AddButton, masque, button)
+        local ok, err
+        if type(button.AddToMasque) == "function" then ok, err = pcall(button.AddToMasque, button, masque)
+        else ok, err = pcall(masque.AddButton, masque, button) end
         if not ok then geterrorhandler()(err) end
     elseif flat and not button.EverBarsSkinned then
         HookButton(button, hotkey)
@@ -108,6 +112,10 @@ function EB:SkinButton(button)
         end
         if button.GetHighlightTexture then FlatState(button:GetHighlightTexture(), 1, 1, 1, 0.15) end
         if button.GetPushedTexture then FlatState(button:GetPushedTexture(), 1, 1, 1, 0.25) end
+        -- Auto-attack and auto-shot flash: Blizzard's red frame art is sized for its own
+        -- button, so it becomes a flat red wash inside the border.
+        local flash = Part(button, "Flash")
+        if flash and flash.SetColorTexture then flash:SetColorTexture(1, 0.1, 0.1, 0.35) end
         if button.GetCheckedTexture then
             local c = UI.colors.accent
             local checked = button:GetCheckedTexture()
@@ -119,9 +127,6 @@ function EB:SkinButton(button)
     self:RefreshButtonGeometry(button)
     RefreshActionCooldown(button)
     UpdateCooldownDesaturation(button)
-    if button.EverBarsOutOfRange and type(button.UpdateUsable) == "function" then
-        pcall(button.UpdateUsable, button)
-    end
     self.UpdateEquipped(button)
 end
 
@@ -143,6 +148,16 @@ function EB:RefreshButtonGeometry(button)
             cooldown:ClearAllPoints()
             cooldown:SetPoint("TOPLEFT", button, "TOPLEFT", px, -px)
             cooldown:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -px, px)
+        end
+        -- Native overlays keep Blizzard's button size unless refitted: the auto-attack flash,
+        -- the new-action glow, spell highlights and the pet autocast brackets and sparkles.
+        for _, key in ipairs(OVERLAYS) do
+            local overlay = Part(button, key)
+            if overlay and overlay.ClearAllPoints and overlay ~= icon then
+                overlay:ClearAllPoints()
+                overlay:SetPoint("TOPLEFT", button, "TOPLEFT", px, -px)
+                overlay:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -px, px)
+            end
         end
         for _, spec in ipairs({
             {hotkey, "TOPRIGHT", -px, -px},
@@ -178,3 +193,15 @@ function EB:RefreshButtonGeometry(button)
         end
     end
 end
+
+---------------------------------------------------------------------------
+-- LibActionButton redraws a button when its action or page changes; the cooldown tint
+-- equipped border and the empty-button (ghost) opacity follow.
+---------------------------------------------------------------------------
+local LAB = LibStub("LibActionButton-1.0")
+LAB.RegisterCallback(EB, "OnButtonUpdate", function(_, button)
+    EB.UpdateGhost(button)
+    if not button.EverBarsSkinned then return end
+    RefreshActionCooldown(button)
+    EB.UpdateEquipped(button)
+end)

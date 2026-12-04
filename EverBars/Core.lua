@@ -1,16 +1,51 @@
--- EverBars: flat, borderless styling for the client's action bars.
--- Direction follows Masque/ElvUI button skins and Bartender4/Dominos
--- quality-of-life (short hotkeys, range tint, tidy art); written from scratch.
--- Blizzard keeps secure buttons, paging, keybinds and progress information.
--- Layout and skin changes wait for combat to end.
+-- EverBars: EverSuit's own action bars, built like Bartender4: LibActionButton-1.0
+-- buttons on secure bar headers, per-bar layout, paging, visibility and fading, with
+-- Blizzard's keybindings carried over. Blizzard's action bars are hidden; its pet,
+-- stance, vehicle-exit and totem buttons move onto EverBars bars. The XP, reputation
+-- and honor bars are EverBars' own (Status.lua); the micro menu and the bag bar stay
+-- Blizzard's and are styled and arranged.
+-- Bar layout and secure changes wait for combat to end.
 local ADDON, EB = ...
 local EC = _G.EverCore
 _G.EverBars = EB
 
+local BAR_DEFAULTS = {
+    enabled = false,
+    buttons = 12,
+    rows = 1,
+    size = 0,
+    padding = 4,
+    scale = 1,
+    alpha = 100,
+    growH = "RIGHT",
+    growV = "DOWN",
+    show = "always",
+    showCondition = "",
+    hideVehicle = false,
+    fade = "always",
+    fadeCondition = "[combat][harm,exists]show;fade",
+    flyout = "UP",
+    ownEmptyAlpha = false,
+    emptyAlpha = 100,
+    paging = { possess = false, actionbar = false, stance = false, alt = 0, ctrl = 0, shift = 0,
+               custom = false, condition = "" },
+}
+
+local function BarDefaults(overrides)
+    local cfg = EC.DeepCopy(BAR_DEFAULTS)
+    for k, v in pairs(overrides or {}) do
+        if type(v) == "table" and type(cfg[k]) == "table" then
+            for kk, vv in pairs(v) do cfg[k][kk] = vv end
+        else
+            cfg[k] = v
+        end
+    end
+    return cfg
+end
+
 local defaults = {
     enabled = true,
     flatButtons = true,
-    hideArt = true,
     showHotkeys = true,
     shortHotkeys = true,
     showMacroNames = false,
@@ -19,65 +54,66 @@ local defaults = {
     powerColor = true,
     cooldownDesaturation = true,
     fadeOpacity = 0,
-    fade = { mainBars = "always", sideBars = "always", petBar = "always", stanceBar = "always",
-             microMenu = "mouseover", bagBar = "mouseover" },
+    fade = { microMenu = "mouseover", bagBar = "mouseover", progress = "always" },
     fadeIn = 0.15,
     fadeOut = 0.3,
     fadeDelay = 0.4,
     styleMicroMenu = true,
     manageMicroMenuPosition = false,
-    microMenuPosition = nil,
     styleBagBar = true,
     manageBagBarPosition = false,
-    hotkeyFontSize = 12,
-    countFontSize = 12,
+    hotkeyFontSize = 9,
+    countFontSize = 11,
     nameFontSize = 9,
     cooldownFontSize = 14,
     hideUnboundDot = true,
     equippedBorder = true,
-    cleanLayout = true,
-    manageSidePositions = false,
-    rows = 3,
-    buttonSize = 36,
+    emptyAlpha = 0,
+    buttonSize = 32,
     buttonSpacing = 4,
     rowSpacing = 6,
-    bottomOffset = 40,
-    manageProgress = true,
-    styleProgress = true,
+    bottomOffset = 24,
+    progressEnabled = true,
     showXP = true,
     showRep = true,
+    showHonor = false,
+    progressText = "hover",
+    progressQuestXP = true,
+    progressPulse = true,
     progressHeight = 12,
     progressSpacing = 4,
+    progressWidth = 0,
+    bars = {
+        ["1"] = BarDefaults({ enabled = true, ownEmptyAlpha = true, emptyAlpha = 35,
+            paging = { possess = true, actionbar = true, stance = true } }),
+        ["2"] = BarDefaults(),
+        ["3"] = BarDefaults(),
+        ["4"] = BarDefaults({ rows = 12 }),
+        ["5"] = BarDefaults({ rows = 12 }),
+        ["6"] = BarDefaults(),
+        ["7"] = BarDefaults(),
+        ["8"] = BarDefaults(),
+        page2 = BarDefaults(),
+        class1 = BarDefaults(),
+        class2 = BarDefaults(),
+        class3 = BarDefaults(),
+        class4 = BarDefaults(),
+        pet = BarDefaults({ enabled = true, size = 30 }),
+        stance = BarDefaults({ enabled = true, size = 30 }),
+        vehicle = BarDefaults({ enabled = true }),
+        totem = BarDefaults({ enabled = true }),
+    },
 }
 
-local BAR_BUTTONS = {
-    { prefix = "ActionButton", count = 12 },
-    { prefix = "MultiBarBottomLeftButton", count = 12 },
-    { prefix = "MultiBarBottomRightButton", count = 12 },
-    { prefix = "MultiBarRightButton", count = 12 },
-    { prefix = "MultiBarLeftButton", count = 12 },
-    { prefix = "MultiBar5Button", count = 12 },
-    { prefix = "MultiBar6Button", count = 12 },
-    { prefix = "MultiBar7Button", count = 12 },
-    { prefix = "StanceButton", count = 10 },
-    { prefix = "PetActionButton", count = 10 },
-}
-
+-- Buttons EverBars styles but does not own: Blizzard's vehicle, override and possess
+-- buttons, the extra action button and the zone ability.
 local AUX_BUTTONS = {
     { prefix = "PossessButton", count = 2 },
     { prefix = "OverrideActionBarButton", count = 6 },
     { prefix = "VehicleActionButton", count = 12 },
     { prefix = "VehicleMenuBarActionButton", count = 6 },
 }
-local NAMED_BUTTONS = {
-    "ExtraActionButton1",
-    "ZoneAbilityFrame.SpellButton",
-}
-
--- Decorative art only; names missing on this client are skipped.
-local ART = { "MainActionBar.EndCaps", "MainActionBar.BorderArt", "MainMenuBar.EndCaps", "MainMenuBar.BorderArt",
-    "MainMenuBarArtFrame.LeftEndCap", "MainMenuBarArtFrame.RightEndCap", "MainMenuBarArtFrameBackground",
-    "MainMenuBarLeftEndCap", "MainMenuBarRightEndCap", "StanceBar.BackgroundArt" }
+local NAMED_BUTTONS = { "ExtraActionButton1", "ZoneAbilityFrame.SpellButton" }
 
 EB.buttons = {}
 
@@ -95,106 +131,382 @@ local function Part(button, key)
     return button[key] or (name and _G[name .. key])
 end
 
--- Private helpers shared with Hotkeys.lua, Tint.lua and Skin.lua; not a public API.
+-- Private helpers shared with the other EverBars files; not a public API.
 local internal = { Part = Part }
 EB.internal = internal
 
-local function ApplyArt()
-    for _, path in ipairs(ART) do
-        local art = Resolve(path)
-        if type(art) == "table" and art.SetAlpha then
-            if EB.active and EB.db.hideArt then
-                if art.EverBarsAlpha == nil then art.EverBarsAlpha = art:GetAlpha() end
-                art:SetAlpha(0)
-            elseif art.EverBarsAlpha ~= nil then
-                art:SetAlpha(art.EverBarsAlpha)
-                art.EverBarsAlpha = nil
-            end
+---------------------------------------------------------------------------
+-- First run of the owned bars: bars 2-8 start enabled when Blizzard's matching bar was
+-- turned on (Game Menu > Options > Action Bars), so the switch keeps the player's bars.
+---------------------------------------------------------------------------
+local BARS_VERSION = 4
+local function Migrate(db)
+    local version = db.barsVersion or 0
+    if version >= BARS_VERSION then return end
+    -- Version 4: empty buttons have an opacity (ghost buttons) instead of hide or show.
+    -- A bar that showed its empty buttons keeps them fully shown.
+    if db.hideEmptyButtons ~= nil or version >= 1 then
+        db.emptyAlpha = db.hideEmptyButtons == false and 100 or 0
+        for _, cfg in pairs(db.bars or {}) do
+            if cfg.showGrid and db.hideEmptyButtons ~= false then cfg.ownEmptyAlpha, cfg.emptyAlpha = true, 100 end
+            cfg.showGrid = nil
         end
     end
+    db.hideEmptyButtons = nil
+    if version >= 3 then db.barsVersion = BARS_VERSION; return end
+    -- Version 3: EverBars draws its own XP/reputation bars. Players who had turned off
+    -- both styling and arranging of Blizzard's bars keep Blizzard's.
+    if db.manageProgress == false and db.styleProgress == false then db.progressEnabled = false end
+    db.manageProgress, db.styleProgress = nil, nil
+    if version >= 2 then db.barsVersion = BARS_VERSION; return end
+    local toggles = {}
+    if type(GetActionBarToggles) == "function" then toggles = { pcall(GetActionBarToggles) } end
+    if toggles[1] then
+        for i = 2, 8 do
+            local cfg = db.bars[tostring(i)]
+            if cfg then cfg.enabled = toggles[i] and true or false end
+        end
+    end
+    -- Settings of the native-bar layout that no longer apply.
+    for _, key in ipairs({ "cleanLayout", "manageSidePositions", "managePresetBottom", "managePresetExtras",
+        "extraPreset", "rows", "position", "presetBarPositions", "nativeBarVisibility", "barSizes", "hideArt",
+        "preservePresetVisibility" }) do
+        db[key] = nil
+    end
+    if db.fade then
+        for _, key in ipairs({ "mainBars", "sideBars", "petBar", "stanceBar" }) do db.fade[key] = nil end
+    end
+    db.barsVersion = BARS_VERSION
 end
 
-local function ApplyNow()
-    local db = EB.db
-    EB.active = db.enabled and true or false
-    EB:ApplyLayout()
+---------------------------------------------------------------------------
+-- Apply
+---------------------------------------------------------------------------
+local function SkinAll()
     local found, seen = 0, {}
-    local function ApplyButton(button)
+    local function skin(button)
         if not button or seen[button] then return end
         seen[button] = true
         found = found + 1
         local ok, err = pcall(EB.SkinButton, EB, button)
         if not ok then geterrorhandler()(err) end
     end
-    for _, bar in ipairs(BAR_BUTTONS) do
-        for i = 1, bar.count do ApplyButton(_G[bar.prefix .. i]) end
+    for _, bar in ipairs(EB.barList) do
+        for _, button in ipairs(bar.buttons) do skin(button) end
     end
-    for _, bar in ipairs(AUX_BUTTONS) do
-        for i = 1, bar.count do ApplyButton(_G[bar.prefix .. i]) end
+    for _, spec in ipairs(AUX_BUTTONS) do
+        for i = 1, spec.count do skin(_G[spec.prefix .. i]) end
     end
-    for _, path in ipairs(NAMED_BUTTONS) do
-        ApplyButton(Resolve(path))
-    end
+    for _, path in ipairs(NAMED_BUTTONS) do skin(Resolve(path)) end
     EB.found = found
-    ApplyArt()
+end
+
+local function ApplyNow()
+    if EB.active then
+        for _, bar in ipairs(EB.barList) do
+            if bar.isAction then EB:UpdateButtonConfig(bar) end
+        end
+    end
+    EB:ApplyLayout()
+    SkinAll()
     EB:ApplyFade()
 end
 
-local function ApplyLayoutNow() EB:ApplyLayout() end
+local function ApplyLayoutNow() EB:ApplyLayout(); EB:UpdateFade() end
 
--- layoutOnly skips the button reskin for native refreshes that only move frames.
+-- layoutOnly skips button configuration and reskinning for refreshes that only move frames.
 function EB:Apply(layoutOnly)
     if not self.db then return end
-    -- Action buttons are protected; their regions are only restyled out of combat.
     if layoutOnly and self.ready then return EC:ApplyWhenSafe("EverBars:layout", ApplyLayoutNow) end
     return EC:ApplyWhenSafe("EverBars", ApplyNow)
 end
 
 local function Setup()
     EB.db = EC:GetModuleDB("EverBars", defaults)
-    ApplyNow()
-    if type(ActionButton_UpdateRangeIndicator) == "function" then
-        hooksecurefunc("ActionButton_UpdateRangeIndicator", internal.OnRange)
-    else
-        EC:On("ACTION_RANGE_CHECK_UPDATE", EB.OnActionRange)
+    Migrate(EB.db)
+    EB.active = EB.db.enabled and true or false
+    if EB.active then
+        EB:CreateActionBars()
+        EB:CreateUtilityBars()
+        EB:HideBlizzardBars()
     end
+    ApplyNow()
     EB.ready = true
+    EB:ReassignBindings()
 end
 
--- Bars that appear later (Edit Mode, vehicles, load-on-demand) are picked up out of combat.
 local function Full() if EB.ready then EB:QueueLayout(true) end end
-local function Geometry() if EB.ready then EB:QueueLayout() end end
-for _, event in ipairs({ "UPDATE_MULTI_ACTIONBAR", "ADDON_LOADED", "PLAYER_ENTERING_WORLD",
-    "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
-    "UPDATE_VEHICLE_ACTIONBAR", "UPDATE_OVERRIDE_ACTIONBAR", "UNIT_ENTERED_VEHICLE",
-    "UNIT_EXITED_VEHICLE" }) do
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do
     EC:On(event, Full)
 end
-EC:On("GROUP_ROSTER_UPDATE", Geometry)
-EC:On("PLAYER_REGEN_ENABLED", Geometry)
+EC:On("PLAYER_REGEN_ENABLED", function()
+    if EB.ready and EB.layoutPending then EB:QueueLayout() end
+end)
 
 ---------------------------------------------------------------------------
 -- Commands and settings
 ---------------------------------------------------------------------------
 local function Apply() EB:Apply() end
+local function ApplyLayout() EB:Apply(true) end
+local function ApplyBar() EB:Apply(); EB:ReassignBindings() end
+local function UpdateFade() EB:UpdateFade() end
+local function UpdateGhosts() EB:UpdateGhosts() end
+
 local FADE_MODES = {
     { value = "always", label = "Always shown" },
     { value = "mouseover", label = "Show on mouseover" },
     { value = "combat", label = "Show in combat or on mouseover" },
     { value = "target", label = "Show with a target, in combat or on mouseover" },
 }
+local BAR_FADE_MODES = {}
+for _, mode in ipairs(FADE_MODES) do BAR_FADE_MODES[#BAR_FADE_MODES + 1] = mode end
+BAR_FADE_MODES[#BAR_FADE_MODES + 1] = { value = "custom", label = "Custom condition" }
 local HIDE_FADE_MODES = { { value = "hidden", label = "Hidden" } }
 for _, mode in ipairs(FADE_MODES) do HIDE_FADE_MODES[#HIDE_FADE_MODES + 1] = mode end
 EB.FADE_MODES = FADE_MODES
-local function FadeSelect(key, label, desc, values)
-    return { type = "select", key = "fade." .. key, label = label, values = values or FADE_MODES, desc = desc,
-             apply = function() EB:UpdateFade() end }
-end
-local RESTORE_NOTE = "Blizzard's button art returns after a UI reload."
-local function NeedsReload(value) return not value and #EB.buttons > 0 end
 
--- Blizzard's cooldown numbers are an account game option; EverBars only offers
--- a shortcut to it and styles the numbers the client draws.
+local SHOW_MODES = {
+    { value = "always", label = "Always" },
+    { value = "combat", label = "Only in combat" },
+    { value = "nocombat", label = "Only out of combat" },
+    { value = "custom", label = "Custom condition" },
+    { value = "hidden", label = "Never (hidden)" },
+}
+local PAGES = { { value = 0, label = "No change" } }
+for page = 1, 10 do PAGES[#PAGES + 1] = { value = page, label = "Page " .. page } end
+local DIRECTIONS = {
+    { value = "UP", label = "Up" }, { value = "DOWN", label = "Down" },
+    { value = "LEFT", label = "Left" }, { value = "RIGHT", label = "Right" },
+}
+
+local PROGRESS_TEXT = {
+    { value = "hover", label = "On mouseover" },
+    { value = "always", label = "Always" },
+    { value = "hidden", label = "Never" },
+}
+local function ProgressOff() return not EB.db.progressEnabled end
+
+local function MenuFadeSelect(key, label, desc)
+    return { type = "select", key = "fade." .. key, label = label, values = HIDE_FADE_MODES, desc = desc,
+             apply = UpdateFade }
+end
+
+-- A macro condition is checked once with SecureCmdOptionParse before it is applied.
+local function ValidCondition(text)
+    if type(text) ~= "string" or not text:find("%S") then return true end
+    if type(SecureCmdOptionParse) ~= "function" then return true end
+    return (pcall(SecureCmdOptionParse, text))
+end
+local function ConditionApply(after)
+    return function(value)
+        if not ValidCondition(value) then
+            EC:PrintAs("EverBars", "That condition could not be read. Use macro conditions such as [combat]show;hide.")
+        end
+        after()
+    end
+end
+
+function EB:OpenKeybindMode() return self:ToggleKeybindMode(true) end
+
+-- One settings category per bar.
+local function BarOptions(options, key, label, kind, available)
+    local path = "bars." .. key .. "."
+    local function hidden() return available and not available() end
+    local function cfg() return EB.db.bars[key] end
+    local function disabled() return not cfg().enabled end
+    local disabledReason = "Enable this bar first."
+    local function add(opt)
+        local h = opt.hidden
+        opt.hidden = function() return hidden() or (h and h() or false) end
+        if opt.key ~= path .. "enabled" and opt.type ~= "header" and opt.type ~= "subheader" and not opt.disabled then
+            opt.disabled, opt.disabledReason = disabled, disabledReason
+        end
+        options[#options + 1] = opt
+    end
+    add({ type = "header", label = label })
+    add({ type = "toggle", key = path .. "enabled", label = "Enable " .. label, apply = ApplyBar,
+          desc = kind == "action" and "Shows this bar and moves its Blizzard keybindings onto it." or nil })
+    if kind == "action" then
+        add({ type = "range", key = path .. "buttons", label = "Buttons", min = 1, max = 12, step = 1, default = 12,
+              apply = ApplyBar })
+    end
+    if kind ~= "totem" then
+        add({ type = "range", key = path .. "rows", label = "Rows", min = 1, max = 12, step = 1, default = 1, apply = ApplyLayout })
+        add({ type = "range", key = path .. "size", label = "Button size", min = 0, max = 64, step = 1, default = 0,
+              apply = Apply, desc = "0 uses the shared button size from General." })
+        add({ type = "range", key = path .. "padding", label = "Button spacing", min = 0, max = 20, step = 1, default = 4,
+              apply = ApplyLayout })
+        add({ type = "select", key = path .. "growH", label = "Buttons fill toward",
+              values = { { value = "RIGHT", label = "Right" }, { value = "LEFT", label = "Left" } }, apply = ApplyLayout })
+        add({ type = "select", key = path .. "growV", label = "Rows grow",
+              values = { { value = "DOWN", label = "Down" }, { value = "UP", label = "Up" } }, apply = ApplyLayout })
+    end
+    add({ type = "range", key = path .. "scale", label = "Scale", min = 0.5, max = 2, step = 0.05, default = 1, apply = ApplyLayout })
+    add({ type = "range", key = path .. "alpha", label = "Opacity (%)", min = 0, max = 100, step = 5, default = 100, apply = UpdateFade })
+    add({ type = "subheader", label = "Visibility" })
+    add({ type = "select", key = path .. "show", label = "Show", values = SHOW_MODES, apply = ApplyLayout,
+          desc = "Hidden bars cannot be clicked. Pet battles always hide bars." })
+    add({ type = "input", key = path .. "showCondition", label = "Show condition", apply = ConditionApply(ApplyLayout),
+          hidden = function() return cfg().show ~= "custom" end,
+          desc = "Macro conditions ending in show or hide, for example [mod:shift]show;hide or [group]show;hide." })
+    add({ type = "toggle", key = path .. "hideVehicle", label = "Hide in vehicles", apply = ApplyLayout })
+    add({ type = "select", key = path .. "fade", label = "Fading", values = BAR_FADE_MODES, apply = UpdateFade,
+          desc = "Faded bars stay clickable and keep their keybinds." })
+    add({ type = "input", key = path .. "fadeCondition", label = "Fade condition", apply = ConditionApply(UpdateFade),
+          hidden = function() return cfg().fade ~= "custom" end,
+          desc = "Macro conditions that return show or fade, for example [combat][harm,exists]show;fade. Mouseover always shows the bar." })
+    if kind == "action" then
+        add({ type = "select", key = path .. "flyout", label = "Flyout direction", values = DIRECTIONS, apply = Apply })
+        add({ type = "toggle", key = path .. "ownEmptyAlpha", label = "Own empty-button opacity", apply = UpdateGhosts,
+              desc = "Give this bar its own opacity for empty buttons instead of the shared one (General page)." })
+        add({ type = "range", key = path .. "emptyAlpha", label = "Empty-button opacity (%)", min = 0, max = 100, step = 5,
+              apply = UpdateGhosts, hidden = function() return not cfg().ownEmptyAlpha end,
+              desc = "0 hides empty buttons, 100 shows them fully; values between make ghost buttons." })
+    end
+    if kind == "action" then
+        add({ type = "subheader", label = "Paging" })
+        add({ type = "toggle", key = path .. "paging.possess", label = "Vehicle, possess and override actions", apply = Apply,
+              desc = "Switches to the vehicle or possessed unit's actions, as Blizzard's main bar does." })
+        add({ type = "toggle", key = path .. "paging.stance", label = "Stance and form pages", apply = Apply,
+              desc = "Switches to the class pages for stances, forms and stealth (pages 7-10)." })
+        add({ type = "toggle", key = path .. "paging.actionbar", label = "Follow the action bar page", apply = Apply,
+              desc = "Follows Blizzard's page keys (Shift+1 to Shift+6 by default)." })
+        for _, mod in ipairs({ { "alt", "Alt" }, { "ctrl", "Ctrl" }, { "shift", "Shift" } }) do
+            add({ type = "select", key = path .. "paging." .. mod[1], label = mod[2] .. " held", values = PAGES, apply = Apply,
+                  advanced = true })
+        end
+        add({ type = "toggle", key = path .. "paging.custom", label = "Custom paging", apply = Apply, advanced = true,
+              desc = "Replaces the rules above with your own macro conditions." })
+        add({ type = "input", key = path .. "paging.condition", label = "Paging condition", advanced = true,
+              apply = ConditionApply(Apply), hidden = function() return not cfg().paging.custom end,
+              desc = "Macro conditions that return a page number, for example [mod:alt]2;[combat]1;3. \"possess\" switches to vehicle actions." })
+    end
+end
+
+local options = {
+    { type = "text", text = "EverBars draws its own action bars, like Bartender4. Your spells stay on the same "
+        .. "Blizzard action pages and your Blizzard keybindings move onto the matching EverBars buttons. Move bars "
+        .. "with /ever unlock; Lock Action Bars (Blizzard's option) locks your spells in place." },
+    { type = "buttons", buttons = {
+        { label = "Keybind mode", func = function() EB:ToggleKeybindMode() end,
+          desc = "Hover an EverBars button and press a key to bind it. Escape leaves the mode." },
+    } },
+    { type = "header", label = "General" },
+    { type = "toggle", key = "enabled", label = "Enable EverBars", reload = true,
+      -- Turning EverBars off hands Blizzard's micro menu and bag bar back at once; the
+      -- action and XP bars keep working until the reload brings Blizzard's back.
+      apply = function(value)
+          EB.menusReleased = (not value and EB.active) or nil
+          EB:Apply()
+      end,
+      reloadNote = "Switching between EverBars and Blizzard's action bars needs a UI reload." },
+    { type = "toggle", key = "flatButtons", label = "Flat square buttons", apply = Apply,
+      reload = function(value) return not value and #EB.buttons > 0 end,
+      reloadNote = "Blizzard's button art returns after a UI reload.",
+      hidden = function() return EB:GetMasqueGroup() ~= nil end,
+      desc = "Cropped icons, a 1px border and flat highlight states." },
+    { type = "text", hidden = function() return EB:GetMasqueGroup() == nil end,
+      text = "Masque is installed, so it draws the button skin. Choose a skin in Masque's settings under EverSuit > Action Bars." },
+    { type = "range", key = "buttonSize", label = "Shared button size", min = 20, max = 64,
+      default = defaults.buttonSize, apply = Apply,
+      desc = "Used by every bar whose own button size is 0." },
+    { type = "range", key = "buttonSpacing", label = "Space between bars", min = 0, max = 20,
+      default = defaults.buttonSpacing, apply = ApplyLayout },
+    { type = "range", key = "rowSpacing", label = "Space between stacked rows", min = 0, max = 20,
+      default = defaults.rowSpacing, apply = ApplyLayout },
+    { type = "range", key = "bottomOffset", label = "Distance from bottom edge", min = 0, max = 250,
+      default = defaults.bottomOffset, apply = ApplyLayout,
+      desc = "Where the bottom stack starts. Bars you have dragged keep their own position." },
+    { type = "range", key = "emptyAlpha", label = "Empty-button opacity (%)", min = 0, max = 100, step = 5,
+      default = defaults.emptyAlpha, apply = UpdateGhosts,
+      desc = "0 hides empty buttons, 100 shows them fully; values between make ghost buttons. Empty buttons show fully while you drag a spell, item or macro. A bar can set its own opacity." },
+    { type = "toggle", key = "equippedBorder", label = "Green border on equipped items", apply = Apply,
+      hidden = function() return EB:GetMasqueGroup() ~= nil end,
+      disabled = function() return not EB.db.flatButtons end,
+      disabledReason = "Requires flat square buttons." },
+    { type = "toggle", key = "rangeColor", label = "Tint actions when out of range", apply = Apply },
+    { type = "select", key = "rangeTint", label = "Out-of-range indicator",
+      values = { { value = "icon", label = "Tint the icon" }, { value = "hotkey", label = "Tint the hotkey" } },
+      disabled = function() return not EB.db.rangeColor end,
+      disabledReason = "Enable out-of-range tint first.", apply = Apply },
+    { type = "toggle", key = "powerColor", label = "Blue icons when out of power", apply = Apply },
+    { type = "toggle", key = "cooldownDesaturation", label = "Desaturate long cooldowns", apply = Apply,
+      desc = "Grey out action icons during cooldowns longer than the global cooldown." },
+    { type = "header", label = "Text" },
+    { type = "toggle", key = "showHotkeys", label = "Show hotkeys", apply = Apply },
+    { type = "toggle", key = "shortHotkeys", label = "Short hotkeys",
+      desc = "SHIFT-1 becomes S1, Mouse Button 4 becomes M4, Num Pad 5 becomes N5.", apply = Apply },
+    { type = "toggle", key = "hideUnboundDot", label = "Hide dot on unbound buttons", apply = Apply },
+    { type = "toggle", key = "showMacroNames", label = "Show macro names", apply = Apply },
+    { type = "range", key = "hotkeyFontSize", label = "Hotkey size", min = 7, max = 16,
+      default = defaults.hotkeyFontSize, apply = Apply },
+    { type = "range", key = "countFontSize", label = "Charge / count size", min = 7, max = 18,
+      default = defaults.countFontSize, apply = Apply },
+    { type = "range", key = "nameFontSize", label = "Macro name size", min = 7, max = 14,
+      default = defaults.nameFontSize, apply = Apply },
+    { type = "toggle", key = "cooldownNumbers", label = "Show cooldown numbers",
+      get = function() return EB:GetCooldownNumbers() end,
+      set = function(value) EB:SetCooldownNumbers(value) end,
+      hidden = function() return not EB:HasCooldownNumbersOption() end,
+      desc = "Blizzard's own countdown text (an account-wide game option)." },
+    { type = "range", key = "cooldownFontSize", label = "Cooldown number size", min = 8, max = 24,
+      default = defaults.cooldownFontSize, apply = Apply },
+    { type = "header", label = "Fading" },
+    { type = "text", text = "Each bar chooses its own fading in its settings. These timings apply to every bar." },
+    { type = "range", key = "fadeOpacity", label = "Faded opacity (%)", min = 0, max = 100,
+      default = defaults.fadeOpacity, apply = UpdateFade },
+    { type = "range", key = "fadeIn", label = "Fade-in time (seconds)", min = 0, max = 2, step = 0.05,
+      default = defaults.fadeIn, desc = "0 shows bars instantly." },
+    { type = "range", key = "fadeOut", label = "Fade-out time (seconds)", min = 0, max = 2, step = 0.05,
+      default = defaults.fadeOut },
+    { type = "range", key = "fadeDelay", label = "Fade-out delay (seconds)", min = 0, max = 2, step = 0.05,
+      default = defaults.fadeDelay, desc = "How long bars stay shown after the mouse leaves them." },
+}
+
+for _, spec in ipairs(EB.ACTION_BARS) do
+    BarOptions(options, spec.key, spec.label, "action", spec.available)
+end
+BarOptions(options, "pet", "Pet bar", "utility")
+BarOptions(options, "stance", "Stance bar", "utility")
+BarOptions(options, "vehicle", "Vehicle exit", "utility")
+BarOptions(options, "totem", "Totem bar", "totem", function() return _G.MultiCastActionBarFrame ~= nil end)
+
+for _, opt in ipairs({
+    { type = "header", label = "XP and reputation" },
+    { type = "toggle", key = "progressEnabled", label = "EverBars XP and reputation bars", apply = Apply,
+      reload = function(value) return not value and EB.blizzardStatusHidden end,
+      desc = "EverBars draws its own bars and hides Blizzard's. Move them with /ever unlock. Turning this off brings Blizzard's bars back after a UI reload." },
+    { type = "toggle", key = "showXP", label = "Show XP bar", apply = Apply, disabled = ProgressOff },
+    { type = "toggle", key = "progressQuestXP", label = "Show XP from completed quests", apply = Apply,
+      disabled = ProgressOff, desc = "An amber section on the XP bar shows the XP of completed quests you have not turned in yet." },
+    { type = "toggle", key = "progressPulse", label = "Flash the XP bar on level-up", disabled = ProgressOff },
+    { type = "toggle", key = "showRep", label = "Show watched reputation bar", apply = Apply, disabled = ProgressOff },
+    { type = "toggle", key = "showHonor", label = "Show honor bar", apply = Apply, disabled = ProgressOff,
+      hidden = function() return type(UnitHonorMax) ~= "function" end },
+    { type = "select", key = "progressText", label = "Bar text", values = PROGRESS_TEXT, apply = Apply,
+      disabled = ProgressOff },
+    { type = "select", key = "fade.progress", label = "Fading", values = FADE_MODES, apply = UpdateFade,
+      disabled = ProgressOff },
+    { type = "range", key = "progressWidth", label = "Width", min = 0, max = 1200, step = 10,
+      default = defaults.progressWidth, apply = ApplyLayout, disabled = ProgressOff, desc = "0 matches bar 1." },
+    { type = "range", key = "progressHeight", label = "Height", min = 6, max = 24,
+      default = defaults.progressHeight, apply = Apply, disabled = ProgressOff },
+    { type = "range", key = "progressSpacing", label = "Spacing", min = 0, max = 12,
+      default = defaults.progressSpacing, apply = Apply, disabled = ProgressOff },
+    { type = "header", label = "Micro menu and bags" },
+    MenuFadeSelect("microMenu", "Micro menu fading",
+        "Hidden fully hides Blizzard's menu; visibility changes wait until combat ends."),
+    { type = "toggle", key = "styleMicroMenu", label = "Skin Blizzard's micro buttons", apply = Apply },
+    { type = "toggle", key = "manageMicroMenuPosition", label = "Position micro menu with EverSuit", apply = Apply,
+      desc = "Adds Blizzard's micro menu to /ever unlock. It returns to Blizzard's position when disabled." },
+    MenuFadeSelect("bagBar", "Bag buttons fading",
+        "Hidden fully hides Blizzard's bag buttons; visibility changes wait until combat ends."),
+    { type = "toggle", key = "styleBagBar", label = "Skin Blizzard's bag buttons", apply = Apply },
+    { type = "toggle", key = "manageBagBarPosition", label = "Position bag bar with EverSuit", apply = Apply },
+}) do options[#options + 1] = opt end
+
+-- Blizzard's cooldown numbers are an account game option; EverBars only offers a
+-- shortcut to it and styles the numbers the client draws.
 local COUNTDOWN_CVAR = "countdownForCooldowns"
 local function CVarAPI()
     local get = C_CVar and C_CVar.GetCVar or _G.GetCVar
@@ -218,21 +530,20 @@ function EB:SetCooldownNumbers(show)
     return (pcall(set, COUNTDOWN_CVAR, show and "1" or "0"))
 end
 
-function EB:OpenKeybindMode()
-    if InCombatLockdown() then
-        EC:PrintAs("EverBars", "Quick Keybind mode is unavailable during combat.")
-        return false
+local function ResetPositions()
+    if not EB.db then return false end
+    for key, cfg in pairs(EB.db.bars) do
+        local bar = EB.bars[key]
+        if bar then EC.Layout:CancelMove(bar.frame) end
+        cfg.position = nil
     end
-    local open = _G.QuickKeybindFrame_Open
-    if type(open) ~= "function" then
-        EC:PrintAs("EverBars", "Quick Keybind mode is not available on this client. Use Game Menu > Keybindings.")
-        return false
-    end
-    local ok, err = pcall(open)
-    if not ok then
-        EC:PrintAs("EverBars", "Quick Keybind mode could not be opened:", err)
-        return false
-    end
+    if EB.progressHolder then EC.Layout:CancelMove(EB.progressHolder) end
+    if EB.microMenuRoot then EC.Layout:CancelMove(EB.microMenuRoot) end
+    if EB.bagBarRoot then EC.Layout:CancelMove(EB.bagBarRoot) end
+    EB.db.progressPosition = nil
+    EB.db.microMenuPosition = nil
+    EB.db.bagBarPosition = nil
+    EB:Apply()
     return true
 end
 
@@ -245,160 +556,40 @@ EC:RegisterModule("EverBars", {
     conflicts = { "ElvUI", "Bartender4", "Dominos" },
     command  = "bars",
     shortcut = "/ebar",
-    desc     = "Compact native action bars with XP/reputation tracking, short hotkeys and range tint.",
+    desc     = "Bartender-style action bars: per-bar layout, paging, visibility and fading, with its own XP, reputation and honor bars.",
     order    = 40,
     isReady  = function() return EB.ready == true end,
     notReady = "Waiting for combat to end.",
     db       = function() return EB.db end,
-    onEditModeChanged = function(active) if EB.ready then EB:OnEditModeChanged(active) end end,
-    resetPositions = function()
-        if not EB.db then return false end
-        if EB.layoutAnchor then EC.Layout:CancelMove(EB.layoutAnchor) end
-        if EB.microMenuRoot then EC.Layout:CancelMove(EB.microMenuRoot) end
-        if EB.bagBarRoot then EC.Layout:CancelMove(EB.bagBarRoot) end
-        EB.db.position = nil
-        EB.db.microMenuPosition = nil
-        EB.db.bagBarPosition = nil
-        EB:Apply()
-        return true
+    onEditModeChanged = function() if EB.ready then EB:Apply() end end,
+    resetPositions = ResetPositions,
+    -- Presets choose spacing and where the micro menu and bags sit; every bar returns to
+    -- the bottom stack. Button size belongs to the Density setting. Classic and Modern sit
+    -- close to the bottom edge with an always-visible menu; Ever leaves room below the
+    -- bars and reveals the menu and bags on mouseover.
+    layoutPreset = function(name)
+        if not EB.db or InCombatLockdown() then return false end
+        local ever = name == "ever"
+        EB.db.bottomOffset = ever and 24 or 8
+        EB.db.rowSpacing = ever and 6 or 4
+        EB.db.manageMicroMenuPosition = true
+        EB.db.manageBagBarPosition = true
+        EB.db.presetMicroMenuPosition = ever or nil
+        EB.db.presetBagBarPosition = ever or nil
+        EB.db.fade = EB.db.fade or {}
+        for _, key in ipairs({ "microMenu", "bagBar" }) do
+            if EB.db.fade[key] ~= "hidden" then EB.db.fade[key] = ever and "mouseover" or "always" end
+        end
+        return ResetPositions()
     end,
     commands = {
         { name = "scan", desc = "restyle every action button", run = function()
             EB:Apply()
             EC:PrintAs("EverBars", "Styled " .. tostring(EB.found or 0) .. " action button(s).")
         end },
-        { name = "toggle", desc = "turn action bar styling on or off", run = function()
-            EC.Options:SetOption("EverBars", "enabled", not EB.db.enabled)
-            EC:PrintAs("EverBars", "Action bar styling " .. (EB.db.enabled and "on" or "off") .. ".")
-        end },
-        { name = "bind", desc = "open Blizzard's Quick Keybind mode", run = function()
-            EB:OpenKeybindMode()
+        { name = "bind", desc = "hover a button and press a key to bind it", run = function()
+            EB:ToggleKeybindMode()
         end },
     },
-    options = {
-        { type = "text", text = "EverBars arranges native buttons and progress bars. Paging, keybinds and progress data remain Blizzard-owned. Edit Mode temporarily restores native layout." },
-        { type = "buttons", buttons = {
-            { label = "Quick keybinds", func = function() EB:OpenKeybindMode() end,
-              desc = "Open Blizzard's native Quick Keybind mode to bind action buttons by hovering and pressing a key." },
-        } },
-        { type = "header", label = "General" },
-        { type = "toggle", key = "enabled", label = "Enable EverBars", apply = Apply,
-          reload = NeedsReload, reloadNote = RESTORE_NOTE },
-        { type = "toggle", key = "flatButtons", label = "Flat square buttons", apply = Apply,
-          reload = NeedsReload, reloadNote = RESTORE_NOTE,
-          hidden = function() return EB:GetMasqueGroup() ~= nil end,
-          desc = "Cropped icons, a 1px border and flat highlight states." },
-        { type = "text", hidden = function() return EB:GetMasqueGroup() == nil end,
-          text = "Masque is installed, so it draws the button skin. Choose a skin in Masque's settings under EverUI > Action Bars." },
-        { type = "toggle", key = "hideArt", label = "Hide bar art", apply = Apply,
-          desc = "Hides end caps, decorative bar backgrounds and the main bar's between-button dividers." },
-        { type = "toggle", key = "rangeColor", label = "Tint actions when out of range", apply = Apply },
-        { type = "select", key = "rangeTint", label = "Out-of-range indicator",
-          values = {
-              { value = "icon", label = "Tint the icon" },
-              { value = "hotkey", label = "Tint the hotkey" },
-          },
-          disabled = function() return not EB.db.rangeColor end,
-          disabledReason = "Enable out-of-range tint first.",
-          desc = "Choose whether an out-of-range action tints its icon or its hotkey text.",
-          apply = Apply },
-        { type = "toggle", key = "powerColor", label = "Blue icons when out of power", apply = Apply,
-          desc = "Tints abilities you cannot afford, as Bartender4 does. Icon-based range tint takes priority." },
-        { type = "toggle", key = "cooldownDesaturation", label = "Desaturate long cooldowns", apply = Apply,
-          desc = "Grey out action icons during cooldowns longer than the global cooldown, without polling." },
-        { type = "toggle", key = "equippedBorder", label = "Green border on equipped items", apply = Apply,
-          hidden = function() return EB:GetMasqueGroup() ~= nil end,
-          disabled = function() return not EB.db.flatButtons end,
-          disabledReason = "Requires flat square buttons.",
-          desc = "Flat buttons replace Blizzard's equipped-item frame with a green 1px border." },
-        { type = "header", label = "Size and layout" },
-        { type = "toggle", key = "cleanLayout", label = "Use compact centered layout", apply = Apply,
-          desc = "Centers up to three bottom rows and gives all eight standard action bars the same button size, scale and spacing. Other bars keep their native positions, orientation and row count. Turn off to retain Blizzard's Edit Mode layout." },
-        { type = "toggle", key = "manageSidePositions", label = "Position remaining action bars with EverUI", apply = Apply,
-          disabled = function() return not EB.db.cleanLayout end,
-          disabledReason = "Turn on compact layout first.",
-          desc = "Adds separate EverUI selections for side bars and bottom rows outside the compact stack. Existing screen positions are captured once, then saved in your EverUI profile. Off restores native positioning." },
-        { type = "text", text = "While compact layout is on, EverUI's Button size owns the rendered size of all eight standard action bars, not Blizzard Edit Mode scale. Blizzard UI scale still affects UI-unit text, not the configured pixel button size. Turn compact layout off to restore native sizes/scales. Side bars keep native positions unless separately managed. Move the compact stack with /ever unlock. Lock Action Bars locks spells/items, not layout." },
-        { type = "range", key = "rows", label = "Centered rows", min = 1, max = 3,
-          default = defaults.rows, apply = Apply },
-        { type = "range", key = "buttonSize", label = "Button size", min = 20, max = 48,
-          default = defaults.buttonSize, apply = Apply,
-          desc = "Physical-pixel size for all eight standard action bars and compact pet/stance buttons. Compact layout overrides their native Edit Mode scale; switching it off restores native sizes and scales." },
-        { type = "range", key = "buttonSpacing", label = "Button spacing", min = 0, max = 12,
-          default = defaults.buttonSpacing, apply = Apply },
-        { type = "range", key = "rowSpacing", label = "Row spacing", min = 0, max = 16,
-          default = defaults.rowSpacing, apply = Apply },
-        { type = "range", key = "bottomOffset", label = "Distance from bottom edge", min = 0, max = 250,
-          default = defaults.bottomOffset, apply = function()
-              if EB.layoutAnchor then EC.Layout:CancelMove(EB.layoutAnchor) end
-              EB.db.position = nil
-              Apply()
-          end,
-          desc = "Returns the stack to its centered bottom anchor at this distance." },
-        { type = "header", label = "XP and reputation" },
-        { type = "toggle", key = "styleProgress", label = "Style XP and reputation bars", apply = Apply,
-          desc = "Flat borders and the suite's selected status bar texture. Native progress colors, rested XP, text and tooltips are preserved. Works without arranging the bars." },
-        { type = "toggle", key = "manageProgress", label = "Arrange progress bars", apply = Apply,
-          desc = "Slim separate native tracking strips above the centered rows, retaining rested XP, faction details, hover text and tooltips. Without compact layout, strips use the configured bottom offset." },
-        { type = "toggle", key = "showXP", label = "Show XP bar", apply = Apply,
-          desc = "Blizzard still decides whether XP is available, including level caps and disabled XP gain." },
-        { type = "toggle", key = "showRep", label = "Show watched reputation bar", apply = Apply,
-          desc = "Select a watched faction in Blizzard's Reputation panel. Other native tracking modes are retained." },
-        { type = "range", key = "progressHeight", label = "Progress strip height", min = 6, max = 24,
-          default = defaults.progressHeight, apply = Apply },
-        { type = "range", key = "progressSpacing", label = "Progress strip spacing", min = 0, max = 12,
-          default = defaults.progressSpacing, apply = Apply },
-        { type = "header", label = "Fading" },
-        { type = "text", text = "Faded bars stay clickable and keep their keybinds. Dragging a spell or item shows every bar." },
-        FadeSelect("mainBars", "Bottom action bars",
-            "The main bar and the bottom-left/right bars. Keep these shown if you click abilities."),
-        FadeSelect("sideBars", "Side bars"),
-        FadeSelect("petBar", "Pet bar"),
-        FadeSelect("stanceBar", "Stance bar"),
-        FadeSelect("microMenu", "Micro menu",
-            "Hidden fully hides Blizzard's native menu; visibility changes wait until combat ends.",
-            HIDE_FADE_MODES),
-        FadeSelect("bagBar", "Bag buttons",
-            "Choose whether Blizzard's bag buttons are shown, faded or fully hidden. Hidden-state changes wait until combat ends.",
-            HIDE_FADE_MODES),
-        { type = "header", label = "Micro menu" },
-        { type = "toggle", key = "styleMicroMenu", label = "Skin Blizzard's micro buttons", apply = Apply,
-          desc = "Apply EverBars' flat button background and border while preserving Blizzard's button actions." },
-        { type = "toggle", key = "manageMicroMenuPosition", label = "Position micro menu with EverUI", apply = Apply,
-          desc = "Adds Blizzard's native micro menu to /ever unlock. Drag it to a clear screen edge; it returns to Blizzard's position when disabled. Changes wait until combat ends." },
-        { type = "header", label = "Bag bar" },
-        { type = "toggle", key = "styleBagBar", label = "Skin Blizzard's bag buttons", apply = Apply,
-          desc = "Flat backgrounds and borders for Blizzard's backpack, equipped bags and keyring. Native clicks, bag swapping and tooltips are preserved." },
-        { type = "toggle", key = "manageBagBarPosition", label = "Position bag bar with EverUI", apply = Apply,
-          desc = "Adds Blizzard's BagsBar to /ever unlock. Turn off to restore Blizzard's position. Changes wait until combat ends. EverPanel's Bags readout still opens bags independently." },
-        { type = "range", key = "fadeOpacity", label = "Faded opacity (%)", min = 0, max = 100,
-          default = defaults.fadeOpacity, apply = function() EB:UpdateFade() end },
-        { type = "range", key = "fadeIn", label = "Fade-in time (seconds)", min = 0, max = 2, step = 0.05,
-          default = defaults.fadeIn, advanced = true, desc = "0 shows bars instantly." },
-        { type = "range", key = "fadeOut", label = "Fade-out time (seconds)", min = 0, max = 2, step = 0.05,
-          default = defaults.fadeOut, advanced = true },
-        { type = "range", key = "fadeDelay", label = "Fade-out delay (seconds)", min = 0, max = 2, step = 0.05,
-          default = defaults.fadeDelay, advanced = true,
-          desc = "How long bars stay shown after the mouse leaves them." },
-        { type = "header", label = "Text" },
-        { type = "toggle", key = "showHotkeys", label = "Show hotkeys", apply = Apply },
-        { type = "toggle", key = "shortHotkeys", label = "Short hotkeys",
-          desc = "SHIFT-1 becomes S1, Mouse Button 4 becomes M4, Num Pad 5 becomes N5.", apply = Apply },
-        { type = "toggle", key = "hideUnboundDot", label = "Hide dot on unbound buttons", apply = Apply,
-          desc = "Blizzard marks buttons without a keybind with a dot." },
-        { type = "toggle", key = "showMacroNames", label = "Show macro names", apply = Apply },
-        { type = "range", key = "hotkeyFontSize", label = "Hotkey size", min = 7, max = 16,
-          default = defaults.hotkeyFontSize, apply = Apply },
-        { type = "range", key = "countFontSize", label = "Charge / count size", min = 7, max = 18,
-          default = defaults.countFontSize, apply = Apply },
-        { type = "range", key = "nameFontSize", label = "Macro name size", min = 7, max = 14,
-          default = defaults.nameFontSize, apply = Apply },
-        { type = "toggle", key = "cooldownNumbers", label = "Show cooldown numbers",
-          get = function() return EB:GetCooldownNumbers() end,
-          set = function(value) EB:SetCooldownNumbers(value) end,
-          hidden = function() return not EB:HasCooldownNumbersOption() end,
-          desc = "Blizzard's own countdown text (an account-wide game option)." },
-        { type = "range", key = "cooldownFontSize", label = "Cooldown number size", min = 8, max = 24,
-          default = defaults.cooldownFontSize, apply = Apply },
-    },
+    options = options,
 })
