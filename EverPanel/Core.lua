@@ -6,9 +6,9 @@ local UI = EC.UI
 local function Colors() return EC.Skin:GetColors("EverPanel") end
 
 local defaults = {
-    enabled = true, position = "BOTTOM", height = 24, fontSize = 12,
+    enabled = true, position = "TOP", height = 24, fontSize = 11,
     location = true, xp = false, friends = true, guild = true, microMenu = false,
-    gold = true, bags = true, durability = true, performance = true, clock = true, addons = false,
+    gold = true, bags = true, durability = true, ammo = true, shards = true, performance = true, clock = true, addons = false,
     showLabels = true, valueColor = "accent", clockSource = "local", clock24 = true,
     reserveSpace = true, edgePadding = 4, sizing = "equal",
     xpBar = false, repBar = false, progressHeight = 5,
@@ -31,7 +31,7 @@ local nativeFrames = {
 function EP:ReserveSpace()
     local active = self.active
     local inset = active.reserveSpace and self.frame:IsShown()
-        and (self.frame:GetHeight() + (self.progressHeight or 0) + active.edgePadding) or 0
+        and (self.frame:GetHeight() + (self.progressHeight or 0) + EC.UI.Size(active.edgePadding)) or 0
     EC.Layout:SetInsets(active.position == "TOP" and inset or 0, active.position == "BOTTOM" and inset or 0)
 end
 
@@ -200,7 +200,7 @@ function EP:Layout()
             if self:Shown(spec) then
                 local widget = self.widgets[spec.id]
                 EC.Media:SetFont(widget.text, db.fontSize, "")
-                widths[spec.id] = widget.text:GetStringWidth() + UI.Snap(16)
+                widths[spec.id] = widget.text:GetStringWidth() + UI.Size(16)
                 pending[#pending + 1] = spec
             end
         end
@@ -253,7 +253,7 @@ function EP:Apply()
     local top = self.db.position == "TOP"
     self.frame:SetPoint(top and "TOPLEFT" or "BOTTOMLEFT", UIParent, top and "TOPLEFT" or "BOTTOMLEFT", 0, 0)
     self.frame:SetPoint(top and "TOPRIGHT" or "BOTTOMRIGHT", UIParent, top and "TOPRIGHT" or "BOTTOMRIGHT", 0, 0)
-    self.frame:SetHeight(UI.Snap(self.db.height))
+    self.frame:SetHeight(UI.Size(self.db.height))
     self.applying = nil
     self:RefreshProgress()
     self:Layout()
@@ -265,8 +265,8 @@ end
 local function CreateWidget(spec)
     local widget = CreateFrame("Button", nil, EP.frame)
     widget.text = UI.Text(widget, "", EP.db.fontSize)
-    widget.text:SetPoint("LEFT", widget, "LEFT", UI.Snap(8), 0)
-    widget.text:SetPoint("RIGHT", widget, "RIGHT", -UI.Snap(8), 0)
+    widget.text:SetPoint("LEFT", widget, "LEFT", UI.Size(8), 0)
+    widget.text:SetPoint("RIGHT", widget, "RIGHT", -UI.Size(8), 0)
     widget.text:SetWordWrap(false)
     widget.text:SetJustifyH("CENTER")
     widget:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -380,6 +380,8 @@ local options = {
 }
 for _, spec in ipairs(items) do
     local option = { type = "toggle", key = spec.id, label = spec.label, desc = spec.desc, apply = Apply }
+    -- Class resources (ammo, soul shards) are offered only where they apply.
+    if spec.supported then option.hidden = function() return not EP:Supported(spec) end end
     if spec.requested then
         option.get = function() return (EP.db and EP.db[spec.id]) or spec.requested() or false end
         option.disabled = spec.requested
@@ -398,6 +400,13 @@ EC:RegisterModule("EverPanel", {
     desc = "Titan Panel / ElvUI-style information bar: zone, friends, guild, gold, bags, durability, performance, time and other addons' data feeds.",
     db = function() return EP.db end,
     isReady = function() return EP.frame ~= nil end,
+    layoutPreset = function(name)
+        if not EP.db or InCombatLockdown() then return false end
+        EP.db.position = name == "ever" and "BOTTOM" or "TOP"
+        EP.db.reserveSpace = true
+        EP:Apply()
+        return true
+    end,
     onEditModeChanged = function(active)
         if not EP.frame then return end
         if active then EP.editModeSuspended = true; EP.frame:Hide() end

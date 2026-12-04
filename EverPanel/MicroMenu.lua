@@ -42,14 +42,14 @@ end
 local function CreateRow(index)
     local row = CreateFrame("Button", nil, menu)
     row:EnableMouse(true)
-    row:SetHeight(UI.Snap(ROW_HEIGHT))
+    row:SetHeight(UI.Size(ROW_HEIGHT))
     row:RegisterForClicks("LeftButtonUp")
     row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(UI.Snap(ICON_SIZE), UI.Snap(ICON_SIZE))
-    row.icon:SetPoint("LEFT", row, "LEFT", UI.Snap(PAD), 0)
+    row.icon:SetSize(UI.Size(ICON_SIZE), UI.Size(ICON_SIZE))
+    row.icon:SetPoint("LEFT", row, "LEFT", UI.Size(PAD), 0)
     row.text = UI.Text(row, "", 12)
-    row.text:SetPoint("LEFT", row.icon, "RIGHT", UI.Snap(PAD), 0)
-    row.text:SetPoint("RIGHT", row, "RIGHT", -UI.Snap(PAD), 0)
+    row.text:SetPoint("LEFT", row.icon, "RIGHT", UI.Size(PAD), 0)
+    row.text:SetPoint("RIGHT", row, "RIGHT", -UI.Size(PAD), 0)
     row.highlight = row:CreateTexture(nil, "HIGHLIGHT")
     row.highlight:SetAllPoints(row)
     row.highlight:SetColorTexture(1, 1, 1, 0.1)
@@ -116,15 +116,15 @@ function EP:ToggleMicroMenu(widget)
         row.icon:SetTexture(icon and icon.GetTexture and icon:GetTexture() or nil)
         row.icon:SetShown(row.icon:GetTexture() ~= nil)
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", menu, "TOPLEFT", px, -(px + (index - 1) * UI.Snap(ROW_HEIGHT)))
-        row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -px, -(px + (index - 1) * UI.Snap(ROW_HEIGHT)))
+        row:SetPoint("TOPLEFT", menu, "TOPLEFT", px, -(px + (index - 1) * UI.Size(ROW_HEIGHT)))
+        row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -px, -(px + (index - 1) * UI.Size(ROW_HEIGHT)))
         row:Show()
     end
     for index = #entries + 1, #menu.rows do
         menu.rows[index].entry = nil
         menu.rows[index]:Hide()
     end
-    menu:SetSize(UI.Snap(WIDTH), #entries * UI.Snap(ROW_HEIGHT) + 2 * px)
+    menu:SetSize(UI.Size(WIDTH), #entries * UI.Size(ROW_HEIGHT) + 2 * px)
     menu:ClearAllPoints()
     local top = self.active and self.active.position == "TOP"
     menu:SetPoint(top and "TOP" or "BOTTOM", widget, top and "BOTTOM" or "TOP",

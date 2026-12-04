@@ -1,8 +1,9 @@
 ## Interface: 16001, 120000, 120105
 ## Title: EverPanel
-## Notes: Flat information bar for EverUI: zone, friends, guild, gold, bags, durability, performance, time, an addon menu and data feeds.
+## Notes: Flat information bar for EverSuit: zone, friends, guild, gold, bags, durability, performance, time, an addon menu and data feeds.
+## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.2.1
+## Version: 0.3.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 
