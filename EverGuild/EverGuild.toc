@@ -1,0 +1,14 @@
+## Interface: 16001, 120000, 120105
+## Title: EverGuild
+## Notes: Guild-bank dashboard for EverSuit: observed activity, contributions and advisory budgets.
+## Category: EverSuit
+## Author: Ken Gordon
+## Version: 0.3.0
+## X-EverGuild-Build: 5
+## Dependencies: EverCore
+## IconTexture: Interface\Icons\INV_Misc_Coin_01
+
+Data.lua
+Sync.lua
+Window.lua
+Core.lua
