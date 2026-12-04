@@ -1,5 +1,9 @@
 # EverBags audit and refactor
 
+> Historical audit from November 2026. The current review is the
+> [EverSuit addon audit](eversuit-addon-audit.md); this one may describe
+> behaviour that has since changed.
+
 This document records a review of EverBags, a comparison with established bag
 addons, and the changes that followed. WoW: Forever runs a classic-era client
 (interface 16001, level 60), so every decision below is checked against the

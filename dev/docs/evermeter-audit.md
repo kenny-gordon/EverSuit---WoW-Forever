@@ -1,5 +1,9 @@
 # EverMeter audit and refactor
 
+> Historical audit from November 2026. The current review is the
+> [EverSuit addon audit](eversuit-addon-audit.md); this one may describe
+> behaviour that has since changed.
+
 This document records a review of EverMeter, a comparison with established
 meter addons, and the changes that followed. WoW: Forever (interface 16001)
 gives addons no combat log. The only data sources are Blizzard's

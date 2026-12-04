@@ -1,5 +1,9 @@
 # EverSuit addon audit
 
+> **Update, 5 December 2026:** EverAlts is now a packaged suite addon (13 in
+> all), and EverAlts, EverFishing, EverGuild, EverMoo and LibEverComm are tracked
+> in git. The findings below are unchanged from the review.
+
 Review date: 2 December 2026. Target: WoW Forever (Interface 16001), with
 other declared clients assessed where evidence is available. EverMoo is an
 optional work in progress and is not a priority of this review. The reviewed

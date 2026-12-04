@@ -1,5 +1,9 @@
 # EverTips audit and refactor
 
+> Historical audit from November 2026. The current review is the
+> [EverSuit addon audit](eversuit-addon-audit.md); this one may describe
+> behaviour that has since changed.
+
 This document records a review of EverTips, a comparison with established
 tooltip addons, and the changes that followed. EverTips styles Blizzard's own
 tooltips. It never replaces native lines, never removes Blizzard content and

@@ -1,5 +1,9 @@
 # EverPanel audit and update
 
+> Historical audit from November 2026. The current review is the
+> [EverSuit addon audit](eversuit-addon-audit.md); this one may describe
+> behaviour that has since changed.
+
 Reviewed 2026-11-02. Scope: all of EverPanel's readouts, bar/widget lifecycle,
 event and timer wiring, shared layout/appearance integration, settings,
 LibDataBroker (LDB), standalone loading and full-suite interoperability.

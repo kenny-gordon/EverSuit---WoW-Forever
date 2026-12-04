@@ -1,5 +1,9 @@
 # EverChat: functionality, research and audit
 
+> Historical audit from November 2026. The current review is the
+> [EverSuit addon audit](eversuit-addon-audit.md); this one may describe
+> behaviour that has since changed.
+
 Reviewed on 2 November 2026 for WoW: Forever, Interface 16001.
 This is a source review and offline regression audit, **not an in-game sign-off**.
 All implementation is original; other addons inform product decisions only.

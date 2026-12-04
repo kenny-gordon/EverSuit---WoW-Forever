@@ -1,5 +1,8 @@
 # EverSuit addon comparison matrix
 
+> Historical comparison from November 2026; it does not cover EverGuild,
+> EverAlts or the other newer addons.
+
 This matrix compares EverSuit's documented feature scope with similar
 addons listed on CurseForge. It is a product-scope comparison, not a claim of
 feature parity: the reference addons have not been installed or audited side by

@@ -1,5 +1,9 @@
 # EverPlates audit and refactor
 
+> Historical audit from November 2026. The current review is the
+> [EverSuit addon audit](eversuit-addon-audit.md); this one may describe
+> behaviour that has since changed.
+
 This document records a review of EverPlates (Core.lua, Color.lua, Plate.lua),
 a comparison with established nameplate addons, and the changes that followed.
 EverPlates draws a flat overlay on Blizzard's own nameplates. It never reparents,

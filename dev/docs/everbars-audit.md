@@ -1,5 +1,9 @@
 # EverBars audit and refactor
 
+> Historical audit from November 2026. The current review is the
+> [EverSuit addon audit](eversuit-addon-audit.md); this one may describe
+> behaviour that has since changed.
+
 This document records a review of EverBars (Core.lua, Layout.lua, Fade.lua),
 a comparison with established action-bar addons, and the changes that followed.
 EverBars restyles and arranges Blizzard's own secure buttons. It does not replace
