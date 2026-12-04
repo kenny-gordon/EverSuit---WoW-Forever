@@ -64,9 +64,9 @@ click(w)
 check(ColorPickerFrame:IsShown() and ColorPickerFrame.info.r == 0.2, "click opens the color picker at the current color")
 local skin = picker.EverColorPickerSkin
 local okay = picker.Footer.OkayButton
-check(skin and skin.active and skin.surface.EverBG:IsShown(), "EverUI opens the picker with its flat skin")
+check(skin and skin.active and skin.surface.EverBG:IsShown(), "EverSuit opens the picker with its flat skin")
 check(close(picker.Border:GetAlpha(), 0) and close(picker.Header:GetAlpha(), 0),
-    "native dialog border and header artwork are hidden while EverUI owns the picker")
+    "native dialog border and header artwork are hidden while EverSuit owns the picker")
 picker.DragBar:GetScript("OnMouseDown")(picker.DragBar)
 check(drags == 1 and close(picker.DragBar:GetAlpha(), 1), "native picker dragging remains available")
 check(skin.surface.EverBG.color[1] == EC.UI.colors.window[1]

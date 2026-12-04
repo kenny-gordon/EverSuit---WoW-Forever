@@ -68,6 +68,34 @@ Click.ReadKnownSpells = reader
 __fire("SPELLS_CHANGED")
 check(Click.db.classPresetApplied and CC:Get("shift-left", "friendly"), "a later spellbook event retries the pending first-run preset")
 
+-- Unlearned spells are flagged, learned ones (by name, rank suffix or ID) are not.
+check(Click:SpellKnown(__presetNames[ids[1]]) and Click:SpellKnown(__presetNames[ids[1]] .. "(Rank 3)")
+    and Click:SpellKnown(ids[1]) and not Click:SpellKnown("Spell nobody learned") and not Click:SpellKnown(999999),
+    "learned-spell checks match names, ranked names and IDs from the spellbook")
+local okBind, bindMessage = CC:Bind("button4", "spell", "Spell nobody learned")
+check(okBind and bindMessage:find("not in your spellbook", 1, true), "saving an unlearned spell explains why it will not cast")
+local before = #__out
+Click.lastSilentWarning = nil
+Click:WarnSilentBindings()
+Click:WarnSilentBindings()
+check(#__out == before + 1 and __out[#__out]:find("button4", 1, true), "unlearned bindings are announced once, not on every spellbook event")
+CC:Clear("button4")
+Click:WarnSilentBindings()
+check(#__out == before + 1 and Click.lastSilentWarning == "", "fixing the binding clears the warning without new chat lines")
+local oldReader = Click.ReadKnownSpells
+Click.ReadKnownSpells = function() return {} end
+check(Click:SpellKnown("Anything"), "an unreadable spellbook never produces false warnings")
+Click.ReadKnownSpells = oldReader
+
+-- Low level: only the direct heal is known, and it is also the quick heal's fallback.
+Fresh()
+Click.ReadKnownSpells = function() return {{id = ids[2], name = __presetNames[ids[2]]}} end
+Click:ApplyClassPreset(true)
+local quick, direct = CC:Get("shift-left", "friendly"), CC:Get("ctrl-left", "friendly")
+check((quick and quick.spell or nil) ~= (direct and direct.spell or nil) and (quick or direct),
+    "one learned spell fills one preset slot, never two clicks with the same heal")
+Click.ReadKnownSpells = reader
+
 Fresh()
 local known = __presetKnown
 __presetKnown = {ids[1]}

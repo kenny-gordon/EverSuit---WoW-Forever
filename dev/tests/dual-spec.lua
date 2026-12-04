@@ -1,6 +1,6 @@
 local EC, DB, S = EverCore, EverCore.Database, EverCore.Specialization
 local function check(value, message) __checks = __checks + 1; assert(value, message) end
-local saved, fields, oldKey, oldLabel = EverUIDB, {}, S.key, S.label
+local saved, fields, oldKey, oldLabel = EverSuitDB, {}, S.key, S.label
 local prior = EC.priorSessions
 local oldReload = EC.Options.reloadPending
 EC.Options.reloadPending = nil
@@ -32,7 +32,7 @@ local data = {baseline = DB.baseline, schema = DB.schema, profiles = {
     Damage = {Example = {value = "damage"}},
 }, profileKeys = {}, global = {}}
 local function Init()
-    EverUIDB = data
+    EverSuitDB = data
     DB.ready, DB.error, EC.databaseError = nil, nil, nil
     return DB:Init()
 end
@@ -126,7 +126,7 @@ check(DB:SetSpecializationEnabled(false) and DB:AssignedProfile() == assigned
     and __out[#__out]:find("original shared profile is unavailable", 1, true),
     "disabling reports a missing shared profile truthfully rather than claiming a nonexistent profile was selected")
 
-EverUIDB = saved
+EverSuitDB = saved
 for key in pairs(DB) do DB[key] = nil end
 for key, value in pairs(fields) do DB[key] = value end
 EC.priorSessions = prior

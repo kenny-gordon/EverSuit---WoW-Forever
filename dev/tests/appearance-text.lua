@@ -32,6 +32,30 @@ do
     check(table.concat(M:ProbeFonts(), "\n"):find("[yes] Inter [no outline]", 1, true),
         "font probe reruns direct tests after recovery")
     check(not M.fontProbe:IsShown(), "diagnostic text remains hidden")
+    local fileAssets, legacyLookup = C_UIFileAsset, GetFileIDFromPath
+    C_UIFileAsset = {GetFileID = function(asset)
+        if asset == M.font.Inter then return -123 end
+        if asset == M.font.Lato then error("lookup unavailable for this asset") end
+        return nil
+    end}
+    report = table.concat(M:ProbeFonts(), "\n")
+    check(report:find("Client file lookup: Inter = -123", 1, true)
+        and report:find("Client file lookup: Barlow Condensed = not indexed", 1, true)
+        and report:find("[yes] Barlow Condensed [no outline]", 1, true),
+        "client indexing is reported separately from direct font loading")
+    check(report:find("Client file lookup: Lato = error:", 1, true)
+        and report:find("lookup unavailable for this asset", 1, true),
+        "a file lookup error remains visible without aborting font tests")
+    C_UIFileAsset = nil
+    GetFileIDFromPath = function() return -456 end
+    check(table.concat(M:ProbeFonts(), "\n"):find("Client file lookup: Inter = -456", 1, true),
+        "font probe supports the legacy client file lookup API")
+    GetFileIDFromPath = nil
+    check(table.concat(M:ProbeFonts(), "\n"):find("Client file lookup: unavailable", 1, true),
+        "font probe explicitly reports an unavailable client file lookup API")
+    C_UIFileAsset, GetFileIDFromPath = fileAssets, legacyLookup
+    check(media.font == selected and M:GetFontStatus() == status and #__out == messages,
+        "file indexing diagnostics preserve font choices and fallback state")
     EC.Probe:Run()
     check(EC.Probe.window.edit:GetText():find("== Scale and fonts ==", 1, true)
         and EC.Probe.window.edit:GetText():find("UIParent scale:", 1, true),
@@ -39,10 +63,43 @@ do
     EC.Probe.window:Hide()
 end
 
+do
+    local coldPath = "Fonts\\Cold-EverSuit-Test.ttf"
+    local cold = root:CreateFontString(nil, "OVERLAY")
+    local selected, messages = media.font, #__out
+    M.font["Cold test"] = coldPath
+    __fontFailures[coldPath] = "cold"
+    M:SetFont(cold, 14, "OUTLINE", "Cold test")
+    local applied, _, flags = cold:GetFont()
+    check(applied == coldPath and flags == "OUTLINE",
+        "a hidden EditBox primes a cold custom font before retrying the original FontString")
+    check(not M:GetFontStatus():find(coldPath, 1, true) and #__out == messages and media.font == selected,
+        "successful cold-font priming does not warn, fall back or change saved choices")
+    __fontFailures[coldPath] = "cold"
+    check(table.concat(M:ProbeFonts(), "\n"):find("[yes] Cold test [no outline]", 1, true),
+        "font probe exercises the same cold-font loading path as normal text")
+    M:Untrack(cold)
+    M.font["Cold test"] = nil
+
+    local rejected = root:CreateFontString(nil, "OVERLAY")
+    local setFont = rejected.SetFont
+    rejected.SetFont = function(self, path, size, outline)
+        if path == coldPath then return false end
+        return setFont(self, path, size, outline)
+    end
+    M.font["Cold test"] = coldPath
+    __fontFailures[coldPath] = "cold"
+    M:SetFont(rejected, 12, "", "Cold test")
+    check(rejected:GetFont() == STANDARD_TEXT_FONT and M:GetFontStatus():find(coldPath, 1, true),
+        "successful priming cannot hide rejection by the original target")
+    M:Untrack(rejected)
+    M.font["Cold test"], __fontFailures[coldPath] = nil, nil
+end
+
 -- A rejected or invalid asset falls back, but a successful no-return setter does not.
 do
     -- A cold start can reject a font the client has not loaded yet; the retry repaints quietly.
-    local slowPath, slow = "Fonts\\Slow-EverUI-Test.ttf", root:CreateFontString(nil, "OVERLAY")
+    local slowPath, slow = "Fonts\\Slow-EverSuit-Test.ttf", root:CreateFontString(nil, "OVERLAY")
     M.font["Slow test"] = slowPath
     local messages = #__out
     __fontFailures[slowPath] = "false"
@@ -58,7 +115,7 @@ do
     M:Untrack(slow)
     M.font["Slow test"] = nil
 
-    local brokenPath, failed = "Fonts\\Invalid-EverUI-Test.ttf", root:CreateFontString(nil, "OVERLAY")
+    local brokenPath, failed = "Fonts\\Invalid-EverSuit-Test.ttf", root:CreateFontString(nil, "OVERLAY")
     M.font["Invalid test"] = brokenPath
     for _, failure in ipairs({"false", "nil", "error"}) do
         __fontFailures[brokenPath] = failure
@@ -67,9 +124,13 @@ do
     end
     check(#__out == messages, "rejections retry before warning")
     for _ = 1, 4 do __advance() end
-    check(#__out == messages + 1 and __out[#__out]:find("could not apply font", 1, true),
-        "invalid assets report the fallback once after the retries, without flooding the chat")
-    check(__out[#__out]:find("size 12", 1, true) and __out[#__out]:find("full client restart", 1, true),
+    local fontEntry
+    for _, entry in ipairs(EverCore.Log.entries or {}) do
+        if entry.event == "media.font" and entry.message:find(brokenPath, 1, true) then fontEntry = entry end
+    end
+    check(#__out == messages and fontEntry and fontEntry.count == 1,
+        "invalid assets log the fallback once after the retries, without printing to chat")
+    check(fontEntry and fontEntry.message:find("size 12", 1, true) and fontEntry.message:find("full client restart", 1, true),
         "font rejection reports the requested size and cold-start guidance")
     local errors = #__errors
     __fontFailures[STANDARD_TEXT_FONT] = "error"
@@ -92,7 +153,7 @@ do
 end
 
 do
-    local path, probe = "Fonts\\Retry-EverUI-Test.ttf", root:CreateFontString(nil, "OVERLAY")
+    local path, probe = "Fonts\\Retry-EverSuit-Test.ttf", root:CreateFontString(nil, "OVERLAY")
     M.font["Retry test"] = path
     __fontFailures[path] = "false"
     M:SetFont(probe, 12, "", "Retry test")

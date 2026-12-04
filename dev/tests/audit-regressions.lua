@@ -4,6 +4,17 @@ local function check(value, message)
     assert(value, message)
 end
 
+do
+    local messages = #__out
+    __fire("ADDON_ACTION_BLOCKED", "OtherAddon", "SomeAction")
+    check(#__out == messages, "unrelated blocked actions do not produce EverSuit diagnostics")
+    __fire("ADDON_ACTION_BLOCKED", "EverCore", "SomeAction")
+    check(#__out == messages + 1 and __out[#__out]:find("SomeAction", 1, true),
+        "blocked EverSuit actions identify the affected API")
+    __fire("ADDON_ACTION_BLOCKED", "EverCore", "SomeAction")
+    check(#__out == messages + 1, "repeated blocked actions do not flood chat")
+end
+
 if EverClick and EverClick.ready and EverClick.cells[1] then
     local EH, CC, cell = EverClick, EverClick.ClickCast, EverClick.cells[1]
     local saved = EC.DeepCopy(EH.db.bindings)
@@ -148,6 +159,19 @@ if EverMeter and C_DamageMeter and C_ChatInfo then
     check(#sent == 2 and sent[1].chatType == "WHISPER" and sent[1].target == "Example-Realm",
         "whisper reports send to the requested target")
     sent, messages = {}, {}
+    EC:RunModuleCommand("EverMeter", 'report 1 whisper "Example Australia"')
+    check(#sent == 2 and sent[1].chatType == "WHISPER" and sent[1].target == "Example Australia",
+        "quoted Forever names are passed intact to whisper reports")
+    sent, messages = {}, {}
+    EC:RunModuleCommand("EverMeter", 'report whisper "Example Australia" 1')
+    check(#sent == 2 and sent[1].target == "Example Australia",
+        "quoted whisper targets also permit a trailing count")
+    for _, invalid in ipairs({'whisper "Example Australia', 'whisper ""', 'whisper "Example Australia"say'}) do
+        sent, messages = {}, {}
+        EC:RunModuleCommand("EverMeter", "report " .. invalid)
+        check(#sent == 0 and #messages == 1, "invalid quoted targets are rejected without sending")
+    end
+    sent, messages = {}, {}
     EC:RunModuleCommand("EverMeter", "report whisper Example-Realm say")
     check(#sent == 0 and messages[1]:find("one report channel", 1, true),
         "reports reject conflicting channels")
@@ -195,8 +219,8 @@ if EverFrames and EverFrames.ready then
     check(d.pet.x == d.player.x and d.targettarget.x == d.target.x, "secondary frames sit directly under their main frames")
     check(d.focus.x == 0 and d.focus.y < d.player.y, "center focus completes the V layout")
     check(d.focustarget.x == 0 and d.focustarget.y < d.focus.y, "focus target sits below the focus vertex")
-    check(EF.db.party.point == "RIGHT" and EF.db.raid.point == "RIGHT", "fallback groups default to the right")
-    check(EF.db.party.y == 0 and EF.db.raid.y == 0, "fallback groups are vertically centered")
+    check(EF.db.party.point == "TOPLEFT" and EF.db.raid.point == "TOPLEFT", "fallback groups default to Blizzard's top-left spot")
+    check(EF.db.party.y == -16 and EF.db.raid.y == -145, "fallback groups use their default positions")
     local frames = {
         EF.frames.player, EF.frames.target, EF.frames.pet, EF.frames.targettarget,
         EF.frames.focus, EF.frames.focustarget, EF.castOwner, EF.groups.Boss.container,
@@ -277,23 +301,26 @@ end
 local function CheckFill(name, container, items, cfg, relayout, scope)
     if not (container and items and items[6] and cfg) then return end
     local saved = { cfg.point, cfg.relPoint, cfg.x, cfg.y }
+    local right = tostring(cfg.point):find("RIGHT") ~= nil
+    local side, other = right and "TOPRIGHT" or "TOPLEFT", right and "TOPLEFT" or "TOPRIGHT"
     local first, _, _, firstX = items[1]:GetPoint()
     local sixth, _, _, sixthX = items[6]:GetPoint()
-    check(first == "TOPRIGHT" and firstX == 0, name .. " starts filling at the right edge")
-    check(sixth == "TOPRIGHT" and sixthX < 0, name .. " adds later columns leftward")
+    check(first == side and firstX == 0, name .. " starts filling at its anchored edge")
+    check(sixth == side and (right and sixthX < 0 or not right and sixthX > 0), name .. " adds later columns away from that edge")
     __inCombat = true
     container:ClearAllPoints()
-    container:SetPoint("LEFT", UIParent, "LEFT", 30, 0)
+    container:SetPoint(right and "LEFT" or "RIGHT", UIParent, right and "LEFT" or "RIGHT", right and 30 or -30, 0)
     relayout()
-    check(cfg.point == "LEFT" and (items[1]:GetPoint()) == "TOPRIGHT", name .. " defers relayout in combat")
+    check(cfg.point == (right and "LEFT" or "RIGHT") and (items[1]:GetPoint()) == side, name .. " defers relayout in combat")
     __inCombat = false
     __fire("PLAYER_REGEN_ENABLED")
     first, _, _, firstX = items[1]:GetPoint()
     sixth, _, _, sixthX = items[6]:GetPoint()
-    check(first == "TOPLEFT" and firstX == 0 and sixthX > 0, name .. " fills from the left after a left-side drop")
+    check(first == other and firstX == 0 and (right and sixthX > 0 or not right and sixthX < 0),
+        name .. " fills from the other side after an opposite-side drop")
     cfg.point, cfg.relPoint, cfg.x, cfg.y = saved[1], saved[2], saved[3], saved[4]
     scope()
-    check((items[1]:GetPoint()) == "TOPRIGHT", name .. " restores right-edge fill")
+    check((items[1]:GetPoint()) == side, name .. " restores its original fill edge")
 end
 
 if EverFrames and EverFrames.ready and EverFrames.groups and EverFrames.groups.Raid then
@@ -304,28 +331,28 @@ end
 
 do
     local DB = EC.Database
-    local savedDB, ready, profile, charKey, prior = EverUIDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions
+    local savedDB, ready, profile, charKey, prior = EverSuitDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions
     local ace, aceCharKey, pendingReload = DB.ace, DB.aceCharKey, DB.pendingReload
     DB.ready = nil
-    EverUIDB = { baseline = DB.baseline, schema = DB.schema, profileKeys = { ["Alt-Realm"] = "Default" },
+    EverSuitDB = { baseline = DB.baseline, schema = DB.schema, profileKeys = { ["Alt-Realm"] = "Default" },
         profiles = { Default = { EverBars = { scale = 0.9 } }, Raid = { EverBars = { scale = 1.2 } } } }
     DB:Init()
     local key = DB.charKey
     check(DB.profile == "Default" and DB:CountUsers("Default") == 2, "characters share Default by default")
     check(DB:UseProfile(key, true), "character profile is created")
-    check(EverUIDB.profileKeys[key] == key and DB.profile == "Default", "profile switch waits for reload")
-    check(EverUIDB.profiles[key].EverBars.scale == 0.9, "character profile copies active settings")
-    check(EverUIDB.profiles[key] ~= EverUIDB.profiles.Default
-        and EverUIDB.profiles[key].EverBars ~= EverUIDB.profiles.Default.EverBars, "copied profile is independent")
+    check(EverSuitDB.profileKeys[key] == key and DB.profile == "Default", "profile switch waits for reload")
+    check(EverSuitDB.profiles[key].EverBars.scale == 0.9, "character profile copies active settings")
+    check(EverSuitDB.profiles[key] ~= EverSuitDB.profiles.Default
+        and EverSuitDB.profiles[key].EverBars ~= EverSuitDB.profiles.Default.EverBars, "copied profile is independent")
     check(not DB:UseProfile(key, true), "assigning the pending profile again is rejected")
     check(not DB:UseProfile("   "), "blank profile names are rejected")
-    check(DB:ProfileCommand("use Default") and EverUIDB.profileKeys[key] == "Default", "/ever profile use switches")
-    check(DB:ProfileCommand("copy Raid") and EverUIDB.profiles.Default.EverBars.scale == 1.2,
+    check(DB:ProfileCommand("use Default") and EverSuitDB.profileKeys[key] == "Default", "/ever profile use switches")
+    check(DB:ProfileCommand("copy Raid") and EverSuitDB.profiles.Default.EverBars.scale == 1.2,
         "/ever profile copy replaces the active profile")
     check(not DB:ProfileCommand("copy Missing") and not DB:ProfileCommand("copy Default"), "invalid copy sources are rejected")
     check(not DB:ProfileCommand("bogus") and DB:ProfileCommand(""), "unknown actions print usage; empty lists")
     local names = DB:ListProfiles()
     check(#names == 3 and names[1] == "Default", "profiles list in sorted order")
-    EverUIDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions = savedDB, ready, profile, charKey, prior
+    EverSuitDB, DB.ready, DB.profile, DB.charKey, EC.priorSessions = savedDB, ready, profile, charKey, prior
     DB.ace, DB.aceCharKey, DB.pendingReload = ace, aceCharKey, pendingReload
 end

@@ -12,7 +12,39 @@ check(#__errors == 0, table.concat(__errors, "\n"))
 check(chat.ready and chat.active, "chat starts successfully")
 
 do
+    local control
+    for _, opt in ipairs(EC.Options:GetModuleOptions(EC:GetModule("EverChat"))) do
+        if opt.label == "Main chat message size" then control = opt end
+    end
+    check(control ~= nil, "main chat message size has a discoverable control")
+    local get, set = EC.Options.Accessors(EC:GetModule("EverChat"), control)
+    local _, oldSize = cf:GetFont()
+    local _, otherSize = ChatFrame2:GetFont()
+    set(12)
+    check(get() == 12 and cf.nativeFontSize == 12, "message size uses Blizzard's saved main-window setting")
+    check(select(2, ChatFrame2:GetFont()) == otherSize, "other chat windows retain their message sizes")
+    chat:Apply()
+    check(__sameSize(select(2, cf:GetFont()), __eu(12, cf)), "reapplying styling preserves the native message size")
+    __currentChatFrame = ChatFrame2
+    FCF_SetChatWindowFontSize(nil, nil, 16)
+    check(__sameSize(select(2, ChatFrame2:GetFont()), __eu(16, ChatFrame2)) and __sameSize(select(2, cf:GetFont()), __eu(12, cf)),
+        "a native size change without an explicit frame uses Blizzard's current window")
+    FCF_SetChatWindowFontSize(nil, ChatFrame2, otherSize)
+    __currentChatFrame = nil
+    set(oldSize)
+end
+
+do
     local first, second = ChatFrame1Tab, ChatFrame2Tab
+    local resized, dockUpdates = first.nativeResizes, __chatDockUpdates
+    option("tabFontSize", 8)
+    check(first.nativeResizes > resized and __chatDockUpdates > dockUpdates
+        and first.textWidth == first.Text:GetWidth(), "changing tab font size recomputes native tab and dock widths")
+    ChatFrame2.chatTarget = "private"
+    local privateResizes = ChatFrame2Tab.nativeResizes
+    option("tabFontSize", 11)
+    check(ChatFrame2Tab.nativeResizes == privateResizes, "private tabs retain Blizzard's restricted-name sizing")
+    ChatFrame2.chatTarget = nil
     local selected, idle = first.EverChatSkin, second.EverChatSkin
     local colors = EC.Skin:GetColors("EverChat")
     check(selected and selected:IsShown() and selected.marker:IsShown() and not idle.marker:IsShown(),
@@ -162,8 +194,8 @@ do
         "stepper artwork follows later button-size changes")
     back:SetSize(17, 11)
     do
-        local pad, colors = EC.UI.Snap(db.padding), EC.Skin:GetColors("EverChat")
-        check(cf.EverChatBG.points.BOTTOMRIGHT.x == pad + EC.UI.Snap(10)
+        local pad, colors = EC.UI.Size(db.padding), EC.Skin:GetColors("EverChat")
+        check(cf.EverChatBG.points.BOTTOMRIGHT.x == pad + EC.UI.Size(10)
             and cf.EverChatBG.points.TOPLEFT.x == -pad,
             "the panel encloses the scroll bar that hangs off the frame's right edge")
         local track = cf.ScrollBar.Track
@@ -411,7 +443,7 @@ option("editBoxTop", true)
 check(edit.points.BOTTOMLEFT and not edit.points.TOPLEFT, "edit box moves above chat")
 local old = edit.points.BOTTOMLEFT.x
 option("padding", 9)
-check(edit.points.BOTTOMLEFT.x ~= old and edit.points.BOTTOMLEFT.x == -EC.UI.Snap(9),
+check(edit.points.BOTTOMLEFT.x ~= old and edit.points.BOTTOMLEFT.x == -EC.UI.Size(9),
     "padding updates moved edit boxes immediately")
 option("editBoxTop", false)
 check(edit:GetNumPoints() == 2 and edit.points.TOPLEFT.x == -7 and edit.points.TOPRIGHT.x == 7,
@@ -528,15 +560,15 @@ check(popup.box:GetText() == "First [Item]  \nSECOND 50% literal\nthird"
 local largeCopy = {}
 for i = 1, 1000 do largeCopy[i] = "line " .. i end
 chat:ShowCopy("Large copy", table.concat(largeCopy, "\n"), true)
-check(popup.box:GetHeight() > popup:GetHeight() - EC.UI.Snap(76),
+check(popup.box:GetHeight() > popup:GetHeight() - EC.UI.Size(76),
     "large copy expands the scroll child instead of clipping the later lines")
 popup.search:SetText("line 1000")
 check(popup.box:GetText() == "line 1000", "popup search filters the full 1000-line snapshot")
 popup:SetSize(640, 420)
-check(popup.chatWidth == 640 and popup.chatHeight == 420 and popup.box:GetWidth() == 624,
+check(popup.chatWidth == 640 and popup.chatHeight == 420 and math.abs(popup.box:GetWidth() - (640 - EC.UI.Size(16))) < 0.001,
     "resizing updates the readable content area and remembers the chat popup size")
 chat:ShowCopy("Copy link", "https://example.invalid", false)
-check(popup:GetHeight() == 64 and not popup.search:IsShown() and not popup.resizeGrip:IsShown(),
+check(math.abs(popup:GetHeight() - EC.UI.Size(64)) < 0.001 and not popup.search:IsShown() and not popup.resizeGrip:IsShown(),
     "URL copy stays compact and hides chat-only search and resize controls")
 check(popup.scroll.points.TOPLEFT.relative == popup,
     "switching from chat copy to a URL restores the compact scroll layout")

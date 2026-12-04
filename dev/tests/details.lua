@@ -28,6 +28,49 @@ for mode, expected in pairs({none = "", current = "60", maximum = "100", current
     UF.SetValueText(text, mode, "full", "player", true)
     check(text.text == expected, "power format " .. mode)
 end
+-- Custom templates.
+check(UF.SetValueText(text, "custom", "full", "player", nil, nil, "[cur] / [max] ([perc]%)") and text.text == "80 / 100 (80%)",
+    "custom health text fills every tag")
+UF.SetValueText(text, "custom", "full", "player", nil, nil, "HP [MISSING] [unknown] 50%")
+check(text.text == "HP 20 [unknown] 50%", "tags ignore case, unknown tags and literal percent signs show as typed")
+UF.SetValueText(text, "custom", "full", "player")
+check(text.text == "80 / 100", "a missing template uses the default")
+UF.SetValueText(text, "custom", "full", "player", true, nil, "[cur]/[max] mana")
+check(text.text == "60/100 mana", "custom power text")
+UF.SetValueText(text, "custom", "full", "player", nil, nil, "")
+check(text.text == "", "an empty template shows nothing")
+UF.SetValueText(text, "custom", "full", "player", nil, nil, "[cur][cur][cur][cur][cur][cur][cur]")
+check(text.text == "808080808080[cur]", "templates are capped at six tags")
+__units.player.health, __units.player.maximum = __secret, __secret
+check(UF.SetValueText(text, "custom", "short", "player", nil, nil, "[cur] / [max]") and text.text == "<secret>",
+    "restricted values pass straight to the native formatter")
+local missingAPI = UnitHealthMissing
+UnitHealthMissing = nil
+UF.SetValueText(text, "custom", "short", "player", nil, nil, "[missing]!")
+check(text.text == "?!", "an unavailable restricted value shows a question mark")
+UnitHealthMissing = missingAPI
+__units.player.health, __units.player.maximum = 80, 100
+local customOpts = {}
+UF.AppendOptions(customOpts, "", nil, false, function() end)
+local customKeys = {}
+for _, opt in ipairs(customOpts) do if opt.key then customKeys[opt.key] = opt end end
+check(customKeys["details.healthTemplate"].type == "input" and customKeys["details.powerTemplate"].type == "input",
+    "custom templates are text settings")
+local found
+for _, choice in ipairs(UF.numberFormats) do if choice.value == "custom" then found = true end end
+check(found, "Custom is offered as a text format")
+local input = EC.UI.Input(UIParent, "Test", 200, function() return customOpts.saved or "a" end,
+    function(value) customOpts.saved = value end)
+check(input.edit:GetText() == "a", "text settings show the saved value")
+input.edit:SetText("[perc]%")
+input.edit.scripts.OnEnterPressed(input.edit)
+check(customOpts.saved == "[perc]%", "Enter saves a text setting")
+input.edit:SetText("x")
+input.edit.scripts.OnEscapePressed(input.edit)
+check(input.edit:GetText() == "[perc]%" and customOpts.saved == "[perc]%", "Escape discards the edit")
+input:SetEnabled(false)
+check(not input:IsEnabled(), "text settings can be disabled")
+
 __units.player.health, __units.player.maximum = 12500, 25000
 UF.SetValueText(text, "currentMax", "short", "player")
 check(text.text == "12.5k / 25.0k", "both current and maximum abbreviate")
@@ -146,6 +189,15 @@ if castingAPI and channelAPI then
     __fire("UNIT_SPELLCAST_START", "player")
     check(cast:IsShown() and cast.label.text == "Healing" and cast.time.text == "1.5", "cast name, icon and time are event-driven")
     check(cast.timerDuration == __castDuration and cast.timerDirection == 0, "casts use native elapsed timer")
+    __casts.player = {name = "Opening - No Text", text = "Opening", icon = 123, start = 10000, finish = 13000}
+    __fire("UNIT_SPELLCAST_START", "player")
+    check(cast.label.text == "Opening", "the cast bar shows the display text, as Blizzard does")
+    __casts.player = {name = "Opening - No Text", icon = 123, start = 10000, finish = 13000}
+    __fire("UNIT_SPELLCAST_START", "player")
+    check(cast.label.text == "Opening", "Blizzard's No Text tag is dropped when the client repeats the name")
+    __casts.player = {name = "Healing", text = "", icon = 123, start = 10000, finish = 13000}
+    __fire("UNIT_SPELLCAST_START", "player")
+    check(cast.label.text == "Healing", "the spell name stands in when there is no display text")
     __casts.player.channel, __casts.player.blocked = true, true
     __fire("UNIT_SPELLCAST_CHANNEL_START", "player")
     check(cast.timerDirection == 1 and cast.shield.text == "X", "channel direction and non-interruptible indicator")
@@ -191,20 +243,24 @@ if EverPlates then
     native:SetAlpha(0.8)
     native.healthBar:SetAlpha(0.7)
     native.castBar:SetAlpha(0.6)
-    EverPlates:SkinPlate(plate, "player")
+    EverPlates:SkinPlate(plate, "nameplate1")
     local f, mode = plate.EverFrame, __detailMode
     if mode == "native" or mode == "hidden" then
         check(not f:IsShown() and native:GetAlpha() == (mode == "native" and 0.8 or 0), "native/hidden nameplate display")
     else
         check(f:IsShown(), "Ever overlay remains available")
-        check(native.castBar:GetAlpha() == 0.6 and native.RaidTargetFrame:GetAlpha() == 0, "native casts retained without duplicate indicators")
+        local db = EverPlates.db
+        local everCast = db.showCast and db.castStyle ~= "native" and EC.CastBar:IsSupported()
+        check((everCast and f.castOwner.castBar and native.castBar:GetAlpha() == 0
+            or not everCast and not f.castOwner.castBar and native.castBar:GetAlpha() == 0.6)
+            and native.RaidTargetFrame:GetAlpha() == 0, "one cast presentation without duplicate indicators")
         if mode == "detailed" then check(f.missing.text == "80 / 100" and f.info.text:find("HEALER"), "nameplate health and status controls") end
         if mode == "minimal" then check(f.name.text == "" and f.missing.text == "" and not f.auras, "nameplate minimal display") end
         if mode == "both" then
             check(EverPlates.db.display == "ever" and native.healthBar:GetAlpha() == 0, "legacy both display migrates to Ever")
         end
     end
-    __fire("NAME_PLATE_UNIT_REMOVED", "player")
+    __fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
     check(native:GetAlpha() == 0.8 and native.healthBar:GetAlpha() == 0.7 and native.castBar:GetAlpha() == 0.6, "nameplate removal restores all original alphas")
 end
 if EverTips and EverTips.healthBar then
@@ -244,3 +300,29 @@ if frame and frame.auras then
     EC.Auras:Update(frame.auras)
 end
 check(#__errors == 0, table.concat(__errors, "\n"))
+
+-- Restricted PvP icon visibility never errors (Forever log: UnitFrameStatus.lua:167).
+do
+    local function region(shown) return {IsShown = function() return shown end} end
+    local placed
+    local row = {info = {SetPoint = function(_, point, _, _, x) placed = {point, x} end}}
+    local frame = {pvpIndicator = {IsShown = function() return true end, infoOffset = 17,
+        pvpIcon = region(__secret), prestigeBadge = region(false)}, detailRow = row, details = {}}
+    UF.PlaceInfoAfterPvP(frame)
+    check(placed and placed[2] == 17, "restricted PvP icon visibility keeps the icon's space without testing it")
+    frame.pvpIndicator.pvpIcon = region(false)
+    UF.PlaceInfoAfterPvP(frame)
+    check(placed[2] == EC.Px(2), "a hidden PvP icon gives its space back")
+end
+
+-- A font string Blizzard has locked is dropped quietly (Forever log: default font errors).
+do
+    local errors = #__errors
+    local locked = UIParent:CreateFontString()
+    EC.Media:SetFont(locked, 12, "")
+    locked.SetFont = function() error("Attempt to access forbidden object from code tainted by an AddOn") end
+    EC.Media:RefreshFonts()
+    EC.Media:RefreshFonts()
+    check(#__errors == errors, "locked font strings no longer report errors on every refresh")
+    locked.mediaReleased = true
+end

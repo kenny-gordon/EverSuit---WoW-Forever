@@ -1,6 +1,6 @@
 local EC, O, DB = EverCore, EverCore.Options, EverCore.Database
 local registry = LibStub("AceConfigRegistry-3.0")
-local originalDB, databaseFields, optionFields = EverUIDB, {}, {}
+local originalDB, databaseFields, optionFields = EverSuitDB, {}, {}
 local priorSessions, databaseError, combat = EC.priorSessions, EC.databaseError, __inCombat
 local reloadUI, originalOpen = ReloadUI, O.OpenEditor
 local module = assert(EC:GetModule("EverFrames"), "menu contracts require the full suite")
@@ -30,16 +30,16 @@ end
 
 local function validate()
     O:RefreshAceOptions()
-    return registry:GetOptionsTable("EverUI", "dialog", "AceConfigDialog-3.0")
+    return registry:GetOptionsTable("EverSuit", "dialog", "AceConfigDialog-3.0")
 end
 
 local function run()
-    EverUIDB = EC.DeepCopy(originalDB)
+    EverSuitDB = EC.DeepCopy(originalDB)
     DB.ready, DB.error, EC.databaseError = nil, nil, nil
     check(DB:Init(), "isolated menu database initializes")
     O.reloadPending, O.deferredPending, __inCombat = nil, nil, false
     local tree = validate()
-    check(tree.name == "EverUI", "AceConfig identifies the settings as EverUI")
+    check(tree.name == "EverSuit", "AceConfig identifies the settings as EverSuit")
     check(tree.args.suite and tree.args.search and tree.args.profiles,
         "actual AceConfig registry validates suite, search and profile categories")
     check(not find(tree.args.suite, "Settings menu style") and not find(tree.args.suite, "Settings window"),
@@ -166,7 +166,9 @@ local function run()
     profiles.create.func()
     check(DB:AssignedProfile() == "MenuContractDefaults" and DB.profile == active,
         "new profile assignment is deferred until reload")
-    check(next(EverUIDB.profiles.MenuContractDefaults) == nil, "new profile defaults mode starts empty")
+    check(EverSuitDB.profiles.MenuContractDefaults._layoutDefaults.preset == "modern"
+        and EverSuitDB.profiles.MenuContractDefaults.EverFrames == nil,
+        "new profile defaults mode starts with the Modern baseline and no module settings")
     check(not DB.pendingReload and not toggle.disabled(), "queued assignment leaves active settings editable")
     check(profiles.copy.disabled() and profiles.reset.disabled(), "queued assignment blocks destructive active operations")
     check(tree.args.suiteState.name():find("Edits still affect the active profile", 1, true),
@@ -180,9 +182,9 @@ local function run()
     profiles.newName.set(nil, "MenuContractClone")
     profiles.copyCurrent.set(nil, true)
     profiles.create.func()
-    check(EverUIDB.profiles.MenuContractClone.ContractCopyMarker.value == 42,
+    check(EverSuitDB.profiles.MenuContractClone.ContractCopyMarker.value == 42,
         "copy-current creation retains active profile settings")
-    check(EverUIDB.profiles.MenuContractClone.ContractCopyMarker ~= DB.ace.profile.ContractCopyMarker,
+    check(EverSuitDB.profiles.MenuContractClone.ContractCopyMarker ~= DB.ace.profile.ContractCopyMarker,
         "new copied profile does not share nested settings")
     profiles.use.set(nil, active)
     profiles.source.set(nil, "MenuContractDefaults")
@@ -201,6 +203,7 @@ local function run()
     tree.args.reload.func()
     check(reloads == 1, "reload action remains available outside combat")
 
+    profiles.copy.confirm()
     profiles.copy.func()
     check(DB.pendingReload, "copying saved profile sets the shared destructive reload lock")
     check(tree.args.suiteState.name():find("Reload before editing", 1, true),
@@ -235,7 +238,8 @@ local function run()
     check(not profiles.reset.disabled(), "active profile reset is available before replacement")
     profiles.reset.func()
     check(DB.pendingReload and O.reloadPending, "profile reset sets central and visible reload state")
-    check(next(DB.ace.profile) == nil, "profile reset clears the active saved profile")
+    check(DB.ace.profile._layoutDefaults.preset == "modern" and DB.ace.profile.EverFrames == nil,
+        "profile reset clears saved module settings and restores the Modern baseline")
     check(not validate().args.reload.hidden(), "reset keeps explicit Reload UI action")
     check(#__errors == 0, table.concat(__errors, "\n"))
 end
@@ -243,7 +247,7 @@ end
 local ok, err = xpcall(run, debug.traceback)
 module.options, ReloadUI, O.OpenEditor = originalOptions, reloadUI, originalOpen
 local isolatedAce = DB.ace
-EverUIDB = originalDB
+EverSuitDB = originalDB
 for key in pairs(DB) do DB[key] = nil end
 for key, value in pairs(databaseFields) do DB[key] = value end
 for key in pairs(O) do O[key] = nil end

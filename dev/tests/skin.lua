@@ -176,7 +176,7 @@ settings.palette, settings.accent, settings.surfaceOpacity =
     original.palette, original.accent, original.surfaceOpacity
 check(Skin:Apply(), "original profile skin is restored")
 if __expectedSkin then
-    local other = EverUIDB.profiles.Default.EverCore.skin
+    local other = EverSuitDB.profiles.Default.EverCore.skin
     check(other.palette == "midnight" and other.accent == "violet", "skin changes do not alter another profile")
 end
 local profile = EC.Database.profile
@@ -191,21 +191,21 @@ local fixtures = {
     {name = "__SkinSavedAccent", skin = {accent = "cyan"}, palette = "charcoal", accent = "cyan"},
 }
 for _, fixture in ipairs(fixtures) do
-    EverUIDB.profiles[fixture.name] = {EverCore = {skin = fixture.skin}}
+    EverSuitDB.profiles[fixture.name] = {EverCore = {skin = fixture.skin}}
     selectProfile(fixture.name)
     local merged = Skin:GetSettings()
     check(merged.palette == fixture.palette and merged.accent == fixture.accent
         and merged.surfaceOpacity == 1,
         "skin defaults fill missing fields without replacing saved choices")
-    EverUIDB.profiles[fixture.name] = nil
+    EverSuitDB.profiles[fixture.name] = nil
 end
-EverUIDB.profiles.__SkinReset = {EverCore = {skin = {palette = "midnight", accent = "cyan"}}}
+EverSuitDB.profiles.__SkinReset = {EverCore = {skin = {palette = "midnight", accent = "cyan"}}}
 selectProfile("__SkinReset")
 EC.Database:ResetProfile()
 local reset = Skin:GetSettings()
 check(reset.palette == "charcoal" and reset.accent == "amber" and reset.surfaceOpacity == 1,
     "reset profiles use default skin and opacity")
-EverUIDB.profiles.__SkinReset = nil
+EverSuitDB.profiles.__SkinReset = nil
 selectProfile(profile)
 EC.Database.pendingReload = pendingReload
 check(#__errors == 0, table.concat(__errors, "\n"))

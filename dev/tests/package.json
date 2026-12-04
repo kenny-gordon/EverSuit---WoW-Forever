@@ -1,5 +1,5 @@
 {
-  "name": "everui-tests",
+  "name": "eversuit-tests",
   "private": true,
   "scripts": {
     "test": "node run.js"

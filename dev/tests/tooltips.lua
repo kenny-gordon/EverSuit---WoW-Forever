@@ -170,7 +170,7 @@ enabled(true)
 set("scale", 1)
 
 -- Fonts keep a title hierarchy.
-check(GameTooltipHeaderText.fontSize == ET.db.headerFontSize and GameTooltipText.fontSize == ET.db.fontSize
+check(__sameSize(GameTooltipHeaderText.fontSize, __eu(ET.db.headerFontSize, GameTooltipHeaderText)) and __sameSize(GameTooltipText.fontSize, __eu(ET.db.fontSize, GameTooltipText))
     and ET.db.headerFontSize > ET.db.fontSize, "tooltip titles have their own size")
 
 -- Older clients use tooltip scripts instead of TooltipDataProcessor.
@@ -337,7 +337,56 @@ check(same(GameTooltipStatusBar.barColor, 0, 1, 0), "native health color is rest
 set("healthBarColor", "unit")
 enabled(false)
 check(same(GameTooltipStatusBar.barColor, 0, 1, 0), "disabling restores the native health color")
+local nativeLeft = GameTooltipStatusBar.points.TOPLEFT
+check(nativeLeft.x == 2 and nativeLeft.y == -1 and GameTooltipStatusBar.points.TOPRIGHT.x == -2
+    and not (ET.healthFrame and ET.healthFrame:IsShown()), "disabling restores the native health bar inset")
 enabled(true)
+do
+    local bar, frame = GameTooltipStatusBar, ET.healthFrame
+    local px = EverCore.Px(1, bar)
+    local left, right = bar.points.TOPLEFT, bar.points.TOPRIGHT
+    check(left.relative == GameTooltip and left.relativePoint == "BOTTOMLEFT" and math.abs(left.x - px) < 1e-6
+        and right.relativePoint == "BOTTOMRIGHT" and math.abs(right.x + px) < 1e-6 and left.y < -px,
+        "the skinned health bar spans the tooltip width below a gap")
+    check(frame and frame:IsShown() and frame.EverEdges and frame:GetFrameLevel() < bar:GetFrameLevel()
+        and math.abs(frame.points.TOPLEFT.x + px) < 1e-6 and math.abs(frame.points.BOTTOMRIGHT.x - px) < 1e-6,
+        "its 1px frame sits flush with the tooltip edges, under the bar fill")
+    ET:SetBorderColor(GameTooltip, 1, 0, 0)
+    check(same(edgeColor(frame), 1, 0, 0) and same(edgeColor(GameTooltip), 1, 0, 0),
+        "the health bar frame shares the tooltip's gameplay border color")
+    ET:ResetBorder(GameTooltip)
+    check(same(edgeColor(frame), unpack(EverCore.Skin.colors.border)), "a reset border resets the bar frame too")
+    bar:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 2, -1)
+    check(math.abs(bar.points.TOPLEFT.x - px) < 1e-6, "native re-anchoring is undone")
+end
+
+-- Pooled progress bars inside tooltips lose their stone art for the flat frame.
+do
+    local holder = CreateFrame("Frame", nil, GameTooltip)
+    local border = holder:CreateTexture(nil, "OVERLAY")
+    holder.Bar = CreateFrame("StatusBar", nil, holder)
+    holder.Bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    local barBG = holder.Bar:CreateTexture(nil, "BACKGROUND")
+    local plain = CreateFrame("StatusBar", nil, GameTooltip)
+    plain:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    local plainBorder = plain:CreateTexture(nil, "OVERLAY")
+    local function pool(list) return { EnumerateActive = function() return pairs(list) end } end
+    GameTooltip.progressBarPool = pool({ [holder] = true })
+    GameTooltip.statusBarPool = pool({ [plain] = true })
+    EverTips.SkinInsetBars(GameTooltip)
+    check(border:GetAlpha() == 0 and barBG:GetAlpha() == 0 and plainBorder:GetAlpha() == 0,
+        "tooltip progress bars hide their native art")
+    check(holder.Bar.EverEdges and plain.EverEdges and plain.EverEdges[1].layer == "OVERLAY"
+        and holder.Bar:GetStatusBarTexture():GetTexture() == EverCore.Media:GetTexture(nil, "EverTips"),
+        "tooltip progress bars take the suite texture and a flat frame above their fill")
+    enabled(false)
+    check(border:GetAlpha() == 1 and plainBorder:GetAlpha() == 1 and not plain.EverEdges[1]:IsShown()
+        and plain:GetStatusBarTexture():GetTexture() == "Interface\\TargetingFrame\\UI-StatusBar",
+        "disabling restores tooltip progress bar art")
+    enabled(true)
+    check(border:GetAlpha() == 0 and plain.EverEdges[1]:IsShown(), "re-enabling skins tooltip progress bars again")
+    GameTooltip.progressBarPool, GameTooltip.statusBarPool = nil, nil
+end
 
 -- Default anchor post-hook.
 local realCursorPosition = _G.GetCursorPosition
@@ -596,3 +645,94 @@ check(shown(button, "player"), "tooltips return after combat")
 set("combatHide", "never")
 GameTooltip.tooltipUnit = "player"
 check(#__errors == 0, "tooltip refresh hooks report no errors")
+
+-- Guild rank and item level lines.
+do
+    local api = {GetGuildInfo = GetGuildInfo, UnitIsPlayer = UnitIsPlayer, UnitGUID = UnitGUID,
+        GetInventoryItemLink = GetInventoryItemLink, GetInventoryItemID = GetInventoryItemID,
+        GetItemInfo = GetItemInfo, NotifyInspect = NotifyInspect, CanInspect = CanInspect,
+        ClearInspectPlayer = ClearInspectPlayer, CheckInteractDistance = CheckInteractDistance,
+        detailed = C_Item and C_Item.GetDetailedItemLevelInfo}
+    local gear = {player = {}, party1 = {}}
+    for _, slot in ipairs({1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17}) do
+        gear.player[slot] = "item:" .. slot .. ":100"
+        gear.party1[slot] = "item:" .. slot .. ":200"
+    end
+    gear.party1[16], gear.party1[17] = "item:16:2h", nil
+    local guild = {player = {"Ever Guild", "Officer"}, party1 = {"Ever Guild", __secret}}
+    local inspects = 0
+    GetGuildInfo = function(unit) local g = guild[unit]; if g then return g[1], g[2] end end
+    UnitIsPlayer = function(unit) return unit == "player" or unit == "party1" end
+    UnitGUID = function(unit) return unit == "player" and "Player-1-01" or unit == "party1" and "Player-1-02" or nil end
+    GetInventoryItemLink = function(unit, slot) return gear[unit] and gear[unit][slot] end
+    GetInventoryItemID = function(unit, slot) return gear[unit] and gear[unit][slot] and slot or nil end
+    GetItemInfo = function(link)
+        local level = link:match(":(%d+)$")
+        return link, link, 4, tonumber(level) or 200, 1, "", "", 1, link:find("2h") and "INVTYPE_2HWEAPON" or "INVTYPE_HEAD"
+    end
+    if C_Item then C_Item.GetDetailedItemLevelInfo = nil end
+    NotifyInspect = function() inspects = inspects + 1 end
+    CanInspect = function() return true end
+    ClearInspectPlayer = function() end
+    CheckInteractDistance = function() return true end
+    ET.ClearInspectCache()
+
+    GameTooltip.tooltipUnit = "player"
+    cleared(GameTooltip)
+    posts[2](GameTooltip, {})
+    check(hasLine(GameTooltip, "Rank:.*Officer"), "player tooltips show the guild rank")
+    check(hasLine(GameTooltip, "Item level:.* 100$") or hasLine(GameTooltip, ":|r 100$"), "your own item level shows at once")
+    check(inspects == 0, "your own tooltip never inspects")
+
+    GameTooltip.tooltipUnit = "party1"
+    GameTooltip.shown = true
+    __now = 5000
+    cleared(GameTooltip)
+    posts[2](GameTooltip, {})
+    check(not hasLine(GameTooltip, "Rank:"), "a restricted rank is left out")
+    check(inspects == 1 and not hasLine(GameTooltip, " 200$"), "other players are inspected before their level shows")
+    posts[2](GameTooltip, {})
+    check(inspects == 1, "inspects are throttled")
+    __fire("INSPECT_READY", "Player-1-99")
+    check(not hasLine(GameTooltip, " 200$"), "results for another player are ignored")
+    __fire("INSPECT_READY", "Player-1-02")
+    check(count(GameTooltip, " 200$") == 1, "the item level appears when the inspect returns, counting the two-hander twice")
+    cleared(GameTooltip)
+    __now = 5010
+    posts[2](GameTooltip, {})
+    check(count(GameTooltip, " 200$") == 1 and inspects == 1, "inspect results are remembered")
+
+    ET.ClearInspectCache()
+    __inCombat = true
+    cleared(GameTooltip)
+    posts[2](GameTooltip, {})
+    check(inspects == 1, "no inspects in combat")
+    __inCombat = false
+    gear.party1[5] = nil
+    GetInventoryItemID = function(unit, slot) return slot == 5 and 99 or (gear[unit] and gear[unit][slot] and slot) end
+    __fire("INSPECT_READY", "Player-1-02")
+    cleared(GameTooltip)
+    posts[2](GameTooltip, {})
+    __fire("INSPECT_READY", "Player-1-02")
+    check(not hasLine(GameTooltip, "Item level") and not hasLine(GameTooltip, " %d+$"),
+        "a partial average with uncached items is never shown")
+
+    set("showGuildRank", false)
+    set("showItemLevel", false)
+    GameTooltip.tooltipUnit = "player"
+    cleared(GameTooltip)
+    posts[2](GameTooltip, {})
+    check(not hasLine(GameTooltip, "Rank:") and not hasLine(GameTooltip, " 100$"), "both lines can be turned off")
+    set("showGuildRank", true)
+    set("showItemLevel", true)
+
+    GetGuildInfo, UnitIsPlayer, UnitGUID = api.GetGuildInfo, api.UnitIsPlayer, api.UnitGUID
+    GetInventoryItemLink, GetInventoryItemID, GetItemInfo = api.GetInventoryItemLink, api.GetInventoryItemID, api.GetItemInfo
+    NotifyInspect, CanInspect, ClearInspectPlayer = api.NotifyInspect, api.CanInspect, api.ClearInspectPlayer
+    CheckInteractDistance = api.CheckInteractDistance
+    if C_Item then C_Item.GetDetailedItemLevelInfo = api.detailed end
+    ET.ClearInspectCache()
+    GameTooltip.tooltipUnit = "player"
+    cleared(GameTooltip)
+end
+check(#__errors == 0, table.concat(__errors, "\n"))

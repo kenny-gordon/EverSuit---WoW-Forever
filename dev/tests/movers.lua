@@ -22,10 +22,9 @@ end
 check(not EC.LibEditMode and not L.editFrames, "main movers do not depend on the experimental bridge")
 do
     local boss = EverFrames.db.boss
-    check(boss.point == "LEFT" and boss.relPoint == "LEFT", "boss frames default to the left edge midpoint")
+    check(boss.point == "TOPRIGHT" and boss.relPoint == "TOPRIGHT", "boss frames default to Blizzard's right-hand column")
     for name, cfg in pairs({ party = EverFrames.db.party, raid = EverFrames.db.raid }) do
-        check(cfg.point == "RIGHT" and cfg.relPoint == "RIGHT", name .. " defaults to the right edge midpoint")
-        check(cfg.y == boss.y, name .. " shares the boss frames' horizontal centre line")
+        check(cfg.point == "TOPLEFT" and cfg.relPoint == "TOPLEFT", name .. " defaults to Blizzard's top-left spot")
     end
 end
 local frame = CreateFrame("Frame", "EverCoreMoverTest", UIParent)

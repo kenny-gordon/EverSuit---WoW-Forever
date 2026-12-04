@@ -1,8 +1,8 @@
-# EverUI configuration design
+# EverSuit configuration design
 
 ## Direction and scope
 
-EverUI uses one flat settings window, with search, the Profiles page and
+EverSuit uses one flat settings window, with search, the Profiles page and
 specialized editors (click bindings, frame sections, data feeds) inline in the
 suite's charcoal-and-accent style. It reads the module `options` lists registered
 with `EC:RegisterModule` and the shared `EC.Appearance` options, so a setting is
@@ -22,14 +22,14 @@ A first-time player should be able to find a setting, understand its scope,
 change it, see the result and undo it without documentation. EllesmereUI, ElvUI
 and TukUI inform cohesion and polish; Z-Perl/SUF inform frame-setting
 organization; Platynator informs focused workflows. None of their interfaces are
-copied. EverUI keeps its own identity: flat opaque surfaces, readable text,
+copied. EverSuit keeps its own identity: flat opaque surfaces, readable text,
 restrained accents and consistent spacing. Ace3 is infrastructure only.
 
 ## Entry points and hierarchy
 
 - `/ever`, `/ever options`, the addon compartment and **Options > AddOns >
-  EverUI** open or toggle the EverUI window; `/ever config` opens it. Module
-  `options` and `config` subcommands both open that addon's EverUI page.
+  EverSuit** open or toggle the EverSuit window; `/ever config` opens it. Module
+  `options` and `config` subcommands both open that addon's EverSuit page.
 - The window uses one hierarchy and one set of labels:
   - **Profiles** (who): use, create, copy or reset profiles.
   - **Layout** (where): move mode, grid snapping, positioning.
@@ -39,7 +39,7 @@ restrained accents and consistent spacing. Ace3 is infrastructure only.
     TOC icon, with a paused/loading state when unavailable.
   - **Advanced tools**: installed-module status and diagnostics, kept out of the
     primary workflow.
-- EverUI groups the sidebar as Suite / Modules / Tools, shows a breadcrumb, and
+- EverSuit groups the sidebar as Suite / Modules / Tools, shows a breadcrumb, and
   remembers window size and position (clamped to the screen, with a resize grip).
   Text uses ordinary-size fonts; narrow windows drop to one column rather than
   shrinking text.
@@ -54,7 +54,7 @@ restrained accents and consistent spacing. Ace3 is infrastructure only.
   reveals advanced settings if needed, scrolls to and highlights the control;
   **Back to results** returns, and clearing search returns to the original page.
 - Specialized editors (click bindings, frame sections, data feeds) are inline in
-  EverUI.
+  EverSuit.
 - The footer reports the last change, combat-queued work ("queued and apply when
   combat ends") and reload-required operations with a **Reload UI** button. Combat
   deferral still prints a single chat line; changes are not reported as applied
@@ -112,7 +112,7 @@ settings remain untouched.
 | Create profile | Require a unique, non-empty name of at most 50 characters; start from defaults or copy active settings; assign after reload. |
 | Copy into active profile | Confirm replacement; source remains unchanged. Disable copy/reset while a different profile assignment is queued. |
 | Reset active profile | Confirm the destructive action and require reload. Other profiles are unaffected. |
-| Destructive profile write pending reload | The central `DB.pendingReload` lock disables controls/actions in the window and AceConfig adapter until reload; EverUI shows a read-only reload page and Reload UI when safe. |
+| Destructive profile write pending reload | The central `DB.pendingReload` lock disables controls/actions in the window and AceConfig adapter until reload; EverSuit shows a read-only reload page and Reload UI when safe. |
 
 Appearance inheritance is independent of profile assignment: profiles contain
 suite and module settings, while each module can separately inherit the current
@@ -120,10 +120,10 @@ suite appearance or retain its own appearance choices.
 
 ## Data and ownership invariants
 
-1. Keep `EverUIDB` and its AceDB `global`, `profiles`, and `profileKeys`
-   anchors. Preserve existing module keys, defaults/migrations, profile sharing,
-   character assignments, and saved positions (`point`, `relPoint`, `x`, `y`).
-   Do not reset/re-anchor frames as a side effect of the UI migration.
+1. Keep `EverSuitDB` and its AceDB `global`, `profiles`, and `profileKeys`
+   anchors. The EverSuit cutover starts fresh without importing EverUI data;
+   thereafter preserve module keys, profile sharing, character assignments and
+   saved positions (`point`, `relPoint`, `x`, `y`) during UI changes.
 2. Keep the existing global configuration path as the suite fallback. Local
    appearance is module-scoped and opt-in; toggling inheritance must not mutate
    layout, gameplay, class, threat, item-quality or debuff settings/colors.
@@ -143,14 +143,14 @@ suite appearance or retain its own appearance choices.
 Treat the references as design prompts only: recognizable module ownership,
 well-scoped categories, scan-friendly controls, clear enabled/inherited states,
 and meaningful visual previews. Keep a practical search-first route for common
-settings; keep EverUI's inline editors for dense or interactive workflows such
+settings; keep EverSuit's inline editors for dense or interactive workflows such
 as click-cast binding, move previews, and other custom controls. Provide
 descriptions for ambiguous controls, never rely on color alone for meaning, and
 make confirmation/reload consequences visible before destructive actions.
 
 ## Baseline 0.1.0 status and roadmap
 
-**Implemented:** EverUI search, Profiles page and addon icons; an AceConfig
+**Implemented:** EverSuit search, Profiles page and addon icons; an AceConfig
 tree/search adapter with group icons; shared profile actions and state messaging;
 module Appearance controls and inheritance copy/reset behavior; per-region
 appearance ownership and suite fallback.

@@ -1,5 +1,8 @@
 # EverUI 0.1.0 design summary
 
+Historical document: current branding and saved-data behavior are documented in
+the EverCore README and release checklist.
+
 EverUI is a WoW: Forever interface suite: one engine (**EverCore**) and ten
 independently installable modules that share its media, skin, profiles and
 settings window. Version 0.1.0 is the baseline that future changes build on.

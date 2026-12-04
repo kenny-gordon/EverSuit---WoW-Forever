@@ -63,15 +63,18 @@ assets from the reference addons are bundled.
 | Raid target icon | Ever icon |
 | Selection highlight, aggro/threat state | Target border, focus border, role-aware threat colors |
 | Buffs and debuffs | Ever aura row or native (option) |
-| Cast bar, widgets, class resources | Native, retained |
+| Cast bar | EverSuit flat bar by default; Blizzard's full container for empowered/restricted casts or by choice |
+| Widgets, class resources | Native, retained |
 | Crowd control, loss of control, PvP objectives, soft target, offscreen | Native, retained when exposed |
 | Health text | Shared health text formats (off by default, as Blizzard) |
 
 ## Not adopted
 
-- **Replacing native cast bars.** Interruptibility can be restricted on this
-  client, and EverCore's cast bar treats that as unavailable. The native cast bar
-  keeps the full information, so it stays native with a visibility switch.
+- **Unconditionally replacing native cast bars.** Empowered stages and restricted
+  cast progress cannot be reproduced by EverCore's bar, so EverPlates' suite-styled
+  cast bar hands those casts to Blizzard's complete cast container and resumes
+  afterwards. Restricted interruptibility is drawn by the client from the secret
+  value. A **Blizzard** cast style remains available.
 - **Dynamic execute coloring.** Comparing health percentages is not safe when
   health values are restricted. The marker is a static line, so it never reads
   unit health.

@@ -1,8 +1,8 @@
 # Appearance roadmap
 
 The suite settings pages are **Profiles** (who), **Layout** (where) and
-**Appearance** (how). This roadmap covers the Appearance page. It sorts the proposed Appearance options by what EverUI already has, what
-fits the suite, and what does not suit WoW: Forever or EverUI's design
+**Appearance** (how). This roadmap covers the Appearance page. It sorts the proposed Appearance options by what EverSuit already has, what
+fits the suite, and what does not suit WoW: Forever or EverSuit's design
 (flat, secure-safe, low taint, independent modules sharing EverCore).
 
 Status key:
@@ -77,16 +77,16 @@ geometry in combat.
 
 ## Masque integration
 
-Masque is an optional dependency. EverUI keeps its flat skin when Masque is
+Masque is an optional dependency. EverSuit keeps its flat skin when Masque is
 missing and hands button art to Masque when it is installed.
 
 | Button set | Status | Notes |
 | --- | --- | --- |
-| Action bars | Have | EverBars registers the **EverUI > Action Bars** group (`EB:GetMasqueGroup`). |
+| Action bars | Have | EverBars registers the **EverSuit > Action Bars** group (`EB:GetMasqueGroup`). |
 | Player buffs and debuffs | Planned | `AuraContainer` buttons are pooled and secure. Register each button in `initializeFrame` with its icon, count, duration and border regions; verify that Masque never calls protected methods on them. |
-| Unit frame and nameplate auras | Planned | Shared `EverCore/Auras.lua` buttons; one group per module (**EverUI > Unit Frame Auras**, **Nameplate Auras**). |
+| Unit frame and nameplate auras | Planned | Shared `EverCore/Auras.lua` buttons; one group per module (**EverSuit > Unit Frame Auras**, **Nameplate Auras**). |
 | Bag item buttons | Planned | EverBags item buttons are insecure and safe to register. |
-| Masque status on the Appearance page | Planned | Show which groups Masque controls, so users know why EverUI's border options have no effect there. |
+| Masque status on the Appearance page | Planned | Show which groups Masque controls, so users know why EverSuit's border options have no effect there. |
 
 ## Media
 
@@ -103,7 +103,7 @@ module (and other addons) can choose them:
 
 Media from other addons (SharedMedia packs, ElvUI, Details and others) is not
 copied, because their licences do not clearly allow redistribution. It shows up
-in EverUI's lists automatically when those addons are installed. New bundled
+in EverSuit's lists automatically when those addons are installed. New bundled
 media is added only when its licence allows redistribution; each font keeps its
 licence file beside it, and the test runner fails if a bundled file or font
 licence is missing.

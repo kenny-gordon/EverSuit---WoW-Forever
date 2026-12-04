@@ -81,4 +81,58 @@ C_DamageMeter.GetCombatSessionFromType = function() error("synthetic session fai
 EM:Refresh()
 check(EM.empty:GetText():find("synthetic session failure", 1, true) and not row:IsShown(),
     "session API errors are displayed instead of reported as missing data")
+
+local originalPrint = EverCore.PrintAs
+local warning
+EverCore.PrintAs = function(_, _, message) warning = message end
+_G.DamageMeter = {}
+EM:ApplyNative()
+check(warning and warning:find("Cannot manage", 1, true), "unsupported native meters produce a warning")
+EverCore.PrintAs = originalPrint
+_G.DamageMeter = nil
+local native = CreateFrame("Frame", "DamageMeter", UIParent)
+local wanted = true
+function native:UpdateShownState() self:SetShown(wanted) end
+native:Show()
+__fire("ADDON_LOADED", "Blizzard_DamageMeter")
+check(not native:IsShown(), "a late-loaded native meter is suppressed when EverMeter is enabled")
+native:UpdateShownState()
+check(not native:IsShown(), "native visibility updates do not reopen the duplicate meter")
+native:Show()
+check(not native:IsShown(), "direct native show requests do not reopen the duplicate meter")
+EM.db.hideBlizzard = false
+EM:ApplyNative()
+check(native:IsShown(), "the native meter is restored when the user keeps both displays")
+EM.db.hideBlizzard = true
+EM:ApplyNative()
+check(not native:IsShown(), "the duplicate can be suppressed again")
+EverCore.Layout.editMode = true
+EM:ApplyNative()
+check(native:IsShown(), "Blizzard's meter remains available in Edit Mode")
+EverCore.Layout.editMode = false
+EM:ApplyNative()
+check(not native:IsShown(), "the duplicate is suppressed after Edit Mode")
+wanted = false
+EM.db.enabled = false
+EM:ApplyNative()
+check(not native:IsShown(), "restoring honors Blizzard's current hidden state")
+wanted, EM.db.enabled = true, true
+native:UpdateShownState()
+check(not native:IsShown(), "reenabling EverMeter suppresses a native show")
+__inCombat = true
+EM.db.hideBlizzard = false
+EM:ApplyNative()
+check(not native:IsShown(), "native visibility changes wait until combat ends")
+__inCombat = false
+__fire("PLAYER_REGEN_ENABLED")
+check(native:IsShown(), "deferred native restoration runs after combat")
+EM.db.hideBlizzard = true
+EM:ApplyNative()
+__inCombat = true
+native:Show()
+check(native:IsShown(), "a native show is not blocked during combat")
+__inCombat = false
+__fire("PLAYER_REGEN_ENABLED")
+check(not native:IsShown(), "a native show is suppressed after combat ends")
+
 check(#__errors == 0, table.concat(__errors, "\n"))

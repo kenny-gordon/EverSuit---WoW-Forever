@@ -225,7 +225,21 @@ function FCF_SelectDockFrame(frame)
         FCFTab_UpdateAlpha(chat)
     end
 end
-function FCF_DockUpdate() end
+function FCF_GetCurrentChatFrame() return __currentChatFrame or SELECTED_CHAT_FRAME end
+function FCF_SetChatWindowFontSize(_, frame, size)
+    frame = frame or FCF_GetCurrentChatFrame()
+    local font, _, flags = frame:GetFont()
+    frame:SetFont(font, size, flags)
+    frame.nativeFontSize = size
+end
+function PanelTemplates_TabResize(tab, padding)
+    local _, size = tab.Text:GetFont()
+    local width = #tab.Text:GetText() * size / 2
+    tab.Text:SetWidth(width)
+    tab:SetWidth(width + padding + 16)
+    tab.nativeResizes = (tab.nativeResizes or 0) + 1
+end
+function FCF_DockUpdate() __chatDockUpdates = (__chatDockUpdates or 0) + 1 end
 function SetItemRef() end
 function IsShiftKeyDown() return __shift and true or false end
 
@@ -255,7 +269,7 @@ C_DamageMeter = {
 function IsInRaid() return false end
 function IsInGroup() return false end
 __sent = {}
-C_ChatInfo = { SendChatMessage = function(text, channel) __sent[#__sent + 1] = channel .. ":" .. text end }
+C_ChatInfo.SendChatMessage = function(text, channel) __sent[#__sent + 1] = channel .. ":" .. text end
 
 -- Action bars
 AnchorUtil = {
@@ -307,6 +321,10 @@ local function actionButton(bar, prefix, i)
     function b.icon:SetTexCoord(...) self.texCoord = { ... } end
     b.NormalTexture = texture(b)
     b.SlotArt = texture(b)
+    -- Blizzard sizes the auto-attack flash for its own 45px button.
+    b.Flash = texture(b, nil, name .. "Flash")
+    b.Flash:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+    b.Flash:SetSize(45, 45)
     b.HotKey = b:CreateFontString(name .. "HotKey")
     b.HotKey:SetText("SHIFT-" .. i)
     b.Count = b:CreateFontString(name .. "Count")

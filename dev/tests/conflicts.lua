@@ -35,7 +35,9 @@ else
         check(not EC:IsModuleReady(name), name .. " is not ready while paused")
         check(__notified.paused[name] == addon, name .. " pause is announced to other addons")
     end
-    check(__secureTemplates == 0, "paused modules build no secure frames")
+    -- EverClick is not paused by ElvUI; its ClickCastHeader serves ElvUI's own group frames.
+    check(__secureTemplates == ((ClickCastHeader and EverClick and ClickCastHeader == EverClick.Header.frame) and 1 or 0),
+        "paused modules build no secure frames")
     check(printed("Paused to avoid conflicts:") and printed("EverPlates (ElvUI)")
         and printed("EverMeter (Details)"), "one notice names each paused module and its competitor")
 

@@ -28,7 +28,7 @@ check(x.points.BOTTOMLEFT.relative == EP.frame and x.points.BOTTOMLEFT.relativeP
     "XP attaches above a bottom panel")
 near(r.points.BOTTOMLEFT.y, EC.Px(5), "reputation stacks above XP")
 near(EP.progressHeight, EC.Px(10), "two strips reserve their actual combined pixel height")
-near(EC.Layout.bottom, EP.frame:GetHeight() + EP.progressHeight + EP.active.edgePadding, "reservation includes stacked strips")
+near(EC.Layout.bottom, EP.frame:GetHeight() + EP.progressHeight + EC.UI.Size(EP.active.edgePadding), "reservation includes stacked strips")
 x:GetScript("OnEnter")(x)
 check(table.concat(GameTooltip.lines, "\n"):find("Rested XP: 500", 1, true), "XP tooltip explains rested experience")
 current, exhaustion = 400, 900
@@ -54,7 +54,7 @@ EP.db.position = "TOP"
 EP:Apply()
 check(x.points.TOPLEFT.relativePoint == "BOTTOMLEFT" and r.points.TOPLEFT.y < 0,
     "a top panel stacks inward instead of off screen")
-near(EC.Layout.top, EP.frame:GetHeight() + EP.progressHeight + EP.active.edgePadding, "top reservation includes both strips")
+near(EC.Layout.top, EP.frame:GetHeight() + EP.progressHeight + EC.UI.Size(EP.active.edgePadding), "top reservation includes both strips")
 x:GetScript("OnEnter")(x)
 EC.Layout.editMode = true
 EC:GetModule("EverPanel").onEditModeChanged(true)

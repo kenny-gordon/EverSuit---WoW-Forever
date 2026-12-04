@@ -23,7 +23,7 @@ if __inCombat then
     __fire("PLAYER_REGEN_ENABLED")
     __fire("PLAYER_ENTERING_WORLD")
 end
-check(EverUIDB.schema == EC.Database.schema, "database stamped with the current schema")
+check(EverSuitDB.schema == EC.Database.schema, "database stamped with the current schema")
 local expected = __override and "TestProvider" or (EverFrames and "EverFrames")
 check(EverHeals == nil, "retired EverHeals runtime global is never recreated")
 for _, capability in ipairs({"partyFrames", "raidFrames"}) do
@@ -39,13 +39,13 @@ EC.modules.TieA, EC.modules.TieB = nil, nil
 
 EC.Options:Open()
 check(EC.Options.frame:IsShown(), "options window opens")
-local saved = snapshot(EverUIDB)
+local saved = snapshot(EverSuitDB)
 for _, info in ipairs(EC:GetModules()) do
     check(EC:IsModuleReady(info), info.name .. " initializes")
     EC.Options:Open(info.name)
 end
 EC.Options:Refresh()
-check(saved == snapshot(EverUIDB), "options refresh does not rewrite saved settings")
+check(saved == snapshot(EverSuitDB), "options refresh does not rewrite saved settings")
 if EverClick then
     check(EC:GetModule("click") == EC:GetModule("EverClick"), "click shorthand resolves")
     SlashCmdList.EVERCORE("click options")
@@ -73,7 +73,8 @@ if EverFrames then
         near(y, cfg.growth == "up" and step or -step, "group spacing reserves all information surfaces")
     end
     SlashCmdList.EVERFRAMES("reset")
-    check(samePosition(EverFrames.db.raid, EverFrames.db.party), "frames reset restores matching anchors")
+    check(samePosition(EverFrames.db.raid, EverFrames.defaults.raid)
+        and samePosition(EverFrames.db.party, EverFrames.defaults.party), "frames reset restores default group anchors")
 end
 if EverTips then
     check(EC:GetModule("tip") == EC:GetModule("EverTips"), "tip shorthand resolves")
@@ -182,9 +183,9 @@ if EverPlates then
     EverPlates.db.width = 80
     EverPlates:ApplyLayout()
     near(f:GetWidth(), EC.Px(80), "live plate resize remains functional")
-    EverPlates:SkinPlate(plate, "player")
-    check(plate.EverFrame == f and (not f.auras or f.auras.unit == "player"), "recycled plate aura unit updates")
-    __fire("NAME_PLATE_UNIT_REMOVED", "player")
+    EverPlates:SkinPlate(plate, "nameplate1")
+    check(plate.EverFrame == f and (not f.auras or f.auras.unit == "nameplate1"), "recycled plate aura unit updates")
+    __fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
     check(not f:IsShown() and f.unit == nil, "removed nameplate is hidden")
     if f.auras then
         check(not f.auras.events.UNIT_AURA and not f.auras.slots[1]:IsShown(), "removed nameplate releases aura events and icons")
@@ -249,13 +250,14 @@ if EverPanel then
     check(not panel.widgets.friends:IsShown(), "unsupported readouts are hidden")
     C_FriendList = saveFriends
     panel:Apply()
+    __advance() -- settle one-shot startup work, such as deferred collection, before measuring polling
     local moneyReads, fpsReads = __moneyReads, __fpsReads
     __advance()
     check(__moneyReads == moneyReads and __fpsReads > fpsReads, "timer only polls periodic information")
     __money = 20000
     __fire("PLAYER_MONEY")
     check(plain("gold") == "Gold: 2g 0s 0c", "gold updates from event")
-    local store = EverUIDB.global.EverPanelGold
+    local store = EverSuitDB.global.EverPanelGold
     check(store and store[EC.Database.charKey or "default"] == 20000, "gold is remembered per character")
     local toggles = __bagToggles or 0
     panel.widgets.bags.scripts.OnClick()

@@ -34,7 +34,7 @@ do
     EC.Media.font["Live Test"] = "Fonts\\LiveTest.ttf"
     options["media.font"].set("Live Test"); options["media.font"].apply()
     options["media.texture"].set("Fine Dots"); options["media.texture"].apply()
-    check(text.font == "Fonts\\LiveTest.ttf" and text.fontSize == 14, "font selection repaints existing text")
+    check(text.font == "Fonts\\LiveTest.ttf" and __sameSize(text.fontSize, __eu(14, text)), "font selection repaints existing text")
     check(GameFontNormal.font == nativeFont, "shared font selection does not override Blizzard fonts by default")
     options["media.styleBlizzardFonts"].set(true); options["media.styleBlizzardFonts"].apply()
     check(GameFontNormal.font == "Fonts\\LiveTest.ttf" and GameFontNormal.fontSize == nativeSize,
@@ -231,7 +231,7 @@ if EverFrames and EverFrames.ready then
     check(EF.frames.player == f and f:GetWidth() == Px(222), "frame width applies to the same frame")
     set("EverFrames", "frames.player.height", 64)
     set("EverFrames", "frames.player.fontSize", 16)
-    check(f:GetHeight() == Px(64) and f.name.fontSize == 16 and f.missing.fontSize == 16, "height and both text fonts update live")
+    check(f:GetHeight() == Px(64) and __sameSize(f.name.fontSize, __eu(16, f.name)) and __sameSize(f.missing.fontSize, __eu(16, f.missing)), "height and both text fonts update live")
     set("EverFrames", "frames.player.details.showName", false)
     check(f.name:GetText() == "", "name text hides immediately")
     set("EverFrames", "frames.player.details.showName", true)
@@ -379,6 +379,7 @@ if EverPlates and EverPlates.ready then
     set("EverPlates", "width", 90)
     check(f:GetWidth() == Px(90), "nameplates resize live, even in combat")
     __inCombat = false
+    set("EverPlates", "castStyle", "native")
     set("EverPlates", "showCast", false)
     check(cast:GetAlpha() == 0, "native plate casts can be hidden live")
     set("EverPlates", "showCast", true)
@@ -414,7 +415,7 @@ if EverTips and EverTips.ready then
     check(GameTooltipStatusBar:GetStatusBarTexture():GetTexture() == EC.Media:GetTexture(),
         "native tooltip refresh retains the shared health fill")
     set("EverTips", "fontSize", 15)
-    check(GameTooltipText.fontSize == 15, "tooltip font size applies live")
+    check(__sameSize(GameTooltipText.fontSize, __eu(15, GameTooltipText)), "tooltip font size applies live")
     set("EverTips", "replaceFont", false)
     check(GameTooltipText.font == "Fonts\\FRIZQT__.TTF" and GameTooltipText.fontSize == 13, "native tooltip fonts return live")
     EC.Media:Refresh()
@@ -480,7 +481,7 @@ if EverBags and EverBags.ready and EverBags.window then
     set("EverBags", "slotSize", 30)
     check(slot:GetWidth() == Px(30), "bag slot size applies live")
     set("EverBags", "fontSize", 14)
-    check(slot.EverCount.fontSize == 14, "bag count font applies live")
+    check(__sameSize(slot.EverCount.fontSize, __eu(14, slot.EverCount)), "bag count font applies live")
     set("EverBags", "perRow", 4)
     local gridWidth = 4 * Px(30) + 3 * Px(EB.db.spacing)
     check(window.grid:GetWidth() == gridWidth, "bag layout applies live")
@@ -493,7 +494,7 @@ if EverBags and EverBags.ready and EverBags.window then
     set("EverBags", "fontSize", 15)
     check(window.grid:GetWidth() == gridWidth, "bag layout waits for combat to end")
     __fire("BAG_UPDATE_DELAYED")
-    check(window.grid:GetWidth() == gridWidth and slot:GetWidth() == Px(30) and slot.EverCount.fontSize == 14,
+    check(window.grid:GetWidth() == gridWidth and slot:GetWidth() == Px(30) and __sameSize(slot.EverCount.fontSize, __eu(14, slot.EverCount)),
         "bag events retain the active layout while new settings are pending")
     ToggleAllBags(); ToggleAllBags()
     check(window.grid:GetWidth() == gridWidth and slot:GetWidth() == Px(30), "reopening bags cannot apply queued layout settings early")
@@ -502,7 +503,7 @@ if EverBags and EverBags.ready and EverBags.window then
     __inCombat = false
     __fire("PLAYER_REGEN_ENABLED")
     check(window.grid:GetWidth() == 6 * Px(32) + 5 * Px(EB.db.spacing)
-        and slot:GetWidth() == Px(32) and slot.EverCount.fontSize == 15 and EB.layoutCfg.compact,
+        and slot:GetWidth() == Px(32) and __sameSize(slot.EverCount.fontSize, __eu(15, slot.EverCount)) and EB.layoutCfg.compact,
         "bag layout settings apply together after combat")
     set("EverBags", "enabled", false)
     check(not EB.active and not window:IsShown(), "the bag window can be turned off live")

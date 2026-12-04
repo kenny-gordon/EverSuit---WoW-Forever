@@ -4,16 +4,40 @@ function IsControlKeyDown() return false end
 function IsAltKeyDown() return false end
 local run
 local function setAttribute(frame, key, value)
-    local combat = __inCombat
-    __inCombat = false
+    -- Restricted code may change protected frames in combat; InCombatLockdown stays true.
+    local secure = __secureVisibility
+    __secureVisibility = true
     local ok, err = pcall(frame.SetAttribute, frame, key, value)
-    __inCombat = combat
+    __secureVisibility = secure
     assert(ok, err)
 end
-local function handle(frame)
+local handle
+local function unwrap(value)
+    if type(value) == "table" and rawget(value, "__frame") then return value.__frame end
+    return value
+end
+__restrictedWraps = {}
+function newtable() return {} end
+function ClearOverrideBindings(owner) __clickOverrides[owner] = nil end
+function PlayerInCombat() return __inCombat == true end
+handle = function(frame)
     return {
-        GetAttribute = function(_, key) return frame:GetAttribute(key) end,
-        SetAttribute = function(_, key, value) setAttribute(frame, key, value) end,
+        __frame = frame,
+        GetName = function() return frame:GetName() end,
+        GetAttribute = function(_, key)
+            local value = frame:GetAttribute(key)
+            if type(value) == "table" and value.GetObjectType then return handle(value) end
+            return value
+        end,
+        SetAttribute = function(_, key, value) setAttribute(frame, key, unwrap(value)) end,
+        RunFor = function(_, target, code) run(code, unwrap(target), frame) end,
+        WrapScript = function(_, target, script, code)
+            target = unwrap(target)
+            __restrictedWraps[target] = __restrictedWraps[target] or {}
+            assert(not __restrictedWraps[target][script], "restricted wrappers must not accumulate")
+            __restrictedWraps[target][script] = true
+            target:HookScript(script, function() run(code, target, frame) end)
+        end,
         GetFrameRef = function(_, key) return handle(assert(frame.__clickRefs[key])) end,
         RunAttribute = function(_, key) run(assert(frame:GetAttribute(key)), frame) end,
         ClearBindings = function() __clickOverrides[frame] = {} end,
@@ -28,6 +52,8 @@ run = function(code, frame, owner, newstate)
     local fn = assert(load("return function(self, control, newstate) " .. code .. " end", "restricted-click-snippet"))()
     fn(handle(frame), owner and handle(owner), newstate)
 end
+-- Runs a snippet as a group header would, including during combat.
+function __runRestricted(frame, code) run(code, frame) end
 function SecureHandlerWrapScript(frame, script, owner, code)
     assert(not InCombatLockdown(), "secure hover scripts must be installed out of combat")
     __clickWraps[frame] = __clickWraps[frame] or {}

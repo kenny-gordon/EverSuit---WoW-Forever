@@ -47,12 +47,13 @@ for _, option in ipairs(A:GetOptions("EverFrames")) do keys[option.key or ""] = 
 check(keys["appearance.iconZoom"] and keys["appearance.iconZoom"].type == "range"
     and keys["appearance.iconZoom"].max == 20, "icon zoom is in the module Appearance section")
 
--- Shared EverUI surfaces use the helper.
+-- Shared EverSuit surfaces use the helper.
 local player = EverFrames and EverFrames.frames and EverFrames.frames.player
 local slot = player and player.auras and player.auras.HELPFUL and player.auras.HELPFUL[1]
 if slot then check(near((slot.icon:GetTexCoord()), 0.04), "unit frame aura icons follow the module zoom") end
-if ActionButton1 and EverBars and not ActionButton1.EverBarsMasque then
-    local icon1 = ActionButton1.icon or ActionButton1.Icon
+local actionButton = _G.EverBarsActionButton1
+if actionButton and EverBars and not actionButton.EverBarsMasque then
+    local icon1 = actionButton.icon or actionButton.Icon
     local coords = icon1 and (icon1.texCoord or {icon1:GetTexCoord()})
     if coords then check(near(coords[1], 0.15) and near(coords[2], 0.85), "action button icons follow the suite zoom") end
 end

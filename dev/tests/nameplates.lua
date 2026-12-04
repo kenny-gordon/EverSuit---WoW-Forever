@@ -7,6 +7,7 @@ local function settings(key, value)
     EP:ApplySettings()
 end
 EP.db.display, EP.db.showCast, EP.db.nativeAuras, EP.db.showTarget = "ever", true, false, true
+EP.db.castStyle = "native"
 EP.db.details = EC.DeepCopy(EC.UnitFrame.defaults)
 EP.db.details.showRaidTarget = true
 EP.db.auras = EC.DeepCopy(EC.Auras.defaults)
@@ -54,8 +55,9 @@ check(f.info and f.info.text:find("60 elite") and native.LevelFrame:GetAlpha() =
 EP.db.details.showLevel = false
 EP:ApplySettings()
 check(not f.info and native.LevelFrame:GetAlpha() == 0, "disabling level hides both level presentations")
-check(f.levelText:IsShown() and f.levelText.text == "60+" and f.name.points.BOTTOMRIGHT.relative == f.levelText,
-    "level badge restores Blizzard's level and elite art beside the name")
+check(f.levelText:IsShown() and f.levelText.text == "60+" and f.levelText.points.BOTTOMLEFT.relative == f.name
+    and f.name.points.BOTTOM.relative == f and not f.name.points.BOTTOMRIGHT,
+    "level badge restores Blizzard's level and elite art beside the untruncated name")
 check(f.quest.points.BOTTOMLEFT and f.quest.points.BOTTOMLEFT.relativePoint == "TOPRIGHT"
     and f.raidTarget.points.RIGHT.relativePoint == "LEFT", "quest and raid markers sit on opposite sides")
 local levelAPI, classAPI, healAbsorbAPI = UnitLevel, UnitClassification, UnitGetTotalHealAbsorbs
@@ -67,7 +69,7 @@ __fire("UNIT_CLASSIFICATION_CHANGED", "target")
 check(f.levelText.text:find("^60 ") and f.levelText.text:find("R"), "rares are marked")
 UnitLevel = function() return __secret end
 __fire("UNIT_LEVEL", "target")
-check(not f.levelText:IsShown() and f.name.points.BOTTOMRIGHT.relative == f,
+check(not f.levelText:IsShown() and f.name.points.BOTTOM.relative == f and not f.name.points.BOTTOMRIGHT,
     "restricted levels hide the badge and give the name full width")
 UnitLevel, UnitClassification = levelAPI, classAPI
 settings("showLevelBadge", false)
@@ -102,6 +104,16 @@ check(widget:GetAlpha() == 1 and resource:GetAlpha() == 1, "native widgets and r
 check(f.EverEdges[1].color[1] == 1, "target has bright border")
 EP:ApplyLayout()
 check(f.EverEdges[1].color[1] == 1, "layout refresh preserves target highlight")
+do
+    -- Blizzard's distance scaling must not shrink the 1px border below a pixel.
+    local plate = f:GetParent()
+    local plateScale = plate:GetScale()
+    plate:SetScale(0.8)
+    check(f:IsIgnoringParentScale() and math.abs(f:GetEffectiveScale() - UIParent:GetEffectiveScale()) < 1e-6
+        and math.abs(f.EverEdges[1].height * f:GetEffectiveScale() - EC.Px(1) * UIParent:GetEffectiveScale()) < 1e-6,
+        "the plate overlay keeps UIParent's scale, so its border stays whole pixels")
+    plate:SetScale(plateScale)
+end
 settings("showTarget", false)
 check(f.EverEdges[1].color[1] == 0, "target highlight can be disabled live")
 settings("showTarget", true)
@@ -134,6 +146,35 @@ native.castBar:SetAlpha(0.4)
 check(native.castBar:GetAlpha() == 0, "disabled cast cannot be revived by native updates")
 settings("showCast", true)
 check(native.castBar:GetAlpha() == 0.4 and castText:GetAlpha() == 1, "cast restores latest native alpha in combat")
+if EC.CastBar:IsSupported() then
+    settings("castStyle", "ever")
+    local owner = f.castOwner
+    local bar = owner.castBar
+    check(bar and owner:IsShown() and native.castBar:GetAlpha() == 0 and castText:GetAlpha() == 0,
+        "the EverSuit cast bar replaces Blizzard's plate cast")
+    check(owner.points.TOPLEFT.relative == f and owner.points.TOPLEFT.relativePoint == "BOTTOMLEFT"
+        and owner.points.TOPLEFT.y < 0, "the plate cast bar sits clear below the health bar")
+    __casts.target = {name = "Fireball", icon = 135812, start = 10000, finish = 13000}
+    __fire("UNIT_SPELLCAST_START", "target")
+    check(bar:IsShown() and bar.label.text == "Fireball", "plate casts use the shared suite cast bar")
+    __casts.target = nil
+    __fire("UNIT_SPELLCAST_INTERRUPTED", "target")
+    __fire("UNIT_SPELLCAST_STOP", "target")
+    check(bar:IsShown() and bar.label.text == "Interrupted", "interrupted casts stay briefly visible like Blizzard's")
+    __now = 11
+    bar.scripts.OnUpdate(bar, 0.1)
+    check(not bar:IsShown(), "interrupt feedback expires")
+    __now = 10
+    __casts.target = {name = "Breath", icon = 4622451, start = 10000, finish = 13000, channel = true, empowered = true}
+    __fire("UNIT_SPELLCAST_EMPOWER_START", "target")
+    check(not bar:IsShown() and native.castBar:GetAlpha() == 0.4,
+        "empowered casts fall back to Blizzard's staged bar")
+    __casts.target = nil
+    __fire("UNIT_SPELLCAST_EMPOWER_STOP", "target")
+    check(native.castBar:GetAlpha() == 0, "the suite bar resumes after the empowered cast")
+    settings("castStyle", "native")
+    check(not owner:IsShown() and native.castBar:GetAlpha() == 0.4, "Blizzard cast style can be selected live")
+end
 settings("nativeAuras", true)
 check(not f.auras and native.BuffFrame:GetAlpha() == 0.75 and buffIcon:GetAlpha() == 1,
     "native aura selection preserves nested native icons")
@@ -189,11 +230,15 @@ check(not f:IsShown() and not f.unit and native.LevelFrame:GetAlpha() == 0.45,
     "removal restores native artwork and releases unit")
 native.LevelFrame:SetAlpha(0.55)
 check(native.LevelFrame:GetAlpha() == 0.55, "removed plate hooks no longer suppress native changes")
-EP:SkinPlate(plate, "player")
-check(plate.EverFrame == f and f.unit == "player" and native.LevelFrame:GetAlpha() == 0,
+EP:SkinPlate(plate, "nameplate1")
+check(plate.EverFrame == f and f.unit == "nameplate1" and native.LevelFrame:GetAlpha() == 0,
     "recycled plate reuses overlay and suppresses new unit artwork")
-__fire("NAME_PLATE_UNIT_REMOVED", "player")
+__fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
 check(native.LevelFrame:GetAlpha() == 0.55, "recycle restores latest native alpha")
+EP:SkinPlate(plate, "player")
+check(not f:IsShown() and native.LevelFrame:GetAlpha() == 0.55,
+    "personal resource display keeps Blizzard's plate untouched")
+__fire("NAME_PLATE_UNIT_REMOVED", "player")
 __inCombat = false
 
 local forbidden = CreateFrame("Frame", nil, UIParent)
@@ -477,4 +522,36 @@ UnitDetailedThreatSituation, UnitGroupRolesAssigned = threatAPI, rolesAPI
 EP:RefreshRole()
 EP.db = saved
 EP:ApplySettings()
+check(#__errors == 0, table.concat(__errors, "\n"))
+
+-- Client nameplate settings read and write Blizzard's own values.
+do
+    local oldGet, oldSet = GetCVar, SetCVar
+    local cvars = {nameplateMotion = "0", nameplateShowEnemies = "1", nameplateShowFriends = "0",
+        nameplateMaxDistance = "41", nameplateMinScale = "0.8"}
+    local before = EC.DeepCopy(EP.db)
+    GetCVar = function(name) return cvars[name] end
+    SetCVar = function(name, value) cvars[name] = tostring(value) end
+    local byLabel = {}
+    for _, option in ipairs(EC:GetModule("EverPlates").options) do
+        if option.label then byLabel[option.label] = option end
+    end
+    local stack, shrink = byLabel["Stack overlapping plates"], byLabel["Shrink distant plates"]
+    local distance = byLabel["Plate view distance"]
+    check(stack and shrink and distance and byLabel["Always show enemy plates"], "client nameplate settings are offered")
+    check(not stack.hidden() and stack.get() == false and shrink.get() == true and distance.get() == 41,
+        "client settings show the game's current values")
+    stack.set(true); shrink.set(false); distance.set(55)
+    check(cvars.nameplateMotion == "1" and cvars.nameplateMinScale == "1" and cvars.nameplateMaxDistance == "55",
+        "client settings write Blizzard's values")
+    __inCombat = true
+    check(stack.disabled(), "client settings lock during combat")
+    stack.set(false)
+    check(cvars.nameplateMotion == "1", "combat never changes client settings")
+    __inCombat = false
+    cvars.nameplateMotion = nil
+    check(stack.hidden(), "settings the client lacks are hidden")
+    check(EC.DeepCopy(EP.db) and next(before) and EP.db.nameplateMotion == nil, "client settings never enter the profile")
+    GetCVar, SetCVar = oldGet, oldSet
+end
 check(#__errors == 0, table.concat(__errors, "\n"))

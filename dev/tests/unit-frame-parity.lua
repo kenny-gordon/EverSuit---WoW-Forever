@@ -38,15 +38,19 @@ check(not EC.IsSecret(frame.healthLayoutWidth) and not EC.IsSecret(frame.healthL
     "prediction geometry comes from addon-owned layout dimensions, not widget getters")
 local unitData = EC.DeepCopy(__units[frame.unit])
 __units[frame.unit].maxHealthLoss = 0.25
+local function textLoss(loss)
+    if frame.inlineHealthText then
+        return near(frame.missing.points.RIGHT.x, -frame.missingInset - frame.healthLayoutWidth * loss)
+    end
+    return near(frame.missing.width, frame.predictionTextWidth * (1 - loss))
+end
 frame.predictionTextWidth = __secret
 UF.UpdateHealth(frame)
-check(near(frame.missing.width, frame.predictionTextWidth * 0.75)
-    and near(layer.incoming.width, frame.healthLayoutWidth * 0.75),
-    "health loss scales text and overlays without measuring restricted regions")
+check(textLoss(0.25) and near(layer.incoming.width, frame.healthLayoutWidth * 0.75),
+    "health loss moves text and scales overlays without measuring restricted regions")
 frame.predictionTextWidth = __secret
 UF.ClearPrediction(frame)
-check(near(frame.missing.width, frame.predictionTextWidth)
-    and near(layer.incoming.width, frame.healthLayoutWidth),
+check(textLoss(0) and near(layer.incoming.width, frame.healthLayoutWidth),
     "prediction cleanup restores configured widths without restricted arithmetic")
 frame.predictionTextWidth = __secret
 EC.Media:Refresh(nil, true)
@@ -138,6 +142,9 @@ UnitFrameUtil.UpdateUnitPvPIndicator = pvpNative
 check(frame.events.UNIT_COMBAT, "portrait feedback event is registered")
 __fire("UNIT_COMBAT", unit, "WOUND", "", 25, 1)
 check(frame.combatFeedback:IsShown() and frame.combatFeedback.text:GetText() == "-25", "portrait damage feedback works")
+local _, feedbackSize = frame.combatFeedback.text:GetFont()
+check(feedbackSize and feedbackSize >= frame.portraitFrame:GetHeight() * 0.35, "portrait feedback is large enough to read")
+check(math.abs(frame.portrait:GetTexCoord() - UF.PORTRAIT_CROP) < 0.0001, "the round portrait is cropped to fill its square")
 __fire("UNIT_COMBAT", unit, "HEAL", "", __secret, 1)
 check(frame.combatFeedback.text:GetText() == "<secret>", "restricted amounts use native font formatting")
 frame.combatFeedback:GetScript("OnUpdate")(frame.combatFeedback, 2)
@@ -154,6 +161,31 @@ configure()
 
 if EF then
     local pet = EF.frames.pet
+    local originalLoss, savedPet = GetUnitTotalModifiedMaxHealthPercent, __units.pet
+    local absentQueries = 0
+    GetUnitTotalModifiedMaxHealthPercent = function(unit)
+        if unit == "pet" and not UnitExists(unit) then
+            absentQueries = absentQueries + 1
+            error("prediction unavailable for dismissed pet")
+        end
+        return originalLoss(unit)
+    end
+    __units.pet = {name = "Demon", health = 80}
+    UF.UpdateAll(pet)
+    __units.pet = nil
+    __inCombat = true
+    for _, event in ipairs({"UNIT_HEALTH", "UNIT_POWER_UPDATE", "UNIT_NAME_UPDATE", "UNIT_FLAGS"}) do
+        UF.OnEvent(pet, event, "pet")
+    end
+    __inCombat = false
+    __fire("PLAYER_REGEN_ENABLED")
+    check(absentQueries == 0 and not pet.informationUnavailable and PetFrame.EverKilled,
+        "late events for a dismissed pet do not trigger native fallback")
+    __units.pet = {name = "Demon", health = 55}
+    UF.OnEvent(pet, "UNIT_PET", "player")
+    check(pet.name.text == "Demon" and not pet.informationUnavailable and PetFrame.EverKilled,
+        "a resummoned pet updates without restoring Blizzard's frame")
+    GetUnitTotalModifiedMaxHealthPercent, __units.pet = originalLoss, savedPet
     __units.vehicle = {name = "Vehicle", health = 42, maximum = 150, power = 35}
     __inCombat = true
     __setVehicle(true)

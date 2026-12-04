@@ -151,6 +151,79 @@ Enum.ClickBindingInteraction = {Target = 1, OpenContextMenu = 2}
 C_ClickBindings.SetProfileByInfo({{type = 1, button = "RightButton", modifiers = 0, actionID = 1}})
 check(Click.nativeConflict and frame:GetAttribute("type1") == "focus",
     "native interaction remapping also pauses EverClick rather than silently changing the meaning of its clicks")
+do
+    -- Import from Blizzard Click Casting.
+    local oldSpellAPI, oldMacroInfo = C_Spell, GetMacroInfo
+    C_Spell = {GetSpellInfo = function(id) if id == 123 then return {name = "Native heal"} end end}
+    GetMacroInfo = function(index) if index == 7 then return "Tank heal" end end
+    C_ClickBindings.GetStringFromModifiers = function(m)
+        return ({[1] = "SHIFT-", [2] = "CTRL-", [3] = "SHIFT-CTRL-", [8] = "META-"})[m] or ""
+    end
+    local native = {
+        {type = 1, button = "LeftButton", modifiers = 0, actionID = 1},
+        {type = 1, button = "RightButton", modifiers = 0, actionID = 2},
+        {type = 2, button = "LeftButton", modifiers = 1, actionID = 123},
+        {type = 3, button = "MiddleButton", modifiers = 2, actionID = 7},
+        {type = 2, button = "Button4", modifiers = 8, actionID = 123},
+    }
+    C_ClickBindings.SetProfileByInfo(native)
+    check(CC:Bind("ctrl-middle", "spell", "My own spell"), "an EverClick action can occupy a native click")
+    local ok, message = Click:ImportNativeBindings(false)
+    check(ok and CC:Get("shift-left").spell == "Native heal" and CC:Get("ctrl-middle").spell == "My own spell",
+        "import copies native spells by name and keeps existing EverClick actions: " .. tostring(message))
+    check(message:find("META", 1, true) == nil and message:find("unsupported modifiers", 1, true),
+        "unsupported native modifiers are reported, not guessed")
+    check(Click.nativeConflict and C_ClickBindings.GetProfileInfo() == native,
+        "a plain import never changes the Blizzard profile and EverClick stays paused")
+    ok, message = Click:ImportNativeBindings(true)
+    check(ok and C_ClickBindings.GetProfileInfo() == native and Click.nativeConflict,
+        "clearing is refused while a native binding was skipped or kept: " .. tostring(message))
+    table.remove(native, 5)
+    ok, message = Click:ImportNativeBindings(true, true)
+    check(ok and CC:Get("ctrl-middle").type == "macro" and CC:Get("ctrl-middle").macro == "Tank heal",
+        "replace lets native macros win and stores the macro name: " .. tostring(message))
+    check(not Click.nativeConflict and C_ClickBindings.GetProfileInfo() ~= native
+        and frame:GetAttribute("shift-type1") == "spell" and frame:GetAttribute("shift-spell1") == "Native heal"
+        and frame:GetAttribute("ctrl-macro3") == "Tank heal",
+        "import and clear resets Blizzard's profile and EverClick applies the imported bindings at once")
+    -- Blizzard's SecureUnitButton_OnClick reads the type before the help/harm remap and
+    -- drops target/menu clicks without a native binding: reaction rules must pass it.
+    local function PreType(prefix, n)
+        local v = frame:GetAttribute(prefix .. "type" .. n)
+        if v == nil then v = frame:GetAttribute("*type" .. n) end
+        return v
+    end
+    frame:SetAttribute("*type2", "togglemenu")
+    local beforeType, beforeHarm = frame:GetAttribute("alt-ctrl-type2"), frame:GetAttribute("alt-harmbutton1")
+    check(CC:Bind("ctrl-alt-right", "spell", "Friendly hot", nil, "friendly"), "a friendly-only right click can be saved")
+    local pre = PreType("alt-ctrl-", 2)
+    local remap = frame:GetAttribute("alt-ctrl-helpbutton2")
+    check(pre ~= nil and pre ~= "target" and pre ~= "togglemenu" and pre ~= "menu"
+        and frame:GetAttribute("alt-ctrl-spell-" .. remap) == "Friendly hot",
+        "friendly-only clicks pass Blizzard's pre-remap interaction check and still cast after the remap")
+    check(CC:Bind("alt-left", "target") and CC:Bind("alt-left", "spell", "Alt heal", nil, "friendly"),
+        "an all-units target and a friendly rule can share a click")
+    local harm = frame:GetAttribute("alt-harmbutton1")
+    check(PreType("alt-", 1) == "" and type(harm) == "string" and frame:GetAttribute("alt-type-" .. harm) == "target",
+        "the all-units target still applies to hostile units through a fallback remap")
+    check(CC:NativeDropsInteraction("shift-right", {type = "togglemenu"}, "general")
+        and not CC:NativeDropsInteraction("right", {type = "togglemenu"}, "general")
+        and not CC:NativeDropsInteraction("shift-right", {type = "spell", spell = "x"}, "general")
+        and not CC:NativeDropsInteraction("shift-right", {type = "target"}, "friendly"),
+        "only modified all-unit Target/Unit menu clicks are reported as dropped by Blizzard")
+    local _, dropMessage = CC:Bind("shift-button5", "target")
+    check(dropMessage:find("/target [@mouseover]", 1, true), "saving a dropped modified Target click suggests a working alternative")
+    CC:Clear("shift-button5")
+    CC:Clear("ctrl-alt-right", "friendly")
+    CC:Clear("alt-left", "friendly")
+    CC:Clear("alt-left")
+    check(frame:GetAttribute("alt-ctrl-type2") == beforeType and frame:GetAttribute("alt-harmbutton1") == beforeHarm,
+        "removing reaction rules restores the host attributes")
+    CC:Clear("shift-left")
+    CC:Clear("ctrl-middle")
+    C_ClickBindings.GetStringFromModifiers = nil
+    C_Spell, GetMacroInfo = oldSpellAPI, oldMacroInfo
+end
 C_ClickBindings.ResetCurrentProfile()
 Enum.ClickBindingInteraction = previousInteractions
 C_ClickBindings, Enum.ClickBindingType = previousAPI, previousTypes
@@ -317,4 +390,24 @@ check(Click.frames[late] and late:GetAttribute("ctrl-spell1") == "Fallback",
 Grid2Frame = nil
 Click:SyncStandardFrames()
 check(not Click.frames[late], "addon-only registrations release normally with an empty standard registry")
+check(#__errors == 0, table.concat(__errors, "; "))
+
+-- /eclick check explains the hovered frame's bindings.
+do
+    local probe
+    for f in pairs(Click.frames) do if f:GetAttribute("unit") then probe = f; break end end
+    if probe then
+        CC:Set("shift-left", {type = "spell", spell = "Check heal"}, nil, "friendly")
+        local oldFoci = GetMouseFoci
+        GetMouseFoci = function() return {probe} end
+        local text = table.concat(Click:Diagnose(), "\n")
+        check(text:find("Frame:") and text:find("unit: " .. probe:GetAttribute("unit"), 1, true), "the check names the hovered frame and unit")
+        check(text:find("UnitCanAssist"), "the check reports Blizzard's reaction test")
+        check(text:find("shift%-left %[friendly%]: helpbutton=ecfriendly1"), "the check shows each binding's remap")
+        GetMouseFoci = function() return {} end
+        check(table.concat(Click:Diagnose(), "\n"):find("Hover a unit frame"), "without a hovered frame it says what to do")
+        GetMouseFoci = oldFoci
+        CC:Clear("shift-left", "friendly")
+    end
+end
 check(#__errors == 0, table.concat(__errors, "; "))

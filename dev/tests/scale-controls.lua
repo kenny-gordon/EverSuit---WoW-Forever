@@ -81,7 +81,7 @@ for _, spec in ipairs({{1280, 720, 0.64}, {2560, 1440, 0.8}, {3840, 2160, 1}}) d
     end
     if EverFrames then
         local frame, cfg = EverFrames.frames.player, EC.DeepCopy(EverFrames.frames.player.cfg)
-        cfg.height, cfg.fontSize = 34, 24
+        cfg.height, cfg.powerHeight, cfg.fontSize = 34, 4, 24
         cfg.details.stackText, cfg.details.minTextPixels = true, 12
         UF.ConfigureText(frame, cfg)
         local metrics = frame.textMetrics
@@ -119,4 +119,36 @@ UIParent:SetScale(originalScale)
 __fire("UI_SCALE_CHANGED")
 if bag then bag.window:Hide() end
 if plate then EverPlates:ReleasePlate("target") end
+
+local oldSettings, oldWidth, oldHeight = SettingsPanel, UIParent:GetWidth(), UIParent:GetHeight()
+local native = CreateFrame("Frame", nil, UIParent)
+native:SetSize(900, 650)
+native:SetScale(0.9)
+SettingsPanel = native
+local window = CreateFrame("Frame", nil, UIParent)
+window:SetSize(1080, 850)
+window:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 72, -48)
+EC.UI.RegisterWindow(window)
+for _, size in ipairs({{1920, 1080}, {800, 600}, {600, 900}, {2560, 1440}}) do
+    UIParent:SetSize(size[1], size[2])
+    __fire("DISPLAY_SIZE_CHANGED")
+    local fitted = window:GetScale()
+    check(window:GetWidth() * fitted <= math.min(810, size[1] - 32) + 0.00001
+        and window:GetHeight() * fitted <= math.min(585, size[2] - 32) + 0.00001,
+        "large windows fit both native settings bounds and small/portrait screens")
+    check(near(window:GetWidth() / window:GetHeight(), 1080 / 850),
+        "window fitting preserves the content aspect ratio")
+    local _, _, _, x, y = window:GetPoint()
+    check(near(x * fitted, 72) and near(y * fitted, -48),
+        "refitting preserves the anchor's screen-space offset without cumulative drift")
+end
+window:SetSize(400, 250)
+window:Hide()
+window:Show()
+check(near(window:GetScale(), 1), "small windows are not enlarged")
+check(UIParent:GetScale() == originalScale, "window fitting never changes Blizzard UI scale")
+window:Hide()
+SettingsPanel = oldSettings
+UIParent:SetSize(oldWidth, oldHeight)
+__fire("DISPLAY_SIZE_CHANGED")
 check(#__errors == 0, table.concat(__errors, "\n"))

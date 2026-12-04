@@ -1,6 +1,6 @@
-# EverUI addon comparison matrix
+# EverSuit addon comparison matrix
 
-This matrix compares EverUI's documented feature scope with similar
+This matrix compares EverSuit's documented feature scope with similar
 addons listed on CurseForge. It is a product-scope comparison, not a claim of
 feature parity: the reference addons have not been installed or audited side by
 side in this workspace.
@@ -13,7 +13,7 @@ side in this workspace.
 | Comparator mapping breadth | **10/10 (100%)** | Each functional category has at least one similar CurseForge project linked below. A project listing does not establish support for WoW: Forever. |
 | Documented inspiration mapping | **10/10 (100%)** | Every module is mapped to inspirations named by the charter or README. This records the project's stated references; it does not mean every one is a CurseForge addon or that parity has been audited. |
 | Standalone simulator coverage | **10/10 (100%)** | The latest recorded `npm test` run has a standalone scenario for every functional module, as well as combined-installation scenarios. This measures automated test execution, not real-client compatibility. |
-| Automated regression suite | **Passing** | Current totals are maintained in the [README](../../EverCore/README.md#development-checks) and the [0.1.0 baseline audit](./suite-audit.md). Includes module combinations, migrations, combat and Edit Mode simulations, information-density modes, missing-API cases, shared-font behavior, native media choices, Blizzard UI-scale controls, position snapping, surface opacity and EverUI settings navigation. |
+| Automated regression suite | **Passing** | Current totals are maintained in the [README](../../EverCore/README.md#development-checks) and the [0.1.0 baseline audit](./suite-audit.md). Includes module combinations, migrations, combat and Edit Mode simulations, information-density modes, missing-API cases, shared-font behavior, native media choices, Blizzard UI-scale controls, position snapping, surface opacity and EverSuit settings navigation. |
 | Lua syntax validation | **Passing** | Lua 5.1 syntax check of every addon and embedded-library file from the same test run. |
 | Feature-level parity | **Not scored** | No consistent feature-by-feature inventory of competitor releases and Forever-compatible files has been completed. A percentage here would be misleading. |
 | Current-build in-game sign-off | **0/10 recorded** | No real-client sign-off is recorded for build 1.60.1.70707. This is separate from the passing simulator suite; it does not mean the modules failed in-game. |
@@ -70,6 +70,16 @@ The adapters use published interfaces, not copied casting engines:
   supplies reaction switching; [secure script wrappers](https://warcraft.wiki.gg/wiki/API_SecureHandlerWrapScript)
   supply combat-safe hover bindings. The wrapper snippets themselves execute
   in the regression harness, but this is not an in-game taint certification.
+- EverClick publishes `ClickCastHeader`, the secure registration hook from Clique,
+  unless another addon already has. oUF (including ElvUI), Grid2 and Shadowed Unit
+  Frames call it from their group headers, so raid frames created during combat get
+  mouse, keyboard and wheel bindings at once instead of after combat. When combat ends,
+  EverClick takes those frames over and the combat-time bindings are removed. Addons that check for the header before EverClick
+  loads skip it and fall back to `ClickCastFrames`.
+- When no other addon has set a metatable on `ClickCastFrames`, EverClick adds one, so
+  new entries register at once rather than at the next one-second check.
+- Blizzard discovery also covers the newer compact party pet and arena frames
+  (`CompactPartyFramePet`, `CompactArenaFrameMember`) where the client has them.
 
 ## Cross-suite coverage
 
@@ -85,7 +95,7 @@ The adapters use published interfaces, not copied casting engines:
 | Priority | Gap | What it means |
 |---|---|---|
 | **P0 — release confidence** | Simulator passes, but current-client validation is unrecorded. | Run the charter's in-game checks on the target Forever build: load/errors, `/ever probe` including restricted values, SavedVariables after full logout, and secure behavior in combat for EverFrames/EverClick/EverBars and protected frames. |
-| **P1 — click-casting parity** | EverClick is broader than basic native click casting, not a certified complete Clique replacement. | Reaction/combat sets, specialization switching, hover keys/wheel and public frame registries are implemented. World/global hovercasting remains outside scope. Test the actual Forever versions of ElvUI, Grid2 and Cell; published upstream interfaces alone do not prove installed-version compatibility. |
+| **P1 — click-casting parity** | EverClick is broader than basic native click casting, not a certified complete Clique replacement. | Reaction/combat sets, specialization switching, hover keys/wheel, public frame registries and `ClickCastHeader` combat registration are implemented. World/global hovercasting remains outside scope. Test the actual Forever versions of ElvUI, Grid2 and Cell; published upstream interfaces alone do not prove installed-version compatibility. |
 | **P1 — comparison quality** | No feature-level CurseForge benchmark. | For each comparator, inventory features from its actual project/files page and verify whether a Forever/16001 file exists. Only then score like-for-like features; do not infer availability from the project listing. |
 | **P1 — information scope** | Some unit information intentionally remains native. | Portraits are implemented and group private auras use native anchors when supported. Empowered-cast stages and unsupported information still require native fallback; retain Blizzard/Both mode where needed. |
 | **P1 — action bars** | EverBars is a native restyle, not a replacement bar engine. | Blizzard owns paging, bindings, and Edit Mode; Ever does not offer a separate secure action-bar system. |
@@ -111,7 +121,7 @@ The adapters use published interfaces, not copied casting engines:
   Files tab for the Forever flavor and Interface 16001 before installing.
 - These are category references, not proof that those addons are installed or
   compatible with this client. The original design references are recorded in
-  the [project charter](EverUI%20Project%20Charter.md) and
+  the [project charter](EverSuit%20Project%20Charter.md) and
   [EverCore README](../../EverCore/README.md).
 - The workspace contains the Ever modules and tests, not separate copies of the
   reference addons. No runtime, performance, or feature-parity testing against

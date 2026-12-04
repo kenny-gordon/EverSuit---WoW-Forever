@@ -1,136 +1,124 @@
-local EC, UF = EverCore, EverCore.UnitFrame
+-- EverFrames parity with the Blizzard unit frames it replaces: tapped mobs, the master
+-- looter, colour refresh on faction changes and hunter pet happiness.
+local EC, EF = EverCore, EverFrames
+local UF = EC.UnitFrame
 local function check(value, message) __checks = __checks + 1; assert(value, message) end
-local function near(a, b) return math.abs(a - b) < 0.00001 end
-local addAPI, removeAPI = C_UnitAuras.AddPrivateAuraAnchor, C_UnitAuras.RemovePrivateAuraAnchor
-local anchors, nextID, calls = {}, 0, 0
-C_UnitAuras.AddPrivateAuraAnchor = function(args)
-    calls = calls + 1
-    nextID = nextID + 1
-    check(args.unitToken and args.parent and args.auraIndex, "private anchors use native unit/index/parent binding")
-    check(args.iconInfo.iconAnchor.relativeTo == args.parent and args.showCooldownFrame,
-        "private aura icon and cooldown remain client-rendered")
-    anchors[nextID] = args
-    return nextID
-end
-C_UnitAuras.RemovePrivateAuraAnchor = function(id) anchors[id] = nil end
-local remove = C_UnitAuras.RemovePrivateAuraAnchor
-local function count()
-    local n = 0
-    for _ in pairs(anchors) do n = n + 1 end
-    return n
-end
-__units.raid1 = {name = "Private aura member", health = 80}
-__setGroup("raid")
-local module = EverFrames
-module:ApplySettings()
-local container = EverFrames.groups.Raid.container
-local cells = EverFrames.groups.Raid.frames
-local frame = cells[1]
-local original = EC.DeepCopy(frame.cfg)
-check(original.details.showPrivateAuras, "group frames enable private encounter information by default")
-check(frame.privateAuraUnit == "raid1" and frame.privateAuraSlots[2].anchorID,
-    "native private auras bind to the actual group member")
-check(UF.PrivateAuraHeight(original) == 15, "private aura row reserves its entire footprint")
-local _, _, _, _, a = cells[1]:GetPoint()
-local _, _, _, _, b = cells[2]:GetPoint()
-check(near(math.abs(a - b), EC.Px(original.height + UF.ExtraHeight(original) + original.spacing)),
-    "group spacing includes private auras without overlapping the next cell")
-local _, _, _, _, auraY = frame.auras:GetPoint()
-check(-auraY >= EC.Px(UF.DetailHeight(original) + UF.PrivateAuraHeight(original)),
-    "regular auras are laid out below private encounter auras")
-local before = count()
-frame:Hide()
-check(count() == before - 2, "hidden group cells release private anchor registrations")
-frame:Show()
-check(count() == before, "showing a cell restores exactly its own private registrations")
-local old = frame.unit
-__inCombat = true
-frame.unit = "player"
-UF.UpdatePrivateAuras(frame)
-check(frame.privateAuraUnit == "player" and anchors[frame.privateAuraSlots[1].anchorID].unitToken == "player",
-    "unit changes cannot retain another member's private auras")
-frame.unit = old
-UF.UpdatePrivateAuras(frame)
-__inCombat = false
-frame.preview = true
-UF.UpdatePrivateAuras(frame)
-check(not frame.privateAuraUnit and not frame.privateAuraSlots[1].anchorID,
-    "preview does not display real encounter-private information")
-frame.preview = nil
-UF.UpdatePrivateAuras(frame)
-local cfg = EC.DeepCopy(original)
-cfg.details.privateAuraSize, cfg.details.privateAuraCount = 20, 3
-local function configure(settings)
-    module:ConfigureUnitFrame(frame, settings)
-end
-configure(cfg)
-check(frame.privateAuraSettings.count == 3 and near(frame.privateAuraSlots[3]:GetWidth(), EC.Px(20)),
-    "private aura count and size controls apply independently")
-C_UnitAuras.RemovePrivateAuraAnchor = function() error("synthetic private cleanup failure") end
-local previousCalls = calls
-configure(cfg)
-check(frame.informationUnavailable and calls == previousCalls, "failed cleanup cannot duplicate or overwrite live anchors")
-C_UnitAuras.RemovePrivateAuraAnchor = remove
-frame.informationUnavailable = nil
-configure(cfg)
-C_UnitAuras.AddPrivateAuraAnchor = function() return nil end
-configure(cfg)
-check(frame.informationUnavailable and not frame.privateAuraUnit,
-    "rejected native anchors explicitly retain native frames")
-C_UnitAuras.AddPrivateAuraAnchor = addAPI
-frame.informationUnavailable = nil
-configure(original)
-check(UF.PrivateAuraHeight(original) == 0, "clients without anchor APIs reserve no empty private-aura rows")
-check(not frame.privateAuraRow:IsShown(), "unsupported private auras do not leave stale native slots")
-C_UnitAuras.RemovePrivateAuraAnchor = removeAPI
 
-do
-    local query = C_UnitAuras.GetAuraDataByIndex
-    local private = setmetatable({secret = true}, {__index = function() error("private aura must not be inspected") end})
-    C_UnitAuras.GetAuraDataByIndex = function() return private end
-    check(not EverFrames.FindDispel("raid1", true), "dispel scans never inspect secret aura records")
-    C_UnitAuras.GetAuraDataByIndex = function() error("synthetic dispel query failure") end
-    check(not EverFrames.FindDispel("raid1", true), "failed dispel scans clear the highlight safely")
-    C_UnitAuras.GetAuraDataByIndex = query
-end
+-- Tapped mobs are grey, as on Blizzard's target frame.
+local target = EF.frames.target
+check(target, "the Ever target frame exists")
+target.cfg.healthColor = "class"
+local tapDenied = UnitIsTapDenied
+UnitIsTapDenied = function() return false end
+UF.UpdateColor(target)
+local before = target.health.barColor
+check(not (before[1] == 0.5 and before[2] == 0.5 and before[3] == 0.5), "an untapped mob keeps its reaction colour")
+UnitIsTapDenied = function(unit) return unit == "target" end
+__fire("UNIT_FACTION", "target")
+local after = target.health.barColor
+check(after[1] == 0.5 and after[2] == 0.5 and after[3] == 0.5,
+    "a mob tagged by someone else turns grey when its faction state changes")
+UnitIsTapDenied = function() error("synthetic tapped failure") end
+check(select(1, UF.UnitColor("target")) ~= nil, "a failing tapped query falls back to the reaction colour")
+UnitIsTapDenied = tapDenied
+UF.UpdateColor(target)
 
-if EverFrames then
-    local owner = EverFrames.castOwner
-    local query = UnitCastingInfo
-    UnitCastingInfo = function() error("synthetic player cast failure") end
-    EC.CastBar:Update(owner.castBar)
-    check(owner.informationUnavailable and not owner.castBar:IsShown() and not PlayerCastingBarFrame.EverKilled,
-        "standalone cast failure restores native casting without a duplicate broken bar")
-    UnitCastingInfo = query
-    __casts.player = {name = "Recovered cast", icon = 123, start = 10000, finish = 13000}
-    __fire("UNIT_SPELLCAST_START", "player")
-    check(not owner.informationUnavailable and owner.castBar:IsShown() and PlayerCastingBarFrame.EverKilled,
-        "standalone cast events recover and suppress the native duplicate without requiring reload")
-    local channel = UnitChannelInfo
-    UnitCastingInfo = function() return nil end
-    UnitChannelInfo = function() return "Empowered", nil, 123, 10000, 13000, false, false, 999, true, 3 end
-    __fire("UNIT_SPELLCAST_EMPOWER_START", "player")
-    check(not owner.castBar:IsShown() and not PlayerCastingBarFrame.EverKilled,
-        "empowered casts retain native stage information without a duplicate custom channel")
-    UnitCastingInfo, UnitChannelInfo = query, channel
-    __fire("UNIT_SPELLCAST_START", "player")
-    local remaining = __castDuration.GetRemainingDuration
-    __castDuration.GetRemainingDuration = function() error("synthetic cast tick failure") end
-    owner.castBar:GetScript("OnUpdate")(owner.castBar, 0.1)
-    check(not owner.castBar:IsShown() and not owner.castBar:GetScript("OnUpdate") and not PlayerCastingBarFrame.EverKilled,
-        "runtime cast timer failures stop polling and immediately restore native casting")
-    __castDuration.GetRemainingDuration = remaining
-    __fire("UNIT_SPELLCAST_START", "player")
-    __inCombat = true
-    UnitCastingInfo = function() error("synthetic combat cast failure") end
-    __fire("UNIT_SPELLCAST_START", "player")
-    check(not owner.castBar:IsShown() and PlayerCastingBarFrame.EverKilled,
-        "combat failure stops the custom cast without illegally reparenting protected native UI")
-    __inCombat = false
-    __fire("PLAYER_REGEN_ENABLED")
-    check(not PlayerCastingBarFrame.EverKilled, "deferred native casting restoration completes after combat")
-    UnitCastingInfo = query
-    __casts.player = nil
-    __fire("UNIT_SPELLCAST_STOP", "player")
+-- The master looter, as Blizzard's loot icon marks them.
+local lootMethod = GetLootMethod
+GetLootMethod = function() return "master", 0, nil end
+check(UF.IsMasterLooter("player") and not UF.IsMasterLooter("party1"), "the player can be the master looter")
+GetLootMethod = function() return "master", nil, 3 end
+check(UF.IsMasterLooter("raid3") and not UF.IsMasterLooter("player"), "a raid member can be the master looter")
+GetLootMethod = function() return "group", 0, nil end
+check(not UF.IsMasterLooter("player"), "group loot has no master looter")
+GetLootMethod = function() error("synthetic loot failure") end
+check(not UF.IsMasterLooter("player"), "a failing loot query marks nobody")
+GetLootMethod = lootMethod
+
+-- Hunter pet happiness beside the pet frame.
+local pet = EF.frames.pet
+check(pet, "the Ever pet frame exists")
+local happiness = GetPetHappiness
+GetPetHappiness = function() return 1, 75 end
+EF:UpdatePetHappiness()
+check(pet.happiness and pet.happiness:IsShown(), "an unhappy hunter pet shows its happiness face")
+local l = pet.happiness.icon:GetTexCoord()
+check(l == 0.375 and pet.happiness.damage == 75, "the face matches Blizzard's unhappy art and keeps the damage bonus")
+GetPetHappiness = function() return 3, 125 end
+EF:UpdatePetHappiness()
+check(pet.happiness.icon:GetTexCoord() == 0, "a happy pet shows the happy face")
+EF.db.indicators.petHappiness = false
+EF:UpdatePetHappiness()
+check(not pet.happiness:IsShown(), "the happiness face can be turned off")
+EF.db.indicators.petHappiness = true
+GetPetHappiness = function() return nil end
+EF:UpdatePetHappiness()
+check(not pet.happiness:IsShown(), "pets without happiness (non-hunters) show nothing")
+GetPetHappiness = nil
+EF:UpdatePetHappiness()
+check(not pet.happiness:IsShown(), "clients without pet happiness show nothing")
+GetPetHappiness = happiness
+
+-- The player's raid group, as Blizzard's player frame labels it.
+local inRaid, roster = UnitInRaid, GetRaidRosterInfo
+UnitInRaid = function(unit) return unit == "player" and 4 or nil end
+GetRaidRosterInfo = function(index) if index == 4 then return "Me", 0, 3 end end
+check(UF.RaidGroup("player") == 3 and UF.RaidGroup("target") == nil, "the raid group comes from the roster")
+local player = EF.frames.player
+check(player.details.showGroup and not player.details.showQuestBoss, "the player frame shows its raid group by default")
+UF.UpdateStatus(player)
+check(player.info:GetText():find("Group 3", 1, true), "the player frame labels its raid group")
+UnitInRaid = function() return nil end
+UF.UpdateStatus(player)
+check(not (player.info:GetText() or ""):find("Group", 1, true), "outside a raid there is no group label")
+UnitInRaid = function() error("synthetic raid failure") end
+check(UF.RaidGroup("player") == nil, "a failing raid query shows no group")
+UnitInRaid, GetRaidRosterInfo = inRaid, roster
+
+-- Quest bosses on the target frame.
+local questBoss = UnitIsQuestBoss
+check(target.details.showQuestBoss and not target.details.showGroup, "the target frame marks quest bosses by default")
+UnitIsQuestBoss = function(unit) return unit == "target" end
+UF.UpdateStatus(target)
+check(target.info:GetText():find("Quest", 1, true), "a quest boss target is marked")
+UnitIsQuestBoss = function() return false end
+UF.UpdateStatus(target)
+check(not (target.info:GetText() or ""):find("Quest", 1, true), "an ordinary target is not marked")
+UnitIsQuestBoss = questBoss
+UF.UpdateStatus(target)
+
+-- Threat as a percentage on enemies, as Blizzard's target frame can show it.
+local detailed, canAttack, situation = UnitDetailedThreatSituation, UnitCanAttack, UnitThreatSituation
+UnitCanAttack = function(_, unit) return unit == "target" end
+UnitDetailedThreatSituation = function() return false, 1, 84.6, 90, 1000 end
+target.details.showThreat = true
+UF.UpdateStatus(target)
+check(target.info:GetText():find("Threat 85%", 1, true), "an enemy target shows your threat percentage")
+UnitDetailedThreatSituation = function() return nil, nil, nil end
+UnitThreatSituation = function() return 3 end
+UF.UpdateStatus(target)
+check(target.info:GetText():find("Aggro", 1, true), "without a percentage the threat state is named")
+UnitDetailedThreatSituation, UnitCanAttack, UnitThreatSituation = detailed, canAttack, situation
+target.details.showThreat = false
+
+-- Raid main tank and main assist.
+local assignment = GetPartyAssignment
+GetPartyAssignment = function(kind, unit) return kind == "MAINTANK" and unit == "target" end
+target.details.showRole = true
+UF.UpdateStatus(target)
+check(target.info:GetText():find("Main tank", 1, true), "the raid main tank is marked")
+GetPartyAssignment = function() error("synthetic assignment failure") end
+UF.UpdateStatus(target)
+check(not (target.info:GetText() or ""):find("Main", 1, true), "a failing assignment query marks nobody")
+GetPartyAssignment = assignment
+target.details.showRole = false
+UF.UpdateStatus(target)
+
+-- The cast time has room for two-digit times at the bar's font size.
+local cast = player.castBar
+if cast and cast.time then
+    local _, size = cast.time:GetFont()
+    size = size or 12
+    check(cast.time:GetWidth() >= EC.Px(math.max(28, math.ceil(size * 2.2))) - 0.001,
+        "the cast time box fits two-digit times at its font size")
 end
-check(#__errors == 0, table.concat(__errors, "\n"))

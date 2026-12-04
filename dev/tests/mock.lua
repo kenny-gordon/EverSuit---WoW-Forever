@@ -2,7 +2,8 @@ unpack = table.unpack
 __namespaces, __frames, __errors, __out, __fontFailures = {}, {}, {}, {}, {}
 __inCombat, __checks, __secureTemplates = false, 0, 0
 __moneyReads, __fpsReads, __money = 0, 0, 123456
-__units = { player = {name = "Player", health = 80}, target = {name = "Target", health = 65} }
+__units = { player = {name = "Player", health = 80}, target = {name = "Target", health = 65},
+    nameplate1 = {name = "Nameplate", health = 80} }
 __secret = setmetatable({secret = true}, {
     __sub = function() error("restricted arithmetic") end,
     __lt = function() error("restricted comparison") end,
@@ -19,6 +20,13 @@ function UnitFactionGroup() return "Alliance" end
 function UnitRace() return "Human", "Human" end
 function GetCurrentRegion() return 1 end
 function GetCurrentRegionName() return "US" end
+C_ChatInfo = {
+    SendChatMessage = function() end,
+    SendAddonMessage = function() return 0 end,
+    SendAddonMessageLogged = function() return 0 end,
+    RegisterAddonMessagePrefix = function() return true end,
+}
+function BNSendGameData() end
 ACCEPT, CANCEL = "Accept", "Cancel"
 function table.wipe(tbl) for key in pairs(tbl) do tbl[key] = nil end return tbl end
 wipe = table.wipe
@@ -38,7 +46,7 @@ function PlaySoundFile(file) __sounds[#__sounds + 1] = file end
 function InCombatLockdown() return __inCombat end
 function GetPhysicalScreenSize() return 2560, 1440 end
 function GetScreenHeight() return 1440 end
-function GetBuildInfo() return "1.60.1", "70450" end
+function GetBuildInfo() return "1.60.1", "70450", "test", 16001 end
 function GetRealmName() return "TestRealm" end
 function time() return 12345 end
 function UnitExists(unit) return __units[unit] ~= nil end
@@ -116,11 +124,11 @@ __now, __casts = 10, {}
 function GetTime() return __now end
 function UnitCastingInfo(unit)
     local c = __casts[unit]
-    if c and not c.channel then return c.name, c.name, c.icon, c.start, c.finish, false, "cast1", c.blocked, 1 end
+    if c and not c.channel then return c.name, c.text or c.name, c.icon, c.start, c.finish, false, "cast1", c.blocked, 1 end
 end
 function UnitChannelInfo(unit)
     local c = __casts[unit]
-    if c and c.channel then return c.name, c.name, c.icon, c.start, c.finish, false, c.blocked, 1, c.empowered, 3 end
+    if c and c.channel then return c.name, c.text or c.name, c.icon, c.start, c.finish, false, c.blocked, 1, c.empowered, 3 end
 end
 __castDuration = {GetRemainingDuration = function() return __remaining or 1.5 end}
 function UnitCastingDuration(unit) return __casts[unit] and __castDuration end
@@ -163,7 +171,17 @@ end
 function UnitInRange() return true, true end
 function UnitDetailedThreatSituation() return false, 0 end
 function IsShiftKeyDown() return false end
-function RegisterUnitWatch(f) f.watched = true end
+-- Like the client's unit watch: a watched frame shows while its unit exists. Only the
+-- show half is modelled; hiding stays with the scenarios that remove units.
+function RegisterUnitWatch(f)
+    f.watched = true
+    local unit = f.GetAttribute and f:GetAttribute("unit")
+    if unit and UnitExists(unit) and not f:IsShown() then
+        __secureVisibility = true
+        f:Show()
+        __secureVisibility = nil
+    end
+end
 function UnregisterUnitWatch(f) f.watched = nil end
 function RegisterAttributeDriver(frame, key, condition)
     assert(not __inCombat, "attribute drivers must be configured out of combat")
@@ -179,6 +197,11 @@ end
 function __setVehicle(active)
     __vehicle = active
     for _, frame in ipairs(__frames) do
+        for state, driver in pairs(frame.stateDrivers or {}) do
+            __secureVisibility = true
+            frame:SetAttribute("state-" .. state, __stateValue(driver))
+            __secureVisibility = nil
+        end
         local condition = frame.attributeDrivers and frame.attributeDrivers.unit
         if condition then
             local value = active and condition:match("^%[vehicleui%]%s*(%a+)") or condition:match(";%s*(%a+)$")
@@ -189,23 +212,76 @@ function __setVehicle(active)
     end
 end
 __group = "solo"
-local function applyVisibility(f)
-    if not f.driver then return end
-    for rule in f.driver:gmatch("[^;]+") do
-        local condition, action = rule:match("^%s*%[([^%]]+)%]%s*(%a+)%s*$")
-        if not condition then action = rule:match("^%s*(%a+)%s*$") end
-        assert(not condition or condition == "group:party" or condition == "group:raid", "unsupported mock visibility condition")
-        if not condition or condition == "group:" .. __group then
-            assert(action == "show" or action == "hide", "unsupported mock visibility action")
-            __secureVisibility = true
-            f:SetShown(action == "show")
-            __secureVisibility = nil
-            return
+-- Macro conditions the mock understands. Visibility drivers are strict (an unknown
+-- condition fails the test); other state drivers treat unknown conditions as false.
+local function conditionTrue(word, target, strict)
+    local negated = word:match("^no(.+)$")
+    local name = negated or word
+    local value
+    if name == "petbattle" or name == "possessbar" or name == "shapeshift" then value = false
+    elseif name == "vehicleui" or name == "overridebar" then value = __vehicle and true or false
+    elseif name == "combat" then value = __inCombat and true or false
+    elseif name == "exists" then value = UnitExists(target)
+    elseif name == "group" then value = __group ~= "solo"
+    elseif name == "group:party" or name == "group:raid" then value = name == "group:" .. __group
+    elseif name:match("^bonusbar:%d$") or name:match("^bar:%d$") or name:match("^mod:%a+$") or name == "harm" then
+        value = false
+    else
+        assert(not strict, "unsupported mock visibility condition")
+        return false
+    end
+    if negated then value = not value end
+    return value
+end
+local function bracketTrue(bracket, strict)
+    local target = "target"
+    for part in bracket:gmatch("[^,]+") do
+        part = part:match("^%s*(.-)%s*$")
+        if part:sub(1, 1) == "@" then target = part:sub(2)
+        elseif part ~= "" and not conditionTrue(part, target, strict) then return false end
+    end
+    return true
+end
+function __evaluateDriver(driver, strict)
+    for rule in driver:gmatch("[^;]+") do
+        local brackets, action = rule:match("^%s*(%b[].-)%s*([%w]+)%s*$")
+        if not brackets then
+            action = rule:match("^%s*([%w]+)%s*$")
+            if action then return action end
+        else
+            for bracket in brackets:gmatch("%[([^%]]*)%]") do
+                if bracketTrue(bracket, strict) then return action end
+            end
         end
     end
 end
-function RegisterStateDriver(f, _, driver) f.driver = driver; applyVisibility(f) end
-function UnregisterStateDriver(f) f.driver = nil end
+local function applyVisibility(f)
+    if not f.driver then return end
+    local action = __evaluateDriver(f.driver, true)
+    if action then
+        assert(action == "show" or action == "hide", "unsupported mock visibility action")
+        __secureVisibility = true
+        f:SetShown(action == "show")
+        __secureVisibility = nil
+    end
+end
+function __stateValue(driver)
+    return __evaluateDriver(driver, false)
+end
+function SecureCmdOptionParse(driver) return __stateValue(driver) end
+function RegisterStateDriver(f, state, driver)
+    if state ~= "visibility" then
+        f.stateDrivers = f.stateDrivers or {}
+        f.stateDrivers[state] = driver
+        f:SetAttribute("state-" .. state, __stateValue(driver))
+        return
+    end
+    f.driver = driver; applyVisibility(f)
+end
+function UnregisterStateDriver(f, state)
+    if state == nil or state == "visibility" then f.driver = nil
+    elseif f.stateDrivers then f.stateDrivers[state] = nil end
+end
 function __setGroup(group)
     __group = group
     for _, f in ipairs(__frames) do applyVisibility(f) end
@@ -250,16 +326,17 @@ function InterfaceOptions_AddCategory() end
 NUM_BAG_SLOTS = 4
 STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 SlashCmdList, UISpecialFrames = {}, {}
+StaticPopupDialogs = StaticPopupDialogs or {}
 RAID_CLASS_COLORS = { MAGE = {r = 0.25, g = 0.78, b = 0.92} }
 FACTION_BAR_COLORS = { [2] = {r = 1, g = 0.1, b = 0.1} }
 PowerBarColor = { MANA = {r = 0.1, g = 0.3, b = 1} }
-EverUIDB = {baseline = "EverUI", schema = 1, probe = {sessions = 1}}
+EverSuitDB = {baseline = "EverSuit", schema = 1, probe = {sessions = 1}}
 __loadedAddons = {}
 C_AddOns = {
     GetAddOnMetadata = function(name, field)
         local meta = __tocMeta and __tocMeta[name]
         if meta and meta[field] ~= nil then return meta[field] end
-        return field == "Version" and "0.2.1" or nil
+        return field == "Version" and "0.3.0" or nil
     end,
     IsAddOnLoaded = function(name) return __loadedAddons[name] == true end,
 }
@@ -561,9 +638,16 @@ function M:GetWidth() return dimension(self, "width", "LEFT", "RIGHT", "x") end
 function M:GetHeight() return dimension(self, "height", "TOP", "BOTTOM", "y") end
 function M:GetLeft() return 100 end
 function M:GetTop() return 600 end
+function M:GetBottom() return self:GetTop() - self:GetHeight() end
+function M:GetBottom() return 100 end
 function M:GetScale() return self.scale or 1 end
 function M:SetScale(scale) self.scale = scale end
-function M:GetEffectiveScale() return self:GetScale() * (self.parent and self.parent:GetEffectiveScale() or 1) end
+function M:GetEffectiveScale()
+    if self.ignoreParentScale then return self:GetScale() end
+    return self:GetScale() * (self.parent and self.parent:GetEffectiveScale() or 1)
+end
+function M:SetIgnoreParentScale(ignore) self.ignoreParentScale = ignore and true or nil end
+function M:IsIgnoringParentScale() return self.ignoreParentScale or false end
 function M:SetFrameLevel(level) self.level = level end
 function M:GetFrameLevel() return self.level or (self.parent and self.parent:GetFrameLevel() + 1 or 1) end
 function M:SetParent(parent) protected(self); self.parent = parent end
@@ -622,6 +706,11 @@ function M:IsEnabled() return self.enabled end
 function M:Enable() self:SetEnabled(true) end
 function M:Disable() self:SetEnabled(false) end
 function M:SetAlpha(alpha) self.alpha = alpha end
+-- The client resolves possibly-secret booleans; the mock records the request.
+function M:SetAlphaFromBoolean(value, ifTrue, ifFalse)
+    self.alphaFromBoolean = {value, ifTrue, ifFalse}
+    if not issecretvalue(value) then self.alpha = value and ifTrue or ifFalse end
+end
 function M:GetAlpha() return self.alpha or 1 end
 function M:SetAttribute(key, value)
     protected(self)
@@ -635,6 +724,10 @@ function M:UnregisterEvent(event) self.events[event], self.unitEvents[event] = n
 function M:UnregisterAllEvents() self.events, self.unitEvents = {}, {} end
 function M:SetFont(font, size, flags)
     local failure = __fontFailures[font]
+    if failure == "cold" then
+        if self.kind ~= "EditBox" then return false end
+        __fontFailures[font] = nil
+    end
     if failure == "error" then error("invalid font: " .. font) end
     if failure == "false" then return false end
     if failure == "nil" then return nil end
@@ -667,6 +760,7 @@ function M:SetJustifyH(value) self.justify = value end
 function M:SetWordWrap(value) self.wordWrap = value end
 function M:HasFocus() return self.focused or false end
 function M:ClearFocus() self.focused = false end
+function M:SetFocus() self.focused = true end
 function M:SetColorTexture(...) self.color = {...} end
 function M:SetTexture(value) self.texture = value; return true end
 function M:GetTexture() return self.texture end
@@ -715,6 +809,8 @@ function M:SetUnitAura(unit, index, filter) self.auraTooltip = {unit, index, fil
 function M:SetUnitBuffByAuraInstanceID(unit, id) self.auraTooltip = {unit, id, "HELPFUL"} end
 function M:SetUnitDebuffByAuraInstanceID(unit, id) self.auraTooltip = {unit, id, "HARMFUL"} end
 function M:SetBackdrop() end
+function M:SetClampRectInsets(...) self.clampInsets = {...} end
+function M:GetClampRectInsets() return unpack(self.clampInsets or {0, 0, 0, 0}) end
 function M:SetVertexColor(...) self.vertexColor = {...} end
 function M:GetVertexColor() return unpack(self.vertexColor or {1, 1, 1, 1}) end
 for name in ([[SetFrameStrata SetToplevel SetClampedToScreen EnableMouse EnableMouseWheel
@@ -748,7 +844,11 @@ function hooksecurefunc(target, method, hook)
     if type(target) == "string" then hook, method, target = method, target, _G end
     local previous = target[method]
     assert(type(previous) == "function")
-    target[method] = function(...) previous(...); hook(...) end
+    target[method] = function(...)
+        local result = table.pack(previous(...))
+        hook(...)
+        return table.unpack(result, 1, result.n)
+    end
 end
 function __fire(event, unit, ...)
     for _, f in ipairs(__frames) do
@@ -762,6 +862,8 @@ UIParent:SetSize(1600, 900)
 UIParent:SetScale(0.8)
 GameTooltip = CreateFrame("GameTooltip", "GameTooltip", UIParent)
 GameTooltipStatusBar = CreateFrame("StatusBar", "GameTooltipStatusBar", GameTooltip)
+GameTooltipStatusBar:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 2, -1)
+GameTooltipStatusBar:SetPoint("TOPRIGHT", GameTooltip, "BOTTOMRIGHT", -2, -1)
 GameTooltip.tooltipUnit = "player"
 for _, name in ipairs({"GameTooltipText", "GameTooltipHeaderText", "GameTooltipTextSmall", "NumberFontNormal", "ChatFontNormal", "GameFontNormal"}) do
     new("Font", name):SetFont("Fonts\\FRIZQT__.TTF", 13, "")
@@ -813,6 +915,86 @@ CreateFrame("Frame", "MainActionBar", UIParent):SetPoint("BOTTOM", UIParent, "BO
 MainActionBar.template = "SecureHandlerStateTemplate"
 CreateFrame("ScrollingMessageFrame", "ChatFrame1", UIParent):SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 30)
 
+Enum.EditModePresetLayouts = {Modern = 1, Classic = 2}
+Enum.EditModeSystem = {UnitFrame = 1, AuraFrame = 2, ChatFrame = 3, DamageMeter = 4, CastBar = 5}
+Enum.EditModeUnitFrameSystemIndices = {Player = 1, Target = 2, Focus = 3, Party = 4, Raid = 5}
+Enum.EditModeAuraFrameSystemIndices = {BuffFrame = 1, DebuffFrame = 2}
+local function nativeAnchor(point, relative, relativePoint, x, y)
+    return {anchorInfo = {point = point, relativeTo = relative, relativePoint = relativePoint, offsetX = x, offsetY = y}}
+end
+__nativePresetMaps = {
+    [1] = {
+        [1] = {
+            nativeAnchor("BOTTOMRIGHT", "UIParent", "BOTTOM", -300, 250),
+            nativeAnchor("BOTTOMLEFT", "UIParent", "BOTTOM", 300, 250),
+            nativeAnchor("BOTTOMLEFT", "UIParent", "BOTTOM", 520, 265),
+            nativeAnchor("TOPLEFT", "CompactRaidFrameManager", "TOPRIGHT", 0, -7),
+            nativeAnchor("TOPLEFT", "CompactRaidFrameManager", "TOPRIGHT", 0, -5),
+        },
+        [2] = {
+            nativeAnchor("TOPRIGHT", "UIParent", "TOPRIGHT", -255, -10),
+            nativeAnchor("TOPRIGHT", "UIParent", "TOPRIGHT", -270, -155),
+        },
+        [3] = nativeAnchor("BOTTOMLEFT", "UIParent", "BOTTOMLEFT", 35, 145),
+        [4] = nativeAnchor("TOPLEFT", "UIParent", "TOPLEFT", 0, 0),
+    },
+}
+__nativePresetMaps[2] = {
+    [1] = {
+        nativeAnchor("TOPLEFT", "UIParent", "TOPLEFT", 4, -4),
+        nativeAnchor("TOPLEFT", "UIParent", "TOPLEFT", 250, -4),
+        nativeAnchor("TOPLEFT", "UIParent", "TOPLEFT", 500, -240),
+        __nativePresetMaps[1][1][4], __nativePresetMaps[1][1][5],
+    },
+    [2] = __nativePresetMaps[1][2], [3] = __nativePresetMaps[1][3], [4] = __nativePresetMaps[1][4],
+}
+EditModePresetLayoutManager = {}
+function EditModePresetLayoutManager:GetPresetLayoutMapByIndex(index) return __nativePresetMaps[index] end
+function EditModePresetLayoutManager:GetCopyOfPresetLayouts()
+    return {{layoutIndex = 1}, {layoutIndex = 2}}
+end
+local function nativeSystemFrame(_, system)
+    if system == Enum.EditModeSystem.CastBar then return PlayerCastingBarFrame end
+end
+CompactRaidFrameManager:SetSize(22, 140)
+CompactRaidFrameManager:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, -140)
+function CompactRaidFrameManager:GetLeft() return 0 end
+function CompactRaidFrameManager:GetTop()
+    local _, _, _, _, y = self:GetPoint()
+    return UIParent:GetHeight() + y
+end
+function __nativeApplyUnitAnchors(index)
+    for unit, frame in ipairs({PlayerFrame, TargetFrame, FocusFrame}) do
+        local a = __nativePresetMaps[index][1][unit].anchorInfo
+        frame:SetSize(unit == 3 and 180 or 232, 80)
+        frame:ClearAllPoints()
+        frame:SetPoint(a.point, UIParent, a.relativePoint, a.offsetX / frame:GetScale(), a.offsetY / frame:GetScale())
+    end
+    PetFrame:SetSize(140, 32)
+    TargetFrameToT:SetSize(140, 32)
+    FocusFrameToT:SetSize(140, 32)
+    for frame, cfg in pairs({
+        [PetFrame] = index == 1 and {"TOPLEFT", "BOTTOM", -532, 160} or {"TOPLEFT", "TOPLEFT", 4, -110},
+        [TargetFrameToT] = index == 1 and {"TOP", "BOTTOM", 416, 160} or {"BOTTOMLEFT", "TOPLEFT", 480, -80},
+        [FocusFrameToT] = index == 1 and {"TOP", "BOTTOM", 610, 175} or {"BOTTOMLEFT", "TOPLEFT", 680, -316},
+        [PlayerCastingBarFrame] = {"BOTTOM", "BOTTOM", 0, 135},
+        [BossTargetFrameContainer] = {"TOPRIGHT", "TOPRIGHT", -95, -270},
+    }) do
+        frame:ClearAllPoints()
+        frame:SetPoint(cfg[1], UIParent, cfg[2], cfg[3], cfg[4])
+    end
+end
+C_EditMode = {activeLayout = 1, writes = 0}
+function C_EditMode.GetLayouts() return {activeLayout = C_EditMode.activeLayout} end
+function C_EditMode.SetActiveLayout(index)
+    C_EditMode.activeLayout = index
+    __nativeApplyUnitAnchors(index)
+    __fire("EDIT_MODE_LAYOUTS_UPDATED")
+end
+__nativeApplyUnitAnchors(1)
+CreateFrame("Frame", "DamageMeter", UIParent):SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+function DamageMeter:UpdateShownState() self:Show() end
+
 function __seedDetails(mode)
     __detailMode = mode
     local function cfg()
@@ -836,7 +1018,7 @@ function __seedDetails(mode)
     for _, unit in ipairs({"player", "target", "targettarget", "pet", "focus", "focustarget"}) do frames[unit] = cfg() end
     local plate = cfg()
     plate.details.powerFormat, plate.details.stackText = "none", false
-    EverUIDB = {baseline = "EverUI", schema = 1, profiles = {Default = {
+    EverSuitDB = {baseline = "EverSuit", schema = 1, profiles = {Default = {
         EverFrames = {frames = frames, party = cfg(), raid = cfg(), boss = cfg()},
         EverPlates = plate,
         EverTips = {healthFormat = mode == "detailed" and "currentMax" or "none", showHealthBar = mode ~= "minimal"},
@@ -855,6 +1037,8 @@ function __createEditMode(useEvents, withoutActiveAPI)
         end
     end
     local manager = CreateFrame("Frame", "EditModeManagerFrame", UIParent)
+    manager.GetRegisteredSystemFrame = nativeSystemFrame
+    function manager:GetActiveLayoutInfo() return {layoutIndex = C_EditMode.activeLayout} end
     manager:Hide()
     if not withoutActiveAPI then
         function manager:IsEditModeActive() return self.active or false end
@@ -873,7 +1057,10 @@ function __createEditMode(useEvents, withoutActiveAPI)
         if EventRegistry then EventRegistry:TriggerEvent("EditMode.Exit") end
     end)
     C_EditMode = {writes = 0, activeLayout = 1, layouts = {[1] = -15, [2] = -35}}
-    function C_EditMode.GetLayouts() return C_EditMode.layouts end
+    function C_EditMode.GetLayouts()
+        C_EditMode.layouts.activeLayout = C_EditMode.activeLayout
+        return C_EditMode.layouts
+    end
     function C_EditMode.SaveLayouts()
         local _, _, _, _, y = MinimapCluster:GetPoint()
         C_EditMode.writes = C_EditMode.writes + 1
@@ -881,9 +1068,45 @@ function __createEditMode(useEvents, withoutActiveAPI)
     end
     function C_EditMode.SetActiveLayout(index)
         C_EditMode.activeLayout = index
+        __nativeApplyUnitAnchors(index)
         MinimapCluster:ClearAllPoints()
         MinimapCluster:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -10, C_EditMode.layouts[index])
         __fire("EDIT_MODE_LAYOUTS_UPDATED")
     end
     return manager
+end
+__createEditMode(false)
+
+-- An EverSuit text size in a region's local units (text sizes follow the suite unit).
+function __eu(n, region)
+    return EverCore.Media:LocalFontSize(region or UIParent, {size = n})
+end
+function __sameSize(a, b) return type(a) == "number" and type(b) == "number" and math.abs(a - b) < 0.001 end
+
+-- Pixel alignment. Physical pixels a size covers on a region, from the mocked screen height.
+function __physicalPixels(region, size)
+    local _, height = GetPhysicalScreenSize()
+    return size * region:GetEffectiveScale() * height / 768
+end
+-- Every visible flat-skinned frame (EverCore Skin.Flat) must draw borders that cover a
+-- whole, non-zero number of physical pixels, or they blur or vanish. Returns a list of
+-- problems; filter(frame) can narrow the sweep.
+function __pixelIssues(filter)
+    local issues = {}
+    for _, frame in ipairs(__frames) do
+        local edges = rawget(frame, "EverEdges")
+        if edges and frame:IsVisible() and (not filter or filter(frame)) then
+            for i, edge in ipairs(edges) do
+                local size = i <= 2 and edge.height or edge.width
+                if edge:IsShown() and size then
+                    local px = __physicalPixels(edge, size)
+                    if px < 0.999 or math.abs(px - math.floor(px + 0.5)) > 0.01 then
+                        issues[#issues + 1] = string.format("%s edge %d covers %.3f physical pixels",
+                            frame:GetName() or frame.kind, i, px)
+                    end
+                end
+            end
+        end
+    end
+    return issues
 end
