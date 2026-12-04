@@ -1,5 +1,5 @@
-// Builds EverUI release archives from git-tracked files:
-//   dev/dist/EverUI-<version>.zip      every addon folder (the full suite)
+// Builds EverSuit release archives from git-tracked files:
+//   dev/dist/EverSuit-<version>.zip      every addon folder (the full suite)
 //   dev/dist/<Module>-<version>.zip    one module plus the EverCore it requires
 // Usage: node dev\tools\package.js [--check]   (--check validates without writing)
 const fs = require('fs');
@@ -19,14 +19,35 @@ function fail(message) {
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
   .split('\0').filter(Boolean);
 const trackedSet = new Set(tracked);
-if (!trackedSet.has('LICENSE.txt')) fail('LICENSE.txt is missing; every release archive must include the EverUI license');
+if (!trackedSet.has('LICENSE.txt')) fail('LICENSE.txt is missing; every release archive must include the EverSuit license');
 if (!trackedSet.has('EverCore/LICENSE.txt')) fail('EverCore/LICENSE.txt is missing from the release archives');
 if (!fs.readFileSync(path.join(root, 'LICENSE.txt')).equals(fs.readFileSync(path.join(root, 'EverCore', 'LICENSE.txt')))) {
   fail('EverCore/LICENSE.txt must match LICENSE.txt');
 }
-const addons = [...new Set(tracked.map(file => file.split('/')[0]))]
-  .filter(name => /^Ever[A-Z]\w*$/.test(name) && trackedSet.has(`${name}/${name}.toc`)).sort();
+for (const file of [
+  'LibEverComm/LibEverComm.lua', 'LibEverComm/LICENSE.txt',
+  'EverCore/Libs/LibEverComm/LibEverComm.lua', 'EverCore/Libs/LibEverComm/LICENSE.txt',
+  'EverCore/Libs/ChatThrottleLib/ChatThrottleLib.lua', 'EverCore/Libs/ChatThrottleLib/LICENSE.txt',
+]) {
+  if (!trackedSet.has(file)) fail(`${file} is required for the bundled communication library`);
+}
+for (const file of ['LibEverComm.lua', 'LICENSE.txt']) {
+  if (!fs.readFileSync(path.join(root, 'LibEverComm', file))
+    .equals(fs.readFileSync(path.join(root, 'EverCore', 'Libs', 'LibEverComm', file)))) {
+    fail(`EverCore's bundled LibEverComm/${file} differs from its standalone source`);
+  }
+}
+const throttle = fs.readFileSync(path.join(root, 'EverCore', 'Libs', 'ChatThrottleLib', 'ChatThrottleLib.lua'), 'utf8');
+if (!/local CTL_VERSION = (?:3[2-9]|[4-9]\d|\d{3,})\b/.test(throttle)) {
+  fail('EverCore must bundle ChatThrottleLib v32 or newer');
+}
+const suiteAddons = ['EverCore', 'EverAlts', 'EverBags', 'EverBars', 'EverChat', 'EverClick',
+  'EverFrames', 'EverGuild', 'EverMaps', 'EverMeter', 'EverPanel', 'EverPlates', 'EverTips'];
+const addons = suiteAddons.filter(name => trackedSet.has(`${name}/${name}.toc`)).sort();
 if (!addons.includes('EverCore')) fail('EverCore is missing');
+for (const addon of suiteAddons) {
+  if (!addons.includes(addon)) fail(`${addon}/${addon}.toc is missing from the tracked suite`);
+}
 
 const meta = {};
 for (const addon of addons) {
@@ -34,6 +55,12 @@ for (const addon of addons) {
   meta[addon] = {};
   for (const match of toc.matchAll(/^## ([^:]+):\s*(.*?)\s*$/gm)) meta[addon][match[1]] = match[2];
   const interfaces = (meta[addon].Interface || '').split(',').map(value => Number(value.trim()));
+  if (meta[addon].Category !== 'EverSuit' || !(meta[addon].Notes || '').includes('EverSuit')) {
+    fail(`${addon}.toc must identify its category and notes as EverSuit`);
+  }
+  if (addon === 'EverCore' && meta[addon].SavedVariables !== 'EverSuitDB, EverCoreLogDB') {
+    fail('EverCore.toc must declare independent settings and diagnostics saved variables');
+  }
   for (const version of [16001, 120000, 120105]) {
     if (!interfaces.includes(version)) fail(`${addon}.toc must declare interface ${version}`);
   }
@@ -97,7 +124,7 @@ function writeZip(target, files) {
   fs.writeFileSync(target, Buffer.concat([...parts, directory, end]));
 }
 
-const builds = [{ name: `EverUI-${version}`, addons }];
+const builds = [{ name: `EverSuit-${version}`, addons }];
 for (const addon of addons) {
   if (addon !== 'EverCore') builds.push({ name: `${addon}-${version}`, addons: ['EverCore', addon] });
 }

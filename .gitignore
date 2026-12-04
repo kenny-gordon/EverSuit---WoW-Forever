@@ -1,15 +1,20 @@
 /*/
+!/EverAlts/
 !/EverBags/
 !/EverBars/
 !/EverChat/
 !/EverClick/
 !/EverCore/
+!/EverFishing/
 !/EverFrames/
+!/EverGuild/
 !/EverMaps/
 !/EverMeter/
+!/EverMoo/
 !/EverPanel/
 !/EverPlates/
 !/EverTips/
+!/LibEverComm/
 !/dev/
 
 dev/tests/node_modules/
