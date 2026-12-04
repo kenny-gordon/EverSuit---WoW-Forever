@@ -1,13 +1,15 @@
 ## Interface: 16001, 120000, 120105
 ## Title: EverTips
-## Notes: Flat tooltips for EverUI: class, reaction and quality borders, target and ID lines.
+## Notes: Flat tooltips for EverSuit: class, reaction and quality borders, target and ID lines.
+## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.2.1
+## Version: 0.3.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_Note_01
 
 Skin.lua
 Health.lua
 Info.lua
+Inspect.lua
 Anchor.lua
 Core.lua

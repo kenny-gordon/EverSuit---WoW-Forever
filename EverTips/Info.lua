@@ -25,6 +25,7 @@ local function AddOnce(tt, key, text, r, g, b)
     tt:AddLine(text, r, g, b)
     return true
 end
+ET.AddOnce = AddOnce
 
 function ET:RestoreNameColor(tt)
     local saved = tt and tt.EverTipsNameColor
@@ -92,6 +93,8 @@ function ET:OnUnitTooltip(tt, data)
             end
         end
         if db.showTarget and AddTarget(tt, unit) then changed = true end
+        if self:AddGuildRank(tt, unit) then changed = true end
+        if self:AddItemLevel(tt, unit) then changed = true end
     end
 
     local guid = data and data.guid
