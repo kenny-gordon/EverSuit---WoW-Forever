@@ -1,8 +1,9 @@
 ## Interface: 16001, 120000, 120105
 ## Title: EverPlates
-## Notes: Flat nameplates for EverUI: role-aware threat colors, health gradient and target emphasis.
+## Notes: Flat nameplates for EverSuit: role-aware threat colors, health gradient and target emphasis.
+## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.2.1
+## Version: 0.3.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\Ability_Hunter_SniperShot
 

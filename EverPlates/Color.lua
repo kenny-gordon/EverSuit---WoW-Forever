@@ -142,6 +142,11 @@ function EP:ThreatColor(unit, cfg)
             local r, g, b = EC.UnitFrame.HealthGradient(pct)
             return r, g, b, "health"
         end
+        -- Restricted health: the plate paints the gradient through the client.
+        if EC.UnitFrame.CanPaintHealthGradient() then
+            local r, g, b = EC.UnitFrame.RestrictedGradientColor()
+            return r, g, b, "health", true
+        end
     end
     local r, g, b = ReactionColor(unit)
     return r, g, b, "reaction"

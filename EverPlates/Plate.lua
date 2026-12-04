@@ -140,7 +140,7 @@ function EP:SyncNative(f)
     local replacing = f.nativeActive and cfg.display == "ever"
     local hiding = f.nativeActive and cfg.display == "hidden"
     if replacing then
-        if cfg.showCast then
+        if cfg.showCast and (cfg.castStyle == "native" or f.castFallback or not f.castOwner.castBar) then
             Keep(f, Component(f, "CastBarsContainer"))
             Keep(f, f.nativeCast)
         end
@@ -182,9 +182,37 @@ function EP:SyncNative(f)
     wipe(hiddenSet); wipe(keptSet); wipe(visitedSet)
 end
 
+local CAST_GAP = 2
+
+-- EverSuit's shared cast bar sits under the health bar; Blizzard's bar is kept whenever the
+-- shared bar cannot represent a cast (empowered stages, restricted progress) or is not selected.
+local function ConfigureCast(f, active)
+    local owner, cfg = f.castOwner, f.layoutCfg
+    active = active and cfg.showCast and cfg.castStyle ~= "native" and EC.CastBar:IsSupported()
+    f.castFallback = nil
+    owner.unit, owner.informationUnavailable = f.unit, nil
+    if not active then
+        EC.CastBar:Configure(owner, {cast = {enabled = false}})
+        owner:Hide()
+        return
+    end
+    local height = cfg.castHeight or 14
+    owner:ClearAllPoints()
+    owner:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -EC.Px(CAST_GAP))
+    owner:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -EC.Px(CAST_GAP))
+    owner:SetHeight(EC.Px(height))
+    local bar = EC.CastBar:Configure(owner, {cast = {enabled = true, height = height,
+        showIcon = true, showTime = true, fontSize = EC.Type.small}})
+    bar:ClearAllPoints()
+    bar:SetAllPoints(owner)
+    owner:Show()
+    EC.CastBar:Update(bar)
+end
+
 function EP:Deactivate(f)
     f.nativeActive = nil
     f:UnregisterAllEvents()
+    ConfigureCast(f, false)
     UF.ClearPrediction(f)
     EC.Auras:Deactivate(f.auras)
     if f.hover then f.hover:Hide() end
@@ -209,18 +237,30 @@ local function ApplyNameOnly(f)
     if nameOnly then
         f.name:SetPoint("CENTER", f, "CENTER", 0, 0)
     else
+        -- Like Blizzard's plates, the full name is centered above the bar and may
+        -- extend past it; the level badge follows the name instead of clipping it.
         local inset = EC.Px(1, f)
-        f.name:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, inset)
+        f.name:SetWidth(0)
+        f.name:SetPoint("BOTTOM", f, "TOP", 0, inset)
         if showLevel then
             level:ClearAllPoints()
-            level:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -inset, inset)
-            f.name:SetPoint("BOTTOMRIGHT", level, "BOTTOMLEFT", -EC.Px(2, f), 0)
-        else
-            f.name:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -inset, inset)
+            level:SetPoint("BOTTOMLEFT", f.name, "BOTTOMRIGHT", EC.Px(3, f), 0)
         end
     end
     if f.detailRow then f.detailRow:SetShown(not nameOnly) end
     if nameOnly and f.hover then f.hover:Hide() end
+    -- Blizzard keeps raid markers on name-only friendly plates; groups find marked
+    -- players by them. Without a bar, the marker sits above the name.
+    local icon = f.raidTargetIcon
+    if icon then
+        if nameOnly then
+            icon:ClearAllPoints()
+            icon:SetSize(EC.Px(14, f), EC.Px(14, f))
+            icon:SetPoint("BOTTOM", f.name, "TOP", 0, EC.Px(2, f))
+        else
+            UF.PlaceRaidTarget(f)
+        end
+    end
 end
 
 -- Resizes rather than scales so 1px borders stay pixel-perfect.
@@ -331,17 +371,17 @@ local function UpdateNameColor(f)
 end
 
 local function UpdateColor(f)
-    local r, g, b, state = EP:ThreatColor(f.unit, f.layoutCfg)
+    local r, g, b, state, restricted = EP:ThreatColor(f.unit, f.layoutCfg)
     f.colorState = state
     f.health:SetStatusBarColor(r, g, b)
     if f.health.bg then f.health.bg:SetColorTexture(EC.Darken(r, g, b, 0.22)) end
+    if restricted then UF.PaintHealthGradient(f.health, f.health.bg, f.unit) end
     EC.Media:SetBarTextColor(f.missing, r, g, b)
 end
 
 local function RefreshStatus(f)
     UF.UpdateStatus(f)
     UpdateNameColor(f)
-    if f.nameOnly and f.raidTarget then f.raidTarget:Hide() end
 end
 
 -- Highlights the plate under the cursor. The driver frame polls only while a
@@ -506,8 +546,20 @@ end
 ---------------------------------------------------------------------------
 EP.frames = {} -- every overlay created, so layout changes apply live
 
+-- Blizzard rescales plates with distance and selection. The 1px border and bar inset
+-- are sized once, so a shrinking plate drew them under a pixel and they vanished on
+-- some sides. The overlay keeps UIParent's scale instead and sizes itself (ApplySize).
+local function PinScale(f)
+    if not f.SetIgnoreParentScale then return end
+    f:SetIgnoreParentScale(true)
+    local scale = UIParent:GetEffectiveScale()
+    if f:GetScale() ~= scale then f:SetScale(scale) end
+end
+EP.PinScale = PinScale
+
 local function ApplyPlateLayout(f)
     local cfg = f.layoutCfg
+    PinScale(f)
     EC.Skin.Flat(f, EC.Skin.colors.surface)
     UpdateTarget(f)
     local inset = EC.Px(1, f)
@@ -528,16 +580,17 @@ local function ApplyPlateLayout(f)
         EP:UpdatePlate(f, "health")
     end
     f.quest:ClearAllPoints()
-    f.quest:SetPoint("BOTTOMLEFT", f, "TOPRIGHT", EC.Px(2), fontSize + EC.Px(2))
+    f.quest:SetPoint("BOTTOMLEFT", f, "TOPRIGHT", EC.Px(2), EC.Px(fontSize + 2))
     if f.detailRow and f.info then
         f.detailRow:ClearAllPoints()
-        f.detailRow:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, fontSize + EC.Px(1))
+        f.detailRow:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, EC.Px(fontSize + 1))
         f.detailRow:SetWidth(math.max(0, f:GetWidth() - EC.Px(2)))
         EC.Media:SetFont(f.info, fontSize, "")
     end
     if f.hover then f.hover:SetColorTexture(1, 1, 1, 0.12) end
     if f.execute then EC.Skin.ColorTexture(f.execute, EC.Skin.colors.text) end
     EC.Auras:Layout(f.auras, cfg)
+    if f.castOwner.castBar then ConfigureCast(f, true) end
     if f.auras then
         for _, slot in ipairs(f.auras.slots) do
             if slot.priorityColor then PaintAuraBorder(slot, slot.priorityColor) end
@@ -549,7 +602,7 @@ end
 -- settings snapshot so dragging a slider stays cheap.
 function EP:ApplyLayout()
     if not self.db then return end
-    local keys = {"width", "height", "nameFontSize", "targetScale", "executePercent",
+    local keys = {"width", "height", "nameFontSize", "targetScale", "executePercent", "castHeight",
         "friendlyScale", "enemyScale", "eliteScale", "bossScale", "petScale"}
     for _, key in ipairs(keys) do
         if self.layoutCfg then self.layoutCfg[key] = self.db[key] end
@@ -615,6 +668,8 @@ end)
 
 -- Widget-only plates (objectives, vehicles) and soft-interact objects stay Blizzard.
 local function KeepNative(unit)
+    -- The personal resource display keeps Blizzard's power and class-resource bars.
+    if Call(UnitIsUnit, unit, "player") == true then return true end
     if type(UnitNameplateShowsWidgetsOnly) == "function" then
         local ok, widgetsOnly = UF.Try("nameplate widgets-only mode", UnitNameplateShowsWidgetsOnly, unit)
         if not ok or EC.IsSecret(widgetsOnly) or widgetsOnly == true then return true end
@@ -678,6 +733,16 @@ local function CreateOverlay(plate, uf)
     levelText:Hide()
     f.levelText = levelText
 
+    local castOwner = CreateFrame("Frame", nil, f)
+    castOwner.OnCastAvailability = function(_, available)
+        local fallback = not available or nil
+        if f.castFallback == fallback then return end
+        f.castFallback = fallback
+        if f.nativeActive then EP:SyncNative(f) end
+    end
+    castOwner:Hide()
+    f.castOwner = castOwner
+
     f:SetScript("OnEvent", OnEvent)
     plate.EverFrame = f
     EP.frames[#EP.frames + 1] = f
@@ -730,6 +795,7 @@ function EP:SkinPlate(plate, unit)
         UF.Try("UNIT_MAX_HEALTH_MODIFIERS_CHANGED", f.RegisterUnitEvent, f, "UNIT_MAX_HEALTH_MODIFIERS_CHANGED", unit)
     end
     f:Show()
+    ConfigureCast(f, true)
     self:UpdatePlate(f)
 end
 
