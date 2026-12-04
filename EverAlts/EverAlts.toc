@@ -1,0 +1,16 @@
+## Interface: 16001, 120000, 120105
+## Title: EverAlts
+## Notes: EverSuit alt tracker for gold, currencies, inventory, professions and recipes
+## Category: EverSuit
+## Author: Ken Gordon
+## Version: 0.3.0
+## Dependencies: EverCore
+## X-Category: Inventory
+## IconTexture: Interface\Icons\INV_Misc_Bag_10
+
+Data.lua
+List.lua
+Window.lua
+Minimap.lua
+Tooltip.lua
+Core.lua
