@@ -1,13 +1,16 @@
 ## Interface: 16001, 120000, 120105
 ## Title: EverCore
-## Notes: Shared engine for EverUI: profiles, layout, appearance, media, the Blizzard UI cleaner and the settings window.
+## Notes: Shared engine for EverSuit: profiles, layout, appearance, media, the Blizzard UI cleaner and the settings window.
+## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.2.1
-## OptionalDeps: LibSharedMedia-3.0
-## SavedVariables: EverUIDB
+## Version: 0.3.0
+## OptionalDeps: LibSharedMedia-3.0, !BugGrabber
+## SavedVariables: EverSuitDB, EverCoreLogDB
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 
 Libs\LibStub\LibStub.lua
+Libs\ChatThrottleLib\ChatThrottleLib.lua
+Libs\LibEverComm\LibEverComm.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Libs\LibSharedMedia-3.0\LibSharedMedia-3.0.lua
 Libs\Ace3\AceDB-3.0\AceDB-3.0.lua
@@ -42,9 +45,12 @@ Libs\Ace3\AceConfig-3.0\AceConfig-3.0.lua
 
 Core.lua
 Util.lua
+Log.lua
 Specialization.lua
 ClickFrames.lua
 Database.lua
+ProfileShare.lua
+Version.lua
 Appearance.lua
 Skin.lua
 Media.lua
@@ -58,11 +64,13 @@ Cleaner.lua
 Layout.lua
 Probe.lua
 Widgets.lua
+LogWindow.lua
 ColorPicker.lua
 Movers.lua
 OptionsModel.lua
 OptionsControls.lua
 Density.lua
+LayoutPresets.lua
 OptionsPages.lua
 OptionsSearch.lua
 OptionsWindow.lua

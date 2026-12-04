@@ -231,7 +231,7 @@ function M:GetOptions()
             type = "select",
             key = "media.fontOutline",
             label = "Text outline",
-            desc = "Outline for all EverUI text. Module default keeps each addon's own choice (for example unit names outlined, menu text plain).",
+            desc = "Outline for all EverSuit text. Module default keeps each addon's own choice (for example unit names outlined, menu text plain).",
             values = M.outlineChoices,
             get = function() return settings.fontOutline end,
             set = function(value) settings.fontOutline = value end,
@@ -241,7 +241,7 @@ function M:GetOptions()
             type = "select",
             key = "media.fontShadow",
             label = "Text shadow",
-            desc = "A 1-pixel drop shadow behind EverUI text. By default it is only drawn when the text has no outline.",
+            desc = "A 1-pixel drop shadow behind EverSuit text. By default it is only drawn when the text has no outline.",
             values = M.shadowChoices,
             get = function() return settings.fontShadow end,
             set = function(value) settings.fontShadow = value end,
@@ -274,7 +274,7 @@ function M:GetOptions()
             type = "select",
             key = "media.texture",
             label = "Status bar texture",
-            desc = "Choose a shared status bar texture. Solid (the default) keeps the flat EverUI look; "
+            desc = "Choose a shared status bar texture. Solid (the default) keeps the flat EverSuit look; "
                 .. "Gloss, Bevel and Silk add shading. Other LibSharedMedia providers add more choices.",
             values = function() return M:GetChoices("statusbar") end,
             get = function() return settings.texture end,
@@ -390,7 +390,7 @@ local function ScheduleFontRetry()
     return true
 end
 
-local function TryFont(object, path, size, flags)
+local function TryFontDirect(object, path, size, flags)
     local ok, result = pcall(object.SetFont, object, path, size, flags)
     if not ok then return false, EC.SafeString(result, "restricted error") end
     if result == false then return false, "font was rejected" end
@@ -404,12 +404,43 @@ local function TryFont(object, path, size, flags)
     return true
 end
 
-local function SetFontWithFallback(object, path, size, flags)
+local fontLoader
+local function TryFont(object, path, size, flags)
+    local ok, reason = TryFontDirect(object, path, size, flags)
+    if ok then return true end
+    -- A locked object refuses every font; loading the file again cannot help.
+    if reason:find("forbidden", 1, true) then return false, reason end
+    -- Some clients only load a cold custom font after an EditBox requests it.
+    if not fontLoader then
+        fontLoader = CreateFrame("EditBox", nil, UIParent)
+        fontLoader:SetAutoFocus(false)
+        fontLoader:Hide()
+    end
+    local loaded, loadError = TryFontDirect(fontLoader, path, size, flags)
+    if not loaded then return false, reason .. "; font loader: " .. loadError end
+    return TryFontDirect(object, path, size, flags)
+end
+
+-- Blizzard can make a tracked font string forbidden later (a tooltip shown from secure
+-- code, for one). Addon code may not touch it at all, so it leaves EverSuit's styling.
+local function Forbidden(object)
+    if object.IsForbidden and object:IsForbidden() then M:Untrack(object); return true end
+end
+
+local function SetFontWithFallback(object, path, size, flags, reportedSize)
+    if Forbidden(object) then return false end
     local ok, reason = TryFont(object, path, size, flags)
     if ok then
         fontFallbacks[object] = nil
         if fontFailures[path] == "pending" then fontFailures[path] = nil end
         return true
+    end
+    -- A font string inside a frame Blizzard has since locked can report itself as
+    -- allowed yet refuse any change; it leaves EverSuit's styling quietly.
+    if type(reason) == "string" and reason:find("forbidden", 1, true) then
+        M:Untrack(object)
+        fontFallbacks[object] = nil
+        return false
     end
     fontFallbacks[object] = {path = path, reason = reason}
     if fontFailures[path] ~= "reported" then
@@ -417,8 +448,9 @@ local function SetFontWithFallback(object, path, size, flags)
             fontFailures[path] = "pending"
         else
             fontFailures[path] = "reported"
-            EC:Print("Media: could not apply font '" .. path .. "' (size " .. tostring(size)
-                .. ", flags '" .. tostring(flags) .. "': " .. reason
+            -- The fallback is automatic, so this goes to /ever logs rather than chat.
+            EC.Log:Warn("EverCore", "media.font", "Could not apply font '" .. path .. "' (size "
+                .. tostring(reportedSize or size) .. ", flags '" .. tostring(flags) .. "': " .. reason
                 .. "). Using the Blizzard default. New font files may need a full client restart.")
         end
     end
@@ -467,7 +499,25 @@ function M:ProbeFonts()
     table.sort(names)
     lines[#lines + 1] = self:GetFontStatus()
     lines[#lines + 1] = "Direct SetFont tests at size 12; no fallback or saved-setting changes."
+    lines[#lines + 1] = "Rejected calls are primed through a hidden EditBox and retried once."
+    local getFileID = C_UIFileAsset and C_UIFileAsset.GetFileID or GetFileIDFromPath
+    lines[#lines + 1] = "Client file lookup: "
+        .. (type(getFileID) == "function" and "available" or "unavailable")
     local function sample(label, path)
+        if type(getFileID) == "function" then
+            local ok, fileID = pcall(getFileID, path)
+            local result
+            if not ok then
+                result = "error: " .. EC.SafeString(fileID, "restricted error")
+            elseif EC.IsSecret(fileID) then
+                result = "restricted"
+            elseif fileID == nil or fileID == 0 then
+                result = "not indexed"
+            else
+                result = tostring(fileID)
+            end
+            lines[#lines + 1] = "Client file lookup: " .. label .. " = " .. result
+        end
         for _, flags in ipairs({"", "OUTLINE"}) do
             -- Clear the previous result so a no-op setter cannot pass by inheritance.
             self.fontProbe:SetFontObject(GameFontNormal)
@@ -475,6 +525,11 @@ function M:ProbeFonts()
             lines[#lines + 1] = (ok and "[yes] " or "[ NO] ") .. label
                 .. " [" .. (flags == "" and "no outline" or flags) .. "]: "
                 .. tostring(path) .. (ok and "" or " (" .. reason .. ")")
+            local applied = self.fontProbe:GetFont()
+            local textOK, textError = pcall(self.fontProbe.SetText, self.fontProbe, "EverSuit Ag 0123456789")
+            lines[#lines + 1] = "  Applied path: " .. tostring(applied) .. "; text: "
+                .. (textOK and ("width " .. tostring(self.fontProbe:GetStringWidth()))
+                    or ("error: " .. EC.SafeString(textError, "restricted error")))
         end
     end
     if type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT ~= "" then
@@ -552,7 +607,24 @@ local function ApplyNativeFonts()
     end
 end
 
+-- Text sizes are EverSuit units, like frame sizes, so text and its frame scale together.
+-- Regions inside a root that EverCore already scales by the suite unit (UI.ScaleRoot)
+-- use the size unchanged; raw entries keep a native Blizzard size.
+local unitRoots = setmetatable({}, {__mode = "k"})
+M.unitRoots = unitRoots
+
+function M:LocalFontSize(object, entry)
+    if entry.raw then return entry.size end
+    local region = object
+    while region do
+        if unitRoots[region] then return entry.size end
+        region = EC.SafeParent(region)
+    end
+    return entry.size * EC.Unit()
+end
+
 local function ApplyFont(fontString, entry)
+    if Forbidden(fontString) then return end
     local native = nativeOverrides[fontString]
     if native and native.appliedFont then
         local font, size, flags = fontString:GetFont()
@@ -560,7 +632,8 @@ local function ApplyFont(fontString, entry)
         local shadowOffset = fontString.GetShadowOffset and {fontString:GetShadowOffset()}
         if not SameFont(font, size, flags, native.appliedFont, native.appliedSize, native.appliedFlags) then
             native.font, native.size, native.flags = font, size, flags
-            entry.size, entry.flags = size, flags or ""
+            -- Blizzard replaced the font: its size is native, not an EverSuit size.
+            entry.size, entry.flags, entry.raw = size, flags or "", true
             native.shadowColor, native.shadowOffset = shadowColor, shadowOffset
         else
             if shadowColor and not SameValues(shadowColor, native.appliedShadowColor) then native.shadowColor = shadowColor end
@@ -575,7 +648,7 @@ local function ApplyFont(fontString, entry)
         local numberFont = EC:GetModuleVisual(owner, "numberFont")
         if numberFont and numberFont ~= "same" then name = numberFont end
     end
-    if not SetFontWithFallback(fontString, M:GetFont(name, owner), entry.size, flags) then return end
+    if not SetFontWithFallback(fontString, M:GetFont(name, owner), M:LocalFontSize(fontString, entry), flags, entry.size) then return end
     local shadowMode = EC:GetModuleVisual(owner, "fontShadow")
     local shadowed = shadowMode == "on" or (shadowMode ~= "off" and not flags:find("OUTLINE", 1, true))
     local shadow = shadowed and EC.Px(1) or 0
@@ -619,7 +692,7 @@ function M:SetNativeFont(object, owner)
         }
     end
     local saved = nativeOverrides[object]
-    self:SetFont(object, saved.size, saved.flags)
+    self:SetRawFont(object, saved.size, saved.flags)
 end
 
 function M:RestoreNativeFont(object)
@@ -680,6 +753,7 @@ function M:RestoreNativeStatusBar(bar)
 end
 
 -- Safe SetFont: falls back to the client's default font if the path is rejected.
+-- size is in EverSuit units and follows the suite scale.
 function M:SetFont(fontString, size, flags, name)
     local entry = { size = size or 12, flags = flags or "OUTLINE", name = name }
     fonts[fontString] = entry
@@ -693,10 +767,17 @@ function M:SetNumberFont(fontString, size, flags)
     ApplyFont(fontString, entry)
 end
 
--- Explicit text sizes are UI units; the fitting bound is in physical pixels.
+-- SetFont with a native Blizzard size, for text inside frames EverSuit does not size.
+function M:SetRawFont(fontString, size, flags, name)
+    local entry = { size = size or 12, flags = flags or "OUTLINE", name = name, raw = true }
+    fonts[fontString] = entry
+    ApplyFont(fontString, entry)
+end
+
+-- Requested and fitted sizes, and the bar height, are all EverSuit units.
 function M:FitFontSize(requested, automatic, pixelHeight)
     local size = requested and requested > 0 and requested or automatic
-    return math.max(EC.Px(1), math.min(size, EC.Px(math.max(1, pixelHeight - 2))))
+    return math.max(1, math.min(size, math.max(1, pixelHeight - 2)))
 end
 
 function M:SizeCooldownText(cooldown, requested, automatic, pixelHeight)
@@ -872,8 +953,13 @@ end)
 -- Re-applies fonts only, so text is re-measured without a full media change.
 function M:RefreshFonts()
     for fontString, entry in pairs(fonts) do
-        local ok, err = pcall(ApplyFont, fontString, entry)
-        if not ok then geterrorhandler()(err) end
+        -- Text that became part of a forbidden frame is no longer ours to restyle.
+        if fontString.IsForbidden and fontString:IsForbidden() then
+            fonts[fontString] = nil
+        else
+            local ok, err = pcall(ApplyFont, fontString, entry)
+            if not ok then geterrorhandler()(err) end
+        end
     end
     self:RefreshNativeFonts()
 end

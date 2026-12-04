@@ -32,7 +32,7 @@ end
 function A:GetOwner(region)
     while region do
         if owners[region] then return owners[region] end
-        region = region.GetParent and region:GetParent()
+        region = EC.SafeParent(region)
     end
 end
 

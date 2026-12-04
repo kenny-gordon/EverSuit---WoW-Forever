@@ -20,7 +20,14 @@ local function HealthLoss(frame, loss)
         frame.appliedHealthLossWidth = width
     end
     local textWidth = EC.SafeNumber(frame.predictionTextWidth)
-    if not textWidth and EC.IsSecret(frame.predictionTextWidth) then
+    if frame.inlineHealthText then
+        -- Self-sized inline text moves left of the lost-maximum region instead of shrinking.
+        if frame.appliedTextLoss ~= loss or frame.appliedTextLossWidth ~= width then
+            frame.missing:SetPoint("RIGHT", frame.textOverlay, "RIGHT", -(frame.missingInset or 0) - width * loss, 0)
+            frame.appliedTextLoss, frame.appliedTextLossWidth = loss, width
+        end
+        textWidth = nil
+    elseif not textWidth and EC.IsSecret(frame.predictionTextWidth) then
         UF.Warn("restricted-prediction-text-width",
             "Restricted health-text layout detected; rebuilding its configured width.")
         UF.ConfigureText(frame, frame.cfg or frame.layoutCfg)

@@ -63,17 +63,22 @@ local function CreateButtonRow(parent, opt, width)
     w:SetSize(width, S(26))
     w.buttons = {}
     for _, spec in ipairs(opt.buttons) do
+        local b
         local run = function()
             if EC.Database.pendingReload and not spec.allowPendingReload then
                 O:Notify("Reload the UI before using settings tools: the profile data was replaced.")
                 return
             end
             if SpecDisabled(spec) then return end
+            if spec.confirmContext and b.confirmContext ~= spec.confirmContext() then
+                O:Notify("Settings changed. Confirm the current selection again.")
+                O:Refresh()
+                return
+            end
             Safe(spec.func)
             O:NoteChange(spec.label)
             O:Refresh()
         end
-        local b
         if spec.confirm then
             b = UI.ConfirmButton(w, spec.label, spec.confirm, spec.width or 130, 26, run)
         else
@@ -87,6 +92,15 @@ local function CreateButtonRow(parent, opt, width)
         local x, y, rowHeight = 0, 0, S(26)
         for i, b in ipairs(self.buttons) do
             local spec, displayed = opt.buttons[i], b.label:GetText()
+            if spec.confirmContext then
+                local context = spec.confirmContext()
+                if context ~= b.confirmContext then
+                    b:Disable()
+                    b:Enable()
+                    displayed = spec.label
+                    b.confirmContext = context
+                end
+            end
             b.label:SetWordWrap(false)
             b.label:SetText(spec.label)
             local labelWidth = b.label:GetStringWidth()
@@ -144,6 +158,8 @@ local function CreateWidget(parent, info, opt, colW, fullW)
             w = UI.Slider(parent, opt.label, colW, opt.min, opt.max, opt.step or 1, get, set)
         elseif t == "select" then
             w = UI.Select(parent, opt.label, colW, opt.values, get, set)
+        elseif t == "input" then
+            w = UI.Input(parent, opt.label, colW, get, set, opt.placeholder)
         elseif t == "color" then
             w = UI.ColorSwatch(parent, opt.label, colW, get, set, opt.default)
         end

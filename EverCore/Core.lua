@@ -1,4 +1,4 @@
--- EverCore: shared engine for EverUI.
+-- EverCore: shared engine for EverSuit.
 -- Other Ever modules access this through the global `EverCore`.
 local ADDON, EC = ...
 _G.EverCore = EC
@@ -7,7 +7,8 @@ EC.name = ADDON
 local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 EC.version = (GetMeta and GetMeta(ADDON, "Version")) or "dev"
 -- Raise when the module-facing API gains something modules may require.
-EC.apiVersion = 4
+EC.apiVersion = 7
+EC.Comm = assert(LibStub("LibEverComm-1.0", true), "EverCore requires LibEverComm-1.0")
 EC.modules = {}
 local databaseInitializationAttempted = false
 
@@ -18,6 +19,7 @@ local databaseInitializationAttempted = false
 --   EverCore_SkinChanged   (palette, accent, surfaceOpacity)
 --   EverCore_AppearanceChanged (moduleName)
 --   EverCore_GeometryChanged (moduleName or nil for all)
+--   EverCore_LayoutInsetsChanged ()
 --   EverCore_ModuleReady   (moduleName)
 --   EverCore_ModulePaused  (moduleName, competingAddon)
 --   EverCore_ClickFrameRegistered / EverCore_ClickFrameUnregistered (frame)
@@ -62,6 +64,21 @@ function EC:PrintRows(rows)
     end
 end
 
+local unpack = unpack or table.unpack
+local function Pack(...) return {n = select("#", ...), ...} end
+
+function EC:Protect(module, event, fn, ...)
+    local args = Pack(...)
+    local result = Pack(xpcall(function() return fn(unpack(args, 1, args.n)) end, function(err)
+        if self.Log then self.Log:Error(module, event, err, self.Log:Trace()) end
+        return err
+    end))
+    if not result[1] then
+        if self.Log then self.Log:Forward(result[2]) else geterrorhandler()(result[2]) end
+    end
+    return unpack(result, 1, result.n)
+end
+
 ---------------------------------------------------------------------------
 -- Event bus. EC:On(event, fn) -> fn(event, ...) ; errors are isolated per handler.
 ---------------------------------------------------------------------------
@@ -74,8 +91,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if not list then return end
     for i = 1, #list do
         if databaseInitializationAttempted and EC.databaseReady == false then return end
-        local ok, err = pcall(list[i], event, ...)
-        if not ok then geterrorhandler()(err) end
+        EC:Protect("EverCore", event, list[i], event, ...)
     end
 end)
 
@@ -102,6 +118,16 @@ function EC:Off(event, fn)
     return removed
 end
 
+local reportedBlockedActions = {}
+EC:On("ADDON_ACTION_BLOCKED", function(_, addon, action)
+    if type(addon) ~= "string" or addon:sub(1, 4) ~= "Ever" or type(action) ~= "string" then return end
+    local key = addon .. ":" .. action
+    if reportedBlockedActions[key] then return end
+    reportedBlockedActions[key] = true
+    if EC.Log then EC.Log:Warn(addon, "action.blocked", "Blizzard blocked an action: " .. action) end
+    EC:PrintAs(addon, "Blizzard blocked an action: " .. action .. ". Reload the UI if the affected feature stops working.")
+end)
+
 ---------------------------------------------------------------------------
 -- Live settings. Protected frame work runs now, or once when combat ends.
 ---------------------------------------------------------------------------
@@ -111,8 +137,7 @@ local deferred, deferredOrder, announced = {}, {}, {}
 function EC:ApplyWhenSafe(key, fn)
     if not InCombatLockdown() then
         deferred[key] = nil
-        local ok, err = pcall(fn)
-        if not ok then geterrorhandler()(err) end
+        self:Protect(key:match("^[^:]+"), "settings.apply", fn)
         return true
     end
     if not deferred[key] then deferredOrder[#deferredOrder + 1] = key end
@@ -130,6 +155,33 @@ function EC:HasDeferredSettings()
     return next(deferred) ~= nil
 end
 
+---------------------------------------------------------------------------
+-- EverSuit scale (see EC.Px in Util.lua). Every module already re-measures on
+-- Blizzard's scale events, so a suite-scale change replays that same path.
+---------------------------------------------------------------------------
+function EC:RefreshScale()
+    self.InvalidateScale()
+    local handler = frame:GetScript("OnEvent")
+    if handler then handler(frame, "UI_SCALE_CHANGED") end
+    if self.Options and self.Options.Refresh then self.Options:Refresh() end
+end
+
+function EC:SetSuiteScale(auto, percent)
+    if not (self.Database and self.Database:Init()) or self.Database.pendingReload then return false end
+    local settings = self.ScaleSettings()
+    if auto ~= nil then settings.auto = auto and true or false end
+    if percent ~= nil then
+        percent = tonumber(percent) or 100
+        settings.percent = math.max(self.SCALE_MIN, math.min(self.SCALE_MAX, math.floor(percent / 5 + 0.5) * 5))
+    end
+    self.InvalidateScale()
+    if self.Log then
+        self.Log:Action("EverCore", "scale.changed", string.format("EverSuit scale %s, %d%%.",
+            settings.auto ~= false and "automatic" or "fixed", settings.percent or 100))
+    end
+    return self:ApplyWhenSafe("EverCore:scale", function() EC:RefreshScale() end)
+end
+
 EC:On("PLAYER_REGEN_ENABLED", function()
     local keys = deferredOrder
     deferredOrder, announced = {}, {}
@@ -137,8 +189,7 @@ EC:On("PLAYER_REGEN_ENABLED", function()
         local fn = deferred[key]
         deferred[key] = nil
         if fn then
-            local ok, err = pcall(fn)
-            if not ok then geterrorhandler()(err) end
+            EC:Protect(key:match("^[^:]+"), "settings.deferred", fn)
         end
     end
     if EC.Options then EC.Options:MarkDeferred(false) end
@@ -162,6 +213,7 @@ end)
 --     db       = function() return EF.db end,  -- root for option keys
 --     setMoveMode = function(state, quiet) end,
 --     resetPositions = function(quiet) end, -- listed on EverCore's Layout page
+--     layoutPreset = function(name) end,    -- "ever", "modern" or "classic" (LayoutPresets.lua)
 --     onEditModeChanged = function(active) end,
 --     setup    = function() end,    -- runs once after login (see Module lifecycle)
 --     secure   = true,              -- setup builds protected frames: wait for combat to end
@@ -182,7 +234,7 @@ function EC:ReportDatabaseUnavailable()
     local detail = self.databaseError or (self.Database and self.Database.error)
     local message = "Startup is disabled because saved settings could not be initialized safely."
     if detail then message = message .. " " .. tostring(detail) end
-    self:PrintAs("EverUI", message .. " Use /ever db for details.")
+    self:PrintAs("EverSuit", message .. " Use /ever db for details.")
 end
 
 function EC:RegisterModule(name, info)
@@ -191,6 +243,13 @@ function EC:RegisterModule(name, info)
     info.order = info.order or 100
     info.commands = info.commands or {}
     self.modules[name] = info
+    if info.layoutPreset then
+        local applyPreset = info.layoutPreset
+        info.layoutPreset = function(preset, ...)
+            if EC.Log then EC.Log:Action(name, "layout.preset", "Applying preset: " .. tostring(preset)) end
+            return applyPreset(preset, ...)
+        end
+    end
 
     local needs = tonumber(info.minCoreApi)
     if needs and needs > self.apiVersion then
@@ -198,7 +257,7 @@ function EC:RegisterModule(name, info)
         info.incompatible = needs
         info.isReady = function() return false end
         info.notReady = name .. " needs a newer EverCore (API " .. needs .. "; installed API "
-            .. self.apiVersion .. "). Update EverUI so every addon comes from the same release."
+            .. self.apiVersion .. "). Update EverSuit so every addon comes from the same release."
     end
 
     commandIndex[name:lower()] = name
@@ -211,6 +270,7 @@ function EC:RegisterModule(name, info)
         SlashCmdList[key] = function(msg) EC:RunModuleCommand(name, msg) end
     end
     if info.setup and not info.incompatible then EC:QueueSetup(info) end
+    if self.loggedIn and self.Version then self.Version:CheckLocal() end
     return info
 end
 
@@ -303,14 +363,18 @@ RunSetups = function()
         local conflict = not info.allowRun and EC:GetConflict(info)
         if conflict then
             info.paused = conflict
+            if EC.Log then EC.Log:Warn(info.name, "module.paused", "Module paused because another addon owns its UI: " .. conflict) end
             paused[#paused + 1] = info.name .. " (" .. conflict .. ")"
             EC:Fire("EverCore_ModulePaused", info.name, conflict)
         elseif info.secure and InCombatLockdown() then
             waiting[#waiting + 1] = info
         else
-            local ok, err = pcall(info.setup)
-            if not ok then geterrorhandler()(err) end
-            if ok and EC:IsModuleReady(info) then EC:Fire("EverCore_ModuleReady", info.name) end
+            if EC.Log then EC.Log:Action(info.name, "module.setup", "Module setup started.") end
+            local ok = EC:Protect(info.name, "module.setup", info.setup)
+            if ok and EC:IsModuleReady(info) then
+                if EC.Log then EC.Log:Action(info.name, "module.ready", "Module ready.") end
+                EC:Fire("EverCore_ModuleReady", info.name)
+            end
         end
     end
     pendingSetups = waiting
@@ -353,7 +417,7 @@ EC:On("ADDON_LOADED", function(_, name)
         loggedIn = true
         RunSetups()
         for _, info in ipairs(EC:GetModules()) do
-            if info.incompatible then EC:PrintAs("EverUI", info.notReady) end
+            if info.incompatible then EC:PrintAs("EverSuit", info.notReady) end
         end
     end)
 end)
@@ -377,8 +441,8 @@ function EC:PrintModuleHelp(info)
     if info.shortcut then via = via .. " or " .. info.shortcut end
     self:PrintAs(info.name, "commands (" .. via .. "):")
     local rows = {
-        { "config", "open this addon in the EverUI settings window" },
-        { "options", "open this addon in the EverUI settings window" },
+        { "config", "open this addon in the EverSuit settings window" },
+        { "options", "open this addon in the EverSuit settings window" },
     }
     for _, c in ipairs(info.commands) do
         rows[#rows + 1] = { c.name .. (c.usage and (" " .. c.usage) or ""), c.desc }
@@ -431,7 +495,8 @@ function EC:RunModuleCommand(name, msg)
         self:PrintAs(name, info.notReady or "Not ready yet (are you in combat?).")
         return
     end
-    command.run(rest)
+    if self.Log then self.Log:Action(name, "command.run", cmd) end
+    self:Protect(name, "command.run", command.run, rest)
 end
 
 ---------------------------------------------------------------------------
@@ -498,6 +563,7 @@ function EC:ResetPositions(name)
         return false
     end
     if self.Layout then self.Layout:CancelMoves(name) end
+    if self.Layout and self.Layout.ClearHistory then self.Layout:ClearHistory() end
     local count = 0
     for _, info in ipairs(self:GetPositionModules()) do
         if (not name or info.name == name) and self:IsModuleReady(info) then
@@ -527,7 +593,8 @@ end
 ---------------------------------------------------------------------------
 EC:On("ADDON_LOADED", function(_, addon)
     if addon == ADDON then
-        local ok, initialized = pcall(EC.Database.Init, EC.Database)
+        if EC.Log then EC.Log:Init() end
+        local ok, initialized = EC:Protect(ADDON, "database.init", EC.Database.Init, EC.Database)
         databaseInitializationAttempted = true
         EC.databaseReady = ok and initialized == true
         if not EC.databaseReady then
@@ -550,7 +617,7 @@ EC:On("PLAYER_LOGIN", function()
     local names = {}
     for _, info in ipairs(EC:GetModules()) do names[#names + 1] = info.name end
     if #names > 0 then
-        EC:PrintAs("EverUI", "v" .. EC.version .. " loaded: " .. table.concat(names, ", ")
+        EC:PrintAs("EverSuit", "v" .. EC.version .. " loaded: " .. table.concat(names, ", ")
             .. ". Type /ever for options.")
     end
 end)
@@ -559,18 +626,21 @@ end)
 -- Slash commands
 ---------------------------------------------------------------------------
 local function ShowHelp()
-    EC:PrintAs("EverUI", "v" .. EC.version .. " commands:")
+    EC:PrintAs("EverSuit", "v" .. EC.version .. " commands:")
     EC:PrintRows({
-        { "/ever",               "toggle the EverUI settings window" },
-        { "/ever options",       "toggle the EverUI settings window (search, profiles, editors)" },
-        { "/ever config",        "open the EverUI settings window" },
+        { "/ever",               "toggle the EverSuit settings window" },
+        { "/ever options",       "toggle the EverSuit settings window (search, profiles, editors)" },
+        { "/ever config",        "open the EverSuit settings window" },
         { "/ever unlock",        "move mode for every installed module" },
-        { "/ever layout",        "open EverUI's own layout editor" },
+        { "/ever layout",        "open EverSuit's own layout editor" },
         { "/ever lock",          "leave move mode" },
         { "/ever grid",          "show or hide the alignment grid while unlocked" },
         { "/ever positions",     "reset every module's frame positions" },
         { "/ever <module> help", "list a module's commands" },
         { "/ever probe",         "report which APIs exist on this client" },
+        { "/ever probe heals",   "watch for 15s whether incoming heals count your HoTs" },
+        { "/ever logs",          "open retained local diagnostics" },
+        { "/ever version",       "list installed versions and any newer release reported" },
         { "/ever db",            "show saved-variable persistence status" },
         { "/ever profile",       "list profiles; use/new/copy <name> (then /reload)" },
         { "/ever reset",         "reset the active profile (then /reload)" },
@@ -594,6 +664,8 @@ SlashCmdList["EVERCORE"] = function(msg)
     local cmd, rest = SplitCommand(msg)
     if cmd == "db" then
         EC.Database:PrintStatus()
+    elseif cmd == "logs" then
+        EC.Log:Show()
     elseif cmd == "help" then
         ShowHelp()
     elseif not EC:DatabaseAvailable() then
@@ -613,7 +685,13 @@ SlashCmdList["EVERCORE"] = function(msg)
     elseif cmd == "positions" then
         EC:ResetPositions()
     elseif cmd == "probe" then
-        EC.Probe:Run()
+        if rest:lower() == "heals" then EC.Probe:WatchHeals() else EC.Probe:Run() end
+    elseif cmd == "audit" then
+        local overlaps = EC.LayoutPresets:Audit("current")
+        EC:Print("Layout audit: " .. (#overlaps == 0 and "no overlaps" or (#overlaps .. " overlaps"))
+            .. " (written to /ever logs).")
+    elseif cmd == "version" then
+        EC.Version:PrintReport()
     elseif cmd == "profile" then
         EC.Database:ProfileCommand(rest)
     elseif cmd == "reset" then

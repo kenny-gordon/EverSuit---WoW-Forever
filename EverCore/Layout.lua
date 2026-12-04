@@ -4,7 +4,7 @@ local L = {top = 0, bottom = 0, owned = {}, independent = {}, native = {}, mover
     moving = {}, moveHooks = {}, pendingStops = {}, shared = {}}
 EC.Layout = L
 local layoutDefaults = { snapToGrid = false, gridSize = 16, showGrid = true, gridOpacity = 40,
-    centerLines = true, previewGroup = "auto" }
+    centerLines = true, previewGroup = "auto", snapToFrames = true }
 L.defaults = layoutDefaults
 
 function L:GetSettings()
@@ -55,6 +55,13 @@ function L:GetOptions()
             get = function() return settings.snapToGrid end,
             set = Setter(settings, "snapToGrid", function() if L.UpdateToolbar then L:UpdateToolbar() end end),
         },
+        {
+            type = "toggle", key = "layout.snapToFrames", label = "Align dropped frames with nearby frames",
+            desc = "A dragged frame lines up with the edges and centres of other Ever frames and the screen "
+                .. "when dropped within 8 points of them. Grid snapping takes precedence while it is on.",
+            get = function() return settings.snapToFrames end,
+            set = Setter(settings, "snapToFrames", function() if L.UpdateToolbar then L:UpdateToolbar() end end),
+        },
     }
 end
 
@@ -89,14 +96,16 @@ local function FrameOffset(frame, point)
     return offset
 end
 
+L.FrameOffset = FrameOffset
+
 local function Anchor(frame, cfg)
     if L.moving[frame] or L.pendingStops[frame] then return end
     local state = L.native[frame]
     local applying = state and state.applying
     if state then state.applying = true end
     local ok, err = pcall(function()
-        frame:ClearAllPoints()
-        frame:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x,
+        EC.ClearPoints(frame)
+        EC.SetPoint(frame, cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x,
             cfg.y + FrameOffset(frame, cfg.relPoint or cfg.point))
     end)
     if state then state.applying = applying end
@@ -119,13 +128,14 @@ function L:BeginMove(frame)
     end
     if not EC:CanEnterMoveMode() then return false end
     if not self.owned[frame] then
-        EC:Print("This frame is no longer managed by EverUI.")
+        EC:Print("This frame is no longer managed by EverSuit.")
         return false
     end
     if not self.moveHooks[frame] then
         self.moveHooks[frame] = true
         frame:HookScript("OnHide", function() L:CancelMove(frame) end)
     end
+    if self.MarkMoveStart then self:MarkMoveStart(frame) end
     self.moving[frame], frame.dragging = true, true
     frame:StartMoving()
     return true
@@ -134,6 +144,7 @@ end
 function L:CancelMove(frame)
     if not self.moving[frame] then return false end
     self.moving[frame], frame.dragging = nil, nil
+    if self.moveStart then self.moveStart[frame] = nil end
     if InCombatLockdown() and frame:IsProtected() then
         self.pendingStops[frame] = true
     else
@@ -231,17 +242,17 @@ local function ApplyNative(frame, state)
     if not changed then state.applied = desired; return true end
     state.applying = true
     local ok, err = pcall(function()
-        frame:ClearAllPoints()
+        EC.ClearPoints(frame)
         for _, point in pairs(desired) do
-            frame:SetPoint(point[1], point[2], point[3], point[4], point[5])
+            EC.SetPoint(frame, point[1], point[2], point[3], point[4], point[5])
         end
     end)
     if ok then
         state.applied = desired
     else
         local restored, restoreError = pcall(function()
-            frame:ClearAllPoints()
-            for _, point in pairs(current) do frame:SetPoint(point[1], point[2], point[3], point[4], point[5]) end
+            EC.ClearPoints(frame)
+            for _, point in pairs(current) do EC.SetPoint(frame, point[1], point[2], point[3], point[4], point[5]) end
         end)
         if not restored then EC:Print("Layout anchor restoration failed: " .. EC.SafeString(restoreError, "restricted error")) end
     end
@@ -431,6 +442,28 @@ function L:GetShared(name)
     return self.shared[name]
 end
 
+-- Top edge of the bottom-centre action stack, in UIParent units from the screen bottom.
+-- The module that arranges that stack reports it (nil when it does not own one), so
+-- frames placed on top of it follow its real height without reading that module.
+L.bottomStack = {}
+-- Native frames whose visible content an EverSuit module draws elsewhere (EverBars' clean
+-- stack keeps empty native bar frames in Blizzard's position). They are not obstacles.
+L.detached = setmetatable({}, {__mode = "k"})
+function L:SetBottomStack(owner, top)
+    top = EC.SafeNumber(top)
+    if top and top <= 0 then top = nil end
+    local old = self.bottomStack[owner]
+    if old == top or (old and top and math.abs(old - top) < 0.01) then return end
+    self.bottomStack[owner] = top
+    EC:Fire("EverCore_BottomStackChanged", owner, top)
+end
+
+function L:BottomStackTop()
+    local top
+    for _, value in pairs(self.bottomStack) do top = math.max(top or 0, value) end
+    return top
+end
+
 function L:SetInsets(top, bottom)
     if InCombatLockdown() then
         self.requested = {top, bottom}
@@ -443,6 +476,7 @@ function L:SetInsets(top, bottom)
     end
     self.top, self.bottom = top, bottom
     self:Refresh(true)
+    EC:Fire("EverCore_LayoutInsetsChanged")
 end
 
 function L:ApplyEditMode(active)

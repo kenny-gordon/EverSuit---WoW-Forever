@@ -279,7 +279,7 @@ function Skin:GetOptions()
                 disabledReason = "Set Interface accent to Custom color to use it.",
             }),
         ColorOption("borderColor", "Border color",
-            "Color of the 1-pixel outline around EverUI panels, bars and buttons. Black by default; "
+            "Color of the 1-pixel outline around EverSuit panels, bars and buttons. Black by default; "
                 .. "hover and focus outlines still use the accent."),
         {
             type = "range", key = "skin.surfaceOpacity", label = "Surface opacity",
@@ -331,8 +331,11 @@ function Skin.Flat(frame, bg, border, borderSize, regionOwner)
         owner.EverBG:SetAllPoints(frame)
         snap(owner.EverBG)
         owner.EverEdges = {}
+        -- A status bar's fill draws on ARTWORK and would hide BORDER edges wherever it
+        -- is filled, leaving the border only around the empty part; draw above it.
+        local edgeLayer = frame.GetObjectType and frame:GetObjectType() == "StatusBar" and "OVERLAY" or "BORDER"
         for i = 1, 4 do
-            local t = frame:CreateTexture(nil, "BORDER", nil, 7)
+            local t = frame:CreateTexture(nil, edgeLayer, nil, 7)
             snap(t)
             owner.EverEdges[i] = t
         end

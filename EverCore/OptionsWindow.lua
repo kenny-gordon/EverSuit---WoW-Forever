@@ -50,6 +50,7 @@ function O:Build()
     UI.SetTextureColor(f.EverBG, C.window, 0.97)
     if UISpecialFrames then table.insert(UISpecialFrames, "EverCoreOptions") end
     f:SetScript("OnHide", function() GameTooltip:Hide() end)
+    UI.RegisterWindow(f, true)
     self.frame = f
 
     -- Title bar (drag handle)
@@ -77,7 +78,7 @@ function O:Build()
     gear:SetTexture(EC:GetModuleIcon(ADDON))
     O.TrimIcon(gear)
     self.titleIcon = gear
-    local title = UI.Text(bar, "EverUI", 15, C.accent)
+    local title = UI.Text(bar, "EverSuit", "title", C.accent)
     title:SetPoint("LEFT", gear, "RIGHT", S(8), 0)
     local version = UI.Text(bar, "v" .. tostring(EC.version), 12, C.muted)
     version:SetPoint("LEFT", title, "RIGHT", S(8), 0)
@@ -195,7 +196,9 @@ function O:Build()
     end)
     EC.Media:SetFont(footer.reload.label, TEXT, "")
     footer.reload:SetPoint("RIGHT", footer, "RIGHT", -S(28), 0)
-    footer.text:SetPoint("RIGHT", footer.reload, "LEFT", -S(8), 0)
+    footer.diagnostics = UI.Button(footer, "Diagnostics", 130, 26, function() EC.Log:Show() end)
+    footer.diagnostics:SetPoint("RIGHT", footer.reload, "LEFT", -S(8), 0)
+    footer.text:SetPoint("RIGHT", footer.diagnostics, "LEFT", -S(8), 0)
     footer.text:SetWordWrap(true)
     self.footer = footer
 
@@ -249,17 +252,26 @@ end
 -- Keeps the window inside the screen and remembers where it is.
 function O:SnapPosition()
     local f = self.frame
+    -- A saved or dragged size larger than the screen is clamped before the fit scale,
+    -- which only shrinks the window's look, so the frame itself never exceeds the screen.
+    local screenW, screenH = UIParent:GetWidth(), UIParent:GetHeight()
+    if screenW and screenH and screenW > 0 and screenH > 0
+        and (f:GetWidth() > screenW or f:GetHeight() > screenH) then
+        f:SetSize(math.min(f:GetWidth(), screenW), math.min(f:GetHeight(), screenH))
+    end
+    UI.FitWindow(f)
+    local scale = f:GetScale()
     local left, top = f:GetLeft(), f:GetTop()
     if not left or not top then return end
+    left, top = left * scale, top * scale
     local maxW, maxH = UIParent:GetWidth(), UIParent:GetHeight()
     if maxW and maxH and maxW > 0 and maxH > 0 then
-        local w, h = math.min(f:GetWidth(), maxW), math.min(f:GetHeight(), maxH)
-        if w ~= f:GetWidth() or h ~= f:GetHeight() then f:SetSize(w, h) end
+        local w, h = f:GetWidth() * scale, f:GetHeight() * scale
         left = math.max(0, math.min(left, maxW - w))
         top = math.max(h, math.min(top, maxH))
     end
     f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", S(left), S(top))
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", S(left) / scale, S(top) / scale)
     if EC.Database.ready then
         MenuDB().window = { w = f:GetWidth(), h = f:GetHeight(), left = S(left), top = S(top) }
     end
@@ -269,7 +281,8 @@ function O:RestorePosition()
     local saved = EC.Database.ready and MenuDB().window
     if saved and saved.left and saved.top then
         self.frame:ClearAllPoints()
-        self.frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", saved.left, saved.top)
+        local scale = self.frame:GetScale()
+        self.frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", saved.left / scale, saved.top / scale)
     end
     self:SnapPosition()
 end
@@ -356,6 +369,8 @@ function O:UpdateFooter()
         footer.text:SetText(text)
         UI.SetColor(footer.text, color)
         footer.reload:SetShown(self:NeedsReload() and true or false)
+        local errors = EC.Log:ErrorCount()
+        footer.diagnostics.label:SetText(errors > 0 and ("Errors: " .. errors) or "Diagnostics")
     end
 end
 
@@ -389,6 +404,7 @@ function O:Notify(text)
 end
 
 function O:NoteChange(label, reload)
+    if EC.Log then EC.Log:Action("EverCore", "settings.change", label) end
     local name = label and ("'" .. tostring(label) .. "'") or "Setting"
     if reload then
         self:Notify("Saved " .. name .. "; it applies after a UI reload.")
@@ -649,6 +665,7 @@ function O:Select(key)
     self.scroll:SetScrollChild(page)
     page:Show()
     RefreshPage(page)
+    if page.categories then self:RevealCategory(page) end
     self.scroll:SetVerticalScroll(0)
     self:UpdateScrollBar()
     self:UpdateNav()
@@ -660,6 +677,7 @@ function O:SelectCategory(index)
     if not (page and page.categories and page.categories[index]) then return false end
     page.category = index
     RefreshPage(page)
+    self:RevealCategory(page)
     self.scroll:SetVerticalScroll(0)
     self:UpdateScrollBar()
     return true
@@ -676,7 +694,7 @@ end
 function O:Minimise()
     if not self.frame or not self.frame:IsShown() then return end
     if not self.minimisedFrame then
-        local compact = UI.Button(UIParent, "EverUI - Restore settings", 210, TITLE_H, function() O:Restore() end)
+        local compact = UI.Button(UIParent, "EverSuit - Restore settings", 210, TITLE_H, function() O:Restore() end)
         compact:SetFrameStrata("DIALOG")
         compact:SetClampedToScreen(true)
         compact:SetMovable(true)
@@ -723,20 +741,20 @@ function EverCore_OnAddonCompartmentClick()
     O:OpenMenu()
 end
 
--- EverUI's own entry in the client's addon compartment (the minimap AddOns
+-- EverSuit's own entry in the client's addon compartment (the minimap AddOns
 -- menu, also listed by EverPanel's Addons readout). Registered at runtime
--- rather than through the TOC so it reads "EverUI" instead of "EverCore".
+-- rather than through the TOC so it reads "EverSuit" instead of "EverCore".
 function O:RegisterCompartment()
     local frame = _G.AddonCompartmentFrame
     if self.compartmentEntry or type(frame) ~= "table" or type(frame.RegisterAddon) ~= "function" then return end
     local entry = {
-        text = "EverUI", icon = EC:GetModuleIcon(ADDON), notCheckable = true, registerForAnyClick = true,
+        text = "EverSuit", icon = EC:GetModuleIcon(ADDON), notCheckable = true, registerForAnyClick = true,
         func = function() O:OpenMenu() end,
         funcOnEnter = function(button)
             if not GameTooltip then return end
             GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-            GameTooltip:SetText("EverUI", C.accent[1], C.accent[2], C.accent[3])
-            GameTooltip:AddLine("Click: open EverUI settings", 0.6, 0.6, 0.6)
+            GameTooltip:SetText("EverSuit", C.accent[1], C.accent[2], C.accent[3])
+            GameTooltip:AddLine("Click: open EverSuit settings", 0.6, 0.6, 0.6)
             GameTooltip:Show()
         end,
         funcOnLeave = function(button)
@@ -776,17 +794,17 @@ end
 function O:RegisterBlizzardPanel()
     if self.blizzardPanel then return end
     local panel = CreateFrame("Frame")
-    panel.name = "EverUI"
+    panel.name = "EverSuit"
     panel.OnCommit = function() end
     panel.OnDefault = function() end
     panel.OnRefresh = function() end
 
-    local title = UI.Text(panel, "EverUI", 18, C.accent)
+    local title = UI.Text(panel, "EverSuit", "title", C.accent)
     title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16)
     local desc = UI.Text(panel, "Search profiles, layout, appearance, modules and individual frame settings.",
         12, C.muted)
     desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-    local open = UI.Button(panel, "Open EverUI settings", 200, 26, function()
+    local open = UI.Button(panel, "Open EverSuit settings", 200, 26, function()
         if SettingsPanel and SettingsPanel:IsShown() then pcall(HideUIPanel, SettingsPanel) end
         if InterfaceOptionsFrame and InterfaceOptionsFrame:IsShown() then
             pcall(HideUIPanel, InterfaceOptionsFrame)
@@ -794,7 +812,7 @@ function O:RegisterBlizzardPanel()
         O:OpenMenu()
     end)
     open:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -16)
-    local hint = UI.Text(panel, "You can also type /ever to open EverUI settings.", 12, C.muted)
+    local hint = UI.Text(panel, "You can also type /ever to open EverSuit settings.", 12, C.muted)
     hint:SetPoint("TOPLEFT", open, "BOTTOMLEFT", 0, -10)
 
     if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then

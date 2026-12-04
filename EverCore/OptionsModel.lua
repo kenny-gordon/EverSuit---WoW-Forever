@@ -3,7 +3,7 @@
 --
 -- EverCore options: one settings model for every installed Ever module.
 -- Modules list their settings in EC:RegisterModule(name, { options = {...} })
--- and the EverUI window renders them with the shared widgets in Widgets.lua.
+-- and the EverSuit window renders them with the shared widgets in Widgets.lua.
 --
 -- Option entries:
 --   { type = "header",    label = "..." }   -- starts a category; module pages with 2+ show a category column
@@ -182,7 +182,7 @@ local function Accessors(info, opt)
         if type(reload) == "function" then reload = reload(value) end
         if reload then O:MarkReload() end
         if opt.apply then Safe(opt.apply, value) end
-        O:NoteChange(opt.label, reload)
+        if opt.notice then O:Notify(opt.notice) else O:NoteChange(opt.label, reload) end
     end
     return get, set
 end

@@ -10,7 +10,8 @@ function C:IsSupported()
 end
 
 function C:GetHeight(cfg)
-    return cfg.cast and cfg.cast.enabled and (cfg.cast.height + 1) or 0
+    -- A cast bar beside the frame adds no height below it.
+    return cfg.cast and cfg.cast.enabled and not cfg.cast.side and (cfg.cast.height + 1) or 0
 end
 
 function C:Stop(bar)
@@ -19,6 +20,7 @@ function C:Stop(bar)
     bar.label:SetText("")
     bar.time:SetText("")
     bar.shield:SetText("")
+    bar.shield:SetAlpha(1)
     bar:Hide()
 end
 
@@ -53,7 +55,9 @@ local function Tick(bar, elapsed)
         if remaining == 0 then C:Stop(bar); return end
     end
     if bar.settings.showTime and (EC.IsSecret(remaining) or remaining ~= nil) then
-        UF.Try("cast time text", bar.time.SetFormattedText, bar.time, "%.1f", remaining)
+        -- Long casts (fishing, channels) drop the decimal so the time stays short.
+        local format = (not EC.IsSecret(remaining) and remaining >= 10) and "%.0f" or "%.1f"
+        UF.Try("cast time text", bar.time.SetFormattedText, bar.time, format, remaining)
     end
 end
 
@@ -64,10 +68,32 @@ local function SetColor(bar, r, g, b)
     EC.Media:SetBarTextColor(bar.shield, r, g, b)
 end
 
+-- Like Blizzard's bars, an interrupted cast stays briefly visible as "Interrupted".
+local INTERRUPT_HOLD = 0.75
+
+local function HoldTick(bar)
+    if not bar.holdUntil or GetTime() >= bar.holdUntil then
+        bar.holdUntil = nil
+        C:Stop(bar)
+    end
+end
+
+local function ShowInterrupted(bar)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(1)
+    SetColor(bar, 0.85, 0.2, 0.2)
+    bar.label:SetText(_G.INTERRUPTED or "Interrupted")
+    bar.time:SetText("")
+    bar.shield:SetText("")
+    bar:Show()
+    bar:SetScript("OnUpdate", HoldTick)
+end
+
 local function Update(self, bar)
     if not bar then return end
     self:Stop(bar)
     if bar.owner.preview then
+        bar.holdUntil = nil
         bar:SetMinMaxValues(0, 100)
         bar:SetValue(60)
         SetColor(bar, 0.25, 0.55, 0.9)
@@ -79,30 +105,56 @@ local function Update(self, bar)
     end
     if not self:IsSupported() then UF.Unavailable(bar.owner, "Cast API"); return end
     local unit = bar.owner.unit
-    local ok, name, _, texture, startMS, endMS, _, _, blocked = pcall(UnitCastingInfo, unit)
+    local ok, name, text, texture, startMS, endMS, _, _, blocked = pcall(UnitCastingInfo, unit)
     if not ok then UF.Unavailable(bar.owner, "Cast query"); return end
     local channel, empowered
     if not EC.IsSecret(name) and name == nil then
-        ok, name, _, texture, startMS, endMS, _, blocked, _, empowered = pcall(UnitChannelInfo, unit)
+        ok, name, text, texture, startMS, endMS, _, blocked, _, empowered = pcall(UnitChannelInfo, unit)
         if not ok then UF.Unavailable(bar.owner, "Channel query"); return end
         channel = true
     end
-    if not EC.IsSecret(name) and name == nil then return end
+    if not EC.IsSecret(name) and name == nil then
+        if bar.holdUntil and GetTime() < bar.holdUntil then ShowInterrupted(bar) else bar.holdUntil = nil end
+        return
+    end
+    bar.holdUntil = nil
     if not EC.IsSecret(empowered) and empowered then
         UF.Unavailable(bar.owner, "Empowered cast stages")
     end
     bar.channel = channel and (EC.IsSecret(empowered) or not empowered)
-    local textOK = UF.Try("cast name", bar.label.SetText, bar.label, name)
+    -- As Blizzard's cast bar: the display text, not the internal spell name (looting casts
+    -- "Opening - No Text", shown as "Opening"). The name stands in when there is no text.
+    local label = name
+    if EC.IsSecret(text) or (type(text) == "string" and text ~= "") then label = text end
+    -- Blizzard tags hidden helper spells "<name> - No Text"; this client also returns that
+    -- as the display text, so the tag is dropped ("Opening - No Text" reads "Opening").
+    if not EC.IsSecret(label) and type(label) == "string" then
+        label = label:gsub("%s+%-%s+No Text$", "")
+    end
+    local textOK = UF.Try("cast name", bar.label.SetText, bar.label, label)
     local iconOK, accepted = UF.Try("cast icon", bar.icon.SetTexture, bar.icon, texture)
     if not EC.IsSecret(accepted) and accepted == false then iconOK = false end
     if not textOK or not iconOK then UF.Unavailable(bar.owner, "Cast labels") end
     if EC.IsSecret(blocked) then
-        SetColor(bar, 0.55, 0.55, 0.55)
-        bar.shield:SetText("?")
-        UF.Unavailable(bar.owner, "Cast interruptibility")
+        -- Restricted interruptibility is drawn by the client from the secret boolean.
+        SetColor(bar, 0.25, 0.55, 0.9)
+        bar.shield:SetText("X")
+        local fill = bar:GetStatusBarTexture()
+        local drawn = type(CreateColor) == "function" and fill and fill.SetVertexColorFromBoolean
+            and bar.shield.SetAlphaFromBoolean
+            and UF.Try("cast interruptibility color", fill.SetVertexColorFromBoolean, fill, blocked,
+                CreateColor(0.55, 0.55, 0.55, 1), CreateColor(0.25, 0.55, 0.9, 1))
+            and UF.Try("cast interruptibility shield", bar.shield.SetAlphaFromBoolean, bar.shield, blocked, 1, 0)
+        if not drawn then
+            SetColor(bar, 0.55, 0.55, 0.55)
+            bar.shield:SetText("?")
+            bar.shield:SetAlpha(1)
+            UF.Warn("cast-interrupt-secret", "Cast interruptibility is restricted; those casts show a neutral bar.")
+        end
     elseif blocked then
         SetColor(bar, 0.55, 0.55, 0.55)
         bar.shield:SetText("X")
+        bar.shield:SetAlpha(1)
     else
         SetColor(bar, 0.25, 0.55, 0.9)
         bar.shield:SetText("")
@@ -151,6 +203,7 @@ local castEvents = {
 function C:ConfigureUnit(bar, unit)
     bar:UnregisterAllEvents()
     for _, event in ipairs(castEvents) do UF.Try(event, bar.RegisterUnitEvent, bar, event, unit) end
+    bar.holdUntil = nil
     self:Stop(bar)
 end
 
@@ -171,7 +224,16 @@ local function Build(owner)
     bar.shield = overlay:CreateFontString(nil, "OVERLAY")
     bar.shield:SetPoint("RIGHT", bar.time, "LEFT", 0, 0)
     bar.labelOverlay = overlay
-    bar:SetScript("OnEvent", function(self) C:Update(self) end)
+    bar:SetScript("OnEvent", function(self, event)
+        if event == "UNIT_SPELLCAST_INTERRUPTED" and self:IsShown() and not self.owner.preview
+            and type(GetTime) == "function" then
+            self.holdUntil = GetTime() + INTERRUPT_HOLD
+            C:Stop(self)
+            ShowInterrupted(self)
+            return
+        end
+        C:Update(self)
+    end)
     bar:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
     return bar
 end
@@ -194,12 +256,17 @@ function C:Configure(owner, cfg)
     end
     bar.settings = EC.DeepCopy(settings)
     bar:ClearAllPoints()
-    if settings.above then
-        bar:SetPoint("BOTTOMLEFT", owner, "TOPLEFT", EC.Px(1), EC.Px(1))
-        bar:SetPoint("BOTTOMRIGHT", owner, "TOPRIGHT", -EC.Px(1), EC.Px(1))
+    if settings.side then
+        -- Blizzard's boss frames cast to their left on a bar as wide as the frame.
+        bar:SetPoint("RIGHT", owner, "LEFT", -EC.Px(4), 0)
+        bar:SetWidth(EC.Px(math.max(40, cfg.width or 110)))
+    elseif settings.above then
+        -- Flush with the frame's sides, so every border in the stack lines up.
+        bar:SetPoint("BOTTOMLEFT", owner, "TOPLEFT", 0, EC.Px(1))
+        bar:SetPoint("BOTTOMRIGHT", owner, "TOPRIGHT", 0, EC.Px(1))
     else
-        bar:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", EC.Px(1), -EC.Px(UF.DetailHeight(cfg) + 1))
-        bar:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", -EC.Px(1), -EC.Px(UF.DetailHeight(cfg) + 1))
+        bar:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -EC.Px(UF.DetailHeight(cfg) + 1))
+        bar:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, -EC.Px(UF.DetailHeight(cfg) + 1))
     end
     bar:SetHeight(EC.Px(settings.height))
     local fontSize = EC.Media:FitFontSize(settings.fontSize, math.max(8, settings.height - 2), settings.height)
@@ -210,7 +277,8 @@ function C:Configure(owner, cfg)
     EC.Media:SetNumberFont(bar.time, fontSize, "")
     bar.time:ClearAllPoints()
     bar.time:SetPoint("RIGHT", bar.labelOverlay, "RIGHT", -EC.Px(2), 0)
-    bar.time:SetWidth(EC.Px(settings.showTime and 28 or 0))
+    -- Room for "9.9" or "99" at the chosen size; a fixed width cut larger text to "1...".
+    bar.time:SetWidth(EC.Px(settings.showTime and math.max(28, math.ceil(fontSize * 2.2)) or 0))
     EC.Media:SetFont(bar.label, fontSize, "")
     bar.label:ClearAllPoints()
     bar.label:SetPoint("LEFT", bar.labelOverlay, "LEFT", EC.Px(settings.showIcon and settings.height + 2 or 2), 0)
@@ -232,6 +300,8 @@ function C:AppendOptions(list, path, hidden, apply)
     list[#list + 1] = {type = "subheader", label = "Cast bar", hidden = hidden}
     for _, opt in ipairs({
         {type = "toggle", key = "enabled", label = "Show casts / channels"},
+        {type = "toggle", key = "side", label = "Cast bar beside the frame (left)",
+            desc = "Blizzard's boss frames place their cast bar to the left instead of above or below."},
         {type = "toggle", key = "showIcon", label = "Cast spell icon"},
         {type = "toggle", key = "showTime", label = "Cast remaining time"},
         {type = "range", key = "height", label = "Cast bar height", min = 10, max = 28, default = 14},
