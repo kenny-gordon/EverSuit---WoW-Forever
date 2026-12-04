@@ -1,14 +1,17 @@
 ## Interface: 16001, 120000, 120105
 ## Title: EverClick
-## Notes: Click-casting for EverUI on Blizzard and standard addon unit frames.
+## Notes: Click-casting for EverSuit on Blizzard and standard addon unit frames.
+## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.2.1
+## Version: 0.3.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\Spell_Holy_FlashHeal
 
 ClickCast.lua
 Hover.lua
 Integration.lua
+Native.lua
+Header.lua
 SpellPicker.lua
 Presets.lua
 Bindings.lua

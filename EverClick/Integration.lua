@@ -6,15 +6,7 @@ local sources, standard, addonFrames = {}, {}, {}
 -- Leave an existing table/metatable intact; polling also observes rawset/removals.
 if _G.ClickCastFrames == nil then _G.ClickCastFrames = {} end
 
-local function Eligible(frame)
-    local kind = type(frame)
-    if kind ~= "table" and kind ~= "userdata" then return false end
-    if not frame.GetAttribute or not frame.SetAttribute or not frame.RegisterForClicks then return false end
-    if frame.IsForbidden and frame:IsForbidden() then return false end
-    if frame.IsObjectType and not frame:IsObjectType("Button") then return false end
-    if frame.IsProtected and not frame:IsProtected() then return false end
-    return true
-end
+local Eligible = ECli.Eligible
 
 function ECli:RegisterFrame(frame, source)
     if not Eligible(frame) then
@@ -39,6 +31,20 @@ function ECli:UnregisterFrame(frame, source)
     sources[frame] = nil
     self.ClickCast:Restore(frame)
     return true
+end
+
+-- Without a metatable of its own, the registry reports new entries at once, so a frame
+-- added just before combat is bound before lockdown. Removals are still polled.
+do
+    local registry = _G.ClickCastFrames
+    if type(registry) == "table" and getmetatable(registry) == nil then
+        setmetatable(registry, { __newindex = function(t, frame, enabled)
+            rawset(t, frame, enabled)
+            if enabled and ECli.ready and not standard[frame] and ECli:RegisterFrame(frame, "standard") then
+                standard[frame] = true
+            end
+        end })
+    end
 end
 
 function ECli:SyncAddonFrames()
@@ -179,7 +185,7 @@ function ECli:CheckNativeBindings()
         end
     end
     if conflict and not self.nativeConflict then
-        EC:PrintAs("EverClick", "Paused: Blizzard has custom click bindings. In Blizzard Click Casting, clear spell/macro bindings and restore default left Target / right Unit menu to use EverClick. Native settings have not been changed.")
+        EC:PrintAs("EverClick", "Paused: Blizzard Click Casting has custom bindings, which act on every unit frame. Type /eclick import clear (or use Import and clear Blizzard bindings in EverClick options) to move them into EverClick, or /eclick import to copy them only. Native settings have not been changed.")
     end
     self.nativeConflict = conflict
     return conflict
@@ -295,3 +301,149 @@ watcher:SetScript("OnUpdate", function(_, delta)
     elapsed = 0
     if ECli.ready then ECli:SyncStandardFrames() end
 end)
+
+---------------------------------------------------------------------------
+-- /eclick check: resolves the hovered unit frame's bindings the way Blizzard's
+-- secure click code does, using Blizzard's own helpers, so a binding that does
+-- nothing in game shows which step fails. Read-only; never casts.
+---------------------------------------------------------------------------
+local BUTTONS = { left = "LeftButton", right = "RightButton", middle = "MiddleButton",
+    button4 = "Button4", button5 = "Button5" }
+local SECURE_ORDER = { ["shift-ctrl-"] = "ctrl-shift-", ["shift-alt-"] = "alt-shift-",
+    ["ctrl-alt-"] = "alt-ctrl-", ["shift-ctrl-alt-"] = "alt-ctrl-shift-" }
+
+local function Show(value)
+    if EC.IsSecret(value) then return "<restricted>" end
+    if value == nil then return "nil" end
+    return tostring(value)
+end
+
+local function Hovered()
+    local focus
+    if type(GetMouseFoci) == "function" then focus = (GetMouseFoci() or {})[1]
+    elseif type(GetMouseFocus) == "function" then focus = GetMouseFocus() end
+    while focus do
+        if ECli.frames[focus] then return focus end
+        focus = EC.SafeParent(focus)
+    end
+end
+
+function ECli:Diagnose()
+    local lines = {}
+    local function add(text) lines[#lines + 1] = text end
+    local info = EC:GetModule("EverClick")
+    add(("Enabled: %s; paused: %s; Blizzard click-binding conflict: %s; in combat: %s"):format(
+        Show(self.db and self.db.enabled ~= false), Show(info and (info.paused or EC:GetConflict(info)) and true or false),
+        Show(self.nativeConflict and true or false), Show(InCombatLockdown() and true or false)))
+    local frame = Hovered()
+    if not frame then
+        add("Hover a unit frame EverClick manages, then run /eclick check again.")
+        return lines
+    end
+    local unit = frame:GetAttribute("unit")
+    add(("Frame: %s; unit: %s; turned off for this frame: %s"):format(Show(frame:GetName()), Show(unit),
+        Show(self:IsFrameDisabled(frame) and true or false)))
+    if type(unit) == "string" and not EC.IsSecret(unit) then
+        local okAssist, assist = pcall(UnitCanAssist, "player", unit)
+        local okAttack, attack = pcall(UnitCanAttack, "player", unit)
+        add(("UnitCanAssist: %s; UnitCanAttack: %s"):format(okAssist and Show(assist) or "error",
+            okAttack and Show(attack) or "error"))
+    end
+    local get = _G.SecureButton_GetModifiedAttribute
+    for _, scope in ipairs({ "general", "friendly", "hostile", "ooc", "combat" }) do
+        for _, entry in ipairs(self.ClickCast:Entries(scope)) do
+            local prefix, num, name = self.ClickCast:ParseCombo(entry.combo)
+            local mouse = BUTTONS[name]
+            if prefix and mouse then
+                prefix = SECURE_ORDER[prefix] or prefix
+                local line = ("%s [%s]: "):format(entry.combo, scope)
+                local remap = frame:GetAttribute(prefix .. "helpbutton" .. num)
+                local harm = frame:GetAttribute(prefix .. "harmbutton" .. num)
+                line = line .. ("helpbutton=%s harmbutton=%s"):format(Show(remap), Show(harm))
+                if type(get) == "function" then
+                    local button = mouse
+                    if scope == "friendly" and type(remap) == "string" then button = remap end
+                    if scope == "hostile" and type(harm) == "string" then button = harm end
+                    local okType, kind = pcall(get, frame, "type", button, prefix)
+                    local okSpell, spell = pcall(get, frame, "spell", button, prefix)
+                    line = line .. ("; Blizzard reads type=%s spell=%s for %s"):format(
+                        okType and Show(kind) or "error", okSpell and Show(spell) or "error", button)
+                    -- Mirrors SecureUnitButton_OnClick: with Blizzard Click Casting present it
+                    -- reads the type before the remap and drops modified target/menu clicks.
+                    local okPre, pre = pcall(get, frame, "type", mouse, prefix)
+                    if okPre and _G.C_ClickBindings and prefix ~= "" and not EC.IsSecret(pre)
+                        and (pre == "target" or pre == "menu" or pre == "togglemenu") then
+                        line = line .. " |cffff5555-- Blizzard drops this click (" .. pre
+                            .. " on a modified click has no native binding).|r"
+                    end
+                end
+                local unknown = entry.action.type == "spell" and not self:SpellKnown(entry.action.spell)
+                if unknown then line = line .. " |cffffaa00-- spell not in your spellbook.|r" end
+                add(line)
+            end
+        end
+    end
+    return lines
+end
+
+---------------------------------------------------------------------------
+-- Silent-failure warnings: unlearned spells, and modified Target / Unit menu
+-- clicks that Blizzard's unit buttons ignore while Blizzard Click Casting exists.
+---------------------------------------------------------------------------
+local function BaseName(name)
+    return (name:gsub("%s*%b()%s*$", ""):lower())
+end
+
+-- Learned spells by ID and by rank-less lowercase name; nil while the spellbook is unreadable.
+function ECli:KnownSpellIndex()
+    local ok, spells = pcall(self.ReadKnownSpells, self)
+    if not ok or type(spells) ~= "table" or #spells == 0 then return nil end
+    local index = { ids = {}, names = {} }
+    for _, spell in ipairs(spells) do
+        index.ids[spell.id] = true
+        index.names[BaseName(spell.name)] = true
+    end
+    return index
+end
+
+-- True unless the spellbook can be read and the spell is definitely not in it.
+function ECli:SpellKnown(spell, index)
+    index = index or self:KnownSpellIndex()
+    if not index then return true end
+    if type(spell) == "number" then return index.ids[spell] == true end
+    if type(spell) ~= "string" then return true end
+    return index.names[BaseName(spell)] == true
+end
+
+-- "Target" / "Unit menu" on a shift/ctrl/alt mouse click in a non-reaction set.
+function ECli.ClickCast:NativeDropsInteraction(combo, action, scope)
+    if not _G.C_ClickBindings or type(action) ~= "table" then return false end
+    if action.type ~= "target" and action.type ~= "togglemenu" then return false end
+    if scope == "friendly" or scope == "hostile" then return false end
+    local prefix, num = self:ParseCombo(combo)
+    return prefix ~= nil and prefix ~= "" and type(num) == "number"
+end
+
+-- One chat line per distinct problem set, so reloads and spellbook updates do not spam.
+function ECli:WarnSilentBindings()
+    if not self.db then return end
+    local index = self:KnownSpellIndex()
+    local problems = {}
+    for _, scope in ipairs({ "general", "friendly", "hostile", "combat", "ooc" }) do
+        for _, entry in ipairs(self.ClickCast:Entries(scope)) do
+            if index and entry.action.type == "spell" and not self:SpellKnown(entry.action.spell, index) then
+                problems[#problems + 1] = entry.combo .. " (" .. tostring(entry.action.spell) .. ": not learned)"
+            elseif self.ClickCast:NativeDropsInteraction(entry.combo, entry.action, scope) then
+                problems[#problems + 1] = entry.combo .. " (" .. self.ClickCast:Describe(entry.action)
+                    .. ": Blizzard ignores modified Target/Unit menu clicks)"
+            end
+        end
+    end
+    local text = table.concat(problems, ", ")
+    if text == (self.lastSilentWarning or "") then return end
+    self.lastSilentWarning = text
+    if text ~= "" then
+        EC:PrintAs("EverClick", "These bindings will do nothing right now: " .. text
+            .. ". Hover a frame and type /eclick check for details.")
+    end
+end

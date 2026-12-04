@@ -42,6 +42,7 @@ function CC:RestoreConditions(state)
 end
 
 function CC:ApplyConfigured(frame, state, hover)
+    state.written = nil
     local combat, ooc = self:BindingTable("combat"), self:BindingTable("ooc")
     if not ((combat and next(combat)) or (ooc and next(ooc))) then
         return self:ApplyEntries(frame, state, hover)
@@ -94,19 +95,25 @@ function CC:RestoreHover(frame)
     state.attributes = {}
 end
 
+-- Override keys for one combat state: { { key = "CTRL-F", click = "ecf" }, ... }
+function CC:HoverKeys(mode)
+    local keys, seen = {}, {}
+    for _, scope in ipairs({ "general", mode, "friendly", "hostile" }) do
+        for _, entry in ipairs(self:Entries(scope)) do
+            local key, click = self:HoverKey(entry.combo)
+            if key and not seen[key] then
+                keys[#keys + 1] = { key = key, click = click }
+                seen[key] = true
+            end
+        end
+    end
+    return keys
+end
+
 function CC:ApplyHover(frame)
     local modes, total = {}, 0
     for _, mode in ipairs({ "combat", "ooc" }) do
-        local keys, seen = {}, {}
-        for _, scope in ipairs({ "general", mode, "friendly", "hostile" }) do
-            for _, entry in ipairs(self:Entries(scope)) do
-                local key, click = self:HoverKey(entry.combo)
-                if key and not seen[key] then
-                    keys[#keys + 1] = { key = key, click = click }
-                    seen[key] = true
-                end
-            end
-        end
+        local keys = self:HoverKeys(mode)
         modes[mode], total = keys, total + #keys
     end
     if total == 0 then return end
