@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="EVERMOO_SEND" header="EVERMOO">
+        if EverMoo then EverMoo:Send() end
+    </Binding>
+</Bindings>
