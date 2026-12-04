@@ -75,7 +75,7 @@ local mailPoints, mailHooked, placingMail
 local function PlaceMail(mail)
     placingMail = true
     mail:ClearAllPoints()
-    mail:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", -UI.Snap(2), UI.Snap(2))
+    mail:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", -UI.Size(2), UI.Size(2))
     placingMail = nil
 end
 

@@ -41,7 +41,7 @@ function EM:PlaceToggle()
     local beside = frame and self.compartmentSkinned and frame:IsShown()
     toggle:ClearAllPoints()
     toggle:SetPoint("TOPRIGHT", Minimap, "TOPRIGHT",
-        -UI.Snap(INSET + (beside and (SIZE + GAP) or 0)), -UI.Snap(INSET))
+        -UI.Size(INSET + (beside and (SIZE + GAP) or 0)), -UI.Size(INSET))
 end
 
 ---------------------------------------------------------------------------
@@ -52,7 +52,7 @@ local native, placing, hooked
 local function Place(frame)
     placing = true
     frame:ClearAllPoints()
-    frame:SetPoint("TOPRIGHT", Minimap, "TOPRIGHT", -UI.Snap(INSET), -UI.Snap(INSET))
+    frame:SetPoint("TOPRIGHT", Minimap, "TOPRIGHT", -UI.Size(INSET), -UI.Size(INSET))
     placing = nil
 end
 
@@ -147,7 +147,7 @@ local function Skin(frame)
     EC.Appearance:SetOwner(frame, "EverMaps")
     frame:SetParent(Minimap)
     Try(frame, "SetFrameLevel", Minimap:GetFrameLevel() + 5)
-    frame:SetSize(UI.Snap(SIZE), UI.Snap(SIZE))
+    frame:SetSize(UI.Size(SIZE), UI.Size(SIZE))
     Place(frame)
     HideArt(frame)
     Paint(frame, false)
@@ -156,7 +156,7 @@ local function Skin(frame)
     local text = frame.Text
     if type(text) == "table" and text.SetFont then
         EC.Media:SetNativeFont(text, "EverMaps")
-        EC.Media:SetFont(text, 10, "OUTLINE")
+        EC.Media:SetFont(text, EC.Type.small, "OUTLINE")
         Try(text, "SetTextColor", 1, 1, 1, 1)
         Try(text, "ClearAllPoints")
         Try(text, "SetPoint", "CENTER", frame, "CENTER", 0, 0)

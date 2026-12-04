@@ -110,7 +110,8 @@ function EM:ApplyShape(db)
     local size = self.active and db.customSize and db.size or 0
     if size > 0 then
         if not self.nativeSize then self.nativeSize = { Minimap:GetWidth(), Minimap:GetHeight() } end
-        local snapped = UI.Snap(size)
+        -- The saved size is in EverSuit units; whole pixels on screen at the minimap's scale.
+        local snapped = EC.Px(size, Minimap)
         if math.abs(Minimap:GetWidth() - snapped) > 0.01 or math.abs(Minimap:GetHeight() - snapped) > 0.01 then
             Try(Minimap, "SetSize", snapped, snapped)
             changed = true

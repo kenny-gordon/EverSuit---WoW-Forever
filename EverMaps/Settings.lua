@@ -51,7 +51,26 @@ EC:RegisterModule("EverMaps", {
         local root = _G.MinimapCluster or _G.Minimap
         if root then EC.Layout:CancelMove(root) end
         EM.db.position = EC.DeepCopy(EM.defaults.position)
+        EM.db.visibleBoundsPosition = nil
         EM:Apply()
+    end,
+    -- Presets copy geometry into EverSuit's movable native root.
+    layoutPreset = function(name)
+        if not EM.db or InCombatLockdown() then return false end
+        local root = _G.MinimapCluster or _G.Minimap
+        if root then EC.Layout:CancelMove(root) end
+        EM.db.managePosition = true
+        local cfg = EC.Layout:CaptureNativePosition(root, "EverMaps", false)
+        if not cfg then return false end
+        EM.db.visibleBoundsPosition = name == "ever"
+        if name == "ever" then
+            local rightOffset, topOffset, scale = EM:VisibleOffsets(root)
+            cfg = {point = "TOPRIGHT", relPoint = "TOPRIGHT",
+                x = -EC.Px(24) / scale - rightOffset, y = -EC.Px(24) / scale - topOffset}
+        end
+        EM.db.position = cfg
+        EM:Apply()
+        return true
     end,
     commands = {
         { name = "collect", desc = "gather new addon minimap buttons into the drawer", run = Collect },
@@ -63,8 +82,8 @@ EC:RegisterModule("EverMaps", {
         { type = "toggle", key = "enabled", label = "Style the minimap", apply = Apply,
           reload = NeedsReload, reloadNote = BUTTON_RESTORE_NOTE,
           desc = "Applies the flat Ever look." },
-        { type = "toggle", key = "managePosition", label = "Position minimap with EverUI", apply = Apply,
-          desc = "Move the minimap from the Layout page (or /ever unlock). The position is stored in your EverUI profile. Off returns positioning to Blizzard." },
+        { type = "toggle", key = "managePosition", label = "Position minimap with EverSuit", apply = Apply,
+          desc = "Move the minimap from the Layout page (or /ever unlock). The position is stored in your EverSuit profile. Off returns positioning to Blizzard." },
         { type = "toggle", key = "square", label = "Square map", apply = Apply,
           desc = "Also tells minimap-button libraries the map is square, so their buttons follow the edge." },
         { type = "toggle", key = "border", label = "1px border", apply = Apply },
@@ -135,6 +154,8 @@ EC:RegisterModule("EverMaps", {
         { type = "toggle", key = "collectOther", label = "Also collect other addon buttons", apply = Apply,
           reload = NeedsReload, reloadNote = BUTTON_RESTORE_NOTE,
           desc = "Includes buttons that do not use LibDBIcon. Map pins from quest, gathering and waypoint addons are skipped." },
+        { type = "toggle", key = "alignOther", label = "Align other addon buttons to the square map", apply = Apply,
+          desc = "Moves compatible uncollected minimap buttons to the square edge without changing their saved positions. Turn off to restore their original anchors." },
         { type = "toggle", key = "flatButtons", label = "Flat square button icons", apply = Apply,
           reload = NeedsReload, reloadNote = "Round button art returns after a UI reload.",
           desc = "Removes the round gold ring from collected buttons." },
