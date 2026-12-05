@@ -25,6 +25,7 @@ local defaults = {
     showGuildRank     = true,
     showItemLevel     = true,
     itemBorder        = true,
+    showItemItemLevel = true,
     showIDs           = false,
     replaceFont       = true,
     fontSize          = 12,
@@ -268,6 +269,10 @@ EC:RegisterModule("EverTips", {
         { type = "toggle", key = "itemBorder", label = "Item quality border", apply = Apply,
           disabled = Inactive, disabledReason = INACTIVE,
           desc = "Colors item tooltip borders by quality. Common items keep the neutral border." },
+        { type = "toggle", key = "showItemItemLevel", label = "Show item level on gear", apply = Apply,
+          disabled = Inactive, disabledReason = INACTIVE,
+          desc = "Adds an Item level line to weapon and armor tooltips, in bags, links and on your character. "
+              .. "Skipped when the game already shows one." },
         { type = "toggle", key = "showIDs", label = "Show IDs", apply = Apply,
           disabled = Inactive, disabledReason = INACTIVE,
           desc = "Adds item, spell and NPC ID lines when the client exposes them." },

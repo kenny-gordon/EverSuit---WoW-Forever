@@ -118,6 +118,41 @@ local function ItemLevelText(level)
     return Muted((_G.STAT_AVERAGE_ITEM_LEVEL or "Item level") .. ":") .. " " .. level
 end
 
+-- Single items (bags, links, equipped gear): gear slots only, since shirts,
+-- tabards, bags and ammo carry no meaningful level.
+local NO_LEVEL = { INVTYPE_BODY = true, INVTYPE_TABARD = true, INVTYPE_BAG = true, INVTYPE_QUIVER = true,
+    INVTYPE_AMMO = true, INVTYPE_NON_EQUIP = true, INVTYPE_NON_EQUIP_IGNORE = true }
+local function GearSlot(item)
+    local loc
+    if C_Item and C_Item.GetItemInfoInstant then
+        local ok, _, _, _, equipLoc = pcall(C_Item.GetItemInfoInstant, item)
+        if ok then loc = EC.SafeString(equipLoc) end
+    end
+    loc = loc or EquipLoc(item)
+    return loc and loc ~= "" and not NO_LEVEL[loc]
+end
+
+-- The client may already print an "Item Level N" line; never add a second one.
+local function HasNativeLevel(tt)
+    local format = EC.SafeString(_G.ITEM_LEVEL)
+    local name = tt.GetName and tt:GetName()
+    if not (format and name and tt.NumLines) then return false end
+    local pattern = "^" .. format:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%d", "%%d+")
+    for i = 1, tt:NumLines() do
+        local line = _G[name .. "TextLeft" .. i]
+        local text = line and line.GetText and EC.SafeString(line:GetText())
+        if text and text:find(pattern) then return true end
+    end
+    return false
+end
+
+function ET:AddItemLevelToItem(tt, item)
+    if not (self.db.showItemItemLevel and item and GearSlot(item)) or HasNativeLevel(tt) then return false end
+    local level = ItemLevel(item)
+    if not level or level <= 0 then return false end
+    return ET.AddOnce(tt, "itemLevel", ItemLevelText(math.floor(level + 0.5)))
+end
+
 function ET:AddItemLevel(tt, unit)
     if not (self.db.showItemLevel and unit and IsPlayer(unit)) then return false end
     local guid = Guid(unit)

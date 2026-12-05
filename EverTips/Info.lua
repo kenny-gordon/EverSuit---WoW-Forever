@@ -145,7 +145,9 @@ function ET:OnItemTooltip(tt, data)
             if r then self:SetBorderColor(tt, r, g, b) end
         end
     end
-    if AddID(tt, "Item ID", id) then Relayout(tt) end
+    local changed = self:AddItemLevelToItem(tt, link or id)
+    if AddID(tt, "Item ID", id) then changed = true end
+    if changed then Relayout(tt) end
 end
 
 function ET:OnSpellTooltip(tt, data)
