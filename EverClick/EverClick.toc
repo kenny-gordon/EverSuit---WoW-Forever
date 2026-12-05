@@ -11,6 +11,7 @@ ClickCast.lua
 Hover.lua
 Integration.lua
 Native.lua
+Tooltip.lua
 Header.lua
 SpellPicker.lua
 Presets.lua

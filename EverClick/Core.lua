@@ -6,6 +6,7 @@ _G.EverClick = ECli
 local defaults = ECli.ClickCast:NewBindingProfile()
 defaults.enabled, defaults.disabledFrames = true, {}
 defaults.useSpecializationBindings, defaults.specializations = false, {}
+defaults.tooltip = true
 ECli.defaults = defaults
 
 local function Registered(frame)
@@ -235,6 +236,10 @@ EC:RegisterModule(ADDON, {
         { type = "toggle", key = "useSpecializationBindings", label = "Separate bindings per specialization",
             desc = "Automatically selects this specialization's bindings. New empty sets get learned class healing presets; Target / Unit menu stay unchanged. Turning this off returns to your unchanged shared bindings.",
             apply = function() ECli:ApplySettings() end },
+        { type = "toggle", key = "tooltip", label = "Show bindings in unit tooltips",
+            desc = "Hovering a click-cast unit frame lists what each click does on that unit right now: "
+                .. "friendly or hostile rules and the in combat / out of combat set are taken into account. "
+                .. "Unlearned spells are greyed out." },
         { type = "subheader", label = "Blizzard Click Casting", hidden = NoNative },
         { type = "text", hidden = NoNative, text = function()
             if ECli.nativeConflict then
