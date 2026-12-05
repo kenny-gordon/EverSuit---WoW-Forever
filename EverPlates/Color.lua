@@ -11,8 +11,33 @@ EP.colors = {
     aggro    = {1.00, 0.10, 0.10}, -- damage role holding aggro, or a tank lost it
     offTank  = {0.60, 0.30, 1.00}, -- another tank or your pet holds it
     tapped   = {0.50, 0.50, 0.50},
+    targetingMe = {1.00, 0.30, 0.10}, -- outline on enemies whose target is you
+    execute  = {1.00, 0.45, 0.85}, -- bar tint in execute range
     fallback = {0.60, 0.60, 0.60},
 }
+
+-- Colors the player can change, in option order. Saved as threatColors[key] = {r, g, b}.
+EP.customColors = {
+    {key = "secure", label = "Tank holding aggro"},
+    {key = "losing", label = "Aggro changing hands"},
+    {key = "warning", label = "High threat"},
+    {key = "aggro", label = "Aggro (damage) / lost aggro (tank)"},
+    {key = "offTank", label = "Held by another tank"},
+    {key = "tapped", label = "Tapped by others"},
+    {key = "targetingMe", label = "Targeting you outline"},
+    {key = "execute", label = "Execute range"},
+}
+
+-- The saved color for key, or the built-in one when none is saved or it is malformed.
+function EP:Color(key, cfg)
+    cfg = cfg or self.layoutCfg or self.db
+    local saved = cfg and cfg.threatColors and cfg.threatColors[key]
+    if type(saved) == "table" and type(saved[1]) == "number" and type(saved[2]) == "number"
+        and type(saved[3]) == "number" then
+        return saved
+    end
+    return self.colors[key]
+end
 
 local function Safe(value)
     if EC.IsSecret(value) then return nil end
@@ -74,6 +99,15 @@ local function OffTanked(unit)
 end
 EP.OffTanked = OffTanked
 
+-- An enemy whose current target is the player. Tanks expect this, so it applies only to
+-- the damage role; restricted comparisons count as not targeting.
+function EP:TargetingMe(unit, cfg)
+    cfg = cfg or self.layoutCfg or self.db
+    if not (cfg.targetingMe and unit) or self:PlayerRole(cfg) == "tank" then return false end
+    if Call(UnitCanAttack, "player", unit) ~= true then return false end
+    return Call(UnitIsUnit, unit .. "target", "player") == true
+end
+
 local function ReactionColor(unit)
     local r, g, b = EC.Colors:UnitReaction(unit)
     if r then return r, g, b end
@@ -102,7 +136,11 @@ function EP:ThreatState(unit, cfg)
         EC.UnitFrame.Warn("nameplate-threat", "Nameplate threat query failed: " .. EC.SafeString(tanking, "restricted error detail"))
         return nil
     end
-    status = Safe(status)
+    if EC.IsSecret(status) then
+        -- Encounters hide threat on nameplates. The client can still draw from the
+        -- tanking flag: the caller paints it as "restricted", never reading it.
+        return nil, tanking
+    end
     if type(status) ~= "number" then return nil end
     if self:PlayerRole(cfg) == "tank" then
         if status >= 3 then return "secure" end
@@ -128,13 +166,22 @@ function EP:ThreatColor(unit, cfg)
         if r then return r, g, b, "class" end
     end
     if cfg.tappedColor and IsTapped(unit) then
-        local c = self.colors.tapped
+        local c = self:Color("tapped", cfg)
         return c[1], c[2], c[3], "tapped"
     end
-    local state = self:ThreatState(unit, cfg)
+    local state, tanking = self:ThreatState(unit, cfg)
     if state then
-        local c = self.colors[state]
+        local c = self:Color(state, cfg)
         return c[1], c[2], c[3], state
+    end
+    -- Hidden threat: a hidden tanking flag is drawn by the client (see RestrictedThreatColors);
+    -- a readable one picks the color here. Either way the other case is reaction.
+    if EC.IsSecret(tanking) then
+        local r, g, b = ReactionColor(unit)
+        return r, g, b, "threat-restricted", nil, tanking
+    elseif tanking == true then
+        local c = self:Color(self:PlayerRole(cfg) == "tank" and "secure" or "aggro", cfg)
+        return c[1], c[2], c[3], "threat-tanking"
     end
     if cfg.healthGradient then
         local pct = EC.UnitFrame.HealthPercent(unit)
@@ -150,6 +197,15 @@ function EP:ThreatColor(unit, cfg)
     end
     local r, g, b = ReactionColor(unit)
     return r, g, b, "reaction"
+end
+
+-- Colors for a hidden tanking flag: while tanking (green for the tank role, red for damage),
+-- and otherwise the unit's reaction color. Returned as client color objects.
+function EP:RestrictedThreatColors(unit, cfg)
+    if type(CreateColor) ~= "function" then return nil end
+    local c = self:Color(self:PlayerRole(cfg) == "tank" and "secure" or "aggro", cfg)
+    local r, g, b = ReactionColor(unit)
+    return CreateColor(c[1], c[2], c[3], 1), CreateColor(r, g, b, 1)
 end
 
 -- Name text color: class for players, a lightened reaction color for NPCs.
@@ -169,3 +225,23 @@ EC.RegisterCallback(EP, "EverCore_UnitColorsChanged", function()
         EP:UpdateAll("status")
     end
 end)
+
+-- Color swatches, placed after the name color option. Right-click restores a default.
+do
+    local module = EC:GetModule("EverPlates")
+    local options = module and module.options
+    if options then
+        local at = #options + 1
+        for i, option in ipairs(options) do
+            if option.key == "nameColor" then at = i + 1 break end
+        end
+        local function apply() EP:ApplySettings() end
+        table.insert(options, at, { type = "subheader", label = "Threat colors" })
+        for i, entry in ipairs(EP.customColors) do
+            table.insert(options, at + i, {
+                type = "color", key = "threatColors." .. entry.key, label = entry.label,
+                default = EC.DeepCopy(EP.colors[entry.key]), apply = apply,
+            })
+        end
+    end
+end
