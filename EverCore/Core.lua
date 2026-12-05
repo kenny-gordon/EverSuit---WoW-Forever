@@ -7,7 +7,7 @@ EC.name = ADDON
 local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 EC.version = (GetMeta and GetMeta(ADDON, "Version")) or "dev"
 -- Raise when the module-facing API gains something modules may require.
-EC.apiVersion = 7
+EC.apiVersion = 8
 EC.Comm = assert(LibStub("LibEverComm-1.0", true), "EverCore requires LibEverComm-1.0")
 EC.modules = {}
 local databaseInitializationAttempted = false
@@ -26,6 +26,7 @@ local databaseInitializationAttempted = false
 --   EverCore_MoverSaved    (frame)            a move-mode drag was saved
 --   EverCore_SpecializationChanged (key, label)  spec:<id> or talent:<group>
 --   EverCore_LayoutShared  (name, value)      see EC.Layout:Publish
+--   EverCore_ProgressChanged (kind)         XP/reputation/honor data changed (EC.Progress)
 -- Modules communicate only through these events, capability ownership and
 -- EC.Layout shared values, never by reading another module's globals.
 -- Module-owned events are named Ever<Module>_<Change> and listed here.
@@ -214,6 +215,13 @@ end)
 --     setMoveMode = function(state, quiet) end,
 --     resetPositions = function(quiet) end, -- listed on EverCore's Layout page
 --     layoutPreset = function(name) end,    -- "ever", "modern" or "classic" (LayoutPresets.lua)
+--     layoutFirst = true,           -- apply this module's preset first: it sets shared screen insets
+--     settlePriority = { player = 800, ["*"] = 100 }, -- by mover label suffix; higher stays put
+--     settleGroups = { Party = "group" }, -- roots never shown together never push each other
+--     nativeDrift = { player = "PlayerFrame" }, -- Blizzard frame a root stands in for
+--     density  = { values = {...}, summary = {...}, footprints = fn, warnings = fn }, -- Density.lua
+--     unitFrames = { powerHeight = 4, portrait = true, ... }, -- optional surfaces (UnitFrame.lua)
+--     fontContrast = true,          -- offer the bar-text contrast appearance option
 --     onEditModeChanged = function(active) end,
 --     setup    = function() end,    -- runs once after login (see Module lifecycle)
 --     secure   = true,              -- setup builds protected frames: wait for combat to end
@@ -282,6 +290,18 @@ end
 function EC:GetModuleTitle(name)
     local info = type(name) == "table" and name or (type(name) == "string" and self:GetModule(name))
     return info and (info.title or info.name) or tostring(name)
+end
+
+-- The bag key for other modules (panel buttons). A module that draws its own bag
+-- window registers EC.bagToggle so its window opens without calling Blizzard's bag
+-- functions from addon code, which taints Blizzard's bag state (and with it the
+-- bank's protected tab purchase). Without one, Blizzard's toggle is used.
+function EC:ToggleBags()
+    -- The registered toggle returns false while its window is turned off.
+    if type(self.bagToggle) == "function" and self.bagToggle() ~= false then return true end
+    if type(ToggleAllBags) ~= "function" then return false end
+    ToggleAllBags()
+    return true
 end
 
 -- Resolve compatible registered providers, not setup order: every addon registers before login.
@@ -639,6 +659,7 @@ local function ShowHelp()
         { "/ever <module> help", "list a module's commands" },
         { "/ever probe",         "report which APIs exist on this client" },
         { "/ever probe heals",   "watch for 15s whether incoming heals count your HoTs" },
+        { "/ever cpu",           "memory and CPU per EverSuit addon; 'reset' starts a new window" },
         { "/ever logs",          "open retained local diagnostics" },
         { "/ever version",       "list installed versions and any newer release reported" },
         { "/ever db",            "show saved-variable persistence status" },
@@ -686,6 +707,8 @@ SlashCmdList["EVERCORE"] = function(msg)
         EC:ResetPositions()
     elseif cmd == "probe" then
         if rest:lower() == "heals" then EC.Probe:WatchHeals() else EC.Probe:Run() end
+    elseif cmd == "cpu" or cmd == "perf" then
+        EC.Performance:Command(rest)
     elseif cmd == "audit" then
         local overlaps = EC.LayoutPresets:Audit("current")
         EC:Print("Layout audit: " .. (#overlaps == 0 and "no overlaps" or (#overlaps .. " overlaps"))

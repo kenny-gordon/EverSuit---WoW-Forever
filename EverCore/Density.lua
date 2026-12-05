@@ -1,25 +1,26 @@
 local ADDON, EC = ...
-local D = {selected = "comfortable"}
+local D = {selected = "compact"}
 EC.Density = D
 
-local function Values(name)
-    local comfortable = name == "comfortable"
-    local raid = {width = comfortable and 104 or 80, height = comfortable and 40 or 34,
-        fontSize = comfortable and 12 or 10, ["auras.iconSize"] = comfortable and 14 or 10}
-    local party = {width = comfortable and 136 or 120, height = comfortable and 40 or 36,
-        fontSize = comfortable and 12 or 10, ["auras.iconSize"] = comfortable and 14 or 10}
-    local values = {
-        EverFrames = {["castbar.fontSize"] = comfortable and 12 or 0,
-            ["playerAuras.perRow"] = comfortable and 6 or 7},
-        EverBars = {buttonSize = comfortable and 36 or 32,
-            hotkeyFontSize = comfortable and 12 or 10, countFontSize = comfortable and 12 or 11},
-        EverPanel = {fontSize = comfortable and 12 or 11},
-        EverMeter = {fontSize = comfortable and 12 or 11, barHeight = comfortable and 22 or 18},
-    }
-    for path, spec in pairs({raid = raid, party = party}) do
-        for key, value in pairs(spec) do values.EverFrames[path .. "." .. key] = value end
-    end
-    return values
+---------------------------------------------------------------------------
+-- Density presets. EverCore knows no module's settings: each module describes its
+-- own part in RegisterModule's density field, and this file only gathers them.
+--
+-- density = {
+--     values = {compact = {["raid.width"] = 72}, comfortable = {["raid.width"] = 104}},
+--     summary = {compact = "raid 72 x 36", comfortable = "raid 104 x 40"},
+--     -- Screen rectangles (D.Rect) of what the module draws under a preset's config.
+--     -- Footprints of different modules that overlap produce "<a> may overlap <b>."
+--     footprints = function(cfg, name) return {{label = "Party frames", rect = rect}} end,
+--     -- Any other caution the module can judge from its own config.
+--     warnings = function(cfg, name) return {"..."} end,
+-- }
+---------------------------------------------------------------------------
+local NAMES = {compact = true, comfortable = true}
+
+local function Values(info, name)
+    local density = info and info.density
+    return density and density.values and density.values[name]
 end
 
 local function Write(root, path, value)
@@ -32,65 +33,86 @@ local function Write(root, path, value)
     root[parts[#parts]] = value
 end
 
+-- A saved position's rectangle in UI units, as the layout will place it. below, above
+-- and left extend it for surfaces drawn outside the anchored frame.
+function D.Rect(cfg, width, height, below, above, left)
+    local point, relPoint = cfg.point, cfg.relPoint or cfg.point
+    if type(point) ~= "string" or type(relPoint) ~= "string"
+        or type(cfg.x) ~= "number" or type(cfg.y) ~= "number" then return end
+    local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+    local x = relPoint:find("LEFT") and 0 or relPoint:find("RIGHT") and w or w / 2
+    local y = relPoint:find("BOTTOM") and 0 or relPoint:find("TOP") and h or h / 2
+    local inset = 0
+    if not EC.Layout.editMode then
+        inset = relPoint:find("TOP") and -EC.Layout.top
+            or relPoint:find("BOTTOM") and EC.Layout.bottom or (EC.Layout.bottom - EC.Layout.top) / 2
+    end
+    x = x + cfg.x - (point:find("LEFT") and 0 or point:find("RIGHT") and width or width / 2)
+    y = y + cfg.y + inset - (point:find("BOTTOM") and 0 or point:find("TOP") and height or height / 2)
+    return {left = x - (left or 0), right = x + width, bottom = y - (below or 0), top = y + height + (above or 0)}
+end
+
+local function Overlaps(a, b)
+    return a and b and a.left < b.right and b.left < a.right and a.bottom < b.top and b.bottom < a.top
+end
+
+-- Ready modules that take part in density presets, in sidebar order.
+local function Participants()
+    local list = {}
+    for _, info in ipairs(EC:GetModules()) do
+        if info.density and info.db and EC:IsModuleReady(info) then list[#list + 1] = info end
+    end
+    return list
+end
+
 function D:Config(moduleName, name)
     local info = EC:GetModule(moduleName)
-    if not info or not EC:IsModuleReady(info) or not info.db then return end
+    if not info or not info.density or not EC:IsModuleReady(info) or not info.db then return end
     local cfg = EC.DeepCopy(info.db())
-    for key, value in pairs(Values(name)[moduleName] or {}) do Write(cfg, key, value) end
+    for key, value in pairs(Values(info, name) or {}) do Write(cfg, key, value) end
     return cfg
 end
 
+local function Call(info, fn, cfg, name)
+    if type(fn) ~= "function" then return {} end
+    local ok, result = pcall(fn, cfg, name)
+    if not ok then geterrorhandler()(result); return {} end
+    return type(result) == "table" and result or {}
+end
+
 function D:Clearance(name)
-    local warnings = {}
-    local frames, bars = self:Config("EverFrames", name), self:Config("EverBars", name)
-    if frames and bars and bars.cleanLayout then
-        local bottom = EC.Layout.bottom / EC.Px(1) + bars.bottomOffset
-        local top = bottom + bars.rows * (bars.buttonSize + bars.rowSpacing)
-            + 2 * (bars.progressHeight + bars.progressSpacing)
-            + 2 * (bars.buttonSize + bars.rowSpacing)
-        if bars.position then
-            warnings[#warnings + 1] = "Custom action-stack position: check clearance in move mode."
-        else
-            for _, unit in ipairs({"focus", "focustarget", "pet", "targettarget"}) do
-                local cfg = frames.frames[unit]
-                if cfg.point == "BOTTOM" and cfg.relPoint == "BOTTOM" then
-                    local edge = cfg.y / EC.Px(1) - EC.UnitFrame.ExtraHeight(cfg)
-                    if edge < top + 16 then
-                        warnings[#warnings + 1] = unit .. " may overlap the fully expanded action/progress/pet/stance stack."
-                    end
-                else
-                    warnings[#warnings + 1] = unit .. " has a custom anchor: check in move mode."
-                end
+    local warnings, footprints = {}, {}
+    for _, info in ipairs(Participants()) do
+        local cfg = self:Config(info.name, name)
+        if cfg then
+            for _, fp in ipairs(Call(info, info.density.footprints, cfg, name)) do
+                if fp.rect then footprints[#footprints + 1] = {module = info.name, label = fp.label, rect = fp.rect} end
+            end
+            for _, text in ipairs(Call(info, info.density.warnings, cfg, name)) do warnings[#warnings + 1] = text end
+        end
+    end
+    local overlaps = {}
+    for i, a in ipairs(footprints) do
+        for j = i + 1, #footprints do
+            local b = footprints[j]
+            if a.module ~= b.module and Overlaps(a.rect, b.rect) then
+                overlaps[#overlaps + 1] = a.label .. " may overlap " .. b.label .. "."
             end
         end
     end
-    local screenWidth, screenHeight
-    if type(GetPhysicalScreenSize) == "function" then screenWidth, screenHeight = GetPhysicalScreenSize() end
-    screenWidth = screenWidth or UIParent:GetWidth() / EC.Px(1)
-    screenHeight = screenHeight or UIParent:GetHeight() / EC.Px(1)
-    local owner = EC:GetProvider("raidFrames")
-    local cfg = owner and self:Config(owner.name, name)
-    local grid = cfg and (cfg.grid or cfg.raid)
-    if grid then
-        local perLine = grid.perColumn or 5
-        local horizontal = grid.orientation == "horizontal"
-        local cols = horizontal and perLine or math.ceil(40 / perLine)
-        local rows = horizontal and math.ceil(40 / perLine) or perLine
-        local width = cols * (grid.width + grid.spacing) - grid.spacing
-        local height = rows * (grid.height + EC.UnitFrame.ExtraHeight(grid) + grid.spacing) - grid.spacing
-        if width > screenWidth * 0.6 then warnings[#warnings + 1] = "40-player raid grid occupies over 60% of screen width." end
-        if height > screenHeight * 0.8 then warnings[#warnings + 1] = "40-player raid grid occupies over 80% of screen height." end
-    end
+    for i = #overlaps, 1, -1 do table.insert(warnings, 1, overlaps[i]) end
     return warnings
 end
 
 function D:Summary(name)
-    local comfortable = name == "comfortable"
-    local text = comfortable
-        and "Comfortable: healing raid 104 x 40, party 136 x 40, 12-unit fonts, 14 px auras; action buttons 36 px; panel/meter text 12, meter rows 22."
-        or "Compact: healing raid 80 x 34, party 120 x 36, 10-unit fonts, 10 px auras; action buttons 32 px; panel/meter text 11, meter rows 18."
-    text = text .. " Unit-frame fallback grids are sized too. Player aura rows use "
-        .. (comfortable and "6" or "7") .. " icons. Only installed, ready modules are affected. "
+    local parts = {}
+    for _, info in ipairs(Participants()) do
+        local text = info.density.summary and info.density.summary[name]
+        if text then parts[#parts + 1] = text end
+    end
+    local text = (name == "comfortable" and "Comfortable" or "Compact (default)")
+        .. (#parts > 0 and (": " .. table.concat(parts, "; ") .. ".") or ": no ready module uses density presets.")
+    text = text .. " Only installed, ready modules are affected. "
         .. "Positions, enabled features, filters, colors, profiles and Blizzard scale are not changed."
     local warnings = self:Clearance(name)
     return text .. "\n" .. (#warnings > 0 and ("Clearance caution: " .. table.concat(warnings, " "))
@@ -99,7 +121,7 @@ function D:Summary(name)
 end
 
 function D:Apply(name)
-    if name ~= "compact" and name ~= "comfortable" then
+    if not NAMES[name] then
         EC:Print("Unknown density preset: " .. tostring(name))
         return false
     end
@@ -108,18 +130,15 @@ function D:Apply(name)
         return false
     end
     local changes = {}
-    for moduleName, values in pairs(Values(name)) do
-        local info = EC:GetModule(moduleName)
-        if info and EC:IsModuleReady(info) and info.db then
-            local options = {}
-            for _, opt in ipairs(EC.Options:GetModuleOptions(info)) do if opt.key then options[opt.key] = opt end end
-            for key, value in pairs(values) do
-                if not options[key] then
-                    EC:Print("Density preset cannot apply: missing " .. moduleName .. "." .. key)
-                    return false
-                end
-                changes[#changes + 1] = {info = info, opt = options[key], value = value}
+    for _, info in ipairs(Participants()) do
+        local options = {}
+        for _, opt in ipairs(EC.Options:GetModuleOptions(info)) do if opt.key then options[opt.key] = opt end end
+        for key, value in pairs(Values(info, name) or {}) do
+            if not options[key] then
+                EC:Print("Density preset cannot apply: missing " .. info.name .. "." .. key)
+                return false
             end
+            changes[#changes + 1] = {info = info, opt = options[key], value = value}
         end
     end
     if #changes == 0 then EC:Print("No ready modules support density presets."); return false end
@@ -132,9 +151,22 @@ function D:Apply(name)
     return true
 end
 
+-- A sample raid cell. Sizes come from the raid-frame provider's own density values.
+local PREVIEW = {compact = {width = 72, height = 36, fontSize = 11, icon = 10},
+    comfortable = {width = 104, height = 40, fontSize = 12, icon = 14}}
+
+local function PreviewSize(name)
+    local provider = EC:GetProvider("raidFrames")
+    local values = Values(provider, name) or {}
+    local fallback = PREVIEW[name] or PREVIEW.compact
+    return values["raid.width"] or fallback.width, values["raid.height"] or fallback.height,
+        values["raid.fontSize"] or fallback.fontSize, values["raid.auras.iconSize"] or fallback.icon
+end
+
 function D:Preview(parent, width)
     local frame = CreateFrame("Frame", nil, parent)
-    EC.Appearance:SetOwner(frame, "EverFrames")
+    local provider = EC:GetProvider("raidFrames")
+    if provider then EC.Appearance:SetOwner(frame, provider.name) end
     frame:SetWidth(width)
     local title = EC.UI.Text(frame, "Raid-cell size preview (sample data)", 12)
     title:SetPoint("TOPLEFT")
@@ -143,7 +175,7 @@ function D:Preview(parent, width)
     cell:SetStatusBarColor(0.2, 0.55, 0.35)
     cell:SetMinMaxValues(0, 100)
     cell:SetValue(72)
-    local label = EC.UI.Text(cell, "Alexandra", 10)
+    local label = EC.UI.Text(cell, "Alexandra", "body")
     label:SetPoint("TOPLEFT", cell, "TOPLEFT", EC.Px(4), -EC.Px(2))
     local amount = cell:CreateFontString(nil, "OVERLAY")
     amount:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -EC.Px(4), EC.Px(2))
@@ -153,9 +185,7 @@ function D:Preview(parent, width)
         icons[i]:SetTexture(136048 + i)
     end
     frame.Refresh = function()
-        local comfortable = D.selected == "comfortable"
-        local w, h, font, icon = comfortable and 104 or 80, comfortable and 40 or 34,
-            comfortable and 12 or 10, comfortable and 14 or 10
+        local w, h, font, icon = PreviewSize(D.selected)
         cell:SetSize(EC.Px(w), EC.Px(h))
         local size = EC.Media:FitFontSize(font, font, (h - 4) / 2)
         EC.Media:SetFont(label, size, "OUTLINE")

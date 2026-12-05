@@ -7,7 +7,10 @@ EC.LayoutPresets = P
 
 P.presets = {
     {value = "ever", label = "Ever (EverSuit)",
-        summary = "Ever (EverSuit): an edge-aligned EverSuit layout, with player and target in a wide V."},
+        summary = "Ever (EverSuit): an edge-aligned EverSuit layout: the meter and minimap in the top corners, "
+            .. "the chat bottom-left, and player and target in a wide V beside the action bars. "
+            .. "Frames share one side margin, a 24-point top edge and one bottom line, 12 apart. "
+            .. "The information panel docks along the bottom."},
     {value = "classic", label = "Classic (Blizzard)",
         summary = "Classic (Blizzard): the Forever client's native Classic positions and arrangements, with EverSuit styling."},
     {value = "modern", label = "Modern (Blizzard)",
@@ -216,6 +219,14 @@ function P:NativeCastSpot()
     return result
 end
 
+-- Ever's side margin, in UIParent units: the distance of the right-edge action bars from the
+-- screen edge when a module arranges them there (shared as rightBarsEdge), else 24 units.
+-- The minimap and auras line up with those bars; the left column mirrors the same gap.
+function P:EverSideMargin()
+    local edge = EC.SafeNumber(EC.Layout:GetShared("rightBarsEdge"))
+    return edge and edge >= 0 and edge or EC.Px(24)
+end
+
 function P:EverSideWidth()
     local width = math.min(400, math.floor(UIParent:GetWidth() / EC.Unit() / 2 - 286))
     assert(width >= 200, "The Ever side column does not fit this screen; use a Blizzard preset or smaller bars.")
@@ -308,27 +319,29 @@ end)
 -- them. Moves are saved through each module's own mover saver, as a drag would be.
 ---------------------------------------------------------------------------
 local FIXED = math.huge
--- Higher stays put. Patterns match mover labels.
-P.settlePriority = {
-    {"^EverBars", FIXED}, {"^EverMaps", FIXED}, {"^native ", FIXED},
-    {"^EverFrames %- player$", 800}, {"^EverFrames %- target$", 790},
-    {"^EverChat", 600}, {"^EverFrames %- castbar$", 520}, {"^EverFrames %- focus$", 500},
-    {"^EverFrames %- Party$", 400}, {"^EverFrames %- Raid$", 400}, {"^EverFrames %- Boss$", 350},
-    {"^EverFrames %- pet$", 300}, {"^EverFrames %- targettarget$", 290}, {"^EverFrames %- focustarget$", 280},
-    {"^EverFrames %- buffs$", 250}, {"^EverFrames %- debuffs$", 240}, {"^EverMeter", 200},
-}
--- Roots that are never shown together.
-local exclusive = {["EverFrames - Party"] = "group", ["EverFrames - Raid"] = "group"}
+local DEFAULT_PRIORITY = 100
+-- Each module describes its own roots in RegisterModule, keyed by the part of the mover
+-- label after "<Module> - " ("*" covers the rest of its roots):
+--   settlePriority = {player = 800, ["*"] = 200}   higher stays put; math.huge never moves
+--   settleGroups   = {Party = "group", Raid = "group"}   roots never shown together
+--   nativeDrift    = {player = "PlayerFrame"}   the Blizzard frame a root stands in for
+local function ModuleField(label, field)
+    local name, suffix = label:match("^(.-) %- (.+)$")
+    local info = name and EC.modules[name]
+    local map = info and type(info[field]) == "table" and info[field]
+    if not map then return nil end
+    return map[suffix], map["*"], name
+end
 -- Native frames the preset must leave room for, when EverSuit does not own them.
 P.settleObstacles = {"ObjectiveTrackerFrame", "MainActionBar", "MainMenuBar", "MultiBarBottomLeft",
     "MultiBarBottomRight", "MultiBarLeft", "MultiBarRight"}
 
-local function Priority(label)
-    for _, rule in ipairs(P.settlePriority) do
-        if label:find(rule[1]) then return rule[2] end
-    end
-    return 100
+function P.Priority(label)
+    if label:find("^native ") then return FIXED end
+    local own, fallback = ModuleField(label, "settlePriority")
+    return tonumber(own) or tonumber(fallback) or DEFAULT_PRIORITY
 end
+local Priority = P.Priority
 
 -- Resolves a frame's rectangle in UIParent units from its anchors, so hidden roots
 -- (boss, pet, party) are placed as carefully as visible ones.
@@ -413,8 +426,14 @@ local function Overlap(a, c, gap)
     return a.l < c.r + gap and c.l < a.r + gap and a.b < c.t + gap and c.b < a.t + gap
 end
 
+local function Group(label)
+    local group, _, name = ModuleField(label, "settleGroups")
+    return group and (name .. "\0" .. group)
+end
+
 local function Related(a, c)
-    return exclusive[a.label] and exclusive[a.label] == exclusive[c.label]
+    local group = Group(a.label)
+    return group ~= nil and group == Group(c.label)
 end
 
 -- Moves one root by (dx, dy) UIParent units from its configured spot and saves it
@@ -556,18 +575,23 @@ function P:Audit(name)
             if l then list[#list + 1] = {label = label, frame = frame, l = l, b = b, r = r, t = t} end
         end
     end
+    local W, H = UIParent:GetWidth(), UIParent:GetHeight()
     for _, frameName in ipairs(self.auditNatives) do
         local frame = _G[frameName]
         if frame and not L.owned[frame] and frameName ~= "GameTooltip" then
             local l, b, r, t = Extent(frame, false)
-            if l then list[#list + 1] = {label = "native " .. frameName, frame = frame, l = l, b = b, r = r, t = t} end
+            -- Blizzard parks some of its frames partly off screen on purpose (the collapsed raid
+            -- manager leaves only its tab showing), so a native frame is measured by the part on screen.
+            if l then l, b, r, t = math.max(l, 0), math.max(b, 0), math.min(r, W), math.min(t, H) end
+            if l and r - l >= 1 and t - b >= 1 then
+                list[#list + 1] = {label = "native " .. frameName, frame = frame, l = l, b = b, r = r, t = t}
+            end
         end
     end
     table.sort(list, function(a, c) return a.label < c.label end)
-    local W, H = UIParent:GetWidth(), UIParent:GetHeight()
     local overlaps, rects = {}, {}
     for i, a in ipairs(list) do
-        rects[#rects + 1] = string.format("%s %d,%d-%d,%d", a.label, a.l, a.b, a.r, a.t)
+        rects[#rects + 1] = string.format("%s %.0f,%.0f-%.0f,%.0f", a.label, a.l, a.b, a.r, a.t)
         if a.l < -1 or a.b < -1 or a.r > W + 1 or a.t > H + 1 then overlaps[#overlaps + 1] = "offscreen " .. a.label end
         for j = i + 1, #list do
             local c = list[j]
@@ -594,7 +618,7 @@ end
 function P:Summary(name)
     local preset = Find(name)
     if not preset then return "" end
-    return preset.summary .. " The information panel reserves one strip at the top. "
+    return preset.summary .. (name == "ever" and " " or " The information panel reserves one strip at the top. ")
         .. "Bags and tooltips retain their configured sizes. "
         .. "Applying replaces dragged positions and aura positions, changes resource and cast-bar sides "
         .. "to the native baseline, "
@@ -626,13 +650,13 @@ function P:Apply(name)
         EC:Print("Waiting for the native layout before copying EverSuit positions.")
         return true
     end
-    -- Settle the shared top inset before converting native anchors.
+    -- Modules that set shared screen insets (layoutFirst) apply before native anchors are converted.
     for _, info in ipairs(modules) do
-        if info.name == "EverPanel" then
+        if info.layoutFirst then
             local applied, result = pcall(info.layoutPreset, name)
             if not applied or result == false then
                 if not applied then geterrorhandler()(result) end
-                EC:Print("The top panel could not be applied. Retry outside combat.")
+                EC:PrintAs(info.name, "The layout could not be applied. Retry outside combat.")
                 return false
             end
         end
@@ -643,7 +667,7 @@ function P:Apply(name)
     if state then state.preset = name end
     for _, info in ipairs(modules) do
         local ok, result
-        if info.name == "EverPanel" then ok, result = true, true
+        if info.layoutFirst then ok, result = true, true
         else ok, result = pcall(info.layoutPreset, name) end
         if ok and result ~= false then
             count = count + 1
@@ -790,13 +814,11 @@ hooksecurefunc(EC, "SetMoveMode", function() P:ShowNativeOutlines(EC.moveMode) e
 
 -- Drift: how far each Ever unit frame's bars sit from Blizzard's, in UI units. Large drift
 -- after a Blizzard preset is logged, so /ever logs shows when the layout no longer matches.
-P.driftLabels = {["EverFrames - player"] = "PlayerFrame", ["EverFrames - target"] = "TargetFrame",
-    ["EverFrames - focus"] = "FocusFrame"}
-
+-- Modules name the Blizzard frame each root replaces in RegisterModule's nativeDrift field.
 function P:NativeDrift()
     local results = {}
     for frame, label in pairs(EC.Layout.moverLabels) do
-        local native = self.driftLabels[label]
+        local native = ModuleField(label, "nativeDrift")
         local c = native and EC.Layout.owned[frame] and frame:IsShown() and self:NativeContent(native)
         local bar = frame.health
         if c and bar and bar.GetLeft then

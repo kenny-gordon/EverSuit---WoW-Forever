@@ -57,7 +57,7 @@ end
 
 function UF.ConfigurePrediction(frame, cfg)
     local owner = EC.Appearance:GetOwner(frame)
-    if owner ~= "EverFrames" and owner ~= "EverPlates" then return end
+    if not UF.Style(owner).prediction then return end
     frame.predictionSettings = EC.MergeDefaults(EC.DeepCopy(cfg.prediction or {}), UF.predictionDefaults)
     if not frame.predictionSettings.enabled then UF.ClearPrediction(frame); return end
     local layer = frame.prediction

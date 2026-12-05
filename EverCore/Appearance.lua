@@ -154,8 +154,9 @@ function A:GetOptions(moduleName)
         {"iconZoom", "Icon zoom", nil, 0, 20, 1},
         {"cooldownSwipe", "Cooldown sweep darkness", nil, 0, 100, 5},
     }
-    if moduleName == "EverFrames"
-        or moduleName == "EverPlates" or moduleName == "EverMeter" then
+    -- Modules that draw text over bars offer the contrast option (RegisterModule fontContrast).
+    local info = EC.modules[moduleName]
+    if info and info.fontContrast then
         table.insert(specs, 9, {"fontContrast", "Bar text contrast", EC.Media.contrastChoices})
     end
     for _, spec in ipairs(specs) do

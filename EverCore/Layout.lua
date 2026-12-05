@@ -188,6 +188,29 @@ function L:Forget(frame)
     if self.RefreshMover then self:RefreshMover(frame) end
 end
 
+-- Where a frame's anchor point lies, in UIParent units.
+local function PointAt(f, point)
+    local left, bottom = EC.SafeNumber(f:GetLeft()), EC.SafeNumber(f:GetBottom())
+    local width, height = EC.SafeNumber(f:GetWidth()), EC.SafeNumber(f:GetHeight())
+    if not (left and bottom and width and height) then return nil end
+    local parent = EC.SafeNumber(UIParent:GetEffectiveScale()) or 1
+    local own = f.GetEffectiveScale and EC.SafeNumber(f:GetEffectiveScale()) or parent
+    local scale = parent > 0 and own / parent or 1
+    local x = point:find("LEFT") and left or point:find("RIGHT") and left + width or left + width / 2
+    local y = point:find("BOTTOM") and bottom or point:find("TOP") and bottom + height or bottom + height / 2
+    return x * scale, y * scale
+end
+
+-- How far (UIParent units) the visible bounds' anchor point sits from the frame's own.
+function L:BoundsShift(frame, point)
+    local shown = self.MoverBounds and self:MoverBounds(frame) or frame
+    if shown == frame then return 0, 0 end
+    local fx, fy = PointAt(frame, point)
+    local bx, by = PointAt(shown, point)
+    if not (fx and bx) then return 0, 0 end
+    return bx - fx, by - fy
+end
+
 function L:Save(frame, cfg)
     local point, _, relativePoint, x, y = frame:GetPoint()
     local extra = FrameOffset(frame, relativePoint or point)
@@ -204,9 +227,11 @@ function L:Save(frame, cfg)
         local ratio = frame.GetEffectiveScale and parentScale and parentScale > 0
             and frame:GetEffectiveScale() / parentScale or 1
         if not ratio or ratio <= 0 then ratio = 1 end
-        x = SnapAxis(x, AnchorFromCenter(anchor, UIParent:GetWidth(), "LEFT", "RIGHT"), 0, ratio, spacing)
-        savedY = SnapAxis(savedY, AnchorFromCenter(anchor, UIParent:GetHeight(), "BOTTOM", "TOP"), extra,
-            ratio, spacing)
+        -- A root with invisible margins snaps its visible bounds, not its box.
+        local dx, dy = self:BoundsShift(frame, point)
+        x = SnapAxis(x, AnchorFromCenter(anchor, UIParent:GetWidth(), "LEFT", "RIGHT"), dx / ratio, ratio, spacing)
+        savedY = SnapAxis(savedY, AnchorFromCenter(anchor, UIParent:GetHeight(), "BOTTOM", "TOP"),
+            extra + dy / ratio, ratio, spacing)
     end
     cfg.point, cfg.relPoint, cfg.x, cfg.y = point, relativePoint, x, savedY
     if settings.snapToGrid then
@@ -432,6 +457,10 @@ end
 --   addonButtons  ("panel") EverMaps asks for the addon menu in the info panel
 --   panelAddons   (true)   EverPanel's Addons readout is on screen, so EverMaps
 --                          may hide its minimap button; nil keeps it on the minimap
+--   panelEdge     ("TOP"|"BOTTOM") EverPanel is shown on that screen edge and takes
+--                          strips along it
+--   progressEdge  (provider) EverBars hands its XP, reputation and honor bars to
+--                          EverPanel: {replaces = true, LayoutEdge = fn(frame, position, offset)}
 function L:Publish(name, value)
     if self.shared[name] == value then return end
     self.shared[name] = value

@@ -3,7 +3,7 @@ local ADDON, EC = ...
 local UF = EC.UnitFrame
 local C = {}
 EC.CastBar = C
-C.defaults = { enabled = false, showIcon = true, showTime = true, height = 14, fontSize = 0 }
+C.defaults = { enabled = false, showIcon = true, showTime = true, showTarget = false, height = 14, fontSize = 0 }
 
 function C:IsSupported()
     return type(UnitCastingInfo) == "function" and type(UnitChannelInfo) == "function"
@@ -16,7 +16,7 @@ end
 
 function C:Stop(bar)
     bar:SetScript("OnUpdate", nil)
-    bar.duration, bar.finish, bar.start = nil, nil, nil
+    bar.duration, bar.finish, bar.start, bar.labelText = nil, nil, nil, nil
     bar.label:SetText("")
     bar.time:SetText("")
     bar.shield:SetText("")
@@ -89,6 +89,39 @@ local function ShowInterrupted(bar)
     bar:SetScript("OnUpdate", HoldTick)
 end
 
+-- Appends the caster's current target ("Fireball > Name", or "> You") to the spell name, as
+-- nameplate addons do: a unit's target is the usual target of its cast. Names may be
+-- restricted; the client formats them without Lua reading them. A missing or unreadable
+-- target shows the spell name alone.
+function C:UpdateTarget(bar)
+    local label = bar and bar.labelText
+    if label == nil or not (bar.settings and bar.settings.showTarget) then return end
+    local target = (bar.owner.unit or "") .. "target"
+    local function plain() UF.Try("cast name", bar.label.SetText, bar.label, label) end
+    local okExists, exists = UF.Try("cast target", UnitExists, target)
+    if not okExists or EC.IsSecret(exists) or not exists then return plain() end
+    local okSelf, isSelf = UF.Try("cast target", UnitIsUnit, target, "player")
+    if okSelf and not EC.IsSecret(isSelf) and isSelf == true then
+        UF.Try("cast target text", bar.label.SetFormattedText, bar.label, "%s |cffff5533> %s|r", label,
+            _G.YOU or "You")
+        return
+    end
+    local r, g, b = 1, 1, 1
+    local okPlayer, isPlayer = UF.Try("cast target", UnitIsPlayer, target)
+    if okPlayer and not EC.IsSecret(isPlayer) and isPlayer == true then
+        local okClass, _, class = UF.Try("cast target class", UnitClass, target)
+        class = okClass and EC.SafeString(class, nil)
+        if class then r, g, b = EC.ClassColor(class) end
+    end
+    local okName, name = UF.Try("cast target name", UnitName, target)
+    if not okName or (not EC.IsSecret(name) and type(name) ~= "string") then return plain() end
+    local color = string.format("|cff%02x%02x%02x", r * 255, g * 255, b * 255)
+    if not UF.Try("cast target text", bar.label.SetFormattedText, bar.label, "%s " .. color .. "> %s|r",
+        label, name) then
+        plain()
+    end
+end
+
 local function Update(self, bar)
     if not bar then return end
     self:Stop(bar)
@@ -132,6 +165,10 @@ local function Update(self, bar)
         label = label:gsub("%s+%-%s+No Text$", "")
     end
     local textOK = UF.Try("cast name", bar.label.SetText, bar.label, label)
+    if textOK then
+        bar.labelText = label
+        if bar.settings.showTarget then C:UpdateTarget(bar) end
+    end
     local iconOK, accepted = UF.Try("cast icon", bar.icon.SetTexture, bar.icon, texture)
     if not EC.IsSecret(accepted) and accepted == false then iconOK = false end
     if not textOK or not iconOK then UF.Unavailable(bar.owner, "Cast labels") end
@@ -173,6 +210,7 @@ local function Update(self, bar)
             bar:SetMinMaxValues(0, bar.finish - bar.start)
         else
             UF.Unavailable(bar.owner, "Cast progress")
+            bar.labelText = nil
             bar.label:SetText("Cast progress unavailable")
             bar:SetMinMaxValues(0, 1)
             bar:SetValue(0)

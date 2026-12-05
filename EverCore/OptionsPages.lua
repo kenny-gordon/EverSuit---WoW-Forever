@@ -935,6 +935,9 @@ local function GeneralOptions()
     }}
     local modules = ModuleAppearanceOptions()
     for _, option in ipairs(EC.Density:GetOptions()) do options[#options + 1] = option end
+    if EC.Launcher then
+        for _, option in ipairs(EC.Launcher:GetOptions()) do options[#options + 1] = option end
+    end
     if #modules > 0 then
         options[#options + 1] = { type = "header", label = "Module overrides" }
         options[#options + 1] = { type = "text", text = "Choose which modules follow the suite appearance. "

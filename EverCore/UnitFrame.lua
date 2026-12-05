@@ -1,6 +1,7 @@
--- EverCore: shared unit-frame updaters, used by EverFrames.
+-- EverCore: shared unit-frame updaters, used by EverFrames, EverPlates and EverTips.
 -- Each module still owns its own frames (different templates, layouts,
--- secure attributes). Only the per-frame logic is shared here.
+-- secure attributes). Only the per-frame logic is shared here. Optional surfaces are
+-- chosen by the owning module (UF.Style), never by its name.
 --
 -- Contract each frame must satisfy:
 --   .unit, .health (StatusBar), .health.bg (Texture),
@@ -11,12 +12,28 @@ local ADDON, EC = ...
 EC.UnitFrame = EC.UnitFrame or {}
 local UF = EC.UnitFrame
 
+-- Optional surfaces a module turns on for the frames it owns (EC.Appearance owner),
+-- through RegisterModule's unitFrames field. Every flag defaults to off:
+--   powerHeight    default power-bar height when the config gives none (else 0)
+--   portrait       draw details.showPortrait portraits
+--   fitText        fit, stack and warn about health text against the bar's height
+--   textContrast   clip the text overlay and draw a contrast band behind it
+--   details        status indicators (PvP, phase...), combat feedback, power and portrait events
+--   prediction     incoming-heal and absorb prediction layers
+--   auraContainers draw auras through the client's AuraContainer where supported
+local NO_STYLE = {}
+function UF.Style(owner)
+    if type(owner) ~= "string" then return NO_STYLE end
+    local info = EC.modules and EC.modules[owner]
+    return info and type(info.unitFrames) == "table" and info.unitFrames or NO_STYLE
+end
+
 UF.defaults = {
-    showName = true, showPortrait = false, showCombatFeedback = true, healthFormat = "missing", powerFormat = "none",
+    showName = true, showPortrait = false, portraitSide = "LEFT", showCombatFeedback = true, healthFormat = "missing", powerFormat = "none",
     numberStyle = "short", stackText = false, autoStackText = false, stackDetails = false, showStatus = true,
-    minTextPixels = 10,
+    minTextPixels = 10, healthTemplate = "[cur] / [max]", powerTemplate = "[cur]",
     showLevel = false, showRole = false, showRoleIcon = false, roleIconStyle = "symbols",
-    showLeader = false, showPvP = false,
+    showLeader = false, showPvP = false, showGroup = false, showQuestBoss = false,
     showRaidTarget = false, showThreat = false, showAbsorbs = false,
     showIncomingHeals = false, showHealAbsorbs = false,
     showReadyCheck = false, showSummon = false, showPhase = false,
@@ -27,6 +44,7 @@ UF.numberFormats = {
     {value = "current", label = "Current"}, {value = "maximum", label = "Maximum"},
     {value = "currentMax", label = "Current / maximum"}, {value = "percent", label = "Percentage"},
     {value = "currentPercent", label = "Current / percentage"},
+    {value = "custom", label = "Custom"},
 }
 local function Luminance(r, g, b)
     return EC.Media:RelativeLuminance(r, g, b)
@@ -132,11 +150,13 @@ function UF.FindUnavailable(frames, group)
     end
 end
 
+-- The raid group and quest boss tags join an existing detail row; on their own they never add
+-- one, so turning every detail off still leaves a frame with no row.
 local detailFlags = { "showLevel", "showRole", "showLeader", "showPvP", "showThreat",
     "showAbsorbs", "showIncomingHeals", "showHealAbsorbs", "showReadyCheck", "showSummon", "showPhase" }
 function UF.DetailLineHeight(cfg)
     local size = cfg.fontSize or cfg.nameFontSize or 12
-    return math.max(size, math.ceil(size / EC.Px(1))) + 2
+    return math.ceil(size) + 2
 end
 
 function UF.DetailHeight(cfg)
@@ -219,7 +239,65 @@ function UF.AppendRaidLayoutOptions(list, getConfig, hidden, apply, preview, own
     }}
 end
 
-function UF.SetValueText(text, mode, style, unit, power, preview)
+-- Full health is restricted on Forever, so the client fades a "-0" missing readout instead of Lua.
+local missingAlphaCurve
+local function MissingAlphaCurve()
+    if missingAlphaCurve ~= nil then return missingAlphaCurve end
+    missingAlphaCurve = false
+    if type(UnitHealthPercent) ~= "function" or type(CreateColor) ~= "function"
+        or not C_CurveUtil or type(C_CurveUtil.CreateColorCurve) ~= "function" then return false end
+    local ok, curve = pcall(function()
+        local c = C_CurveUtil.CreateColorCurve()
+        c:AddPoint(0, CreateColor(1, 1, 1, 1))
+        c:AddPoint(0.999, CreateColor(1, 1, 1, 1))
+        c:AddPoint(1, CreateColor(1, 1, 1, 0))
+        return c
+    end)
+    if ok then missingAlphaCurve = curve end
+    return missingAlphaCurve
+end
+
+local function ShowValueText(text)
+    if text.everFadedMissing then
+        text.everFadedMissing = nil
+        text:SetTextColor(1, 1, 1, 1)
+    end
+end
+
+-- Custom text: [cur], [max], [missing] and [perc] in any order with any other
+-- text, e.g. "[cur] / [max] ([perc]%)". Values go to the font string as
+-- format arguments, so restricted values still display without arithmetic.
+UF.TEMPLATE_TAGS = "[cur] [max] [missing] [perc]"
+local MAX_TAGS = 6
+function UF.SetTemplateText(text, template, values)
+    local source = tostring(template or "")
+    if source == "" then text:SetText(""); return true end
+    local parts, args, count, failed, pos = {}, {}, 0, false, 1
+    while true do
+        local s, e, tag = source:find("%[(%a+)%]", pos)
+        parts[#parts + 1] = (source:sub(pos, s and s - 1 or #source):gsub("%%", "%%%%"))
+        if not s then break end
+        local fn = values[tag:lower()]
+        if fn and count < MAX_TAGS then
+            local format, value = fn()
+            if not format or (not EC.IsSecret(value) and value == nil) then
+                format, value, failed = "%s", "?", true
+            end
+            count = count + 1
+            parts[#parts + 1], args[count] = format, value
+        else
+            parts[#parts + 1] = (source:sub(s, e):gsub("%%", "%%%%"))
+        end
+        pos = e + 1
+    end
+    if failed then UF.Warn("template", "Part of the custom text is unavailable for restricted values.") end
+    local ok = UF.Try("custom text", text.SetFormattedText, text, table.concat(parts), unpack(args, 1, count))
+    if not ok then text:SetText("?") end
+    return ok
+end
+
+function UF.SetValueText(text, mode, style, unit, power, preview, template)
+    ShowValueText(text)
     if mode == "none" then text:SetText(""); return end
     local current, maximum
     if preview then current, maximum = preview, 100
@@ -240,6 +318,19 @@ function UF.SetValueText(text, mode, style, unit, power, preview)
             if ok then return value end
         end
     end
+    if mode == "custom" then
+        return UF.SetTemplateText(text, template or (power and UF.defaults.powerTemplate or UF.defaults.healthTemplate), {
+            cur = function() return number(current) end,
+            max = function() return number(maximum) end,
+            perc = function() return "%.0f", percentage() end,
+            missing = function()
+                if readable then return number(math.max(0, maximum - current)) end
+                if power then return nil end
+                local ok, value = UF.Try("UnitHealthMissing", UnitHealthMissing, unit)
+                if ok and (EC.IsSecret(value) or value ~= nil) then return number(value) end
+            end,
+        })
+    end
     local format, first, second
     if mode == "percent" then
         first = percentage()
@@ -255,6 +346,13 @@ function UF.SetValueText(text, mode, style, unit, power, preview)
             local ok
             ok, first = UF.Try("UnitHealthMissing", UnitHealthMissing, unit)
             if not ok then first = nil end
+            local curve = EC.IsSecret(first) and MissingAlphaCurve()
+            if curve then
+                local faded = UF.Try("missing health fade", function()
+                    text:SetTextColor(UnitHealthPercent(unit, false, curve):GetRGBA())
+                end)
+                if faded then text.everFadedMissing = true end
+            end
         end
         if EC.IsSecret(first) or first ~= nil then format, first = number(first); format = "-" .. format end
     elseif mode == "currentMax" then
@@ -310,9 +408,54 @@ function UF.UnitColor(unit)
         class = EC.SafeString(class, nil)
         if class then return EC.ClassColor(class) end
     end
+    -- A mob tagged by someone else is grey, as on Blizzard's frames: no loot or credit.
+    if type(UnitIsTapDenied) == "function" then
+        local ok, tapped = pcall(UnitIsTapDenied, unit)
+        if ok and tapped == true then return 0.5, 0.5, 0.5 end
+    end
     local r, g, b = EC.Colors:UnitReaction(unit)
     if r then return r, g, b end
     return 0.6, 0.6, 0.6
+end
+
+-- Your share of an enemy's threat (0-100), or nil for friendly units and unreadable values.
+function UF.ThreatPercent(unit)
+    if type(UnitDetailedThreatSituation) ~= "function" or type(UnitCanAttack) ~= "function" then return end
+    local canOK, attackable = pcall(UnitCanAttack, "player", unit)
+    if not canOK or attackable ~= true then return end
+    local ok, _, _, scaled = pcall(UnitDetailedThreatSituation, "player", unit)
+    if not ok or type(scaled) ~= "number" or EC.IsSecret(scaled) then return end
+    return math.max(0, math.min(100, scaled))
+end
+
+-- The unit's raid group number, or nil outside a raid or when unreadable.
+function UF.RaidGroup(unit)
+    if type(UnitInRaid) ~= "function" or type(GetRaidRosterInfo) ~= "function" then return end
+    local ok, index = pcall(UnitInRaid, unit)
+    if not ok or type(index) ~= "number" or EC.IsSecret(index) then return end
+    -- Some clients number raid members from 0; GetRaidRosterInfo counts from 1.
+    local rosterOK, name, _, subgroup = pcall(GetRaidRosterInfo, index)
+    if rosterOK and name == nil and index == 0 then
+        rosterOK, name, _, subgroup = pcall(GetRaidRosterInfo, 1)
+    end
+    if not rosterOK or type(subgroup) ~= "number" or EC.IsSecret(subgroup) then return end
+    return subgroup
+end
+
+-- True when the unit is the group's master looter (Blizzard's crown-and-coin icon).
+function UF.IsMasterLooter(unit)
+    local api = (C_PartyInfo and C_PartyInfo.GetLootMethod) or GetLootMethod
+    if type(api) ~= "function" then return false end
+    local ok, method, partyIndex, raidIndex = pcall(api)
+    if not ok or EC.IsSecret(method) then return false end
+    if method ~= "master" and method ~= 2 then return false end
+    local looter
+    if type(raidIndex) == "number" and not EC.IsSecret(raidIndex) then looter = "raid" .. raidIndex
+    elseif partyIndex == 0 then looter = "player"
+    elseif type(partyIndex) == "number" and not EC.IsSecret(partyIndex) then looter = "party" .. partyIndex end
+    if not looter then return false end
+    local same, result = pcall(UnitIsUnit, unit, looter)
+    return same and result == true
 end
 
 function UF.FormatMissing(n)
@@ -338,6 +481,48 @@ function UF.HealthGradient(pct)
     return r * 0.8 + 0.1, g * 0.7 + 0.1, 0.1
 end
 
+-- The gradient is linear between these points, so client color curves reproduce it exactly.
+local gradientCurves
+local function GradientCurves()
+    if gradientCurves ~= nil then return gradientCurves end
+    gradientCurves = false
+    if type(UnitHealthPercent) ~= "function" or type(CreateColor) ~= "function"
+        or not C_CurveUtil or type(C_CurveUtil.CreateColorCurve) ~= "function" then return false end
+    local ok, fill, back = pcall(function()
+        local fill, back = C_CurveUtil.CreateColorCurve(), C_CurveUtil.CreateColorCurve()
+        for _, pct in ipairs({0, 0.5, 1}) do
+            local r, g, b = UF.HealthGradient(pct)
+            fill:AddPoint(pct, CreateColor(r, g, b, 1))
+            local dr, dg, db = EC.Darken(r, g, b, 0.22)
+            back:AddPoint(pct, CreateColor(dr, dg, db, 1))
+        end
+        return fill, back
+    end)
+    if ok then gradientCurves = {fill, back} end
+    return gradientCurves
+end
+
+function UF.CanPaintHealthGradient()
+    return GradientCurves() ~= false
+end
+
+-- Restricted health cannot be read, but the client can evaluate the gradient from it.
+function UF.PaintHealthGradient(bar, background, unit)
+    local curves = GradientCurves()
+    if not curves then return false end
+    return (UF.Try("health gradient", function()
+        local fill = UnitHealthPercent(unit, false, curves[1])
+        local back = UnitHealthPercent(unit, false, curves[2])
+        bar:SetStatusBarColor(fill:GetRGB())
+        if background then background:SetColorTexture(back:GetRGB()) end
+    end))
+end
+
+-- Text contrast for a restricted gradient is sized for its brightest color.
+function UF.RestrictedGradientColor()
+    return UF.HealthGradient(0.5)
+end
+
 function UF.UpdateColor(self)
     local r, g, b
     if self.preview then
@@ -354,7 +539,14 @@ function UF.UpdateColor(self)
         return
     elseif mode == "gradient" then
         local pct = self.preview and (self.previewPct or 70) / 100 or UF.HealthPercent(self.unit)
-        if pct then r, g, b = UF.HealthGradient(pct) end
+        if pct then
+            r, g, b = UF.HealthGradient(pct)
+        elseif UF.PaintHealthGradient(self.health, self.health.bg, self.unit) then
+            local gr, gg, gb = UF.RestrictedGradientColor()
+            local dr, dg, db = EC.Darken(gr, gg, gb, 0.22)
+            SetContrastColors(self, gr, gg, gb, dr, dg, db)
+            return
+        end
     end
     self.health:SetStatusBarColor(r, g, b)
     local dr, dg, db = EC.Darken(r, g, b, 0.22)
@@ -369,7 +561,7 @@ function UF.UpdateHealth(self)
         local pct = self.previewPct or 70
         health:SetMinMaxValues(0, 100)
         health:SetValue(pct)
-        UF.SetValueText(self.missing, d.healthFormat, d.numberStyle, self.unit, false, pct)
+        UF.SetValueText(self.missing, d.healthFormat, d.numberStyle, self.unit, false, pct, d.healthTemplate)
         UF.UpdatePrediction(self)
         return
     end
@@ -379,19 +571,51 @@ function UF.UpdateHealth(self)
     -- The bar accepts values directly, even if they are secret.
     local rangeOK = UF.Try("health range", health.SetMinMaxValues, health, 0, maxHP)
     local valueOK = UF.Try("health value", health.SetValue, health, hp)
-    local textOK = UF.SetValueText(self.missing, d.healthFormat, d.numberStyle, unit)
+    local textOK = UF.SetValueText(self.missing, d.healthFormat, d.numberStyle, unit, nil, nil, d.healthTemplate)
     if not rangeOK or not valueOK or textOK == false then UF.Unavailable(self, "Health display") end
     if self.cfg and self.cfg.healthColor == "gradient" then UF.UpdateColor(self) end
     UF.UpdatePrediction(self)
 end
 
+-- Opacity of an out-of-range member (Grid2, Cell and ElvUI let players choose it).
+function UF.RangeAlpha(frame)
+    local percent = frame.cfg and frame.cfg.rangeAlpha
+    return type(percent) == "number" and math.max(0, math.min(100, percent)) / 100 or 0.45
+end
+
+-- Blizzard's raid frames can show power for healers only. Without assigned roles (common on
+-- this client) mana users stand in for healers; an unreadable role keeps the bar.
+function UF.ShowsPower(frame)
+    if frame.preview or not (frame.cfg and frame.cfg.powerFilter == "healers") then return true end
+    local ok, role = pcall(UnitGroupRolesAssigned, frame.unit)
+    if not ok or EC.IsSecret(role) or type(role) ~= "string" then return true end
+    if role ~= "NONE" and role ~= "" then return role == "HEALER" end
+    local typeOK, ptype = pcall(UnitPowerType, frame.unit)
+    if not typeOK or EC.IsSecret(ptype) then return true end
+    return ptype == 0
+end
+
+-- Hides the power bar and gives its strip back to the health bar, or restores it.
+function UF.SetPowerShown(frame, shown)
+    local insets = frame.boundsInsets
+    if not insets or not frame.healthBounds or frame.powerCollapsed == not shown then return end
+    frame.powerCollapsed = not shown
+    local b = EC.Px(1)
+    frame.healthBounds:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -EC.Px(1 + insets[2]),
+        b + ((shown and insets[3] > 0) and EC.Px(insets[3]) + b or 0))
+    if frame.power then frame.power:SetShown(shown and insets[3] > 0) end
+end
+
 function UF.UpdatePower(self)
     local d = self.details or UF.defaults
     if self.powerText then
-        local ok = UF.SetValueText(self.powerText, d.powerFormat, d.numberStyle, self.unit, true, self.preview and 60)
+        local ok = UF.SetValueText(self.powerText, d.powerFormat, d.numberStyle, self.unit, true, self.preview and 60, d.powerTemplate)
         if ok == false then UF.Unavailable(self, "Power text") end
     end
     if self.noPower or not self.power then return end
+    local showsPower = UF.ShowsPower(self)
+    UF.SetPowerShown(self, showsPower)
+    if not showsPower then return end
     local p = self.power
     if self.preview then
         p:SetMinMaxValues(0, 100)
@@ -426,16 +650,43 @@ function UF.UpdatePower(self)
     end
 end
 
+-- Matches Blizzard unit frames: Forever's GetUnitName adds surnames, and the player's own
+-- surname follows the client's display-surname setting.
+function UF.DisplayName(unit)
+    if type(GetUnitName) ~= "function" then return UnitName(unit) end
+    local own = UnitIsUnit(unit, "player")
+    if not EC.IsSecret(own) and own and type(RegionalUniqueNamesEnabled) == "function"
+        and C_PlayerInfo and type(C_PlayerInfo.ShouldDisplaySurname) == "function" then
+        local ok, regional, show = pcall(function()
+            return RegionalUniqueNamesEnabled(), C_PlayerInfo.ShouldDisplaySurname()
+        end)
+        if ok and not EC.IsSecret(regional) and not EC.IsSecret(show) and regional and not show then
+            return (UnitName(unit))
+        end
+    end
+    local ok, name = pcall(GetUnitName, unit)
+    if ok and (EC.IsSecret(name) or name ~= nil) then return name end
+    return UnitName(unit)
+end
+
 function UF.UpdateName(self)
     if self.details and not self.details.showName then self.name:SetText(""); return end
     if self.preview then
         self.name:SetText(self.previewName or (self.unit == "player" and "Player" or self.unit))
         return
     end
-    if not UF.Try("unit name", self.name.SetText, self.name, UnitName(self.unit)) then
+    if not UF.Try("unit name", self.name.SetText, self.name, UF.DisplayName(self.unit)) then
         self.name:SetText("?")
         UF.Unavailable(self, "Unit name")
     end
+end
+
+-- Blizzard's portraits are round. A square portrait shows the square inside the circle
+-- (as ElvUI and Shadowed Unit Frames do), so no round edge or empty corner shows.
+UF.PORTRAIT_CROP = 0.15
+function UF.CropPortrait(texture)
+    local c = UF.PORTRAIT_CROP
+    texture:SetTexCoord(c, 1 - c, c, 1 - c)
 end
 
 function UF.UpdatePortrait(self)
@@ -445,13 +696,18 @@ function UF.UpdatePortrait(self)
     if not ok or result == false then
         self.portrait:SetTexture(nil)
         if ok then UF.Warn("portrait-rejected", "The client could not draw the selected unit portrait.") end
+        return
     end
+    UF.CropPortrait(self.portrait)
 end
 
-local function ReadUnit(frame, api, fn)
+local function ReadUnit(frame, api, fn, quiet)
     local ok, value = UF.Try(api, fn or _G[api], frame.unit)
     if not ok then UF.Unavailable(frame, api); return end
-    if EC.IsSecret(value) then UF.Warn(api .. "-secret", api .. " is restricted; its indicator is omitted."); return end
+    if EC.IsSecret(value) then
+        if not quiet then UF.Warn(api .. "-secret", api .. " is restricted; its indicator is omitted.") end
+        return
+    end
     return value
 end
 
@@ -530,32 +786,55 @@ function UF.UpdateRoleIcon(self)
     end
 end
 
-function UF.UpdateStatus(self)
-    local d = self.details or UF.defaults
+-- Constant tables for the detail line, built once instead of on every update.
+local THREAT_LABELS = {[1] = "High threat", [2] = "Losing aggro", [3] = "Aggro"}
+local READY_LABELS = {ready = "Ready", notready = "Not ready", waiting = "Waiting"}
+local SUMMON_LABELS = {[1] = "Summon pending", [2] = "Summon accepted", [3] = "Summon declined"}
+local ASSIGNMENTS = {{"MAINTANK", "Main tank"}, {"MAINASSIST", "Main assist"}}
+local AMOUNTS = {
+    {"showAbsorbs", "UnitGetTotalAbsorbs", "Absorb"},
+    {"showIncomingHeals", "UnitGetIncomingHeals", "Heal"},
+    {"showHealAbsorbs", "UnitGetTotalHealAbsorbs", "Heal absorb"},
+}
+-- Reused buffers for the detail line. UpdateInfo never yields, so one pair serves every frame.
+local infoParts, infoArgs, infoCount = {}, {}, 0
+local function AddInfo(label)
+    infoCount = infoCount + 1
+    infoParts[infoCount] = label
+end
+
+-- Status label (Offline, Dead...), name shading and the frame's status alpha.
+local function UpdateStatusText(self, d)
     self.name:SetTextColor(1, 1, 1)
     local textShade = 1
     -- baseAlpha lets a module fader dim the frame without fighting status alpha.
-    self:SetAlpha(self.baseAlpha or 1)
+    local alpha = self.baseAlpha or 1
     local unit = self.unit
-    local function read(api, fn) return ReadUnit(self, api, fn) end
     local status
     if not self.preview and d.showStatus then
-        if read("UnitIsConnected") == false then status = "Offline"
-        elseif read("UnitIsGhost") then status = "Ghost"
-        elseif UnitIsFeignDeath and read("UnitIsFeignDeath") then status = "Feign Death"
-        elseif read("UnitIsDeadOrGhost") then status = "Dead"
-        elseif read("UnitIsAFK") then status = "AFK"
-        elseif read("UnitIsDND") then status = "DND"
-        elseif UnitHasIncomingResurrection and read("UnitHasIncomingResurrection") then status = "Resurrecting" end
-        if status then self.missing:SetText(status) end
+        if ReadUnit(self, "UnitIsConnected") == false then status = "Offline"
+        elseif ReadUnit(self, "UnitIsGhost") then status = "Ghost"
+        elseif UnitIsFeignDeath and ReadUnit(self, "UnitIsFeignDeath") then status = "Feign Death"
+        elseif ReadUnit(self, "UnitIsDeadOrGhost") then status = "Dead"
+        -- Chat lockdown hides AFK/DND; Blizzard's frames never show them, so omit them quietly.
+        elseif ReadUnit(self, "UnitIsAFK", nil, true) then status = "AFK"
+        elseif ReadUnit(self, "UnitIsDND", nil, true) then status = "DND"
+        elseif UnitHasIncomingResurrection and ReadUnit(self, "UnitHasIncomingResurrection") then status = "Resurrecting" end
+        if status then
+            ShowValueText(self.missing)
+            self.missing:SetText(status)
+        end
     end
+    self.statusLabel = status
 
     local conn = UnitIsConnected(unit)
-    if not self.preview and not EC.IsSecret(conn) and conn == false then
+    self.statusOffline = not self.preview and not EC.IsSecret(conn) and conn == false
+    if self.statusOffline then
         self.name:SetTextColor(0.6, 0.6, 0.6)
         textShade = 0.6
-        self:SetAlpha(0.5)
+        alpha = 0.5
     end
+    self:SetAlpha(alpha)
 
     local dead = UnitIsDeadOrGhost(unit)
     if not self.preview and not EC.IsSecret(dead) and dead then
@@ -567,83 +846,177 @@ function UF.UpdateStatus(self)
         EC.Media:SetBarTextColor(self.name, self.contrastColors[1], self.contrastColors[2],
             self.contrastColors[3], textShade, textShade, textShade)
     end
+end
 
-    if self.fadeRange and not self.preview then
-        local inRange, checked = UnitInRange(unit)
-        if not EC.IsSecret(inRange) and not EC.IsSecret(checked)
-            and checked and not inRange then
-            self:SetAlpha(0.45)
+-- Dead, ghost and feign-death state as one comparable key. Restricted values read as
+-- unknown, the same as the status label treats them.
+local function Flag(value) return (not EC.IsSecret(value) and value) and 1 or 0 end
+local function LifeState(unit)
+    local feign = UnitIsFeignDeath and UnitIsFeignDeath(unit)
+    return Flag(UnitIsDeadOrGhost(unit)) + 2 * Flag(UnitIsGhost(unit)) + 4 * Flag(feign)
+end
+
+-- Out-of-range fading on top of the status alpha. A module fader's baseAlpha scales both, so
+-- an out-of-range member stays dimmer than a faded one.
+function UF.UpdateRange(self)
+    if not self.fadeRange or self.preview then return end
+    local unit = self.unit
+    local alpha = self.statusOffline and 0.5 or (self.baseAlpha or 1)
+    local far = UF.RangeAlpha(self) * (self.baseAlpha or 1)
+    local inRange, checked = UnitInRange(unit)
+    if EC.IsSecret(inRange) or EC.IsSecret(checked) then
+        -- Forever always restricts range; the client applies it. Your own unit is never
+        -- range-checked, so it must not fade.
+        local own = UnitIsUnit(unit, "player")
+        if not EC.IsSecret(own) and not own then
+            UF.Try("range fade", self.SetAlphaFromBoolean, self, inRange, alpha, far)
+        else
+            self:SetAlpha(alpha)
         end
+    elseif checked and not inRange then
+        self:SetAlpha(far)
+    else
+        self:SetAlpha(alpha)
     end
-    UF.UpdatePvP(self)
-    if self.info then
-        local parts, args = {}, {}
-        local function add(label) parts[#parts + 1] = label end
-        if d.showLevel then
-            local level = self.preview and 60 or read("UnitEffectiveLevel", UnitEffectiveLevel or UnitLevel)
-            local label = type(level) == "number" and (level < 0 and "Boss" or tostring(level)) or ""
-            local classification = self.preview and "elite" or read("UnitClassification")
-            if classification and classification ~= "normal" then label = label .. " " .. classification end
-            if label ~= "" then add(label) end
-        end
-        if d.showRole then
-            local role = self.preview and (self.previewRole or "HEALER") or read("UnitGroupRolesAssigned")
-            if role and role ~= "NONE" then add(role) end
-        end
-        if d.showLeader then
-            if self.preview or read("UnitIsGroupLeader") then add("Leader")
-            elseif read("UnitIsGroupAssistant") then add("Assist") end
-        end
-        if d.showPvP and (self.preview or read("UnitIsPVP")) then
-            if self.pvpTimer then
-                add(string.format("PvP %d:%02d", math.floor(self.pvpTimer / 60), self.pvpTimer % 60))
-            else
-                add("PvP")
+end
+
+-- The detail line: level, role, leader, group, threat, ready check, absorbs...
+function UF.UpdateInfo(self)
+    if not self.info then return end
+    local d = self.details or UF.defaults
+    local unit, preview = self.unit, self.preview
+    local add, args, nargs = AddInfo, infoArgs, 0
+    infoCount = 0
+    if d.showLevel then
+        local level = preview and 60 or ReadUnit(self, "UnitEffectiveLevel", UnitEffectiveLevel or UnitLevel)
+        local label = type(level) == "number" and (level < 0 and "Boss" or tostring(level)) or ""
+        local classification = preview and "elite" or ReadUnit(self, "UnitClassification")
+        if classification and classification ~= "normal" then label = label .. " " .. classification end
+        if label ~= "" then add(label) end
+    end
+    if d.showRole then
+        local role = preview and (self.previewRole or "HEALER") or ReadUnit(self, "UnitGroupRolesAssigned")
+        if role and role ~= "NONE" then add(role) end
+        -- Raid main tank and main assist, as Blizzard's raid frames mark them.
+        if not preview and type(GetPartyAssignment) == "function" then
+            for _, entry in ipairs(ASSIGNMENTS) do
+                local ok, assigned = pcall(GetPartyAssignment, entry[1], unit)
+                if ok and assigned == true then add(entry[2]) end
             end
         end
-        if d.showThreat then
-            local threat = self.preview and 2 or read("UnitThreatSituation")
-            if type(threat) == "number" then add("Threat " .. threat) end
-        end
-        if d.showReadyCheck and (self.preview or self.readyCheckActive) then
-            local ready = self.preview and "ready" or read("GetReadyCheckStatus")
-            local labels = {ready = "Ready", notready = "Not ready", waiting = "Waiting"}
-            if labels[ready] then add(labels[ready]) end
-        end
-        if d.showSummon then
-            local summon = self.preview and 1 or read("IncomingSummonStatus", C_IncomingSummon and C_IncomingSummon.IncomingSummonStatus)
-            local labels = {[1] = "Summon pending", [2] = "Summon accepted", [3] = "Summon declined"}
-            if labels[summon] then add(labels[summon]) end
-        end
-        if d.showPhase then
-            local reason = self.preview and 0 or read("UnitPhaseReason")
-            if reason ~= nil then add("Other phase") end
-        end
-        for _, entry in ipairs({
-            {"showAbsorbs", "UnitGetTotalAbsorbs", "Absorb"},
-            {"showIncomingHeals", "UnitGetIncomingHeals", "Heal"},
-            {"showHealAbsorbs", "UnitGetTotalHealAbsorbs", "Heal absorb"},
-        }) do
-            if d[entry[1]] then
-                local ok, value
-                if self.preview then ok, value = true, 1200
-                else ok, value = UF.Try(entry[2], _G[entry[2]], unit) end
-                if ok and (EC.IsSecret(value) or type(value) == "number") then
-                    add(entry[3] .. " %d")
-                    args[#args + 1] = value
-                elseif not ok then UF.Unavailable(self, entry[2]); add(entry[3] .. " ?") end
-            end
-        end
-        UF.Try("unit detail text", self.info.SetFormattedText, self.info, table.concat(parts, d.stackDetails and "\n" or " | "), unpack(args))
     end
-    if self.raidTarget then
-        local index = self.preview and 8 or read("GetRaidTargetIndex")
-        local valid = type(index) == "number" and index >= 1 and index <= 8
-        self.raidTarget:SetShown(valid)
-        if valid then
+    if d.showLeader then
+        if preview or ReadUnit(self, "UnitIsGroupLeader") then add("Leader")
+        elseif ReadUnit(self, "UnitIsGroupAssistant") then add("Assist") end
+        if not preview and UF.IsMasterLooter(unit) then add("Looter") end
+    end
+    -- Raid group, as Blizzard's player frame labels it ("Group 3").
+    if d.showGroup then
+        local group = preview and 1 or UF.RaidGroup(unit)
+        if group then add("Group " .. group) end
+    end
+    -- Quest bosses, which Blizzard's target frame marks with an icon.
+    if d.showQuestBoss and (preview or (UnitIsQuestBoss and ReadUnit(self, "UnitIsQuestBoss", nil, true))) then
+        add("Quest")
+    end
+    if d.showPvP and (preview or ReadUnit(self, "UnitIsPVP")) then
+        if self.pvpTimer then
+            add(string.format("PvP %d:%02d", math.floor(self.pvpTimer / 60), self.pvpTimer % 60))
+        else
+            add("PvP")
+        end
+    end
+    if d.showThreat then
+        -- An enemy shows your share of its threat, as Blizzard's target frame can; a
+        -- friendly unit shows how much aggro it holds.
+        local percent = preview and 85 or UF.ThreatPercent(unit)
+        if percent then
+            add("Threat " .. math.floor(percent + 0.5) .. "%%")
+        else
+            local threat = ReadUnit(self, "UnitThreatSituation")
+            if type(threat) == "number" and THREAT_LABELS[threat] then add(THREAT_LABELS[threat]) end
+        end
+    end
+    if d.showReadyCheck and (preview or self.readyCheckActive) then
+        local ready = preview and "ready" or ReadUnit(self, "GetReadyCheckStatus")
+        if READY_LABELS[ready] then add(READY_LABELS[ready]) end
+    end
+    if d.showSummon then
+        local summon = preview and 1 or ReadUnit(self, "IncomingSummonStatus", C_IncomingSummon and C_IncomingSummon.IncomingSummonStatus)
+        if SUMMON_LABELS[summon] then add(SUMMON_LABELS[summon]) end
+    end
+    if d.showPhase then
+        local reason = preview and 0 or ReadUnit(self, "UnitPhaseReason")
+        if reason ~= nil then add("Other phase") end
+    end
+    for _, entry in ipairs(AMOUNTS) do
+        if d[entry[1]] then
+            local ok, value
+            if preview then ok, value = true, 1200
+            else ok, value = UF.Try(entry[2], _G[entry[2]], unit) end
+            if ok and (EC.IsSecret(value) or type(value) == "number") then
+                add(entry[3] .. " %d")
+                nargs = nargs + 1
+                args[nargs] = value
+            elseif not ok then UF.Unavailable(self, entry[2]); add(entry[3] .. " ?") end
+        end
+    end
+    local n = infoCount
+    UF.Try("unit detail text", self.info.SetFormattedText, self.info,
+        table.concat(infoParts, d.stackDetails and "\n" or " | ", 1, n), unpack(args, 1, nargs))
+    -- Release the values (some are restricted) rather than keeping them until the next frame.
+    for i = 1, n do infoParts[i] = nil end
+    for i = 1, nargs do args[i] = nil end
+end
+
+-- The raid target marker.
+function UF.UpdateRaidTarget(self)
+    if not self.raidTarget then return end
+    local icon, index = self.raidTarget, 8
+    if not self.preview then
+        local ok
+        ok, index = UF.Try("GetRaidTargetIndex", GetRaidTargetIndex, self.unit)
+        if not ok then UF.Unavailable(self, "GetRaidTargetIndex"); index = nil end
+    end
+    local shown = false
+    if EC.IsSecret(index) then
+        -- Like Blizzard frames, the client resolves a restricted marker into its sprite cell;
+        -- an unmarked unit makes the call fail, which hides the icon.
+        if icon.SetSpriteSheetCell then
+            shown = pcall(icon.SetSpriteSheetCell, icon, index, 4, 4)
+        else
+            UF.Warn("GetRaidTargetIndex-secret", "GetRaidTargetIndex is restricted; its indicator is omitted.")
+        end
+    elseif type(index) == "number" and index >= 1 and index <= 8 then
+        shown = true
+        if icon.SetSpriteSheetCell then
+            icon:SetSpriteSheetCell(index, 4, 4)
+        else
             local col, row = (index - 1) % 4, math.floor((index - 1) / 4)
-            self.raidTarget:SetTexCoord(col / 4, (col + 1) / 4, row / 2, (row + 1) / 2)
+            icon:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
         end
+    end
+    icon:SetShown(shown)
+end
+
+-- Every status surface. Events that touch only one of them call that part instead.
+function UF.UpdateStatus(self)
+    UpdateStatusText(self, self.details or UF.defaults)
+    if not self.preview then self.lifeState = LifeState(self.unit) end
+    UF.UpdateRange(self)
+    UF.UpdatePvP(self)
+    UF.UpdateInfo(self)
+    UF.UpdateRaidTarget(self)
+end
+
+-- A health tick changes status only when the unit dies, releases, feigns or revives. Otherwise
+-- the status label UpdateHealth just overwrote is restored without re-reading every status API.
+function UF.UpdateStatusAfterHealth(self)
+    if self.preview or self.lifeState == nil or LifeState(self.unit) ~= self.lifeState then
+        UF.UpdateStatus(self)
+    elseif self.statusLabel then
+        ShowValueText(self.missing)
+        self.missing:SetText(self.statusLabel)
     end
 end
 
@@ -683,26 +1056,49 @@ local healthEvents = { UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_MAX_HEALT
 local powerEvents  = { UNIT_POWER_UPDATE = true, UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true,
                        UNIT_DISPLAYPOWER = true }
 local portraitEvents = { UNIT_PORTRAIT_UPDATE = true, UNIT_MODEL_CHANGED = true }
+-- Frequent status events that change one surface only (see UF.OnEvent).
+local predictionEvents = { UNIT_HEAL_PREDICTION = true, UNIT_ABSORB_AMOUNT_CHANGED = true,
+    UNIT_HEAL_ABSORB_AMOUNT_CHANGED = true }
+local threatEvents = { UNIT_THREAT_SITUATION_UPDATE = true, UNIT_THREAT_LIST_UPDATE = true }
 local statusEvents = { UNIT_CONNECTION = true, UNIT_IN_RANGE_UPDATE = true, UNIT_FLAGS = true,
-    UNIT_LEVEL = true, UNIT_FACTION = true, UNIT_THREAT_SITUATION_UPDATE = true,
+    UNIT_LEVEL = true, UNIT_FACTION = true, UNIT_THREAT_SITUATION_UPDATE = true, UNIT_THREAT_LIST_UPDATE = true,
     UNIT_ABSORB_AMOUNT_CHANGED = true, UNIT_HEAL_PREDICTION = true, UNIT_HEAL_ABSORB_AMOUNT_CHANGED = true,
     INCOMING_RESURRECT_CHANGED = true, PLAYER_FLAGS_CHANGED = true,
     INCOMING_SUMMON_CHANGED = true, UNIT_PHASE = true, UNIT_OTHER_PARTY_CHANGED = true,
     READY_CHECK = true, READY_CHECK_CONFIRM = true, READY_CHECK_FINISHED = true,
     RAID_TARGET_UPDATE = true, PLAYER_ROLES_ASSIGNED = true, PARTY_LEADER_CHANGED = true,
+    PARTY_LOOT_METHOD_CHANGED = true,
     UNIT_ENTERED_VEHICLE = true, UNIT_EXITED_VEHICLE = true }
 
 function UF.OnEvent(self, event, unit, ...)
     if event == "UNIT_COMBAT" then UF.CombatFeedback(self, ...); return end
     if event == "READY_CHECK" then self.readyCheckActive = true
     elseif event == "READY_CHECK_FINISHED" then self.readyCheckActive = false end
+    if not self.preview and (healthEvents[event] or powerEvents[event] or portraitEvents[event]
+        or statusEvents[event] or event == "UNIT_NAME_UPDATE") then
+        local ok, exists = pcall(UnitExists, self.unit)
+        if not ok or EC.IsSecret(exists) or not exists then
+            UF.UpdateAll(self)
+            return
+        end
+    end
     if event == "PLAYER_ROLES_ASSIGNED" or event == "UNIT_ENTERED_VEHICLE" or event == "UNIT_EXITED_VEHICLE" then
         UF.UpdateRoleIcon(self)
         if event ~= "PLAYER_ROLES_ASSIGNED" then UF.UpdatePortrait(self) end
     end
     if healthEvents[event] then
         UF.UpdateHealth(self)
-        UF.UpdateStatus(self)
+        UF.UpdateStatusAfterHealth(self)
+    elseif predictionEvents[event] then
+        UF.UpdatePrediction(self)
+        local d = self.details or UF.defaults
+        if d.showAbsorbs or d.showIncomingHeals or d.showHealAbsorbs then UF.UpdateInfo(self) end
+    elseif threatEvents[event] then
+        if (self.details or UF.defaults).showThreat then UF.UpdateInfo(self) end
+    elseif event == "UNIT_IN_RANGE_UPDATE" then
+        UF.UpdateRange(self)
+    elseif event == "RAID_TARGET_UPDATE" then
+        UF.UpdateRaidTarget(self)
     elseif powerEvents[event] then
         UF.UpdatePower(self)
     elseif portraitEvents[event] then
@@ -712,6 +1108,8 @@ function UF.OnEvent(self, event, unit, ...)
         UF.UpdateName(self)
         UF.UpdateStatus(self)
     elseif statusEvents[event] then
+        -- Reaction, tapped, PvP and connection changes alter the bar colour.
+        if event == "UNIT_FACTION" or event == "UNIT_FLAGS" or event == "UNIT_CONNECTION" then UF.UpdateColor(self) end
         UF.UpdateHealth(self)
         UF.UpdateName(self)
         UF.UpdateStatus(self)
@@ -727,11 +1125,11 @@ end
 local function BarGeometry(frame, cfg, owner)
     local height = cfg.height or (cfg.fontSize or cfg.nameFontSize or 12) + 2
     local width = cfg.width or 110
-    owner = owner or EC.Appearance:GetOwner(frame)
-    local defaultPower = owner == "EverFrames" and 4 or 0
+    local style = UF.Style(owner or EC.Appearance:GetOwner(frame))
+    local defaultPower = tonumber(style.powerHeight) or 0
     local powerHeight = math.min(cfg.powerHeight or defaultPower, math.max(0, height - 4))
     local portrait = 0
-    if (owner == "EverFrames") and cfg.details and cfg.details.showPortrait then
+    if style.portrait and cfg.details and cfg.details.showPortrait then
         portrait = math.min(height - 2, math.max(0, width - 42))
         if portrait < 16 then portrait = 0 end
     end
@@ -744,17 +1142,17 @@ function UF.TextMetrics(cfg, owner)
     local width, height = BarGeometry(nil, cfg, owner)
     local requested = cfg.fontSize or 12
     local minimum = math.max(6, math.min(18, d.minTextPixels))
-    local selected = math.max(requested, EC.Px(minimum))
+    local selected = math.max(requested, minimum)
     local both = d.showName and (d.healthFormat ~= "none" or d.showStatus)
     local stacked = d.stackText or (d.autoStackText and both
-        and EC.Px(math.max(0, (width - 8) * 0.5 - 6)) < selected * 4)
+        and math.max(0, (width - 8) * 0.5 - 6) < selected * 4)
     local function available()
         local lines = stacked and both and 2 or 1
         return (height - 2 - (lines == 2 and 2 or 0)) / lines
     end
     if height < 20 or available() < minimum then stacked = false end
     local fits = available() >= minimum
-    return {size = fits and math.min(selected, EC.Px(available())) or EC.Px(minimum),
+    return {size = fits and math.min(selected, available()) or minimum,
         stacked = stacked, fits = fits, minimum = minimum, requested = requested}
 end
 
@@ -765,22 +1163,27 @@ function UF.TextSizeSummary(cfg, owner)
         return "Health text cannot fit the minimum " .. metrics.minimum
             .. " px. Increase frame height or reduce power-bar height. Health text is hidden, not shrunk below the minimum."
     end
-    return string.format("Health text: requested %.1f UI units; effective %.1f px (%s). Minimum %.0f px. "
-        .. "Frame dimensions use pixels; Blizzard scale affects UI-unit text, which is fitted within the unchanged frame.",
-        metrics.requested, metrics.size / EC.Px(1), metrics.stacked and "stacked" or "single line", metrics.minimum)
+    return string.format("Health text: requested %.1f; effective %.1f (%s). Minimum %.0f. "
+        .. "Text and frame sizes share the EverSuit size unit, so the EverSuit scale changes both together.",
+        metrics.requested, metrics.size, metrics.stacked and "stacked" or "single line", metrics.minimum)
 end
 
 function UF.ConfigureBars(frame, cfg)
     local healthWidth, healthHeight, powerHeight, portraitSize = BarGeometry(frame, cfg)
     frame.healthLayoutWidth, frame.healthLayoutHeight = EC.Px(healthWidth - 2), EC.Px(healthHeight)
     local inset = portraitSize > 0 and portraitSize + 1 or 0
+    -- Blizzard mirrors its target and focus frames: their portraits sit on the right.
+    local right = portraitSize > 0 and cfg.details and cfg.details.portraitSide == "RIGHT"
+    local leftInset, rightInset = right and 0 or inset, right and inset or 0
+    frame.portraitSide = right and "RIGHT" or "LEFT"
     local b = EC.Px(1)
     if not frame.healthBounds then frame.healthBounds = CreateFrame("Frame", nil, frame) end
     local bounds = frame.healthBounds
     bounds:ClearAllPoints()
-    bounds:SetPoint("TOPLEFT", frame, "TOPLEFT", EC.Px(1 + inset), -b)
-    bounds:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -b,
+    bounds:SetPoint("TOPLEFT", frame, "TOPLEFT", EC.Px(1 + leftInset), -b)
+    bounds:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -EC.Px(1 + rightInset),
         b + (powerHeight > 0 and EC.Px(powerHeight) + b or 0))
+    frame.boundsInsets, frame.powerCollapsed = {leftInset, rightInset, powerHeight}, nil
     frame.health:ClearAllPoints()
     frame.health:SetPoint("TOPLEFT", bounds, "TOPLEFT")
     frame.health:SetPoint("BOTTOMRIGHT", bounds, "BOTTOMRIGHT")
@@ -793,8 +1196,8 @@ function UF.ConfigureBars(frame, cfg)
     frame.noPower = powerHeight == 0
     if frame.power then
         frame.power:ClearAllPoints()
-        frame.power:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", EC.Px(1 + inset), b)
-        frame.power:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -b, b)
+        frame.power:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", EC.Px(1 + leftInset), b)
+        frame.power:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -EC.Px(1 + rightInset), b)
         frame.power:SetHeight(powerHeight > 0 and EC.Px(powerHeight) or 1)
         frame.power:SetShown(powerHeight > 0)
     end
@@ -807,12 +1210,13 @@ function UF.ConfigureBars(frame, cfg)
             frame.portraitFrame = holder
         end
         holder:ClearAllPoints()
-        holder:SetPoint("TOPLEFT", frame, "TOPLEFT", b, -b)
+        if right then holder:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -b, -b)
+        else holder:SetPoint("TOPLEFT", frame, "TOPLEFT", b, -b) end
         holder:SetSize(EC.Px(portraitSize), EC.Px(portraitSize))
         holder.image:ClearAllPoints()
         holder.image:SetPoint("TOPLEFT", holder, "TOPLEFT", b, -b)
         holder.image:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -b, b)
-        holder.image:SetTexCoord(0, 1, 0, 1)
+        UF.CropPortrait(holder.image)
         holder:Show()
         frame.portrait = holder.image
     else
@@ -835,11 +1239,11 @@ local function ConfigureRoleIcon(frame, cfg, fontSize)
     local size = math.min(12, math.max(0, healthHeight - 2))
     local textHeight = fontSize
     if frame.stackedText and d.showName then
-        local room = healthHeight - 4 - fontSize / EC.Px(1)
+        local room = healthHeight - 4 - fontSize
         size = math.min(size, math.max(0, math.floor(room + 0.000001)))
     end
-    -- Font sizes are UI units; the configured frame and icon sizes are pixels.
-    local aboveText = not frame.stackedText and EC.Px(healthHeight) >= EC.Px(2 * size + 2) + textHeight
+    -- Font, frame and icon sizes are all EverSuit units.
+    local aboveText = not frame.stackedText and healthHeight >= 2 * size + 2 + textHeight
     if not aboveText then
         local nameSpace = d.showName and 8 or 0
         local healthSpace = (d.healthFormat ~= "none" or d.showStatus) and 8 or 0
@@ -881,11 +1285,11 @@ function UF.ConfigureText(frame, cfg)
     local width, healthHeight = BarGeometry(frame, cfg)
     local fontSize = cfg.fontSize or 12
     local owner = EC.Appearance:GetOwner(frame)
-    local isUnitFrame = owner == "EverFrames"
+    local isUnitFrame = UF.Style(owner).fitText
     local hasBoth = d.showName and (d.healthFormat ~= "none" or d.showStatus)
     local inlineNameWidth = math.max(0, (width - 8) * 0.5 - 6)
     frame.stackedText = d.stackText or (isUnitFrame and d.autoStackText and hasBoth
-        and EC.Px(inlineNameWidth) < fontSize * 4)
+        and inlineNameWidth < fontSize * 4)
     if isUnitFrame then
         local metrics = UF.TextMetrics(cfg, owner)
         frame.textMetrics = metrics
@@ -909,16 +1313,21 @@ function UF.ConfigureText(frame, cfg)
     if not frame.stackedText and d.healthFormat == "none" and not d.showStatus then missingWidth = 0 end
     local roleInset = ConfigureRoleIcon(frame, cfg, fontSize)
     if roleInset > 0 then missingWidth = math.max(0, missingWidth - roleInset) end
-    frame.predictionTextWidth = EC.Px(missingWidth)
+    -- Inline readouts size to their own text so names keep the rest of the bar.
+    frame.inlineHealthText = not frame.stackedText and missingWidth > 0
+    frame.appliedTextLoss = nil
+    frame.missingInset = EC.Px(4 + roleInset)
+    frame.predictionTextWidth = frame.inlineHealthText and 0 or EC.Px(missingWidth)
     missing:SetWidth(frame.predictionTextWidth)
     if frame.stackedText then
         nameText:SetPoint("TOPLEFT", overlay, "TOPLEFT", EC.Px(4), -EC.Px(1))
         nameText:SetPoint("TOPRIGHT", overlay, "TOPRIGHT", -EC.Px(4), -EC.Px(1))
         missing:SetPoint("BOTTOMRIGHT", overlay, "BOTTOMRIGHT", -EC.Px(4), EC.Px(1))
     else
-        missing:SetPoint("RIGHT", overlay, "RIGHT", -EC.Px(4 + roleInset), 0)
+        missing:SetPoint("RIGHT", overlay, "RIGHT", -frame.missingInset, 0)
         nameText:SetPoint("LEFT", overlay, "LEFT", EC.Px(4), 0)
-        nameText:SetPoint("RIGHT", missing, "LEFT", -EC.Px(4), 0)
+        nameText:SetPoint("RIGHT", missingWidth > 0 and missing or overlay, missingWidth > 0 and "LEFT" or "RIGHT",
+            -EC.Px(missingWidth > 0 and 4 or 4 + roleInset), 0)
     end
     if frame.textContrast then
         frame.textContrast:ClearAllPoints()
@@ -927,7 +1336,7 @@ function UF.ConfigureText(frame, cfg)
         else
             frame.textContrast:SetPoint("LEFT", overlay, "LEFT")
             frame.textContrast:SetPoint("RIGHT", overlay, "RIGHT")
-            frame.textContrast:SetHeight(math.min(EC.Px(healthHeight), fontSize + EC.Px(2)))
+            frame.textContrast:SetHeight(math.min(EC.Px(healthHeight), EC.Px(fontSize + 2)))
         end
     end
 end
@@ -939,7 +1348,7 @@ function UF.BuildTextOverlay(frame, health, cfg)
     frame.textOverlay = overlay
 
     local owner = EC.Appearance:GetOwner(frame)
-    if owner == "EverFrames" then
+    if UF.Style(owner).textContrast then
         overlay:SetClipsChildren(true)
         frame.textContrast = overlay:CreateTexture(nil, "BACKGROUND")
         frame.contrastColors = {}
@@ -975,8 +1384,9 @@ function UF.ConfigureDetails(frame, cfg)
             row.info:SetWordWrap(false)
         end
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", EC.Px(1), 0)
-        row:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", -EC.Px(1), 0)
+        -- Flush with the frame, so the row's border lines up with the bars' border above.
+        row:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, 0)
+        row:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, 0)
         row:SetHeight(EC.Px(height))
         row:SetClipsChildren(true)
         local powerText, info = row.powerText, row.info
@@ -986,15 +1396,16 @@ function UF.ConfigureDetails(frame, cfg)
         info:ClearAllPoints()
         powerText:SetPoint(d.stackDetails and "BOTTOMRIGHT" or "RIGHT", row,
             d.stackDetails and "BOTTOMRIGHT" or "RIGHT", -EC.Px(2), 0)
-        powerText:SetWidth(EC.Px(d.powerFormat ~= "none" and (cfg.width - 6) * (d.stackDetails and 1 or 0.5) or 0))
+        local showPower = d.powerFormat ~= "none"
+        powerText:SetWidth(EC.Px(showPower and d.stackDetails and cfg.width - 6 or 0))
         if d.stackDetails then
             info:SetPoint("TOPLEFT", row, "TOPLEFT", EC.Px(2), 0)
             info:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -EC.Px(2),
-                EC.Px(d.powerFormat ~= "none" and UF.DetailLineHeight(cfg) or 0))
+                EC.Px(showPower and UF.DetailLineHeight(cfg) or 0))
             info:SetJustifyV("TOP")
         else
             info:SetPoint("LEFT", row, "LEFT", EC.Px(2), 0)
-            info:SetPoint("RIGHT", powerText, "LEFT", -EC.Px(2), 0)
+            info:SetPoint("RIGHT", showPower and powerText or row, showPower and "LEFT" or "RIGHT", -EC.Px(2), 0)
             info:SetJustifyV("MIDDLE")
         end
         row:Show()
@@ -1011,17 +1422,37 @@ function UF.ConfigureDetails(frame, cfg)
     if d.showRaidTarget then
         local icon = frame.raidTargetIcon
         if not icon then
-            icon = frame:CreateTexture(nil, "OVERLAY")
-            icon:SetSize(EC.Px(12), EC.Px(12))
-            icon:SetPoint("RIGHT", frame, "LEFT", -EC.Px(2), 0)
+            -- Own layer above the bars and text, so a marker straddling the frame edge stays whole.
+            local holder = CreateFrame("Frame", nil, frame)
+            holder:SetAllPoints(frame)
+            icon = holder:CreateTexture(nil, "OVERLAY")
             icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
             icon:Hide()
-            frame.raidTargetIcon = icon
+            frame.raidTargetIcon, frame.raidTargetHolder = icon, holder
         end
+        frame.raidTargetHolder:SetFrameLevel((frame.textOverlay or frame):GetFrameLevel() + 2)
         frame.raidTarget = icon
+        UF.PlaceRaidTarget(frame)
     else
         if frame.raidTargetIcon then frame.raidTargetIcon:Hide() end
         frame.raidTarget = nil
+    end
+end
+
+-- Owners may set frame.raidTargetSide ("LEFT", "RIGHT" or "TOP") to keep markers on screen and
+-- clear of neighbours, then call this again; the marker otherwise hangs off the left edge.
+function UF.PlaceRaidTarget(frame)
+    local icon = frame.raidTargetIcon
+    if not icon then return end
+    local side = frame.raidTargetSide
+    icon:SetSize(EC.Px(12), EC.Px(12))
+    icon:ClearAllPoints()
+    if side == "RIGHT" then
+        icon:SetPoint("LEFT", frame, "RIGHT", EC.Px(2), 0)
+    elseif side == "TOP" then
+        icon:SetPoint("CENTER", frame, "TOP", 0, 0)
+    else
+        icon:SetPoint("RIGHT", frame, "LEFT", -EC.Px(2), 0)
     end
 end
 
@@ -1034,7 +1465,7 @@ function UF.RegisterStatusEvents(frame)
         end
     end
     local owner = EC.Appearance:GetOwner(frame)
-    if owner == "EverFrames" then
+    if UF.Style(owner).details then
         if frame.details and frame.details.showCombatFeedback then
             UF.Try("UNIT_COMBAT", frame.RegisterUnitEvent, frame, "UNIT_COMBAT", frame.unit)
         end
@@ -1107,14 +1538,22 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
     add({type = "toggle", key = "details.showName", label = "Show unit name"})
     local formats = UF.numberFormats
     add({type = "select", key = "details.healthFormat", label = "Health text", values = formats})
+    add({type = "input", key = "details.healthTemplate", label = "Custom health text", advanced = true,
+        placeholder = "[cur] / [max]", desc = "Used when Health text is Custom. Tags: " .. UF.TEMPLATE_TAGS
+            .. ". Anything else shows as typed, e.g. [cur] / [max] ([perc]%)."})
     if not plate then
         add({type = "toggle", key = "details.showPortrait", label = "Unit portrait",
             desc = "Optional 2D portrait inside the frame. Preserves its outer size and position; compact grids keep portraits off by default."})
+        add({type = "select", key = "details.portraitSide", label = "Portrait side",
+            values = {{value = "LEFT", label = "Left"}, {value = "RIGHT", label = "Right (Blizzard target and focus)"}},
+            desc = "Blizzard's Classic and Modern presets put the target and focus portraits on the right."})
         add({type = "toggle", key = "details.showCombatFeedback", label = "Portrait combat feedback", advanced = true,
             desc = "Brief damage/healing numbers over an enabled portrait. No screen flashes or scrolling combat text."})
         local powerFormats = EC.DeepCopy(formats)
         table.remove(powerFormats, 2)
         add({type = "select", key = "details.powerFormat", label = "Power text", values = powerFormats})
+        add({type = "input", key = "details.powerTemplate", label = "Custom power text", advanced = true,
+            placeholder = "[cur]", desc = "Used when Power text is Custom. Tags: " .. UF.TEMPLATE_TAGS .. "."})
         add({type = "toggle", key = "details.stackText", label = "Names above health text", advanced = true})
         add({type = "toggle", key = "details.autoStackText", label = "Fit text on compact frames",
             desc = "Stack the name and health or status when they would otherwise be cramped. Turn off to keep the selected text layout."})
@@ -1144,9 +1583,10 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
     end
     for _, entry in ipairs({
         {"showStatus", "Offline / dead / feign death / AFK / resurrection status"},
-        {"showLevel", "Level and classification"}, {"showRole", "Group role text"},
-        {"showLeader", "Leader / assistant"}, {"showPvP", "PvP flag"},
-        {"showRaidTarget", "Raid target marker"}, {"showThreat", "Threat status"},
+        {"showLevel", "Level and classification"}, {"showRole", "Group role text and main tank / assist"},
+        {"showLeader", "Leader / assistant / master looter"}, {"showPvP", "PvP flag"},
+        {"showGroup", "Raid group number"}, {"showQuestBoss", "Quest boss"},
+        {"showRaidTarget", "Raid target marker"}, {"showThreat", "Threat (percentage on enemies)"},
         {"showAbsorbs", "Absorb amount"}, {"showIncomingHeals", "Incoming healing"},
         {"showHealAbsorbs", "Healing absorb amount", true},
         {"showReadyCheck", "Ready checks"}, {"showSummon", "Summon status", true}, {"showPhase", "Other-phase status", true},

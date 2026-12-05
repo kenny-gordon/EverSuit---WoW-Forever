@@ -48,6 +48,9 @@ local APIS = {
     "C_UnitAuras.GetAuraDataByAuraInstanceID", "C_TooltipInfo", "C_TooltipInfo.GetUnitAura",
     "C_TooltipInfo.GetUnitBuffByAuraInstanceID", "C_TooltipInfo.GetUnitDebuffByAuraInstanceID",
     "GetSpellDescription", "C_Spell.GetSpellDescription", "UnitCanAttack", "UnitCanAssist",
+    "C_Secrets", "C_Secrets.ShouldUnitAuraIndexBeSecret",
+    "C_UnitAuras.GetUnitAuraInstanceIDs", "C_UnitAuras.GetUnitAuras", "C_UnitAuras.GetAuraSlots",
+    "C_UnitAuras.GetAuraDataBySlot", "C_UnitAuras.GetAuraApplicationDisplayCount", "AuraUtil.ForEachAura",
 
     -- Container / bags (added for EverBags)
     "C_Container",
@@ -65,6 +68,7 @@ local TEMPLATES = {
     { "Frame",  "SecureHandlerStateTemplate" },
     { "Frame",  "SecureHandlerBaseTemplate" },
     { "Button", "SecureUnitButtonTemplate" },
+    { "Frame",  "SecureGroupHeaderTemplate" },
     { "Frame",  "BackdropTemplate" },
     { "ScrollFrame", "UIPanelScrollFrameTemplate" },
 }
@@ -118,6 +122,28 @@ local function ProbeOtherValues(unit, add)
     sample("Aura 1 HARMFUL(" .. unit .. ")", auras and auras.GetAuraDataByIndex, unit, 1, "HARMFUL")
     if unit ~= "player" then
         sample("UnitDetailedThreatSituation(player, " .. unit .. ")", UnitDetailedThreatSituation, "player", unit)
+        -- EverPlates' targeting-you outline, idle name-only plates, NPC titles and per-NPC
+        -- identity depend on these.
+        sample("UnitIsUnit(" .. unit .. "target, player)", UnitIsUnit, unit .. "target", "player")
+        sample("UnitAffectingCombat(" .. unit .. ")", UnitAffectingCombat, unit)
+        sample("UnitGUID(" .. unit .. ")", UnitGUID, unit)
+        sample("UnitThreatSituation(player, " .. unit .. ")", UnitThreatSituation, "player", unit)
+        sample("C_TooltipInfo.GetUnit(" .. unit .. ")", C_TooltipInfo and C_TooltipInfo.GetUnit, unit)
+        -- Can the client draw a hidden tanking flag (EverPlates' restricted threat color)?
+        local fill = P.testBar and P.testBar.GetStatusBarTexture and P.testBar:GetStatusBarTexture()
+        if fill and fill.SetVertexColorFromBoolean and type(CreateColor) == "function"
+            and type(UnitDetailedThreatSituation) == "function" then
+            local okThreat, tanking = pcall(UnitDetailedThreatSituation, "player", unit)
+            if okThreat then
+                local ok, err = pcall(fill.SetVertexColorFromBoolean, fill, tanking,
+                    CreateColor(0, 1, 0, 1), CreateColor(1, 0, 0, 1))
+                add("SetVertexColorFromBoolean(tanking flag, " .. (EC.IsSecret(tanking) and "secret" or "readable")
+                    .. "): " .. tostring(ok))
+                if not ok then add("  " .. EC.SafeString(err, "Restricted error detail.")) end
+            end
+        else
+            add("SetVertexColorFromBoolean on a bar fill: not available")
+        end
     end
     return seen
 end
@@ -242,15 +268,30 @@ end
 local function ProbeOwnAuras(unit, filter, add)
     local query = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
     if type(query) ~= "function" then add("  " .. filter .. ": aura query not available"); return end
-    local found = 0
+    local found, hidden = 0, 0
+    local check = C_Secrets and C_Secrets.ShouldUnitAuraIndexBeSecret
     for index = 1, 40 do
-        local ok, data = pcall(query, unit, index, filter)
-        if not ok then add("  " .. filter .. " query failed"); return end
-        if data == nil then break end
-        found = found + 1
-        if EC.IsSecret(data) or (type(data) == "table" and not EC.CanAccessTable(data)) then
+        -- Restricted clients hide most auras in combat but may leave some readable,
+        -- so each index is checked on its own instead of stopping at the first.
+        local secret = false
+        if type(check) == "function" then
+            local okS, value = pcall(check, unit, index, filter)
+            secret = not okS or EC.IsSecret(value) or value == true
+        end
+        local ok, data
+        if not secret then ok, data = pcall(query, unit, index, filter) end
+        if secret or not ok then
+            hidden = hidden + 1
+            add("  #" .. index .. " " .. filter .. ": hidden" .. (secret and "" or " (query failed)"))
+            if index >= 10 then break end
+        elseif data == nil then
+            break
+        end
+        local readable = ok and data ~= nil
+        if readable then found = found + 1 end
+        if readable and (EC.IsSecret(data) or (type(data) == "table" and not EC.CanAccessTable(data))) then
             add("  #" .. index .. " aura record is restricted")
-        else
+        elseif readable then
             local now = GetTime()
             local expires, duration = Readable(data.expirationTime), Readable(data.duration)
             local remaining = expires and expires > 0 and math.max(0, expires - now) or nil
@@ -286,7 +327,11 @@ local function ProbeOwnAuras(unit, filter, add)
             if not parsed then add("    parsed: no over-time amount found") end
         end
     end
-    if found == 0 then add("  " .. filter .. ": none of yours") end
+    if found == 0 and hidden == 0 then
+        add("  " .. filter .. ": none of yours")
+    elseif hidden > 0 then
+        add(("  %s: %d readable, %d hidden"):format(filter, found, hidden))
+    end
 end
 
 local function ProbeOverTime(add)
@@ -316,6 +361,155 @@ local function ProbeOverTime(add)
             end
             ProbeOwnAuras(unit, "HELPFUL|PLAYER", add)
             ProbeOwnAuras(unit, "HARMFUL|PLAYER", add)
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Aura route by instance ID: whether hidden auras can still be drawn in combat by
+-- handing their icon, stacks and timer to widgets, as hidden health fills a bar.
+---------------------------------------------------------------------------
+-- A field's state without arithmetic: blocked (reading errors), secret, nil or its value.
+local function Field(record, key)
+    local ok, value = pcall(function() return record[key] end)
+    if not ok then return "blocked" end
+    return V(value)
+end
+
+local function Record(record)
+    if EC.IsSecret(record) then return "record secret" end
+    if type(record) ~= "table" then return "record " .. V(record) end
+    if not EC.CanAccessTable(record) then return "record table restricted" end
+    local parts = {}
+    for _, key in ipairs({ "auraInstanceID", "spellId", "name", "icon", "applications", "duration",
+        "expirationTime", "dispelName", "isHelpful", "isFromPlayerOrPlayerPet", "isBossAura" }) do
+        parts[#parts + 1] = key .. " " .. Field(record, key)
+    end
+    return table.concat(parts, ", ")
+end
+
+local function Widgets()
+    if P.testIcon then return end
+    P.testHolder = CreateFrame("Frame", nil, UIParent)
+    P.testHolder:Hide()
+    P.testIcon = P.testHolder:CreateTexture()
+    P.testCooldown = CreateFrame("Cooldown", nil, P.testHolder, "CooldownFrameTemplate")
+    P.testCount = P.testHolder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+end
+
+local function Attempt(add, label, fn, ...)
+    if type(fn) ~= "function" then add("    " .. label .. ": not available"); return false end
+    local ok, err = pcall(fn, ...)
+    add("    " .. label .. ": " .. (ok and "ok" or ("failed: " .. EC.SafeString(err, "restricted error detail"):sub(1, 160))))
+    return ok
+end
+
+local function ProbeInstanceRoute(unit, add)
+    local auras = C_UnitAuras or {}
+    Widgets()
+    for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
+        local ids
+        if type(auras.GetUnitAuraInstanceIDs) == "function" then
+            local ok, result = pcall(auras.GetUnitAuraInstanceIDs, unit, filter)
+            if not ok then
+                add("  " .. filter .. " GetUnitAuraInstanceIDs failed: " .. EC.SafeString(result, "restricted error detail"):sub(1, 160))
+            elseif EC.IsSecret(result) or (type(result) == "table" and not EC.CanAccessTable(result)) then
+                add("  " .. filter .. " GetUnitAuraInstanceIDs: list restricted")
+            elseif type(result) == "table" then
+                ids = result
+                add(("  %s GetUnitAuraInstanceIDs: %d ids, first %s"):format(filter, #result, V(result[1])))
+            else
+                add("  " .. filter .. " GetUnitAuraInstanceIDs returned " .. V(result))
+            end
+        elseif type(auras.GetAuraSlots) == "function" then
+            local ok, _, first = pcall(auras.GetAuraSlots, unit, filter)
+            add("  " .. filter .. " GetAuraSlots: " .. (ok and ("first slot " .. V(first)) or "failed"))
+            if ok and not EC.IsSecret(first) and first and type(auras.GetAuraDataBySlot) == "function" then
+                local okD, data = pcall(auras.GetAuraDataBySlot, unit, first)
+                add("    by slot: " .. (okD and Record(data) or "failed: " .. EC.SafeString(data, "restricted error detail"):sub(1, 160)))
+            end
+        else
+            add("  " .. filter .. ": no instance-ID or slot list on this client")
+        end
+        local id = ids and ids[1]
+        if id ~= nil and not EC.IsSecret(id) then
+            local okD, data = pcall(auras.GetAuraDataByAuraInstanceID, unit, id)
+            add("    by instance ID: " .. (okD and Record(data) or ("failed: " .. EC.SafeString(data, "restricted error detail"):sub(1, 160))))
+            if okD and type(data) == "table" and EC.CanAccessTable(data) then
+                local okIcon, icon = pcall(function() return data.icon end)
+                if okIcon then Attempt(add, "icon texture accepts it", P.testIcon.SetTexture, P.testIcon, icon) end
+            end
+            local okT, duration = false, nil
+            if type(auras.GetAuraDuration) == "function" then
+                okT, duration = pcall(auras.GetAuraDuration, unit, id)
+                add("    GetAuraDuration: " .. (okT and (duration == nil and "nil" or "duration object") or "failed"))
+            end
+            if okT and duration ~= nil then
+                Attempt(add, "cooldown accepts the duration", P.testCooldown.SetCooldownFromDurationObject, P.testCooldown, duration, true)
+            end
+            if type(auras.GetAuraApplicationDisplayCount) == "function" then
+                local okC, count = pcall(auras.GetAuraApplicationDisplayCount, unit, id)
+                add("    GetAuraApplicationDisplayCount: " .. (okC and V(count) or "failed"))
+                if okC then Attempt(add, "stack text accepts it", P.testCount.SetText, P.testCount, count) end
+            end
+            local tip = C_TooltipInfo and (filter == "HELPFUL" and C_TooltipInfo.GetUnitBuffByAuraInstanceID
+                or C_TooltipInfo.GetUnitDebuffByAuraInstanceID)
+            if type(tip) == "function" then
+                local okTip, info = pcall(tip, unit, id)
+                local line = okTip and type(info) == "table" and EC.CanAccessTable(info) and type(info.lines) == "table"
+                    and info.lines[2] and info.lines[2].leftText
+                add("    tooltip line 2: " .. (okTip and V(line) or "failed"))
+            end
+        end
+    end
+end
+
+-- The last UNIT_AURA on the player, summarised when it arrives (listening starts with the first probe).
+local function WatchAuraEvents()
+    if P.auraEvents then return end
+    local frame = CreateFrame("Frame")
+    P.auraEvents = frame
+    pcall(frame.RegisterUnitEvent, frame, "UNIT_AURA", "player")
+    frame:SetScript("OnEvent", function(_, _, unit, info)
+        local summary = { time = GetTime(), unit = V(unit) }
+        if EC.IsSecret(info) or (type(info) == "table" and not EC.CanAccessTable(info)) then
+            summary.text = "payload restricted"
+        elseif type(info) ~= "table" then
+            summary.text = "payload " .. V(info)
+        else
+            -- The payload can be readable while the lists inside it are secret, so each
+            -- list is checked before it is counted.
+            local function Size(key)
+                local list = info[key]
+                if type(list) ~= "table" then return nil, Field(info, key) end
+                if not EC.CanAccessTable(list) then return nil, "restricted" end
+                return #list, tostring(#list)
+            end
+            local added = info.addedAuras
+            local count, addedText = Size("addedAuras")
+            local _, updatedText = Size("updatedAuraInstanceIDs")
+            summary.text = ("full update %s, added %s, updated ids %s"):format(Field(info, "isFullUpdate"),
+                addedText, updatedText)
+            if count and count > 0 then summary.first = Record(added[1]) end
+        end
+        -- Kept per combat state: the latest event that added an aura, else the latest event.
+        local key = InCombatLockdown() and "combat" or "idle"
+        local kept = P.auraEventsSeen[key]
+        if summary.first or not (kept and kept.first) then P.auraEventsSeen[key] = summary end
+    end)
+end
+P.auraEventsSeen = {}
+P.WatchAuraEvents = WatchAuraEvents
+
+local function ReportAuraEvents(add)
+    for _, key in ipairs({ "idle", "combat" }) do
+        local seen = P.auraEventsSeen[key]
+        local label = key == "combat" and "In combat" or "Out of combat"
+        if not seen then
+            add(label .. ": no UNIT_AURA on player seen yet")
+        else
+            add(("%s, %.0fs ago: %s"):format(label, GetTime() - seen.time, seen.text))
+            if seen.first then add("  first added aura: " .. seen.first) end
         end
     end
 end
@@ -375,6 +569,8 @@ local function Build()
     add("== Secret values and handling ==")
     if not P.testBar then
         P.testBar = CreateFrame("StatusBar", nil, UIParent)
+        -- A fill texture, so drawing from secret values can be tested on it.
+        P.testBar:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
         P.testFS = UIParent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         P.testBar:Hide(); P.testFS:Hide()
     end
@@ -405,6 +601,19 @@ local function Build()
     add("== Heal prediction and over-time effects ==")
     add("(Put your HoT on a friendly target or your DoT on an enemy target before running.)")
     ProbeOverTime(add)
+    add("")
+
+    add("== Aura route by instance ID ==")
+    add("(Whether hidden auras can still be drawn: icon, stacks and timer handed to widgets.)")
+    for _, unit in ipairs({ "player", "target" }) do
+        local okE, exists = pcall(UnitExists, unit)
+        if okE and exists == true then
+            add("-- " .. unit .. " --")
+            ProbeInstanceRoute(unit, add)
+        end
+    end
+    add("-- UNIT_AURA events on player since login --")
+    ReportAuraEvents(add)
     add("")
 
     add("== Saved variables ==")
@@ -582,3 +791,6 @@ function P:WatchHeals(seconds)
     end)
     EC:Print(("HoT watch on %s for %ds: cast a HoT, then wait without casting."):format(unit, w.left))
 end
+
+-- Listen from load, so the first probe already has UNIT_AURA samples.
+WatchAuraEvents()

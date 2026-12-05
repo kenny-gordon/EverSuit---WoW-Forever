@@ -2,6 +2,9 @@
 local ADDON, EC = ...
 local L, UI = EC.Layout, EC.UI
 L.movers, L.moverLabels, L.moverSavers, L.moverWatches = {}, {}, {}, {}
+-- moverBounds: the child that is what shows of a root whose box has invisible margins
+-- (the minimap cluster's map). The mover, alignment, overlaps and grid snap use it.
+L.moverBounds = L.moverBounds or {}
 -- Undo history for this editing session, and each frame's position when the session began.
 L.history, L.sessionStart, L.moveStart = {}, {}, {}
 local HISTORY_LIMIT = 50
@@ -148,16 +151,23 @@ end
 -- Alignment with other frames and the screen
 ---------------------------------------------------------------------------
 -- Left, centre and right (or bottom, centre and top) in UIParent units.
-local function Edges(frame)
-    local left, bottom = EC.SafeNumber(frame:GetLeft()), EC.SafeNumber(frame:GetBottom())
-    local width, height = EC.SafeNumber(frame:GetWidth()), EC.SafeNumber(frame:GetHeight())
-    if not (left and bottom and width and height) then return nil end
+local function Ratio(frame)
     local parent = EC.SafeNumber(UIParent:GetEffectiveScale()) or 1
     local own = frame.GetEffectiveScale and EC.SafeNumber(frame:GetEffectiveScale()) or parent
     local scale = parent > 0 and own / parent or 1
-    if scale <= 0 then scale = 1 end
+    return scale > 0 and scale or 1
+end
+
+-- Measures the frame's visible bounds; the third result is the frame's own scale, which
+-- converts a UIParent distance into its anchor offset.
+local function Edges(frame)
+    local shown = L:MoverBounds(frame)
+    local left, bottom = EC.SafeNumber(shown:GetLeft()), EC.SafeNumber(shown:GetBottom())
+    local width, height = EC.SafeNumber(shown:GetWidth()), EC.SafeNumber(shown:GetHeight())
+    if not (left and bottom and width and height) then return nil end
+    local scale = Ratio(shown)
     return { left * scale, (left + width / 2) * scale, (left + width) * scale },
-        { bottom * scale, (bottom + height / 2) * scale, (bottom + height) * scale }, scale
+        { bottom * scale, (bottom + height / 2) * scale, (bottom + height) * scale }, Ratio(frame)
 end
 
 -- Edges meet edges (flush or side by side) and centres meet centres.
@@ -492,6 +502,20 @@ function L:Select(frame)
     self:UpdateToolbar()
 end
 
+function L:SetMoverBounds(frame, bounds)
+    self.moverBounds[frame] = bounds ~= frame and bounds or nil
+    if self.movers[frame] then self:RefreshMover(frame) end
+end
+
+-- The bounds child while it is laid out and shown, else the frame itself.
+function L:MoverBounds(frame)
+    local bounds = self.moverBounds[frame]
+    if bounds and bounds:IsShown() and EC.SafeNumber(bounds:GetLeft()) and EC.SafeNumber(bounds:GetWidth()) then
+        return bounds
+    end
+    return frame
+end
+
 function L:SetMoverLabel(frame, label, onMoved)
     self.moverLabels[frame] = label
     if onMoved then self.moverSavers[frame] = onMoved end
@@ -597,7 +621,7 @@ function L:RefreshMover(frame)
         frame:SetMovable(true)
     end
     mover:ClearAllPoints()
-    mover:SetAllPoints(frame)
+    mover:SetAllPoints(self:MoverBounds(frame))
     -- Labels wrap inside their frame, so narrow neighbours (two vertical side bars) do not
     -- print over each other.
     local width = EC.SafeNumber(mover:GetWidth())

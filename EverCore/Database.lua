@@ -178,12 +178,15 @@ EC.RegisterCallback(DB, "EverCore_SpecializationChanged", function()
 end)
 
 -- Returns the saved table for a module, with defaults merged in.
--- scope: "profile" (default, per-character profile) or "global" (account-wide).
+-- scope: "profile" (default, per-character profile), "char" (this character only,
+-- whatever profile it uses) or "global" (account-wide).
 function EC:GetModuleDB(name, defaults, scope)
     if not DB:Init() then error(DB.error, 2) end
     local root
     if scope == "global" then
         root = DB.ace.global
+    elseif scope == "char" then
+        root = DB.ace.char
     else
         root = DB.ace.profile
     end
