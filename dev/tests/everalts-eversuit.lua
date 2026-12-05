@@ -379,6 +379,120 @@ SlashCmdList.EVERALTS("minimap")
 check(ns.settings.minimap.hide and not EverAltsMinimapButton:IsShown(), "minimap command applies")
 EC:RunModuleCommand("alts", "minimap")
 check(not ns.settings.minimap.hide and EverAltsMinimapButton:IsShown(), "suite command routes to module")
+-- Bug fixes: realm keys, mail recipients, scans that must not lose data.
+local Data = ns.Data
+if not __everaltsForever then
+    local savedGetUnitName = GetUnitName
+    GetUnitName = function() return "Player" end
+    check(ns.GetCurrentCharKey() == "Player-TestRealm", "the player's own realm is part of the key")
+    GetUnitName = savedGetUnitName
+
+    ns.db.chars["Twin-TestRealm"] = {class = "MAGE", gold = 0, bags = {}, bank = {}, mail = {}, equipped = {}, professions = {}}
+    ns.db.chars["Away-OtherRealm"] = {class = "MAGE", gold = 0, bags = {}, bank = {}, mail = {}, equipped = {}, professions = {}}
+    local savedSendItem, savedSendMoney = GetSendMailItem, GetSendMailMoney
+    GetSendMailItem = function() return nil end
+    GetSendMailMoney = function() return 500 end
+    SendMail("twin", "", "")
+    __fire("MAIL_SEND_SUCCESS")
+    check(ns.db.chars["Twin-TestRealm"].mailMoney == 500, "a bare, lower-case recipient matches the sender's realm")
+    SendMail("Away", "", "")
+    __fire("MAIL_SEND_SUCCESS")
+    check(not ns.db.chars["Away-OtherRealm"].mailMoney, "a bare recipient never matches a character on another realm")
+    GetSendMailItem, GetSendMailMoney = savedSendItem, savedSendMoney
+    ns.db.chars["Twin-TestRealm"], ns.db.chars["Away-OtherRealm"] = nil, nil
+end
+
+local char = ns.db.chars[current]
+local recipes = char.professions.Alchemy.recipes
+local before = 0
+for _ in pairs(recipes) do before = before + 1 end
+local savedAll = C_TradeSkillUI.GetAllRecipeIDs
+C_TradeSkillUI.GetAllRecipeIDs = function() return nil end
+check(not Data.ScanOpenProfession(ns.db, current) and next(char.professions.Alchemy.recipes), "a failed scan keeps recorded recipes")
+C_TradeSkillUI.GetAllRecipeIDs = function() return {} end
+check(not Data.ScanOpenProfession(ns.db, current) and next(char.professions.Alchemy.recipes), "an empty list while loading keeps recorded recipes")
+C_TradeSkillUI.GetAllRecipeIDs = savedAll
+C_TradeSkillUI.IsTradeSkillLinked = function() return true, "Someone" end
+check(not Data.ScanOpenProfession(ns.db, current), "another player's linked profession is not recorded as ours")
+C_TradeSkillUI.IsTradeSkillLinked = nil
+
+-- The older profession API lists only the rows the window shows.
+local savedUI = C_TradeSkillUI
+C_TradeSkillUI = nil
+local rows = {{"Potion", "trade"}, {"Elixir", "trade"}}
+GetTradeSkillLine = function() return "Alchemy", 60, 150 end
+GetNumTradeSkills = function() return #rows end
+GetTradeSkillInfo = function(i) return rows[i][1], rows[i][2] end
+GetTradeSkillItemLink = function(i) return rows[i][1] == "Potion" and "item:123" or nil end
+check(Data.ScanOpenProfession(ns.db, current), "the older profession list is recorded")
+local names = {}
+for _, recipe in pairs(char.professions.Alchemy.recipes) do names[recipe.name] = (names[recipe.name] or 0) + 1 end
+check(names.Potion == 1 and names.Elixir == 1, "recipes key by name, without duplicates from earlier scans")
+rows = {{"Elixir", "trade"}}
+check(Data.ScanOpenProfession(ns.db, current), "a filtered list still scans")
+names = {}
+for _, recipe in pairs(char.professions.Alchemy.recipes) do names[recipe.name] = true end
+check(names.Potion and names.Elixir and ns.db.craftableBy[123] and ns.db.craftableBy[123][current] == "Alchemy",
+    "recipes a filter hides are kept, and so is who can craft them")
+C_TradeSkillUI = savedUI
+GetTradeSkillLine, GetNumTradeSkills, GetTradeSkillInfo, GetTradeSkillItemLink = nil, nil, nil, nil
+
+-- Professions: unlearned ones leave, ones the list never reported stay.
+char.professions.Tailoring = {skill = 10, max = 75, recipes = {}, listed = true}
+char.professions["First Aid"] = {skill = 40, max = 75, recipes = {}}
+Data.CollectProfessions(char)
+check(not char.professions.Tailoring and char.professions["First Aid"] and char.professions.Alchemy,
+    "an unlearned profession is removed; others are kept")
+local savedProfessions = GetProfessions
+GetProfessions = function() end
+Data.CollectProfessions(char)
+check(char.professions.Alchemy, "an empty profession list removes nothing")
+GetProfessions = savedProfessions
+
+-- Currencies under a collapsed header are kept.
+local savedList = C_CurrencyInfo
+char.currencies = {[8] = {name = "Tokens", quantity = 7}, [9] = {name = "Marks", quantity = 3}}
+C_CurrencyInfo = {
+    GetCurrencyListSize = function() return 2 end,
+    GetCurrencyListInfo = function(i)
+        if i == 1 then return {isHeader = true, isHeaderExpanded = false, name = "Old"} end
+        return {currencyID = 8, name = "Tokens", quantity = 9}
+    end,
+}
+Data.CollectCurrencies(char)
+check(char.currencies[8].quantity == 9 and char.currencies[9] and char.currencies[9].quantity == 3,
+    "currencies under a collapsed header keep their last amount")
+C_CurrencyInfo = savedList
+
+-- A bank that reports no slots at all is a failed read.
+local savedBank, savedSlots = char.bank, C_Container.GetContainerNumSlots
+C_Container.GetContainerNumSlots = function() return 0 end
+EC.PrintAs = function() end
+check(not Data.CollectBank(char) and char.bank == savedBank, "an empty bank read keeps the recorded bank")
+EC.PrintAs = savedPrint
+C_Container.GetContainerNumSlots = savedSlots
+check(Data.CollectBank(char), "the bank scans again once it answers")
+
 SlashCmdList.EVERALTS("delete " .. current)
 check(not ns.db.chars[current] and not ns.db.craftableBy[123], "delete removes character and crafting index")
+__advance()
+check(ns.db.chars[current], "the character being played is recorded again after being forgotten")
+ns.Data.SetHidden(ns.db, "Gone-TestRealm", true)
+ns.db.chars["Gone-TestRealm"] = {gold = 0}
+ns.DeleteCharacter("Gone-TestRealm")
+check(not ns.Data.IsHidden(ns.db, "Gone-TestRealm"), "forgetting a character clears its hidden flag")
+do
+    -- The client clears money and experience before logging out; the last live readings stay.
+    local me = ns.db.chars[ns.GetCurrentCharKey()]
+    local oldMoney, oldXP, oldXPMax, oldRest = __money, UnitXP, UnitXPMax, GetXPExhaustion
+    __fire("PLAYER_MONEY")
+    local gold, xp, rested = me.gold, me.xp, me.rested
+    __money, UnitXP, UnitXPMax, GetXPExhaustion = 0, function() return 0 end, function() return 0 end, function() return nil end
+    me.restSeen = 1
+    __fire("PLAYER_LOGOUT")
+    check(gold and gold > 0 and me.gold == gold, "logout keeps the last gold reading")
+    check(me.xp == xp and me.rested == rested and me.xpMax > 0, "logout keeps the last experience and rest")
+    check(me.restSeen > 1 and me.lastSeen >= me.restSeen, "logout stamps when rest starts being estimated")
+    __money, UnitXP, UnitXPMax, GetXPExhaustion = oldMoney, oldXP, oldXPMax, oldRest
+end
 check(#__errors == 0, "no captured client errors")

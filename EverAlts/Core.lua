@@ -44,10 +44,6 @@ local function Changed()
     ns.Window.RequestRefresh()
 end
 
-function ns.DeleteCharacter(key)
-    return Data.DeleteCharacter(ns.db, key)
-end
-
 -- Accepts a full saved name, or a short name when only one character has it.
 -- Mail recipients without a realm are matched on the sender's realm first.
 function ns.FindCharacter(name)
@@ -94,14 +90,33 @@ local function ScheduleProfessionScan()
     end)
 end
 
+-- Forgetting the character being played starts its record over, so it keeps being tracked.
+function ns.DeleteCharacter(key)
+    if not Data.DeleteCharacter(ns.db, key) then return false end
+    if key == ns.GetCurrentCharKey() then ScheduleCollection() end
+    return true
+end
+
 ---------------------------------------------------------------------------
 -- Mail sent to the account's own characters
 ---------------------------------------------------------------------------
+-- Mail goes to a character on the sender's realm unless a realm is given, so a
+-- bare name never matches a same-named character elsewhere.
+local function MailRecipient(recipient)
+    local wanted = recipient:lower()
+    local realm = ns.GetCurrentCharKey():match("%-(.+)$")
+    local sameRealm = realm and not recipient:find("-", 1, true) and (wanted .. "-" .. realm:lower())
+    for key in pairs(ns.db.chars) do
+        local lower = key:lower()
+        if lower == wanted or lower == sameRealm then return key end
+    end
+end
+
 local outgoing
 local function CaptureOutgoing(recipient)
     outgoing = nil
     if not ns.ready or EC.IsSecret(recipient) or type(recipient) ~= "string" then return end
-    local key = ns.FindCharacter(recipient)
+    local key = MailRecipient(recipient:match("^%s*(.-)%s*$"))
     if not key or key == ns.GetCurrentCharKey() then return end
     local items = {}
     for i = 1, ATTACHMENTS_MAX_SEND or 12 do
@@ -214,11 +229,12 @@ handlers.ITEM_DATA_LOAD_RESULT = function(itemID, success)
 end
 handlers.PLAYER_LOGOUT = function()
     local char = Current()
+    -- Forever clears money and experience before PLAYER_LOGOUT, so reading them here saved
+    -- zeros. Gold and experience are already current from their own events: only stamp the
+    -- time, from which offline rest is estimated.
     if char then
-        char.gold, char.lastSeen = Data.Gold() or char.gold, time()
-        Data.RecordGold(char)
-        -- Rest from here on is estimated from the logout time and whether it was in an inn.
-        Data.CollectXP(char)
+        local now = time()
+        char.lastSeen, char.restSeen = now, now
     end
 end
 for _, event in ipairs({"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",

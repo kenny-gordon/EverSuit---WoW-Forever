@@ -37,11 +37,15 @@ end
 ---------------------------------------------------------------------------
 -- Names, colours and formatting
 ---------------------------------------------------------------------------
+-- "Name-Realm" where the client has realms; Forever has none and keys by the full
+-- character name. GetUnitName leaves the player's own realm off, so it is added
+-- here: same-named characters on different realms must not share a record.
 function ns.GetCurrentCharKey()
     local name = GetUnitName and GetUnitName("player", true)
-    if name and name ~= "" then return name end
-    local realm = GetRealmName()
-    return UnitName("player") .. (realm and realm ~= "" and "-" .. realm or "")
+    if not name or name == "" then name = UnitName("player") end
+    local realm = GetRealmName and GetRealmName()
+    if realm and realm ~= "" and not name:find("-", 1, true) then return name .. "-" .. realm end
+    return name
 end
 
 function Data.ShortName(key)
@@ -205,6 +209,7 @@ end
 function Data.DeleteCharacter(db, key)
     if not db or not db.chars or not db.chars[key] then return false end
     db.chars[key] = nil
+    if db.hidden then db.hidden[key] = nil end
     for itemID, crafters in pairs(db.craftableBy or {}) do
         crafters[key] = nil
         if not next(crafters) then db.craftableBy[itemID] = nil end
@@ -322,7 +327,8 @@ end
 
 function Data.CollectBags(char)
     local items, slots = {}, {used = 0, total = 0}
-    for bag = 0, NUM_BAG_SLOTS or 4 do
+    -- The backpack, equipped bags and, on clients that have one, the reagent bag.
+    for bag = 0, (NUM_BAG_SLOTS or 4) + (tonumber(NUM_REAGENTBAG_SLOTS) or 0) do
         if not ScanContainer(bag, items, slots) then return ScanResult("bags", false) end
     end
     ScanResult("bags", true)
@@ -330,14 +336,28 @@ function Data.CollectBags(char)
     return true
 end
 
-function Data.CollectBank(char)
-    local items = {}
-    local ok = ScanContainer(BANK_CONTAINER or -1, items)
-    local first = (NUM_BAG_SLOTS or 4) + 1
-    for bag = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do
-        ok = ok and ScanContainer(bag, items)
+-- The bank's containers: the bank and its bags, or the tabs of the newer tabbed bank.
+local function BankContainers()
+    local list = {}
+    local tab = Enum and Enum.BagIndex and Enum.BagIndex.CharacterBankTab_1
+    if tab then
+        for i = 0, 5 do list[#list + 1] = tab + i end
+        return list
     end
-    if not ScanResult("bank", ok) then return false end
+    list[1] = BANK_CONTAINER or -1
+    local first = (NUM_BAG_SLOTS or 4) + 1
+    for bag = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do list[#list + 1] = bag end
+    return list
+end
+
+function Data.CollectBank(char)
+    local items, slots = {}, {used = 0, total = 0}
+    local ok = true
+    for _, bag in ipairs(BankContainers()) do
+        ok = ok and ScanContainer(bag, items, slots)
+    end
+    -- An open bank always has slots; none means the client did not answer.
+    if not ScanResult("bank", ok and slots.total > 0) then return false end
     char.bank, char.bankSeen = items, time()
     return true
 end
@@ -399,10 +419,12 @@ end
 
 function Data.CollectCurrencies(char)
     if not C_CurrencyInfo or not C_CurrencyInfo.GetCurrencyListSize then return end
-    local currencies = {}
+    local currencies, collapsed = {}, false
     for i = 1, EC.SafeNumber(SafeCall(C_CurrencyInfo.GetCurrencyListSize), 0) do
         local info = SafeCall(C_CurrencyInfo.GetCurrencyListInfo, i)
-        if type(info) == "table" and EC.CanAccessTable(info) and not info.isHeader then
+        if type(info) == "table" and EC.CanAccessTable(info) and info.isHeader then
+            collapsed = collapsed or info.isHeaderExpanded == false
+        elseif type(info) == "table" and EC.CanAccessTable(info) then
             local qty = EC.SafeNumber(info.quantity, nil)
             local name = Text(info.name)
             if qty and qty > 0 and name then
@@ -411,13 +433,19 @@ function Data.CollectCurrencies(char)
             end
         end
     end
+    -- The list leaves out currencies under headers the player collapsed; keep those as last seen.
+    if collapsed and type(char.currencies) == "table" then
+        for id, cur in pairs(char.currencies) do
+            if currencies[id] == nil then currencies[id] = cur end
+        end
+    end
     char.currencies = currencies
 end
 
 -- Skill levels from the spellbook's profession list; recipes come from Scan.
 function Data.CollectProfessions(char)
     if not GetProfessions or not GetProfessionInfo then return end
-    local profs = char.professions
+    local profs, seen = char.professions, {}
     for _, idx in pairs({SafeCall(GetProfessions)}) do
         local name, icon, skill, max = SafeCall(GetProfessionInfo, idx)
         name = Text(name)
@@ -427,6 +455,16 @@ function Data.CollectProfessions(char)
             prof.skill = EC.SafeNumber(skill, prof.skill or 0)
             prof.max = EC.SafeNumber(max, prof.max or 0)
             prof.icon = EC.SafeNumber(icon, prof.icon or 134400)
+            prof.listed = true
+            seen[name] = true
+        end
+    end
+    -- A profession this list reported before and no longer does was unlearned. Only
+    -- those are removed, and only from a non-empty list, so a list that is still
+    -- loading or never reports some professions cannot delete records.
+    if next(seen) then
+        for name, prof in pairs(profs) do
+            if not seen[name] and type(prof) == "table" and prof.listed then profs[name] = nil end
         end
     end
 end
@@ -494,7 +532,7 @@ function Data.CollectLockouts(char)
         local saved = not EC.IsSecret(locked) and not EC.IsSecret(extended) and (locked or extended)
         if Text(name) and saved and reset > 0 then
             list[#list + 1] = {
-                name = name, resetAt = time() + reset, raid = not EC.IsSecret(isRaid) and isRaid and true or false,
+                name = Text(name), resetAt = time() + reset, raid = not EC.IsSecret(isRaid) and isRaid and true or false,
                 size = EC.SafeNumber(size, nil), difficulty = Text(difficulty),
                 encounters = EC.SafeNumber(encounters, 0), progress = EC.SafeNumber(progress, 0),
             }
@@ -586,9 +624,18 @@ end
 
 local function AddRecipe(db, key, prof, profName, recipe)
     prof.recipes[recipe.recipeID] = recipe
-    if recipe.itemID then
-        Table(db.craftableBy, recipe.itemID)[key] = profName
+end
+
+-- A profession window showing someone else's recipes: a linked or guild profession,
+-- an NPC crafting order or rune forging.
+local function ForeignProfession()
+    local ui = C_TradeSkillUI
+    for _, name in ipairs({"IsTradeSkillLinked", "IsTradeSkillGuild", "IsNPCCrafting", "IsRuneforging"}) do
+        local value = ui and SafeCall(ui[name])
+        if value == nil then value = SafeCall(_G[name]) end
+        if value and not EC.IsSecret(value) then return true end
     end
+    return false
 end
 
 local function Reagent(list, name, count, link, itemID)
@@ -654,7 +701,8 @@ local function ScanTradeSkills(db, key, prof, profName)
         if Text(name) and kind ~= "header" and kind ~= "subheader" then
             local recipeLink = SafeCall(GetTradeSkillRecipeLink, i)
             AddRecipe(db, key, prof, profName, {
-                recipeID = (type(recipeLink) == "string" and tonumber(recipeLink:match("enchant:(%d+)"))) or i,
+                -- Row numbers change with filters, so recipes without a spell id key by name.
+                recipeID = (type(recipeLink) == "string" and tonumber(recipeLink:match("enchant:(%d+)"))) or name,
                 name = name, icon = SafeCall(GetTradeSkillIcon, i) or 134400,
                 itemID = ItemFromLink(SafeCall(GetTradeSkillItemLink, i)),
                 reagents = LegacyReagents(GetTradeSkillNumReagents, GetTradeSkillReagentInfo, GetTradeSkillReagentItemLink, i),
@@ -668,7 +716,7 @@ local function ScanCrafts(db, key, prof, profName)
         local name, _, kind = SafeCall(GetCraftInfo, i)
         if Text(name) and kind ~= "header" and kind ~= "subheader" then
             AddRecipe(db, key, prof, profName, {
-                recipeID = i, name = name, icon = SafeCall(GetCraftIcon, i) or 134400,
+                recipeID = name, name = name, icon = SafeCall(GetCraftIcon, i) or 134400,
                 itemID = ItemFromLink(SafeCall(GetCraftItemLink, i)),
                 reagents = LegacyReagents(GetCraftNumReagents, GetCraftReagentInfo, GetCraftReagentItemLink, i),
             })
@@ -705,9 +753,29 @@ function Data.ScanOpenProfession(db, key)
         scan = ScanCrafts
     end
     if not Text(profName) or profName == "UNKNOWN" then return false end
-    ClearCrafters(db, key, profName)
+    if ForeignProfession() then return false end
+    local existing = char.professions[profName]
+    local previous = type(existing) == "table" and type(existing.recipes) == "table" and existing.recipes or {}
     local prof = ProfessionRecord(char, profName, skill, max)
-    if scan(db, key, prof, profName) == false then return false end
+    -- A failed scan, or an empty list while the window is still loading, keeps what was recorded.
+    if scan(db, key, prof, profName) == false or (not next(prof.recipes) and next(previous)) then
+        prof.recipes = previous
+        return false
+    end
+    if scan ~= ScanModern then
+        -- The older list shows only what the window's filters and expanded headers
+        -- allow, so recipes missing from it are kept. Recipes are never unlearned
+        -- without dropping the profession, which removes the whole record.
+        local names = {}
+        for _, recipe in pairs(prof.recipes) do names[recipe.name] = true end
+        for id, recipe in pairs(previous) do
+            if prof.recipes[id] == nil and not names[recipe.name] then prof.recipes[id] = recipe end
+        end
+    end
+    ClearCrafters(db, key, profName)
+    for _, recipe in pairs(prof.recipes) do
+        if recipe.itemID then Table(db.craftableBy, recipe.itemID)[key] = profName end
+    end
     ClaimUnsorted(db, key, char, prof)
     return true
 end
