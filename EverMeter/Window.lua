@@ -129,6 +129,7 @@ function EM:Layout()
     local f, db = self.frame, self.db
     local px, height, step = EC.Px(1), RowHeight(), RowStep()
     f:SetSize(WindowWidth(), UI.Size(HEADER) + db.rows * step + px)
+    if f.EverBG then EC.Skin.ColorTexture(f.EverBG, UI.colors.window, EM.db.backgroundAlpha or 0.6) end
     for i = 1, math.max(db.rows, #self.rows) do
         local row = self.rows[i]
         if i <= db.rows then
@@ -468,8 +469,8 @@ function EM:CreateWindow()
     f:HookScript("OnShow", function()
         if InCombatLockdown() then EM:Tick() end
     end)
+    -- A flat docked surface like the chat panel: translucent (opacity set in Layout), no shadow.
     EC.Skin.Flat(f, UI.colors.window, UI.colors.border)
-    EC.Skin.Shadow(f)
 
     local header = CreateFrame("Button", nil, f)
     header:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)

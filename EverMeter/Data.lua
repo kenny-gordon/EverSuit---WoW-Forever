@@ -18,6 +18,8 @@ EM.defaults = {
     barHeight = 18,
     spacing = 1,
     fontSize = 11,
+    -- The same translucent surface as EverChat's panel (its default opacity).
+    backgroundAlpha = 0.6,
     showRank = true,
     perSecond = true,
     showPercent = false,

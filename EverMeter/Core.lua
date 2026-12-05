@@ -219,6 +219,22 @@ EC:RegisterModule("EverMeter", {
         if EM.ready then EM:ApplyNative(); EM:UpdateVisibility() end
     end,
     db       = function() return EM.db end,
+    fontContrast = true,
+    settlePriority = { ["*"] = 200 },
+    density  = {
+        values = {
+            compact = { fontSize = 11, barHeight = 18, width = 300, rows = 6 },
+            comfortable = { fontSize = 12, barHeight = 22, width = 438, rows = 8 },
+        },
+        summary = { compact = "meter 300 wide with six 18-unit rows and 11-unit text",
+            comfortable = "meter 438 wide with eight 22-unit rows and 12-unit text" },
+        footprints = function(cfg)
+            if not cfg.enabled then return {} end
+            local snap = EC.UI.Size
+            return { { label = "the meter", rect = EC.Density.Rect(cfg, snap(cfg.width),
+                snap(20) + cfg.rows * (snap(cfg.barHeight) + snap(cfg.spacing)) + EC.Px(1)) } }
+        end,
+    },
     setMoveMode = function(state, quiet) SetUnlocked(state, quiet) end,
     resetPositions = function()
         if not EM.db then return false end
@@ -232,13 +248,18 @@ EC:RegisterModule("EverMeter", {
         if not EM.db then return false end
         EM.db.presetPosition, EM.db.everPresetPosition = nil, nil
         EM.db.nativePresetPosition = true
-        -- Blizzard's Classic and Modern frames fill the top-left, where the native meter spot
-        -- lands; the meter takes the left column above the chat instead.
-        local spot = name == "ever" and {point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = EC.Px(24), y = EC.Px(228)}
+        -- Ever: the top-left corner, mirroring the minimap: the side margin from the left edge
+        -- and the same 24-unit top edge as the minimap, auras and boss lane. Blizzard's Classic
+        -- and Modern frames fill the top-left, so there the meter takes the left column above
+        -- the chat instead.
+        local spot = name == "ever"
+            and {point = "TOPLEFT", relPoint = "TOPLEFT", x = EC.LayoutPresets:EverSideMargin(),
+                y = -EC.Layout.top - EC.Px(24)}
             or {point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = EC.Px(24), y = EC.Px(372)}
         if name == "ever" then
             -- Saved sizes are EverSuit units, the same as the chat column it lines up with.
             EM.db.width, EM.db.height = EC.LayoutPresets:EverSideWidth(), 172
+            EM.db.rows = 8
         else EM.db.width, EM.db.height = EM.defaults.width, EM.defaults.height end
         EM.db.point, EM.db.relPoint, EM.db.x, EM.db.y = spot.point, spot.relPoint, spot.x, spot.y
         if EM.frame then EM:Place() end
@@ -299,5 +320,7 @@ EC:RegisterModule("EverMeter", {
           default = EM.defaults.barHeight, apply = Apply },
         { type = "range", key = "spacing", label = "Bar spacing", min = 0, max = 6, default = EM.defaults.spacing, apply = Apply },
         { type = "range", key = "fontSize", label = "Font size", min = 8, max = 16, default = EM.defaults.fontSize, apply = Apply },
+        { type = "range", key = "backgroundAlpha", label = "Background opacity", min = 0, max = 1, step = 0.05,
+          default = EM.defaults.backgroundAlpha, apply = Apply },
     },
 })
