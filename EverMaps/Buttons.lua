@@ -176,6 +176,14 @@ end
 ---------------------------------------------------------------------------
 -- Layout
 ---------------------------------------------------------------------------
+-- A button (or its LibDataBroker object) can set keepShape to stay round, as EverAlts'
+-- own button does; it keeps its art and size instead of becoming a flat tile.
+local function KeepsShape(button)
+    if button.keepShape then return true end
+    local object = button.dataObject
+    return type(object) == "table" and object.keepShape == true
+end
+
 local function CellSize() return UI.Size(EM.db.flatButtons and 26 or 32) end
 
 -- The drawer opens away from the screen edge nearest the minimap.
@@ -209,9 +217,15 @@ function EM:LayoutDrawer()
         button:ClearAllPoints()
         if button:IsShown() then
             local col, row = shown % columns, math.floor(shown / columns)
-            if self.db.flatButtons then Try(button, "SetSize", size, size) end
+            if self.db.flatButtons and not KeepsShape(button) then Try(button, "SetSize", size, size) end
             button:SetPoint("TOPLEFT", drawer, "TOPLEFT", gap + col * (size + gap), -(gap + row * (size + gap)))
             Try(button, "SetAlpha", 1)
+            -- Reparenting keeps the button's old frame level, which can sit under the drawer's
+            -- own background and leave only a faint ghost of the icon. Adopt fixes the level of
+            -- buttons that lock it (LibDBIcon); the rest are raised here.
+            if not (button.IsFrameLevelFixed and button:IsFrameLevelFixed()) then
+                Try(button, "SetFrameLevel", drawer:GetFrameLevel() + 2)
+            end
             shown = shown + 1
         end
         button.EverMapsPlacing = nil
@@ -227,7 +241,7 @@ end
 
 -- LibDBIcon's round border and backdrop give way to a flat square icon.
 local function Flatten(button)
-    if button.EverMapsFlat then return end
+    if button.EverMapsFlat or KeepsShape(button) then return end
     button.EverMapsFlat = true
     for _, key in ipairs({ "border", "background" }) do
         if type(button[key]) == "table" then Try(button[key], "SetAlpha", 0) end
@@ -241,10 +255,46 @@ local function Flatten(button)
     EC.Skin.Flat(button, UI.colors.control, UI.colors.border)
 end
 
+-- Addon buttons anchor their tooltips beside themselves (LibDBIcon), which in the drawer puts
+-- the tooltip over the map and the cursor. Once shown, it moves to Blizzard's default tooltip
+-- position: a private tooltip is anchored by Blizzard's own function (including Edit Mode's
+-- placement) and the shown tooltip takes its points.
+local probe
+local function DefaultTooltipPoints()
+    if type(GameTooltip_SetDefaultAnchor) ~= "function" then return nil end
+    if not probe then
+        local ok, frame = pcall(CreateFrame, "GameTooltip", "EverMapsTooltipProbe", UIParent, "GameTooltipTemplate")
+        if not ok or not frame then return nil end
+        probe = frame
+    end
+    if not pcall(GameTooltip_SetDefaultAnchor, probe, UIParent) then return nil end
+    local points = {}
+    for i = 1, probe:GetNumPoints() do points[i] = { probe:GetPoint(i) } end
+    probe:Hide()
+    return #points > 0 and points or nil
+end
+
+local function MoveTooltip(button)
+    local tt = GameTooltip
+    if not (tt and tt:IsShown() and tt:GetOwner() == button) then return end
+    local points = DefaultTooltipPoints()
+    if not points then return end
+    tt:ClearAllPoints()
+    for _, p in ipairs(points) do tt:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
+end
+
 local function Adopt(child)
     child.EverMapsCollected = true
     child:SetParent(EM.drawer)
+    -- LibDBIcon fixes its buttons at MEDIUM strata, level 8, which ignores SetFrameStrata and
+    -- SetFrameLevel and left them drawn under the drawer's background (faint, greyed icons).
+    -- Unlock, raise above the drawer, and fix them there.
+    Try(child, "SetFixedFrameStrata", false)
+    Try(child, "SetFixedFrameLevel", false)
     Try(child, "SetFrameStrata", "DIALOG")
+    Try(child, "SetFrameLevel", EM.drawer:GetFrameLevel() + 2)
+    Try(child, "SetFixedFrameStrata", true)
+    Try(child, "SetFixedFrameLevel", true)
     -- Dragging would only fight the drawer's grid.
     Try(child, "RegisterForDrag")
     if EM.db.flatButtons then Flatten(child) end
@@ -255,7 +305,23 @@ local function Adopt(child)
     if child.HookScript then
         child:HookScript("OnShow", function() EM:LayoutDrawer() end)
         child:HookScript("OnHide", function() EM:LayoutDrawer() end)
+        child:HookScript("OnEnter", MoveTooltip)
     end
+    -- LibDBIcon's "show on mouseover" fades its buttons whenever the cursor leaves the map,
+    -- which left them as faint ghosts in the drawer. Collected buttons stay fully visible.
+    if type(child.fadeOut) == "table" and child.fadeOut.Stop then
+        child.fadeOut:Stop()
+        hooksecurefunc(child.fadeOut, "Play", function(anim)
+            if child.EverMapsCollected then anim:Stop(); Try(child, "SetAlpha", 1) end
+        end)
+    end
+    hooksecurefunc(child, "SetAlpha", function(button, alpha)
+        if button.EverMapsCollected and not button.EverMapsAlpha and type(alpha) == "number" and alpha < 1 then
+            button.EverMapsAlpha = true
+            Try(button, "SetAlpha", 1)
+            button.EverMapsAlpha = nil
+        end
+    end)
     EM.collected[#EM.collected + 1] = child
 end
 
@@ -291,6 +357,8 @@ local function HookLibDBIcon()
     EM.ldbiHooked = true
     lib.RegisterCallback(EM, "LibDBIcon_IconCreated", function()
         if EM.active then EM:CollectButtons() end
+        -- New icons follow the map's current shape.
+        if EM.ownsShape then EM:RefreshButtonShape() end
     end)
 end
 
@@ -303,9 +371,15 @@ function EM:SetupButtons()
     EC.Skin.Flat(toggle, UI.colors.control, UI.colors.border)
     toggle.icon = UI.Glyph(toggle, "apps", 12, UI.colors.text)
     toggle.icon:SetPoint("CENTER", toggle, "CENTER", 0, 0)
-    UI.Tooltip(toggle, "Addon buttons", function()
-        return (EM.shownButtons or 0) .. " collected button(s). Click to show or hide them; Escape closes the drawer."
+    toggle:SetScript("OnEnter", function(self)
+        local accent, text = UI.colors.accent, UI.colors.text
+        EM.TooltipOwner(self)
+        GameTooltip:SetText("Addon buttons", accent[1], accent[2], accent[3])
+        GameTooltip:AddLine((EM.shownButtons or 0) .. " collected button(s). Click to show or hide them; Escape closes the drawer.",
+            text[1], text[2], text[3], true)
+        GameTooltip:Show()
     end)
+    toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
     toggle:Hide()
 
     local drawer = CreateFrame("Frame", "EverMapsDrawer", toggle)

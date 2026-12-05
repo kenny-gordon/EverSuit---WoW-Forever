@@ -62,7 +62,7 @@ function EM.SetupZoneButton(button)
     end)
     button:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        EM.TooltipOwner(self)
         local zone = type(GetZoneText) == "function" and EC.SafeString(GetZoneText(), "") or ""
         local sub = type(GetSubZoneText) == "function" and EC.SafeString(GetSubZoneText(), "") or ""
         GameTooltip:AddLine(zone ~= "" and zone or EC.SafeString(self.text:GetText(), ""), 1, 1, 1)
@@ -238,7 +238,9 @@ end
 -- Setup and apply
 ---------------------------------------------------------------------------
 function EM:SetupInfo()
-    self.zone = Label("BOTTOM", "TOP", UI.Size(3), "Button")
+    -- Inside the map's top edge, mirroring the coordinates inside its bottom edge: a map
+    -- placed at the screen's top margin keeps that margin clear.
+    self.zone = Label("TOP", "TOP", -UI.Size(3), "Button")
     EM.SetupZoneButton(self.zone)
     self.coords = Label("BOTTOM", "BOTTOM", UI.Size(3))
     SetupDifficulty()

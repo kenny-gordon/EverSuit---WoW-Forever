@@ -85,7 +85,7 @@ local function ShowTooltip(frame)
     if not GameTooltip then return end
     local accent = EC.Skin:GetColors("EverMaps").accent
     local count = Count(frame)
-    GameTooltip:SetOwner(frame, "ANCHOR_LEFT")
+    EM.TooltipOwner(frame)
     GameTooltip:SetText("Addons", accent[1], accent[2], accent[3])
     GameTooltip:AddLine(count == 1 and "1 addon offers a menu entry." or (count .. " addons offer a menu entry."),
         1, 1, 1, true)

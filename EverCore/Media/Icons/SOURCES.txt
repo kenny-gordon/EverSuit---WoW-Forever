@@ -12,6 +12,7 @@ Downloaded from symbols/web/<name>/materialsymbolsoutlined/<name>_24px.svg:
   sell           EverBags sell junk
   bedtime        EverFrames resting indicator
   swords         EverFrames combat indicator
+  calendar_month EverMaps calendar icon
 
 Pictogrammers Material Design Icons, Apache License 2.0; see LICENSE.txt.
 Source repository: https://github.com/Templarian/MaterialDesign

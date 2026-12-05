@@ -170,6 +170,20 @@ EC.RegisterCallback(EM, "EverCore_LayoutShared", function(_, name)
     if name == "panelClock" or name == "panelAddons" then EM:ApplyLinked() end
 end)
 
+-- Ever: the map's right edge lines up with the right-edge action bars (Ever's side margin).
+function EM:EverRightMargin()
+    return EC.LayoutPresets:EverSideMargin()
+end
+
+-- EverMaps' tooltips open where Blizzard's default tooltips do (bottom right, or wherever
+-- Edit Mode and EverTips put them), not beside the map where they cover it.
+function EM.TooltipOwner(frame)
+    if type(GameTooltip_SetDefaultAnchor) == "function" and pcall(GameTooltip_SetDefaultAnchor, GameTooltip, frame) then
+        return
+    end
+    GameTooltip:SetOwner(frame, "ANCHOR_LEFT")
+end
+
 function EM:VisibleOffsets(root)
     local scale = root:GetEffectiveScale() / UIParent:GetEffectiveScale()
     local mapScale = Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
@@ -214,6 +228,8 @@ function EM:ApplyPosition()
     self.db.position = cfg
     EC.Appearance:SetOwner(root, "EverMaps")
     L:SetMoverLabel(root, "EverMaps - minimap")
+    -- The cluster's box has invisible margins around the map; move and align by the map.
+    L:SetMoverBounds(root, Minimap)
 end
 
 function EM:Apply()
