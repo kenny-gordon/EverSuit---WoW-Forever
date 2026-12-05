@@ -92,6 +92,8 @@ local function BuildWhisperTab(parent, width)
 end
 ECh.BuildWhisperTab = BuildWhisperTab
 
+local DEFAULT_FONT_SIZE = 14
+
 local function Setup()
     ECh.db = EC:GetModuleDB("EverChat", defaults)
     ECh:Apply()
@@ -144,6 +146,18 @@ local function Setup()
             if size and size > 0 then frame.EverChatNativeSize = size end
             if frame.EverChatBG then ChatFont(frame) end
         end)
+        -- Blizzard saves message sizes per character, so EverChat's default size is
+        -- applied once per character; later choices from the chat menu are kept.
+        local char = EC:GetModuleDB("EverChat", nil, "char")
+        if not char.defaultFontSizeApplied then
+            for i = 1, (_G.NUM_CHAT_WINDOWS or 10) do
+                local cf = _G["ChatFrame" .. i]
+                if type(cf) == "table" and cf.GetFont and ECh.ChatFontSize(cf) ~= DEFAULT_FONT_SIZE then
+                    FCF_SetChatWindowFontSize(nil, cf, DEFAULT_FONT_SIZE)
+                end
+            end
+            char.defaultFontSizeApplied = true
+        end
     end
     ECh.ready = true
 end
@@ -162,6 +176,7 @@ EC:RegisterModule("EverChat", {
     shortcut = "/ech",
     desc     = "Flat chat windows with short channels, clickable links and chat copy.",
     order    = 80,
+    settlePriority = { ["*"] = 600 },
     onEditModeChanged = function(active) ECh:OnEditModeChanged(active) end,
     resetPositions = function(quiet) ECh:ResetLayout(quiet) end,
     -- Blizzard presets use Edit Mode's chat spot (BOTTOMLEFT 35, 145); the size is kept.
@@ -177,9 +192,14 @@ EC:RegisterModule("EverChat", {
         if name == "ever" then
             -- The skinned panel encloses the text area plus its padding and, on the right,
             -- the scroll bar. Its outer edges, not the text area, line up with the meter
-            -- column above (24 units in, EverSideWidth wide).
+            -- above (Ever's side margin in, EverSideWidth wide).
+            -- The panel's bottom (under the reserved edit box area) lines up with the bottom
+            -- of Ever's action bars, 24 above the bottom inset. Without the reserved area the
+            -- window stays 52 up so the edit box opens in the gap below it.
             local pad, scroll = ECh.db.padding or 4, 10
-            cfg.x, cfg.y = EC.Px(24 + pad), EC.Px(52 + pad)
+            local area = ECh.EditArea and ECh.EditArea(_G.ChatFrame1 or {}) or 0
+            cfg.x = EC.LayoutPresets:EverSideMargin() + EC.Px(pad)
+            cfg.y = area > 0 and EC.Px(24 + pad) + area or EC.Px(52 + pad)
             cfg.width = cfg.width - 2 * pad - scroll
         end
         ECh:PlaceDock()
@@ -251,6 +271,10 @@ EC:RegisterModule("EverChat", {
           default = defaults.tabFontSize, apply = Apply },
         { type = "toggle", key = "flatEditBox", label = "Flat edit box", apply = Apply },
         { type = "toggle", key = "editBoxTop", label = "Edit box above the chat window", apply = Apply },
+        { type = "toggle", key = "editBoxArea", label = "Reserve the edit box area in the chat panel", apply = Apply,
+          disabled = function() return ECh.db and ECh.db.editBoxTop end,
+          disabledReason = "Only for the edit box below the chat window.",
+          desc = "The panel reaches down over the space where the edit box opens, and the box opens inside it." },
         { type = "header", label = "Keywords" },
         { type = "toggle", key = "highlightName", label = "Highlight my name", apply = Apply,
           desc = "Matches whole words, ignoring ASCII letter case, without changing links or message colours." },
@@ -299,7 +323,7 @@ EC:RegisterModule("EverChat", {
         { type = "range", label = "Main chat message size", min = 8, max = 30, step = 1,
           get = function()
               local frame = _G.ChatFrame1
-              return frame and frame.GetFont and ECh.ChatFontSize(frame) or 14
+              return frame and frame.GetFont and ECh.ChatFontSize(frame) or DEFAULT_FONT_SIZE
           end,
           set = function(value) FCF_SetChatWindowFontSize(nil, _G.ChatFrame1, value) end,
           disabled = function()

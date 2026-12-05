@@ -12,6 +12,7 @@ local defaults = {
     flatTabs = true,
     flatEditBox = true,
     editBoxTop = false,
+    editBoxArea = true,
     sharedFont = true,
     fontFlags = "",
     tabFontSize = 11,

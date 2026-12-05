@@ -101,6 +101,8 @@ end
 
 function ECh:RefreshTabs()
     for _, cf in ipairs(self.chatFrames or {}) do self:RefreshTab(cf) end
+    -- Tabs opened, closed or re-docked move the button row that follows the last tab.
+    if self.PlaceButtonRow then self:PlaceButtonRow() end
 end
 
 function ECh:ResizeTabs()
@@ -219,6 +221,16 @@ end
 
 -- Mirrors FloatingChatFrame_UpdateBackgroundAnchors: the panel must enclose the
 -- scroll bar and the combat log filter bar, which both sit outside the frame.
+-- Height of the edit box area the panel reserves under the window, or 0.
+local function EditArea(cf)
+    local db = ECh.db
+    if not (ECh.active and db.editBoxArea and not db.editBoxTop) then return 0 end
+    local edit = cf.editBox or _G[(cf.GetName and cf:GetName() or "") .. "EditBox"]
+    local height = type(edit) == "table" and EC.SafeNumber(edit:GetHeight())
+    return UI.Snap(height and height > 0 and height or UI.Size(28))
+end
+ECh.EditArea = EditArea
+
 function ECh:LayoutBackground(cf)
     local bg = cf.EverChatBG
     if not bg then return end
@@ -229,7 +241,8 @@ function ECh:LayoutBackground(cf)
     if bar then top = top + UI.Snap(EC.SafeNumber(bar:GetHeight(), UI.Size(24))) end
     bg:ClearAllPoints()
     bg:SetPoint("TOPLEFT", cf, "TOPLEFT", -pad, top)
-    bg:SetPoint("BOTTOMRIGHT", cf, "BOTTOMRIGHT", right, -pad)
+    bg:SetPoint("BOTTOMRIGHT", cf, "BOTTOMRIGHT", right, -pad - EditArea(cf))
+    -- Other modules line up with the main chat panel (the Ever meter mirrors it).
     return pad, right
 end
 
@@ -380,6 +393,15 @@ function ECh:SkinFrame(cf)
             edit:ClearAllPoints()
             edit:SetPoint("BOTTOMLEFT", cf, "TOPLEFT", -pad, pad + UI.Size(24))
             edit:SetPoint("BOTTOMRIGHT", cf, "TOPRIGHT", right, pad + UI.Size(24))
+        elseif EditArea(cf) > 0 then
+            -- The box fills the area the panel reserves under the window, edge to edge.
+            if not edit.EverChatPoints then
+                edit.EverChatPoints = {}
+                for i = 1, edit:GetNumPoints() do edit.EverChatPoints[i] = {edit:GetPoint(i)} end
+            end
+            edit:ClearAllPoints()
+            edit:SetPoint("TOPLEFT", cf, "BOTTOMLEFT", -pad, -pad)
+            edit:SetPoint("TOPRIGHT", cf, "BOTTOMRIGHT", right, -pad)
         elseif edit.EverChatPoints then
             edit:ClearAllPoints()
             for _, point in ipairs(edit.EverChatPoints) do edit:SetPoint(unpack(point)) end
