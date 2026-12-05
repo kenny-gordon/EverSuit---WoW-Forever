@@ -40,6 +40,8 @@ end
 local function Add(name, obj)
     if EC.IsSecret(name) or type(name) ~= "string" or feeds[name] or type(obj) ~= "table"
         or EC.IsSecret(obj.type) or not TYPES[obj.type] then return end
+    -- EverSuit's own launcher is listed by the Addons readout, not as another addon's feed.
+    if EC.Launcher and name == EC.Launcher.name then return end
     local spec = {
         id = "ldb:" .. name, broker = name, obj = obj, label = Label(obj, name), bare = obj.type == "launcher",
         desc = "Data feed from another addon (LibDataBroker).",

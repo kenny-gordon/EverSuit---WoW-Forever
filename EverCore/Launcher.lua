@@ -7,7 +7,8 @@ local C = UI.colors
 local O = EC.Options
 
 local NAME = "EverSuit"
-local Launcher = {}
+-- name: the LibDataBroker object name, for displays that list EverSuit elsewhere.
+local Launcher = {name = NAME}
 EC.Launcher = Launcher
 
 local function Libs()
