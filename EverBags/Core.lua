@@ -179,36 +179,56 @@ local function ShowWindow()
     EB.window:Show()
 end
 
--- intent is used only when the client has no IsBagOpen: "open", "close" or "toggle".
+-- EverBags never calls Blizzard's bag functions itself. They write Blizzard's
+-- private bag state (FRAME_THAT_OPENED_BAGS); written from addon code it turns
+-- tainted, and the bank's own OnShow -> OpenAllBags then taints the free
+-- PurchaseBankTab that follows, which the client blocks. Instead, when the window
+-- is opened or closed on its own (close button, /everbags), EB.inverted records
+-- that it now shows the opposite of Blizzard's hidden bags. Every Blizzard toggle
+-- still flips both together, and an explicit OpenAllBags (vendor, bank, mail) or
+-- a CloseAllBags that really closed lines them up again.
+local function Apply(shown)
+    EB.syncing = true
+    if shown then ShowWindow() else EB.window:Hide() end
+    EB.syncing = nil
+end
+
+-- intent: "open", "close" or "toggle"; "openAll"/"closeAll" for the whole-bag calls.
 local function Sync(intent)
     if not EB.active or not EB.window or EB.syncing then return end
     EB.shownForMove = nil
     local open = AnyBagOpen()
     if open == nil then
-        if intent == "toggle" then open = not EB.window:IsShown() else open = intent == "open" end
+        -- No IsBagOpen: follow the call's intent.
+        if intent == "toggle" then open = not EB.window:IsShown()
+        else open = intent == "open" or intent == "openAll" end
+        return Apply(open)
     end
-    EB.syncing = true
-    if open then ShowWindow() else EB.window:Hide() end
-    EB.syncing = nil
+    if (intent == "openAll" and open) or (intent == "closeAll" and not open) then EB.inverted = nil end
+    Apply(open ~= (EB.inverted == true))
 end
 EB.Sync = Sync
 
--- Closing the window (close button, Escape) closes Blizzard's bags too, so
--- the next bag key press opens instead of closing an invisible bag.
+-- Shows or hides the window on its own, leaving Blizzard's bag state alone.
+function EB:SetWindowShown(shown)
+    if not EB.active or not EB.window then return end
+    EB.shownForMove = nil
+    Apply(shown)
+    local open = AnyBagOpen()
+    EB.inverted = open ~= nil and (open ~= (shown and true or false)) or nil
+end
+
+-- Closed by its close button or Escape: the next bag key opens it again.
 function EB:OnWindowHidden()
     if EB.syncing or not EB.active then return end
-    -- An unknown state (no IsBagOpen) still closes; CloseAllBags is a no-op when nothing is open.
-    if AnyBagOpen() ~= false and type(CloseAllBags) == "function" then
-        EB.syncing = true
-        pcall(CloseAllBags)
-        EB.syncing = nil
-    end
+    local open = AnyBagOpen()
+    EB.inverted = open == true or nil
 end
 
 local HOOKS = {
     ToggleAllBags = "toggle", ToggleBag = "toggle", ToggleBackpack = "toggle",
-    OpenAllBags = "open", OpenBag = "open", OpenBackpack = "open",
-    CloseAllBags = "close", CloseBag = "close", CloseBackpack = "close",
+    OpenAllBags = "openAll", OpenBag = "open", OpenBackpack = "open",
+    CloseAllBags = "closeAll", CloseBag = "close", CloseBackpack = "close",
 }
 for name, intent in pairs(HOOKS) do
     if type(_G[name]) == "function" then
@@ -241,6 +261,30 @@ local function SetUnlocked(state, quiet)
         EC:PrintAs("EverBags", state and "Move preview opened. Bags can always be dragged outside combat."
             or "Move preview ended. Bags can still be dragged outside combat.")
     end
+end
+
+-- Top of EverBars' Ever bottom-right menus, above the bottom inset, in UIParent units:
+-- the bag bar 24 up, the micro menu 16 above it (EverBars' Ever spots). Nil when the
+-- client has no micro menu frame.
+local function UIHeight(frame)
+    local height = frame and EC.SafeNumber(frame:GetHeight())
+    local scale = frame and frame.GetEffectiveScale and EC.SafeNumber(frame:GetEffectiveScale())
+    local parent = EC.SafeNumber(UIParent:GetEffectiveScale())
+    if height and height > 0 and scale and scale > 0 and parent and parent > 0 then return height * scale / parent end
+end
+
+function EB.EverMenuTop()
+    local micro = _G.MicroMenuContainer or _G.MicroMenu or _G.MicroButtonAndBagsBar
+    local microHeight = UIHeight(micro)
+    if not microHeight then return nil end
+    local bags, shared = _G.BagsBar, false
+    local node = bags
+    while node do
+        if node == micro then shared = true; break end
+        node = node.GetParent and node:GetParent()
+    end
+    local bagHeight = not shared and UIHeight(bags)
+    return EC.Px(24) + (bagHeight and bagHeight + EC.Px(16) or 0) + microHeight
 end
 
 local function ResetPosition(quiet)
@@ -282,18 +326,20 @@ local function ProtectJunk(rest)
     EB:ToggleJunkProtection(itemID)
 end
 
--- Goes through Blizzard's toggle so its open state stays in step.
+-- Toggles the window itself: calling Blizzard's ToggleAllBags from addon code
+-- would taint its bag state (see Sync).
 local function ToggleWindow()
     if not EB.active or not EB.window then
         EC:PrintAs("EverBags", "The bag window is disabled. Enable it on the EverBags options page.")
         return
     end
-    if type(ToggleAllBags) == "function" then
-        ToggleAllBags()
-    else
-        EB.shownForMove = nil
-        if EB.window:IsShown() then EB.window:Hide() else ShowWindow() end
-    end
+    EB:SetWindowShown(not EB.window:IsShown())
+end
+
+-- Other modules' bag buttons (EC:ToggleBags) open this window while it is active.
+EC.bagToggle = function()
+    if not EB.active or not EB.window then return false end
+    EB:SetWindowShown(not EB.window:IsShown())
 end
 
 local function ToggleCompact()
@@ -352,10 +398,36 @@ EC:RegisterModule("EverBags", {
     isReady  = function() return EB.db ~= nil end,
     notReady = "Not ready.",
     db       = function() return EB.db end,
+    density  = {
+        values = { compact = { slotSize = 32 }, comfortable = { slotSize = 36 } },
+        summary = { compact = "bag slots 32 px", comfortable = "bag slots 36 px" },
+    },
     setMoveMode = function(state, quiet)
         if EB.active and EB.window then SetUnlocked(state, quiet) end
     end,
     resetPositions = ResetPosition,
+    -- Ever: right-aligned with the micro menu and bag bar on the side margin and 12 above
+    -- them, so the open window never covers them. Blizzard presets keep the stock spot.
+    layoutPreset = function(name)
+        if not EB.db or InCombatLockdown() then return false end
+        local x, y = defaults.x, defaults.y
+        local bankX, bankY = defaults.bank.x, defaults.bank.y
+        if name == "ever" then
+            local stackTop = EB.EverMenuTop()
+            local ratio = EB.window and EB.window:GetEffectiveScale() / UIParent:GetEffectiveScale() or 1
+            if stackTop and ratio > 0 then
+                x, y = -EC.LayoutPresets:EverSideMargin() / ratio, (stackTop + EC.Px(12)) / ratio
+            end
+            -- The bank opens under the top-left meter (side margin in, 24 down, 172 high).
+            bankX, bankY = EC.LayoutPresets:EverSideMargin(), -EC.Px(24 + 172 + 12)
+        end
+        EB.db.point, EB.db.relPoint, EB.db.x, EB.db.y = defaults.point, defaults.relPoint, x, y
+        EB.db.bank = EC.DeepCopy(defaults.bank)
+        EB.db.bank.x, EB.db.bank.y = bankX, bankY
+        if EB.window then ApplyPosition(EB.window, EB.db) end
+        if EB.bankWindow then ApplyPosition(EB.bankWindow, EB.db.bank) end
+        return true
+    end,
     commands = {
         { name = "toggle",       desc = "open or close the bag window", run = ToggleWindow },
         { name = "unlock",       desc = "open a move preview (bags always draggable outside combat)", run = function() SetUnlocked(true) end },

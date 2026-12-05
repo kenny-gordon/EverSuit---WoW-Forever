@@ -424,7 +424,8 @@ EC:On("BANKFRAME_OPENED", function()
     EB:RebuildBank()
     EB.bankWindow:Show()
     -- The bags open beside the bank, as with Blizzard's bank frame.
-    if EB.window and not EB.window:IsShown() and type(OpenAllBags) == "function" then pcall(OpenAllBags) end
+    -- Shown directly: calling OpenAllBags from addon code would taint Blizzard's bag state.
+    if EB.window and not EB.window:IsShown() and EB.SetWindowShown then EB:SetWindowShown(true) end
 end)
 
 EC:On("BANKFRAME_CLOSED", function()
