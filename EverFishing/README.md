@@ -91,6 +91,4 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 **Ken Gordon**
 
-* Version: 0.2.0
-
 * Feel free to open an issue or submit a pull request if you have suggestions or find bugs.

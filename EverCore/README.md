@@ -39,7 +39,13 @@ individual archives that include EverCore.
 New and reset profiles start with the Blizzard Modern layout; existing profiles
 keep their saved positions. Classic and Modern use the Forever client's native
 Edit Mode preset definitions and runtime anchors, with EverSuit styling. Ever
-uses its own edge-aligned composition with wide-V player/target frames. The
+uses its own edge-aligned composition with wide-V player/target frames. Its
+corners share one side margin, taken from the right-edge action bars: the
+minimap's right edge lines up with them, and the meter (top left), the chat
+(bottom left), party and raid frames, and the bags all sit the same distance
+from the screen edge. Top elements start 24 units below the top. Bottom elements
+end on the action bars' bottom line. Buffs start level with the top of the
+minimap, and debuffs start level with its middle. The
 information panel reserves a bottom strip in Ever and a top strip in Classic
 and Modern. Presets copy starting geometry; EverSuit retains saved alignment
 and movers, including
@@ -83,6 +89,12 @@ AddOns menu, where the entry reads "EverSuit"); both open the
 EverSuit window.
 
 ## Settings window
+
+The **EverSuit minimap button** (a gear in a round ring) opens settings with a
+left-click and unlocks frames for moving with a right-click. It is a
+LibDataBroker launcher shown through LibDBIcon, so EverMaps collects it into its
+drawer and EverPanel lists it in its Addons readout. **General > Show EverSuit
+minimap button** hides it, and its position is saved per account.
 
 The title bar's **-** button minimises settings to a small, draggable
 **EverSuit - Restore settings** bar without ending layout editing. Click that bar
@@ -224,7 +236,7 @@ Back up `EverSuitDB` externally before loading if you want to retain old develop
 settings for reference. EverFrames owns all frame appearance; EverClick has its
 own editor appearance.
 
-## Forever and Retail Midnight (0.2.1 candidate)
+## Forever and Retail Midnight (0.2.1)
 
 The same addon folders target Forever (Interface 16001), Midnight launch
 (120000) and the currently checked Retail API snapshot (12.1.5 / 120105).
@@ -1180,11 +1192,18 @@ A footer shows the bag bar, free/total slots and your money.
   drop, stack splitting, socketing, selling and buyback prompts at vendors, and
   bag item tooltips with comparison. Only the template's art is faded; the flat
   border, quality color, count, quest, junk and new-item markers are drawn on top.
-- **Opens and closes with Blizzard's bags:** the window mirrors `IsBagOpen`
-  after every Blizzard open, close or toggle call. That covers the bag key,
-  single-bag keys, the backpack and bag bar buttons, and automatic opening at
-  vendors, mail, the bank, trade and the auction house. Closing the window
-  (Close or Escape) also closes Blizzard's bags.
+- **Opens and closes with Blizzard's bags:** the window follows every
+  Blizzard open, close or toggle call. That covers the bag key, single-bag
+  keys, the backpack and bag bar buttons, and automatic opening at vendors,
+  mail, the bank, trade and the auction house. EverBags never calls Blizzard's
+  bag functions itself: written from addon code, Blizzard's bag state turns
+  tainted and blocks the free bank-tab purchase. Close, Escape and `/everbags`
+  show or hide only the window, and the next bag key opens it again. Other
+  modules' bag buttons open it through `EC:ToggleBags`.
+- **Ever preset position:** right-aligned with the micro menu and bag bar on
+  the side margin, 12 units above them, so the open window never covers them.
+  The bank opens under the top-left meter. Blizzard's presets keep the stock
+  spot.
 - **Search:** uses Blizzard's item search when the client has it (so
   item-type words work), otherwise matches item names. Non-matching slots are
   dimmed; the search clears when the window closes.
@@ -1330,7 +1349,10 @@ replacing it, and each one depends only on EverCore. Settings live under
   By default it hides the duplicate Blizzard meter while EverMeter is enabled;
   its option can show both. Blizzard's meter remains available in Edit Mode
   and when EverMeter is disabled, without changing its data-collection setting.
-  The stock window sits above chat on the left. Its bottom edge automatically
+  In the Ever preset the window sits in the top-left corner, mirroring the
+  minimap, with the chat panel's translucent surface (**Background opacity**,
+  60% by default). In Blizzard's Classic and Modern presets it sits above
+  chat on the left instead, and its bottom edge automatically
   clears the visible chat window plus at least 60 physical pixels for tabs/input
   (or the actual tab/input top plus eight pixels if taller), including
   after chat resize, UI-scale and panel-inset changes. This transient lift does not
@@ -1347,15 +1369,25 @@ replacing it, and each one depends only on EverCore. Settings live under
   default channel picks instance, raid or party chat and prints locally when
   solo. Meter availability and session API failures are shown in the window
   rather than reported as an empty fight. See [the audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/evermeter-audit.md).
-- **EverBags** opens to the left of the right-side group frames by default.
-  Large inventories, custom sizes, or smaller displays may still need a
-  different position.
+- **EverBags** opens above the micro menu and bag bar in the Ever preset (see
+  [EverBags](#everbags)). Large inventories, custom sizes, or smaller displays
+  may still need a different position.
 - **EverMaps** (BasicMinimap/HidingBar style) squares the minimap with a flat
   border, adds wheel zoom, colored zone text, optional coordinates (0–2
   decimals, replacing the client's own readout), a flat instance difficulty
   badge such as `40` or `10H`, and collects LibDBIcon buttons into a drawer.
   The drawer keeps buttons sorted, leaves no gaps for hidden ones, opens away
   from the nearest screen edge, closes with Escape and can flatten button art.
+  Buttons that set `keepShape` (on the button or its LibDataBroker object), such
+  as EverSuit's own launcher, keep their round art. Collected buttons draw above
+  the drawer at full opacity. Their tooltips, and those of the drawer toggle,
+  addon menu and zone text, open at Blizzard's default tooltip position instead
+  of over the map.
+  On a square map, Blizzard's round quest and archaeology ring glow stays off,
+  and LibDBIcon buttons are re-placed whenever the shape changes. The zone name
+  sits inside the top of the map, and **Rotate the map** switches the client's
+  rotating minimap. The minimap mover measures the map itself, so it snaps
+  flush with other frames.
   Other addons' buttons can be collected too (opt-in; map pins are skipped).
   Compatible uncollected addon buttons are aligned to the square edge by
   default; this can be turned off to restore their original anchors without
@@ -1369,8 +1401,10 @@ replacing it, and each one depends only on EverCore. Settings live under
     [BasicMinimap](https://github.com/funkydude/BasicMinimap) and
     [ElvUI](https://github.com/tukui-org/ElvUI)'s minimap. Right-click opens the
     tracking menu and middle-click opens the calendar (both ignored in combat).
-    The tracking and calendar
-    buttons are hidden only when those clicks can replace them. In the same way,
+    **Flat tracking icon** and **Flat calendar icon** (on by default) replace the
+    native buttons with small flat icons in the top-left corner, beside the
+    difficulty badge. The tracking menu opens at the cursor. Each native button
+    is swapped out only when its icon can open the same menu. In the same way,
     the zoom buttons are hidden only while the mouse wheel can zoom. The world
     map button is hidden only while the flat zone text is on. Like Blizzard's
     zone button, the zone text opens the world map when clicked and shows a
@@ -1398,11 +1432,18 @@ replacing it, and each one depends only on EverCore. Settings live under
 ### EverChat layout and features
 See the [EverChat audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/everchat-audit.md) for the research notes and source audit.
 
-Following ElvUI's left chat panel, the main chat window docks bottom-left
-(420x180 at 32,64, so the input box keeps the same margin from the bottom edge
-as the chat panel has from the left). When EverPanel sits at the bottom with
-**Reserve space** on, chat, the meter and the action bars all rise by the
-panel's height.
+Following ElvUI's left chat panel, the main chat window docks bottom-left.
+In the Ever preset it sits on the shared side margin, as wide as the Ever side
+column. Its panel bottom lines up with the action bars' bottom line. **Reserve
+the edit box area in the chat panel** (on by default) extends the panel down
+over the space where the edit box opens, and the box opens inside it. When
+EverPanel sits at the bottom with **Reserve space** on, chat, the meter and the
+action bars all rise by the panel's height.
+While docked, Blizzard's screen clamp and its insets are turned off so the
+window lands exactly where it was placed (they used to push it about 35 units
+in and up). Blizzard's chat buttons (social, menu, channels, voice) sit in a row
+in the tab bar, right of the last docked tab. Undocking restores Blizzard's
+clamp, insets and button column.
 Dragging or resizing it with the native chat controls saves the new spot. Use
 **Layout > Reset positions > EverChat** to return to the default, or turn **Dock** off to give
 the window back to Blizzard's layout.

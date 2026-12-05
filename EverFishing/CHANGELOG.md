@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Registered EverFishing with EverCore lifecycle, settings, and command handling; EverCore is now required.
 - Moved fishing options into the shared EverSuit settings window and module profile storage.

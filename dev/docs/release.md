@@ -3,6 +3,19 @@
 EverSuit ships as one suite archive plus one archive per module. Each module archive bundles the
 EverCore it requires, so a player can install a single module on its own or the whole suite.
 
+## Version
+
+Every addon ships with the same version, and EverCore's `.toc` is the source the
+tests and the packager read. To change it, update every suite `.toc` (including
+EverFishing's client-specific ones) and the version in the root and EverFishing
+READMEs in one step:
+
+```powershell
+node dev\tools\set-version.js 0.4.0
+```
+
+Then add the release to [EverFishing's changelog](../../EverFishing/CHANGELOG.md).
+
 ## Build
 
 ```powershell
@@ -22,20 +35,14 @@ an error when:
 
 Archives are deterministic, so rebuilding the same tree produces byte-identical zips.
 
-EverAlts, EverFishing and EverMoo are separately maintained and are not part of
-this repository's suite archives. Their optional scenarios run only when their
-local sources and fixtures are available; the runner explicitly reports
-otherwise. Installed-only edits must also be ported to each addon's authoritative
-source before producing a separate release. The source projects are
-[WoW-EverAlts](https://github.com/kenny-gordon/WoW-EverAlts) and
-[WoW-EverFishing](https://github.com/kenny-gordon/WoW-EverFishing); incorporate
-the EverSuit changes there before publishing. A separate authoritative
-EverMoo source has not yet been identified.
+EverAlts and EverFishing are included in the suite and have individual archives.
+EverFishing's client-specific TOCs are all checked for their supported interfaces,
+tracked file references, EverCore dependency and matching release version.
 
 ## EverSuit data cutover
 
 Before loading the new addons, back up the account and character SavedVariables
-files for EverCore and separately maintained addons outside the release tree.
+files for EverCore and previously installed addons outside the release tree.
 Changing a saved-variable name does not prevent WoW from rewriting an addon's
 existing saved-variable file on logout. The new `EverSuitDB` starts empty and
 does not import EverUI profiles, bindings, chat or gold history, guild ledger
@@ -45,39 +52,9 @@ new observations or explicitly opted-in sharing among compatible peers.
 
 ## Checklist
 
-### EverMoo
-
-- Run `node dev\tests\run.js 'EverMoo greetings' 'EverMoo full suite' 'EverMoo loaded after login' 'EverMoo saved cooldown startup' 'EverMoo Say compatibility' 'EverMoo saved Say test cooldown'`.
-  These parse the Lua as 5.1 and exercise the real binding script, personal greeting
-  pool, range/zone filters, persisted startup history and error/suspension paths.
-- On Forever, verify opt-in startup, Say/Yell from a real click and keybinding, and
-  no chat from scanning, previews, move mode or aura updates. Test actual friendly
-  strangers with friendly nameplates on/off, target/mouseover discovery and range
-  boundaries; restricted/missing APIs must never count as a successful range check.
-- Check zone names/map IDs, configurable message lines, custom `{name}` text, and
-  cooldowns across reload, relog and profile changes. No repeated-player or global
-  cooldown may be reset by toggling or editing messages.
-- On a Tauren, confirm the active Plainsrunning stacking aura's exact name, spell ID
-  and accessible `applications` count using the in-client status and buff tooltip.
-  The addon matches the active aura name and reports its observed ID; no unverified
-  passive/cast ID is hard-coded. Check 3/4/5/29/30 stacks and stack loss between
-  preview and click. Only a selected plain line at full stacks may Yell M plus 29
-  uppercase O's; names and funny/custom lines must remain unchanged.
-- Test missing/restricted aura data and chat errors with taint logging enabled.
-  Mock checks do not certify live-client permissions or buff identity. Complete
-  these checks before publishing.
-- Automatic drive-by Say/Yell remains unimplemented pending actual Forever evidence.
-  For an explicitly authorized test, leave normal EverMoo disabled, stand outdoors
-  and run `/evermoo test say`. It schedules just one fixed public Say message after
-  two seconds, then requires a matching own message event instead of treating an
-  error-free call as success. Record `/evermoo test status` and client/build.
-  Verify cancellation, restrictions and no retries. The diagnostic uses the shared,
-  persistent global cooldown even on a failed attempt; it never tests Yell or
-  enables automatic greetings. No result is a policy-compliance certification.
-
 ### EverAlts and EverFishing
 
-- When the separately maintained folders are present, run
+- Run
   `node dev\tests\run.js 'EverAlts fresh startup' 'EverAlts saved late load' 'EverAlts Forever names' 'EverAlts invalid database' 'EverFishing fresh startup' 'EverFishing combat late load'`.
 - In Forever, test EverAlts collection, bank/profession updates, tooltips,
   character deletion and persistence across reloads. Test EverFishing's protected
