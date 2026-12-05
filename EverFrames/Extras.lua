@@ -37,6 +37,7 @@ local function BuildCastOwner()
     owner:SetScript("OnDragStop", function(self)
         if not EC.Layout:FinishMove(self) then return end
         EC.Layout:Save(self, EF.db.castbar)
+        if EF.db.presetPositions and EF.db.presetPositions.frames then EF.db.presetPositions.frames.castbar = nil end
         EC.Layout:Place(self, EF.db.castbar, true)
     end)
     EF.castOwner = owner
@@ -46,6 +47,10 @@ end
 function EF:ApplyCastBar()
     local cfg = self.db.castbar
     local owner = self.castOwner
+    if EC.Layout.editMode then
+        if owner then EC.Layout:Forget(owner); owner:Hide() end
+        return
+    end
     if not cfg.enabled or not EC.CastBar:IsSupported() then
         if owner then
             EC.Layout:Forget(owner)
@@ -70,7 +75,7 @@ function EF:ApplyCastBar()
     owner.preview = self.unlocked
     owner:EnableMouse(self.unlocked and true or false)
     EC.CastBar:Update(bar)
-    if EC.CastBar:IsSupported() and not owner.informationUnavailable then
+    if EC.CastBar:IsSupported() and not owner.informationUnavailable and not self.nativeHidden.castbar then
         self.nativeHidden.castbar = true
         EC.Cleaner:Hide("castbar")
     end
@@ -101,23 +106,30 @@ local function Icon(parent, name)
     return holder
 end
 
-local function PositionIcon(icon, relative)
+local function PositionIcon(icon, relative, right)
     icon:SetSize(Px(16), Px(16))
     icon:ClearAllPoints()
-    icon:SetPoint("RIGHT", relative, "LEFT", -Px(2), 0)
+    if right then
+        icon:SetPoint("LEFT", relative, "RIGHT", Px(2), 0)
+    else
+        icon:SetPoint("RIGHT", relative, "LEFT", -Px(2), 0)
+    end
     icon.icon:SetSize(Px(12), Px(12))
     icon.shadow:SetSize(Px(12), Px(12))
     icon.shadow:ClearAllPoints()
     icon.shadow:SetPoint("CENTER", icon, "CENTER", Px(1), -Px(1))
 end
 
+-- Combat and resting icons continue outward from a side raid marker, or start at the frame edge.
 function EF:LayoutIndicators()
     local f = self.frames.player
     if not f or not f.indicators then return end
     local combat, resting = f.indicators.combat, f.indicators.resting
-    local anchor = f.raidTarget or (f.portrait and f.portraitFrame) or f.health
-    PositionIcon(combat, anchor)
-    PositionIcon(resting, f.preview and self.db.indicators.combat and combat or anchor)
+    local right = f.raidTargetSide == "RIGHT"
+    local marker = f.raidTargetSide ~= "TOP" and f.raidTarget or nil
+    local anchor = marker or (not right and f.portrait and f.portraitFrame) or f.health
+    PositionIcon(combat, anchor, right)
+    PositionIcon(resting, f.preview and self.db.indicators.combat and combat or anchor, right)
 end
 
 function EF:UpdateIndicators()
@@ -153,6 +165,64 @@ function EF:UpdateIndicators()
 end
 
 ---------------------------------------------------------------------------
+-- Hunter pet happiness, as Blizzard's pet frame shows it: a face beside the frame
+-- (happy, content, unhappy) with the damage bonus on hover.
+---------------------------------------------------------------------------
+local HAPPINESS_COORDS = {
+    [1] = { 0.375, 0.5625, 0, 0.359375 },
+    [2] = { 0.1875, 0.375, 0, 0.359375 },
+    [3] = { 0, 0.1875, 0, 0.359375 },
+}
+
+local function PetHappiness()
+    if type(GetPetHappiness) ~= "function" then return end
+    local ok, happiness, damage = pcall(GetPetHappiness)
+    if not ok or EC.IsSecret(happiness) or not HAPPINESS_COORDS[happiness] then return end
+    return happiness, EC.SafeNumber(damage)
+end
+
+function EF:UpdatePetHappiness()
+    local f = self.frames.pet
+    if not f then return end
+    local happiness, damage = PetHappiness()
+    if f.preview then happiness, damage = 3, 125 end
+    local want = self.db.indicators.petHappiness and happiness
+    if not want then
+        if f.happiness then f.happiness:Hide() end
+        return
+    end
+    if not f.happiness then
+        local holder = CreateFrame("Frame", nil, f)
+        holder:SetFrameLevel(f:GetFrameLevel() + 5)
+        holder.icon = holder:CreateTexture(nil, "ARTWORK")
+        holder.icon:SetAllPoints()
+        holder.icon:SetTexture("Interface\\PetPaperDollFrame\\UI-PetHappiness")
+        holder:SetScript("OnEnter", function(self)
+            if not self.happiness or not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(_G["PET_HAPPINESS" .. self.happiness] or "Happiness")
+            if self.damage and PET_DAMAGE_PERCENTAGE then
+                GameTooltip:AddLine(string.format(PET_DAMAGE_PERCENTAGE, self.damage), 1, 1, 1)
+            end
+            GameTooltip:Show()
+        end)
+        holder:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        f.happiness = holder
+    end
+    local holder = f.happiness
+    holder:SetSize(Px(16), Px(16))
+    holder:ClearAllPoints()
+    holder:SetPoint("LEFT", f, "RIGHT", Px(2), 0)
+    holder.icon:SetTexCoord(unpack(HAPPINESS_COORDS[happiness]))
+    holder.happiness, holder.damage = happiness, damage
+    holder:EnableMouse(not InCombat())
+    holder:Show()
+end
+
+local happinessDriver = CreateFrame("Frame")
+happinessDriver:SetScript("OnEvent", function() if EF.db then EF:UpdatePetHappiness() end end)
+
+---------------------------------------------------------------------------
 -- Out-of-combat fader (ElvUI "smart fade", SUF "combat fader")
 ---------------------------------------------------------------------------
 local function Busy(unit)
@@ -164,28 +234,68 @@ local function Busy(unit)
             if ok and (EC.IsSecret(name) or name ~= nil) then return true end
         end
     end
+    -- Forever hides the player's health from addons (secret), so being hurt cannot be told
+    -- there; the other rules still bring the frames back.
     local hp, maxHP = EC.SafeNumber(UnitHealth(unit)), EC.SafeNumber(UnitHealthMax(unit))
-    if not hp or not maxHP then return true end
+    if not hp or not maxHP then return false end
     return hp < maxHP
+end
+
+local function Hovered(region)
+    return region and region.IsMouseOver and region:IsMouseOver() and true or false
 end
 
 function EF:FadeAlpha(f)
     local cfg = self.db.fader
     if not cfg.enabled or not f then return 1 end
-    if Busy("player") or (f.IsMouseOver and f:IsMouseOver()) then return 1 end
+    if Busy("player") or Hovered(f) then return 1 end
     return cfg.alpha / 100
 end
 
+-- Applies a fader opacity (nil: not faded). Range-faded members keep their range dimming
+-- below it; offline members never brighten past Blizzard's half opacity.
+local function SetBase(f, alpha)
+    if f.baseAlpha == alpha then return end
+    f.baseAlpha = alpha
+    if f.fadeRange and not f.preview then
+        EC.UnitFrame.UpdateRange(f)
+    elseif f.statusOffline then
+        f:SetAlpha(math.min(0.5, alpha or 1))
+    else
+        f:SetAlpha(alpha or 1)
+    end
+end
+
+-- Grids that fade together; hovering any cell brings the whole grid back.
+local FADE_GROUPS = { "Party", "Raid", "MainTank" }
+
+function EF:FaderActive()
+    local cfg = self.db.fader
+    return cfg.enabled or cfg.groups or cfg.focus
+end
+
 function EF:UpdateFader()
-    if not self.db.fader.enabled then return end
+    local cfg = self.db.fader
+    local busy
+    -- Opacity for a frame (or grid) whose option is on; nil restores full opacity.
+    local function target(on, hovered)
+        if not on then return nil end
+        if busy == nil then busy = Busy("player") end
+        if busy or hovered then return 1 end
+        return cfg.alpha / 100
+    end
     for _, unit in ipairs({ "player", "pet" }) do
         local f = self.frames[unit]
-        if f then
-            local alpha = self:FadeAlpha(f)
-            if f.baseAlpha ~= alpha then
-                f.baseAlpha = alpha
-                f:SetAlpha(alpha)
-            end
+        if f then SetBase(f, target(cfg.enabled, Hovered(f))) end
+    end
+    local focus = self.frames.focus
+    if focus then SetBase(focus, target(cfg.focus, Hovered(focus))) end
+    for _, key in ipairs(FADE_GROUPS) do
+        local g = self.groups[key]
+        if g then
+            local alpha = target(cfg.groups, cfg.groups and Hovered(g.container))
+            for _, f in ipairs(g.frames) do SetBase(f, alpha) end
+            for _, f in ipairs(g.petsActive and g.pets or {}) do SetBase(f, alpha) end
         end
     end
 end
@@ -220,14 +330,17 @@ function EF:ApplyExtras()
     driver:UnregisterAllEvents()
     for _, event in ipairs(DRIVER_EVENTS) do pcall(driver.RegisterEvent, driver, event) end
     for _, event in ipairs(UNIT_EVENTS) do pcall(driver.RegisterUnitEvent, driver, event, "player") end
-    driver:SetScript("OnUpdate", self.db.fader.enabled and Throttle or nil)
-    for _, unit in ipairs({ "player", "pet" }) do
-        local f = self.frames[unit]
-        if f and not self.db.fader.enabled and f.baseAlpha then
-            f.baseAlpha = nil
-            f:SetAlpha(1)
+    driver:SetScript("OnUpdate", self:FaderActive() and Throttle or nil)
+    happinessDriver:UnregisterAllEvents()
+    if type(GetPetHappiness) == "function" then
+        for _, event in ipairs({ "UNIT_HAPPINESS", "UNIT_POWER_UPDATE", "UNIT_PET" }) do
+            pcall(happinessDriver.RegisterUnitEvent, happinessDriver, event, event == "UNIT_PET" and "player" or "pet")
+        end
+        for _, event in ipairs({ "PET_UI_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
+            pcall(happinessDriver.RegisterEvent, happinessDriver, event)
         end
     end
+    self:UpdatePetHappiness()
     self:ApplyCastBar()
     self:ApplyClassResources()
     self:UpdateIndicators()
@@ -372,20 +485,26 @@ Layout = function()
         end
     end
     holder:SetHeight(math.max(y, 0.001))
-    local offset = 4
+    -- Ever's flat strip (ClassPower.lua) goes first; Blizzard's remaining bars stack past it.
+    EF:PlaceClassPower(holder)
+    local offset = 4 + EF.ClassPowerSpace()
     for _, resource in ipairs(Resources()) do
         if moved[resource] then
             resource:ClearAllPoints()
             if EF.db.classResources.position == "below" then
-                resource:SetPoint("TOP", holder, "BOTTOM", 0, -Px(offset))
+                -- Right-aligned under the bars, as Blizzard Classic does, leaving the portrait side for the pet.
+                resource:SetPoint("TOPRIGHT", holder, "BOTTOM", (player:GetWidth() or 0) / 2, -Px(offset))
             else
                 resource:SetPoint("BOTTOM", player, "TOP", 0, Px(offset))
             end
-            if resource:IsShown() then offset = offset + 4 + resource:GetHeight() / Px(1) end
+            if resource:IsShown() and not EF.ClassPowerReplaces(resource) then
+                offset = offset + 4 + resource:GetHeight() / EC.Unit()
+            end
         end
     end
     EF.anchoringClass = nil
 end
+EF.LayoutClassResources = function() Layout() end
 
 function EF:ApplyClassResources()
     if InCombatLockdown() then self.classPending = true; return end
@@ -396,6 +515,7 @@ function EF:ApplyClassResources()
         if Blocked(frame) then self.classPending = true; return end
     end
     self.classPending = nil
+    self:UpdateClassPower()
     if self.classRetained and self.db.classResources.enabled and #resources > 0
         and self.frames.player and EC.UnitFrame.HideNative(self.db.frames.player, self.db.hideBlizzard, self.frames.player) then
         EC.Cleaner:Hide("player")
@@ -449,4 +569,5 @@ function EF:SetExtrasUnlocked(state)
     self:LayoutIndicators()
     self:UpdateIndicators()
     self:UpdateFader()
+    self:UpdateClassPower()
 end
