@@ -70,6 +70,35 @@ local function HookButton(button, hotkey)
     end
 end
 
+-- Blizzard's exit art has a round frame around the arrow; this crop keeps the arrow.
+local EXIT_ART, EXIT_CROP = "Interface\\Vehicles\\UI-Vehicles-Button-Exit-Up", { 0.2, 0.8, 0.2, 0.8 }
+
+function EB.IconFromNormal(button, normal)
+    local art = button:CreateTexture(nil, "ARTWORK")
+    local atlas = normal.GetAtlas and normal:GetAtlas()
+    local file = normal.GetTexture and normal:GetTexture()
+    if type(atlas) == "string" and not EC.IsSecret(atlas) and atlas ~= "" then
+        art:SetAtlas(atlas)
+    else
+        if EC.IsSecret(file) or (type(file) ~= "string" and type(file) ~= "number") then file = EXIT_ART end
+        art:SetTexture(file)
+        art:SetTexCoord(EXIT_CROP[1], EXIT_CROP[2], EXIT_CROP[3], EXIT_CROP[4])
+    end
+    button.icon, button.EverBarsOwnIcon = art, true
+    -- The disabled art is another full picture; the desaturated icon replaces it.
+    local disabled = button.GetDisabledTexture and button:GetDisabledTexture()
+    if disabled then disabled:SetAlpha(0) end
+    -- After "Request Stop" is clicked, Blizzard disables the button until you land.
+    if button.HookScript then
+        local function sync() art:SetDesaturated(button.IsEnabled and not button:IsEnabled()) end
+        button:HookScript("OnDisable", sync)
+        button:HookScript("OnEnable", sync)
+        if button.Disable then hooksecurefunc(button, "Disable", sync) end
+        if button.Enable then hooksecurefunc(button, "Enable", sync) end
+    end
+    return art
+end
+
 function EB:SkinButton(button)
     if not button or (button.IsForbidden and button:IsForbidden()) then return end
     EC.Appearance:SetOwner(button, "EverBars")
@@ -97,9 +126,12 @@ function EB:SkinButton(button)
         end
         if button.GetNormalTexture then
             local normal = button:GetNormalTexture()
+            -- Buttons whose picture is their normal texture (the vehicle exit and
+            -- flight-path "Request Stop") get that art as an icon before it is hidden.
+            if normal and not icon then icon = EB.IconFromNormal(button, normal) end
             if normal then normal:SetAlpha(0) end
         end
-        if icon then EC.Media:CropIcon(icon) end
+        if icon and not button.EverBarsOwnIcon then EC.Media:CropIcon(icon) end
         EC.Skin.Flat(button, UI.colors.panel, UI.colors.border)
         button.EverBarsFlat = true
         local border = Part(button, "Border")

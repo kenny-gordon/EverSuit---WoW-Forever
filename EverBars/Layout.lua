@@ -156,8 +156,10 @@ local function ApplyMenuPosition(root, rootKey, positionKey, managed, label, pre
             L:ReleaseNative(root, "EverBars")
             return
         end
+        -- Ever: right edge on the side margin (the right-edge bars' line), bottom 24 up.
+        local margin = EC.LayoutPresets:EverSideMargin()
         cfg = {point = "BOTTOMRIGHT", relPoint = "BOTTOMRIGHT",
-            x = -EC.Px(24, root), y = EC.Px(24, root) + (extraHeight or 0) * parentScale / scale}
+            x = -margin * parentScale / scale, y = EC.Px(24, root) + (extraHeight or 0) * parentScale / scale}
     elseif not cfg then
         cfg = L:CaptureNativePosition(root, "EverBars", false)
     end
@@ -288,7 +290,8 @@ function EB:ApplyLayout()
 
         -- EverBars' XP, reputation and honor bars, as wide as bar 1 unless set.
         local holder = EB:StatusHolder()
-        if active and db.progressEnabled then EB:HideBlizzardStatus() end
+        -- Blizzard's tracking bars hang off its main bar, which EverBars hides, so they go too.
+        if active then EB:HideBlizzardStatus() end
         local width = db.progressWidth and db.progressWidth > 0 and EC.Px(db.progressWidth) or mainWidth
         local height = EB:LayoutStatus(width)
         if height > 0 then
@@ -304,16 +307,22 @@ function EB:ApplyLayout()
 
         for _, key in ipairs(STACK_AFTER) do stack(bars[key]) end
 
-        -- Right edge: bar 4 at the edge, bar 5 beside it.
+        -- Right edge: bar 4 at the edge, bar 5 beside it. Their right edge's distance from the
+        -- screen edge (UIParent units) is shared, so the minimap and auras line up with it.
         local x = -EC.Px(4)
+        local rightEdge
         for _, key in ipairs({ "4", "5" }) do
             local bar = bars[key]
             if bar and bar:Enabled() then
                 local w, _, scale = Footprint(bar)
                 defaults[bar] = { point = "RIGHT", relPoint = "RIGHT", x = x / scale, y = 0 }
-                if not bar:Config().position then x = x - w - gap end
+                if not bar:Config().position then
+                    rightEdge = rightEdge or -x
+                    x = x - w - gap
+                end
             end
         end
+        L:Publish("rightBarsEdge", active and rightEdge or nil)
 
         -- Beside bar 1: the vehicle exit on the left, totems on the right.
         local base = EC.Px(db.bottomOffset)

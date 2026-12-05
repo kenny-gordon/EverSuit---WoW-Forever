@@ -83,6 +83,13 @@ local defaults = {
     progressHeight = 12,
     progressSpacing = 4,
     progressWidth = 0,
+    progressPlacement = "bars",
+    progressPanelHeight = 6,
+    progressTextFormat = "full",
+    progressRested = true,
+    progressTooltip = true,
+    honorMaxLevelOnly = false,
+    repAutoWatch = false,
     bars = {
         ["1"] = BarDefaults({ enabled = true, ownEmptyAlpha = true, emptyAlpha = 35,
             paging = { possess = true, actionbar = true, stance = true } }),
@@ -284,7 +291,24 @@ local PROGRESS_TEXT = {
     { value = "always", label = "Always" },
     { value = "hidden", label = "Never" },
 }
+local PROGRESS_FORMAT = {
+    { value = "full", label = "Values and percent" },
+    { value = "values", label = "Values" },
+    { value = "percent", label = "Percent" },
+    { value = "remaining", label = "Remaining" },
+}
+local PROGRESS_PLACEMENT = {
+    { value = "bars", label = "Above the action bars" },
+    { value = "panel", label = "Along EverPanel" },
+}
 local function ProgressOff() return not EB.db.progressEnabled end
+local function HasPanel() return EC:GetModule("EverPanel") ~= nil end
+local function OnPanel() return EB.db.progressPlacement == "panel" and HasPanel() end
+local function PanelReason()
+    local text = "Height of each bar along EverPanel's edge; they sit flush, with no spacing."
+    if EC.Layout:GetShared("panelEdge") then return text end
+    return text .. " EverPanel is hidden right now, so the bars stay above the action bars until it is shown."
+end
 
 local function MenuFadeSelect(key, label, desc)
     return { type = "select", key = "fade." .. key, label = label, values = HIDE_FADE_MODES, desc = desc,
@@ -474,25 +498,42 @@ BarOptions(options, "totem", "Totem bar", "totem", function() return _G.MultiCas
 for _, opt in ipairs({
     { type = "header", label = "XP and reputation" },
     { type = "toggle", key = "progressEnabled", label = "EverBars XP and reputation bars", apply = Apply,
-      reload = function(value) return not value and EB.blizzardStatusHidden end,
-      desc = "EverBars draws its own bars and hides Blizzard's. Move them with /ever unlock. Turning this off brings Blizzard's bars back after a UI reload." },
+      desc = "EverBars draws its own XP, reputation and honor bars. Move them with /ever unlock. Blizzard's tracking bars stay hidden while EverBars runs the action bars, even with this off; EverPanel's strips can show the same progress." },
+    { type = "select", key = "progressPlacement", label = "Placement", values = PROGRESS_PLACEMENT, apply = Apply,
+      disabled = ProgressOff, hidden = function() return not HasPanel() end,
+      desc = "Along EverPanel stacks the bars on the panel's edge, full width, and replaces EverPanel's own XP and reputation strips. EverPanel reserves the space for them." },
+    { type = "range", key = "progressPanelHeight", label = "Height on EverPanel", min = 3, max = 16, step = 1,
+      default = defaults.progressPanelHeight, apply = Apply, disabled = ProgressOff,
+      hidden = function() return not OnPanel() end, desc = PanelReason },
     { type = "toggle", key = "showXP", label = "Show XP bar", apply = Apply, disabled = ProgressOff },
+    { type = "toggle", key = "progressRested", label = "Show rested XP", apply = Apply, disabled = ProgressOff,
+      desc = "A blue section past your XP shows how far rested XP reaches." },
     { type = "toggle", key = "progressQuestXP", label = "Show XP from completed quests", apply = Apply,
       disabled = ProgressOff, desc = "An amber section on the XP bar shows the XP of completed quests you have not turned in yet." },
     { type = "toggle", key = "progressPulse", label = "Flash the XP bar on level-up", disabled = ProgressOff },
     { type = "toggle", key = "showRep", label = "Show watched reputation bar", apply = Apply, disabled = ProgressOff },
+    { type = "toggle", key = "repAutoWatch", label = "Watch the faction you last gained reputation with", apply = Apply,
+      disabled = function() return ProgressOff() or not EB.db.showRep end,
+      desc = "Switches Blizzard's watched faction, and so this bar, whenever you gain reputation. Factions inside collapsed headers of the Reputation panel are skipped." },
     { type = "toggle", key = "showHonor", label = "Show honor bar", apply = Apply, disabled = ProgressOff,
+      hidden = function() return type(UnitHonorMax) ~= "function" end },
+    { type = "toggle", key = "honorMaxLevelOnly", label = "Honor bar only at max level", apply = Apply,
+      disabled = function() return ProgressOff() or not EB.db.showHonor end,
       hidden = function() return type(UnitHonorMax) ~= "function" end },
     { type = "select", key = "progressText", label = "Bar text", values = PROGRESS_TEXT, apply = Apply,
       disabled = ProgressOff },
+    { type = "select", key = "progressTextFormat", label = "Text format", values = PROGRESS_FORMAT, apply = Apply,
+      disabled = function() return ProgressOff() or EB.db.progressText == "hidden" end },
+    { type = "toggle", key = "progressTooltip", label = "Show tooltips", disabled = ProgressOff },
     { type = "select", key = "fade.progress", label = "Fading", values = FADE_MODES, apply = UpdateFade,
       disabled = ProgressOff },
     { type = "range", key = "progressWidth", label = "Width", min = 0, max = 1200, step = 10,
-      default = defaults.progressWidth, apply = ApplyLayout, disabled = ProgressOff, desc = "0 matches bar 1." },
+      default = defaults.progressWidth, apply = ApplyLayout, disabled = ProgressOff, desc = "0 matches bar 1.",
+      hidden = OnPanel },
     { type = "range", key = "progressHeight", label = "Height", min = 6, max = 24,
-      default = defaults.progressHeight, apply = Apply, disabled = ProgressOff },
+      default = defaults.progressHeight, apply = Apply, disabled = ProgressOff, hidden = OnPanel },
     { type = "range", key = "progressSpacing", label = "Spacing", min = 0, max = 12,
-      default = defaults.progressSpacing, apply = Apply, disabled = ProgressOff },
+      default = defaults.progressSpacing, apply = Apply, disabled = ProgressOff, hidden = OnPanel },
     { type = "header", label = "Micro menu and bags" },
     MenuFadeSelect("microMenu", "Micro menu fading",
         "Hidden fully hides Blizzard's menu; visibility changes wait until combat ends."),
@@ -561,6 +602,23 @@ EC:RegisterModule("EverBars", {
     isReady  = function() return EB.ready == true end,
     notReady = "Waiting for combat to end.",
     db       = function() return EB.db end,
+    settlePriority = { ["*"] = math.huge },
+    density  = {
+        values = {
+            compact = { buttonSize = 32, hotkeyFontSize = 9, countFontSize = 11 },
+            comfortable = { buttonSize = 36, hotkeyFontSize = 12, countFontSize = 12 },
+        },
+        summary = { compact = "action buttons 32 px", comfortable = "action buttons 36 px" },
+        warnings = function(cfg)
+            if not cfg.enabled then return {} end
+            for _, bar in pairs(type(cfg.bars) == "table" and cfg.bars or {}) do
+                if bar.enabled and bar.position then
+                    return { "Custom action-bar positions: check clearance in move mode." }
+                end
+            end
+            return {}
+        end,
+    },
     onEditModeChanged = function() if EB.ready then EB:Apply() end end,
     resetPositions = ResetPositions,
     -- Presets choose spacing and where the micro menu and bags sit; every bar returns to
