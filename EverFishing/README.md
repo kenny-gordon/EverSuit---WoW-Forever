@@ -1,14 +1,14 @@
 
 # EverFishing
 
-![WoW](https://img.shields.io/badge/WoW-Retail%20%7C%20Classic%20%7C%20Forever-orange.svg) ![Version](https://img.shields.io/badge/version-0.2.0-blue.svg) ![License](https://img.shields.io/badge/license-MIT-green.svg)
+![WoW](https://img.shields.io/badge/WoW-Retail%20%7C%20Classic%20%7C%20Forever-orange.svg) ![Version](https://img.shields.io/badge/version-0.3.0-blue.svg) ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 **EverFishing** is an EverSuit fishing module for World of Warcraft, prioritizing Forever. It removes the friction from fishing by handling casting, luring, and looting automatically, letting you focus on your chat or your favorite podcast. EverCore is required.
 
 WoW Forever is the integration target. This change has not been validated in a live game client; other client manifests remain available but have not been retested.
 
-The EverSuit integration described here is unreleased. The latest published
-EverFishing release may still be the older standalone version.
+The EverSuit integration described here is included in the suite and individual
+EverFishing archives. Older standalone releases may not include it.
 
 ## Features
 
@@ -27,9 +27,8 @@ EverFishing release may still be the older standalone version.
 
 ## Installation
 
-1. Install the matching EverCore release alongside EverFishing.
-2. Download the latest EverFishing release from the [Releases](https://github.com/kenny-gordon/WoW-EverFishing/releases/latest) page.
-3. Extract the `EverFishing` folder into the `Interface/AddOns` directory of the client you play:
+1. Download the EverSuit suite archive or the EverFishing module archive; both include the matching EverCore.
+2. Extract the addon folders into the `Interface\AddOns` directory of the client you play:
 
    ```text
    World of Warcraft\_retail_\Interface\AddOns\       (Retail)
@@ -39,22 +38,22 @@ EverFishing release may still be the older standalone version.
 
 Use whichever folder your Forever installation uses.
 
-4. Restart the game or type `/reload` in chat.
-5. Ensure both EverCore and EverFishing are enabled in the AddOn List on the character selection screen.
+3. Restart the game.
+4. Ensure both EverCore and EverFishing are enabled in the AddOn List on the character selection screen.
 
 ## Building a release ZIP
 
 From a Git checkout, run this with Windows PowerShell 5.1 or PowerShell 7:
 
 ```powershell
-.\build.ps1
+node dev\tools\package.js --check
+node dev\tools\package.js
 ```
 
-The builder creates `dist\EverFishing-<version>.zip`, ready to attach to a GitHub release. All client TOC files and their referenced files must be tracked, and their versions must agree. The ZIP contains the `EverFishing` folder, its tracked addon files, README, changelog, and license; Git metadata and untracked files are excluded.
-
-Tracked files are packaged from the working tree, including uncommitted edits. Stage any new addon files with `git add` before building. Use `.\build.ps1 -Force` to replace an existing ZIP.
-
-Run `.\tests\build-zip.ps1` to test the builder.
+The suite packager creates `dev\dist\EverFishing-<version>.zip`, including
+EverCore and the tracked EverFishing files. All client TOCs and their referenced
+files must be tracked, and their versions must agree. Tracked files are packaged
+from the working tree, including uncommitted edits; `--check` writes no archives.
 
 ## EverSuit settings and saved data
 

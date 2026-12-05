@@ -10,10 +10,13 @@ local recorded = false
 
 local function Now() return GetTime and GetTime() or 0 end
 
-local function Log()
+local function Log(create)
     if type(EF.db) ~= "table" then return nil end
-    if type(EF.db.catches) ~= "table" then EF.db.catches = {} end
-    return EF.db.catches
+    if type(EF.db.catches) == "table" then return EF.db.catches end
+    if create then
+        EF.db.catches = {}
+        return EF.db.catches
+    end
 end
 
 local function IsFishing()
@@ -38,7 +41,7 @@ end
 -- Records the open loot window once if it came from fishing.
 function EF.RecordCatch()
     if recorded or not IsFishing() or type(GetNumLootItems) ~= "function" then return false end
-    local log = Log()
+    local log = Log(true)
     if not log then return false end
     recorded = true
     local session = EF.session
