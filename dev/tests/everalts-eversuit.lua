@@ -61,6 +61,10 @@ if __everaltsSetup then
     if __everaltsForever then
         GetRealmName = function() return "" end
         GetUnitName = function() return "Player Fullname" end
+        -- Forever keeps the item lookups only on C_Item.
+        C_Item.GetItemInfo, C_Item.GetItemInfoInstant = GetItemInfo, GetItemInfoInstant
+        C_Item.GetItemSubClassInfo = GetItemSubClassInfo
+        GetItemInfo, GetItemInfoInstant, GetItemSubClassInfo = nil, nil, nil
     end
     if __everaltsSaved then
         EverSuitDB = {baseline = "EverSuit", schema = 1, global = {EverAlts = {
@@ -315,6 +319,19 @@ local function findRow(test)
 end
 ns.Window.SelectTab("overview")
 check(findRow(function(item) return item.key == current end), "overview lists the current character")
+do
+    -- Tabs size to their labels, so none is cut short ("Professi...").
+    local widths, fits = {}, true
+    for _, frame in ipairs(__frames) do
+        local label = frame.label and frame.label.GetText and frame.label:GetText()
+        if frame.id and (label == "Professions" or label == "Recipes") then
+            widths[label] = frame:GetWidth()
+            if frame:GetWidth() < frame.label:GetStringWidth() + 12 then fits = false end
+        end
+    end
+    check(fits and widths.Professions and widths.Recipes and widths.Professions > widths.Recipes,
+        "tabs are sized to their labels")
+end
 check(ns.db.view.tab == "overview", "the selected tab is remembered")
 ns.Window.SelectTab("items")
 check(findRow(function(item) return item.itemID == 123 and item.cells[#item.cells] == "5" end),
@@ -331,6 +348,16 @@ ns.Window.SelectTab("recipes")
 local recipeRow = findRow(function(item) return item.itemID == 902 end)
 check(recipeRow and recipeRow.item.cells[5]:find(ns.Data.ShortName(current), 1, true), "recipes tab lists who can learn a held recipe")
 check(recipeRow.item.cells[4]:find("Alt", 1, true), "recipes tab lists who holds the recipe")
+do
+    -- Columns grow to fit their text but never run past the list, even a narrow one.
+    local list = recipeRow.list
+    list.need[4] = 900
+    list:Layout()
+    local last = list.widths[#list.widths]
+    check(last.x + last.width <= list.body:GetWidth() - 18 + 1, "columns stay inside the list when space runs short")
+    list:Measure()
+    list:Layout()
+end
 ns.Window.SelectTab("items")
 check(findRow(function(item) return item.itemID == 777 end), "inventory includes mail")
 check(findRow(function(item) return item.itemID == 555 end), "inventory includes worn gear")

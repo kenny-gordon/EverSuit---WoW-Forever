@@ -14,6 +14,8 @@ local CHAR_TABLES = {"bags", "bank", "equipped", "mail", "currencies", "professi
 Data.LOCATIONS = {"bags", "bank", "equipped", "mail"}
 -- Gathering professions have no recipes to record.
 local GATHERING = {Herbalism = true, Mining = true, Skinning = true, Fishing = true}
+-- Secondary professions every character can learn; the roster column leaves them out.
+local SECONDARY = {Cooking = true, Fishing = true, ["First Aid"] = true, Archaeology = true}
 local DAY = 86400
 local HISTORY_DAYS = 90
 local LOW_BAG_SLOTS = 4
@@ -28,6 +30,19 @@ local function SafeCall(func, ...)
     if ok then return a, b, c, d, e, f, g, h, i, j, k, l, m end
 end
 Data.SafeCall = SafeCall
+
+-- Item lookups: newer clients (Forever among them) keep these only on C_Item, so prefer
+-- that and fall back to the old globals. Looked up per call, never captured at load.
+local function ItemInfo(item)
+    return SafeCall((C_Item and C_Item.GetItemInfo) or GetItemInfo, item)
+end
+Data.ItemInfo = ItemInfo
+local function ItemInfoInstant(item)
+    return SafeCall((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, item)
+end
+local function ItemSubClassName(class, subclass)
+    return SafeCall((C_Item and C_Item.GetItemSubClassInfo) or GetItemSubClassInfo, class, subclass)
+end
 
 local function Text(value)
     local text = EC.SafeString(value, nil)
@@ -132,15 +147,12 @@ function Data.ItemMeta(itemID, value)
     local cached = store and store.items and store.items[itemID]
     if cached then name, quality = name or cached[1], quality or cached[2] end
     if not name then
-        local live, _, liveQuality = SafeCall(GetItemInfo, itemID)
+        local live, _, liveQuality = ItemInfo(itemID)
         if not EC.IsSecret(live) and type(live) == "string" then name, quality = live, quality or liveQuality end
     end
     if not icon then
-        for _, get in ipairs({GetItemInfoInstant, C_Item and C_Item.GetItemInfoInstant}) do
-            local _, _, _, _, texture = SafeCall(get, itemID)
-            texture = EC.SafeNumber(texture, nil) or (not EC.IsSecret(texture) and type(texture) == "string" and texture or nil)
-            if texture then icon = texture; break end
-        end
+        local _, _, _, _, texture = ItemInfoInstant(itemID)
+        icon = EC.SafeNumber(texture, nil) or (not EC.IsSecret(texture) and type(texture) == "string" and texture or nil)
     end
     return name or ("Item " .. itemID), icon or 134400, EC.SafeNumber(quality, 1)
 end
@@ -247,7 +259,7 @@ local scanWarnings = {}
 local function Remember(itemID, quality, fallbackName)
     if not store then return end
     local cache = Table(store, "items")
-    local name, _, liveQuality = SafeCall(GetItemInfo, itemID)
+    local name, _, liveQuality = ItemInfo(itemID)
     if not name and C_Item and C_Item.GetItemNameByID then
         name = SafeCall(C_Item.GetItemNameByID, itemID)
     end
@@ -266,7 +278,7 @@ end
 -- Fills in names that were still loading when an item was first recorded.
 function Data.BackfillItem(db, itemID)
     if not pendingItems[itemID] then return false end
-    local name, _, quality = SafeCall(GetItemInfo, itemID)
+    local name, _, quality = ItemInfo(itemID)
     if EC.IsSecret(name) or type(name) ~= "string" then return false end
     pendingItems[itemID] = nil
     Table(db, "items")[itemID] = {name, EC.SafeNumber(quality, nil)}
@@ -803,12 +815,10 @@ local RECIPE_PROFESSIONS = {
 }
 
 local function ItemClass(itemID)
-    for _, get in ipairs({GetItemInfoInstant, C_Item and C_Item.GetItemInfoInstant}) do
-        local _, _, _, _, _, class, subclass = SafeCall(get, itemID)
-        class, subclass = EC.SafeNumber(class, nil), EC.SafeNumber(subclass, nil)
-        if class then return class, subclass end
-    end
-    local info = {SafeCall(GetItemInfo, itemID)}
+    local _, _, _, _, _, class, subclass = ItemInfoInstant(itemID)
+    class, subclass = EC.SafeNumber(class, nil), EC.SafeNumber(subclass, nil)
+    if class then return class, subclass end
+    local info = {ItemInfo(itemID)}
     return EC.SafeNumber(info[12], nil), EC.SafeNumber(info[13], nil)
 end
 
@@ -877,13 +887,13 @@ function Data.RecipeInfo(db, itemID, lines)
     if cached then return cached, known end
     local class, subclass = ItemClass(itemID)
     if class ~= RECIPE_CLASS or not subclass or subclass == 0 then return nil end
-    local name = Text(SafeCall(GetItemInfo, itemID)) or (C_Item and Text(SafeCall(C_Item.GetItemNameByID, itemID)))
+    local name = Text(ItemInfo(itemID)) or (C_Item and Text(SafeCall(C_Item.GetItemNameByID, itemID)))
     local read = lines
     if not read or #read == 0 then read = TooltipLines(itemID) end
     local profession, skill
     profession, skill, known = ParseLines(read)
     local info = {
-        profession = profession or Text(SafeCall(GetItemSubClassInfo, RECIPE_CLASS, subclass)) or RECIPE_PROFESSIONS[subclass],
+        profession = profession or Text(ItemSubClassName(RECIPE_CLASS, subclass)) or RECIPE_PROFESSIONS[subclass],
         skill = skill or 0,
         teaches = name and (name:match("^[^:]+:%s*(.+)$") or name),
     }
@@ -958,7 +968,7 @@ end
 
 function Data.ReagentName(reagent)
     if reagent.itemID then
-        local name = Text(SafeCall(GetItemInfo, reagent.itemID))
+        local name = Text(ItemInfo(reagent.itemID))
         if name then return name end
     end
     return reagent.name or (reagent.itemID and ("Item " .. reagent.itemID)) or "?"
@@ -1224,8 +1234,11 @@ function Data.Roster(db, filter, sort, current)
             return a.name < b.name
         end)
         table.sort(unrecorded)
-        local labels = {}
-        for _, prof in ipairs(profs) do labels[#labels + 1] = prof.name .. " " .. prof.skill end
+        local labels, primary = {}, {}
+        for _, prof in ipairs(profs) do
+            labels[#labels + 1] = prof.name .. " " .. prof.skill
+            if not SECONDARY[prof.name] then primary[#primary + 1] = labels[#labels] end
+        end
         local free = char.bagSlots and (char.bagSlots.total - char.bagSlots.used) or -1
         local rested = Data.Rested(char, key == current)
         local entry = {
@@ -1234,6 +1247,7 @@ function Data.Roster(db, filter, sort, current)
             location = char.zone or "",
             gold = tonumber(char.gold) or 0, seen = char.lastSeen or 0, current = key == current,
             professions = table.concat(labels, ", "), unrecorded = unrecorded,
+            primary = #primary > 0 and table.concat(primary, ", ") or nil,
             free = free, lowBags = free >= 0 and free <= LOW_BAG_SLOTS,
             week = Data.GoldDelta(char, 7),
         }

@@ -17,16 +17,28 @@ local function Fill(region, color, alpha)
     return t
 end
 
--- Column widths: fixed columns keep their width, the flex column takes the rest.
-local function Widths(columns, width)
-    local fixed, flex = 0, nil
+-- Column widths: each column starts at its width (40 for the flex column) and grows to
+-- fit its widest text (need). When the list is too narrow for all of that, the growth is
+-- shared out so the columns always stay inside the list; the flex column takes what is left.
+local function Widths(columns, width, need)
+    need = need or {}
+    local base, grow, used, growth, flex = {}, {}, 0, 0, nil
     for i, col in ipairs(columns) do
-        if col.width then fixed = fixed + col.width else flex = i end
-        if i > 1 then fixed = fixed + CELL_GAP end
+        if not col.width then flex = i end
+        base[i] = col.width or math.min(160, math.max(40, need[i] or 0))
+        grow[i] = math.max(0, (need[i] or 0) - base[i])
+        used, growth = used + base[i] + (i > 1 and CELL_GAP or 0), growth + grow[i]
     end
+    local share = growth > 0 and math.max(0, math.min(1, (width - used) / growth)) or 0
+    local widths, total = {}, 0
+    for i in ipairs(columns) do
+        widths[i] = math.floor(base[i] + grow[i] * share)
+        total = total + widths[i] + (i > 1 and CELL_GAP or 0)
+    end
+    if flex and total < width then widths[flex] = widths[flex] + (width - total) end
     local result, x = {}, 0
     for i, col in ipairs(columns) do
-        local w = col.width or math.max(40, width - fixed)
+        local w = widths[i]
         result[i] = {x = x, width = w}
         x = x + w + CELL_GAP
     end
@@ -99,8 +111,53 @@ function List.Create(parent, spec)
     return self
 end
 
+-- Full width of a text in one of the list's type styles, from an invisible, unbounded font string.
+local function TextWidth(self, style, text)
+    if type(text) == "number" then text = tostring(text) end
+    if type(text) ~= "string" or text == "" then return 0 end
+    self.measurers = self.measurers or {}
+    local fs = self.measurers[style]
+    if not fs then
+        fs = UI.Text(self.frame, "", style)
+        fs:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, 0)
+        fs:SetAlpha(0)
+        self.measurers[style] = fs
+    end
+    fs:SetText(text)
+    local width = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+    return math.ceil(tonumber(width) or 0) + 2
+end
+
+-- The widest header and cell of every column, so no text is cut short.
+function List:Measure()
+    local need = {}
+    for i, col in ipairs(self.columns) do
+        need[i] = TextWidth(self, "small", col.label) + (col.sortKey and 14 or 0)
+    end
+    for _, item in ipairs(self.items) do
+        if item.cells then
+            local lead = (item.indent or 0) * 16 + (item.icon and (self.rowHeight - 8 + 6) or 0)
+            for i in ipairs(self.columns) do
+                local w = TextWidth(self, "label", item.cells[i]) + (i == 1 and lead or 0)
+                if w > need[i] then need[i] = w end
+            end
+        end
+    end
+    self.need = need
+end
+
+-- The list width at which every column shows its text in full.
+function List:NeededWidth()
+    local total = 18 + BAR_W
+    for i, col in ipairs(self.columns) do
+        total = total + math.max(col.width or 40, self.need and self.need[i] or 0) + (i > 1 and CELL_GAP or 0)
+    end
+    return total
+end
+
 function List:SetColumns(columns)
     self.columns = columns
+    self.need = nil
     self:Layout()
 end
 
@@ -136,7 +193,8 @@ end
 function List:SetItems(items, keepScroll)
     self.items = items or {}
     if not keepScroll then self.offset = 0 end
-    self:Render()
+    self:Measure()
+    self:Layout()
 end
 
 local function HeaderCell(self, index)
@@ -172,7 +230,7 @@ end
 
 function List:LayoutHeader()
     if not self.header then return end
-    local widths = Widths(self.columns, self.body:GetWidth() - 18 - BAR_W)
+    local widths = Widths(self.columns, self.body:GetWidth() - 18 - BAR_W, self.need)
     for i, col in ipairs(self.columns) do
         local cell = HeaderCell(self, i)
         cell:ClearAllPoints()
@@ -299,13 +357,13 @@ function List:Row(index)
 end
 
 function List:Layout()
-    self.widths = Widths(self.columns, self.body:GetWidth() - 18 - BAR_W)
+    self.widths = Widths(self.columns, self.body:GetWidth() - 18 - BAR_W, self.need)
     self:LayoutHeader()
     self:Render()
 end
 
 function List:Render()
-    if not self.widths then self.widths = Widths(self.columns, self.body:GetWidth() - 18 - BAR_W) end
+    if not self.widths then self.widths = Widths(self.columns, self.body:GetWidth() - 18 - BAR_W, self.need) end
     local visible, items = self:Visible(), self.items
     self.offset = math.max(0, math.min(self:MaxOffset(), self.offset))
     local width = self.body:GetWidth() - BAR_W - 4

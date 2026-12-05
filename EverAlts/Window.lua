@@ -5,8 +5,12 @@ local EC, UI = EverCore, EverCore.UI
 local C = UI.colors
 local Data = ns.Data
 
-local WIDTH, HEIGHT, MIN_W, MIN_H = 1020, 600, 920, 480
-local PAD, TITLE_H, SIDEBAR_W, TAB_H, BANNER_H, TOOLBAR_H, HINT_H = 12, 40, 220, 26, 50, 26, 18
+local WIDTH, HEIGHT, MIN_W, MIN_H, MAX_H = 1020, 600, 920, 480, 1000
+local PAD, TITLE_H, SIDEBAR_W, TAB_H, BANNER_H, TOOLBAR_H, HINT_H = 12, 40, 220, 26, 62, 26, 18
+local SEARCH_W, TAB_GAP = 150, 4
+-- Content may widen the window only this far (and never past three quarters of the screen);
+-- beyond it the widest column gives way and its row tooltip has the full text.
+local MAX_AUTO_W, MAX_SIDEBAR_W = 1200, 260
 local GREEN, YELLOW, RED, GREY = "|cff40d060", "|cffffd100", "|cffe05050", "|cff808080"
 local MAIL_WARN_DAYS = 3
 
@@ -87,6 +91,44 @@ local ApplyPosition
 Window.RefreshSidebar = function() end
 Window.RefreshContent = function() end
 
+-- Nothing in the window is cut short: buttons, tabs, columns and the sidebar size to
+-- their text, and the window widens (up to the screen) when the content needs it.
+local measurers = {}
+local function Measure(style, text)
+    if type(text) ~= "string" or text == "" then return 0 end
+    local fs = measurers[style]
+    if not fs then
+        fs = UI.Text(window, "", style)
+        fs:SetPoint("TOPLEFT", window, "TOPLEFT", 0, 0)
+        fs:SetAlpha(0)
+        measurers[style] = fs
+    end
+    local widest = 0
+    for line in (text .. "\n"):gmatch("(.-)\n") do
+        fs:SetText(line)
+        local width = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+        widest = math.max(widest, tonumber(width) or 0)
+    end
+    return math.ceil(widest) + 2
+end
+
+-- Widens a button to its label and to any other label it switches to.
+local function FitButton(button, minWidth, ...)
+    local need = Measure(12, button.label:GetText())
+    for i = 1, select("#", ...) do need = math.max(need, Measure(12, (select(i, ...)))) end
+    button:SetWidth(math.max(minWidth or 0, need + 16))
+    return button:GetWidth()
+end
+
+-- The screen width in the window's own units.
+local function ScreenWidth()
+    local ok, width = pcall(function()
+        return UIParent:GetWidth() * UIParent:GetEffectiveScale() / window:GetEffectiveScale()
+    end)
+    width = ok and tonumber(width)
+    return width and width > 0 and math.floor(width) or 1400
+end
+
 local function Build()
     if window then return end
     ---------------------------------------------------------------------------
@@ -102,7 +144,7 @@ local function Build()
     window:EnableMouse(true)
     window:SetMovable(true)
     window:SetResizable(true)
-    if window.SetResizeBounds then window:SetResizeBounds(MIN_W, MIN_H, 1400, 1000) end
+    if window.SetResizeBounds then window:SetResizeBounds(MIN_W, MIN_H, math.max(MIN_W, ScreenWidth()), MAX_H) end
     window:RegisterForDrag("LeftButton")
     EC.Skin.Flat(window, C.window, C.border)
     EC.Skin.Shadow(window)
@@ -132,6 +174,7 @@ local function Build()
     local close = UI.CloseButton(window, 24)
     close:SetPoint("TOPRIGHT", window, "TOPRIGHT", -8, -8)
     local options = UI.Button(window, "Settings", 76, 24, function() EC.Options:Open(addonName) end)
+    FitButton(options, 76)
     options:SetPoint("RIGHT", close, "LEFT", -6, 0)
     UI.Tooltip(options, "EverAlts settings", "Minimap button and item tooltip options.")
 
@@ -167,6 +210,9 @@ local function Build()
         Window.RefreshSidebar()
     end)
     charSort:SetPoint("TOPRIGHT", sidebar, "TOPRIGHT", -6, -6)
+    local sortLabels = {}
+    for i, choice in ipairs(CHAR_SORTS) do sortLabels[i] = "Sort: " .. choice.label end
+    FitButton(charSort, 96, unpack(sortLabels))
     UI.Tooltip(charSort, "Sort characters", "Cycle between name (current character first), level, gold and most recently played.")
 
     local sideFooter = CreateFrame("Frame", nil, sidebar)
@@ -229,16 +275,19 @@ local function Build()
         UI.SetColor(tab.label, active and C.accent or C.text)
         EC.Skin.Flat(tab, active and C.hover or C.control, active and C.accent or C.border)
     end
+    local tabsRight = 0
     for i, spec in ipairs(TABS) do
-        local tab = UI.Button(main, spec.label, 80, TAB_H, function() Window.SelectTab(spec.id) end)
+        local tab = UI.Button(main, spec.label, 72, TAB_H, function() Window.SelectTab(spec.id) end)
         tab.id = spec.id
-        tab:SetPoint("TOPLEFT", main, "TOPLEFT", (i - 1) * 84, 0)
+        FitButton(tab, 72)
+        tab:SetPoint("TOPLEFT", main, "TOPLEFT", tabsRight, 0)
+        tabsRight = tabsRight + tab:GetWidth() + TAB_GAP
         tab.Refresh = PaintTab
         tab:SetScript("OnLeave", PaintTab)
         tabs[i] = tab
     end
 
-    search = UI.SearchBox(main, 150, TAB_H, "Search this view")
+    search = UI.SearchBox(main, SEARCH_W, TAB_H, "Search this view")
     search:SetPoint("TOPRIGHT", main, "TOPRIGHT", 0, 0)
     search:HookScript("OnTextChanged", function(self)
         local text = self:GetText()
@@ -259,19 +308,25 @@ local function Build()
     local bannerName = UI.Text(banner, "", "heading")
     bannerName:SetPoint("TOPLEFT", banner, "TOPLEFT", 12, -9)
     bannerName:SetWordWrap(false)
+    -- Two short detail lines rather than one that runs out of room.
     local bannerMeta = UI.Text(banner, "", "small", C.muted)
-    bannerMeta:SetPoint("BOTTOMLEFT", banner, "BOTTOMLEFT", 12, 9)
+    bannerMeta:SetPoint("TOPLEFT", bannerName, "BOTTOMLEFT", 0, -5)
     bannerMeta:SetWordWrap(false)
+    local bannerMeta2 = UI.Text(banner, "", "small", C.muted)
+    bannerMeta2:SetPoint("TOPLEFT", bannerMeta, "BOTTOMLEFT", 0, -3)
+    bannerMeta2:SetWordWrap(false)
     local bannerGold = UI.Text(banner, "", "label")
     bannerGold:SetJustifyH("RIGHT")
 
     local forget = UI.ConfirmButton(banner, "Forget", "Click to confirm", 120, 22, function()
         if Window.selectedChar ~= "ALL" then Forget(Window.selectedChar) end
     end)
+    FitButton(forget, 90, "Click to confirm")
     UI.Tooltip(forget, "Forget this character", "Deletes this character's saved bags, bank, currencies and recipes from EverAlts. Logging in on it records it again.")
     local hide = UI.Button(banner, "Hide", 70, 22, function()
         if Window.selectedChar ~= "ALL" then ns.ToggleHidden(Window.selectedChar) end
     end)
+    FitButton(hide, 60, "Unhide")
     hide:SetPoint("RIGHT", banner, "RIGHT", -12, 0)
     UI.Tooltip(hide, "Hide or show this character",
         "Hidden characters stay in the sidebar but leave account totals, the All characters views and item tooltips. Useful for bank alts and retired characters.")
@@ -285,6 +340,7 @@ local function Build()
     end
     bannerName:SetPoint("RIGHT", bannerGold, "LEFT", -12, 0)
     bannerMeta:SetPoint("RIGHT", bannerGold, "LEFT", -12, 0)
+    bannerMeta2:SetPoint("RIGHT", bannerGold, "LEFT", -12, 0)
 
     local toolbar = CreateFrame("Frame", nil, main)
     toolbar:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -6)
@@ -299,12 +355,16 @@ local function Build()
         self.label:SetText(LOCATIONS[state.location].label)
         Window.RefreshContent()
     end)
+    local locationLabels = {}
+    for i, choice in ipairs(LOCATIONS) do locationLabels[i] = choice.label end
+    FitButton(location, 120, unpack(locationLabels))
     location:SetPoint("RIGHT", toolbar, "RIGHT", 0, 0)
     UI.Tooltip(location, "Where to count", "Show items from everywhere together, or from bags, bank, worn gear or mail only.")
 
     local learnable = UI.ToggleButton(toolbar, "Can learn only", 120, 22,
         function() return state.learnableOnly end,
         function(value) state.learnableOnly = value; Window.RefreshContent() end)
+    FitButton(learnable, 120)
     learnable:SetPoint("RIGHT", toolbar, "RIGHT", 0, 0)
     UI.Tooltip(learnable, "Can learn only", "Show only recipes that at least one character can learn now.")
 
@@ -313,6 +373,7 @@ local function Build()
         for id in pairs(state.groupIds or {}) do state.expanded[id] = not collapse end
         Window.RefreshContent()
     end)
+    FitButton(expandAll, 120, "Collapse all")
     expandAll:SetPoint("RIGHT", toolbar, "RIGHT", 0, 0)
     status:SetPoint("RIGHT", location, "LEFT", -8, 0)
 
@@ -343,7 +404,7 @@ local function Build()
     -- Row behaviour
     ---------------------------------------------------------------------------
     local function ItemLink(itemID)
-        local _, link = Data.SafeCall(GetItemInfo, itemID)
+        local _, link = Data.ItemInfo(itemID)
         if not EC.IsSecret(link) and type(link) == "string" then return link end
     end
 
@@ -391,6 +452,12 @@ local function Build()
     -- Views
     ---------------------------------------------------------------------------
     local views = {}
+
+    -- Character names for one cell: two at most, then a count; the row tooltip lists them all.
+    local function NameList(names)
+        if #names <= 2 then return table.concat(names, ", ") end
+        return names[1] .. ", " .. names[2] .. GREY .. " +" .. (#names - 2) .. " more|r"
+    end
 
     local function Plural(n, one, many)
         return Data.Grouped(n) .. " " .. (n == 1 and one or many)
@@ -466,7 +533,9 @@ local function Build()
         local rows = {}
         for _, e in ipairs(entries) do
             local char = e.data
-            local profs = e.professions ~= "" and e.professions or (GREY .. "None recorded|r")
+            -- Main professions only, to keep the column narrow; secondary ones show when there
+            -- is nothing else, and the character tooltip lists them all.
+            local profs = e.primary or (e.professions ~= "" and (GREY .. e.professions .. "|r")) or (GREY .. "None recorded|r")
             if #e.unrecorded > 0 then profs = YELLOW .. "!|r " .. profs end
             rows[#rows + 1] = {
                 key = e.key, selected = e.key == Window.selectedChar,
@@ -671,7 +740,7 @@ local function Build()
             elseif l.status == "skill" then need = need + 1
             else known = known + 1 end
         end
-        if #can > 0 then return table.concat(can, ", ") end
+        if #can > 0 then return NameList(can) end
         if need > 0 then return YELLOW .. "Needs more skill|r" end
         if known > 0 then return GREY .. "Already known|r" end
         return GREY .. "No one has " .. e.profession .. "|r"
@@ -691,7 +760,7 @@ local function Build()
             if e.learnable > 0 then ready = ready + 1 end
             rows[#rows + 1] = {
                 icon = e.icon or 134400, itemID = e.itemID, plain = e.name,
-                cells = {QualityName(e), e.profession, e.skill > 0 and tostring(e.skill) or "-", table.concat(holders, ", "), LearnersCell(e)},
+                cells = {QualityName(e), e.profession, e.skill > 0 and tostring(e.skill) or "-", NameList(holders), LearnersCell(e)},
                 colors = {nil, C.muted, C.muted},
                 onClick = ItemClick, tooltip = ItemTooltip,
             }
@@ -727,8 +796,8 @@ local function Build()
             local free = {}
             for _, c in ipairs(e.free) do free[#free + 1] = Data.ColoredName(c.key, c.class) end
             local cells = {e.name .. (e.difficulty and (" " .. GREY .. "(" .. e.difficulty .. ")|r") or ""),
-                table.concat(saved, ", "), ResetText(e.reset)}
-            if isAll then table.insert(cells, 3, #free > 0 and table.concat(free, ", ") or (GREY .. "-|r")) end
+                NameList(saved), ResetText(e.reset)}
+            if isAll then table.insert(cells, 3, #free > 0 and NameList(free) or (GREY .. "-|r")) end
             rows[#rows + 1] = {
                 cells = cells,
                 tooltip = function(tooltip)
@@ -821,6 +890,15 @@ local function Build()
         end
         charList:SetItems(items, true)
         totalGold:SetText(Data.Money(total))
+        -- Wide enough for the longest name beside its gold, and for every second line.
+        local need = Measure("small", sideTitle:GetText()) + 10 + charSort:GetWidth() + 6
+        need = math.max(need, Measure("label", totalGold:GetText()) + 20)
+        for _, item in ipairs(items) do
+            local nameRow = Measure("label", item.title) + (item.gold and (6 + Measure("small", item.gold)) or 0)
+            need = math.max(need, nameRow + 20 + 6, Measure("small", item.sub) + 20 + 6)
+        end
+        sidebar:SetWidth(math.min(MAX_SIDEBAR_W, math.max(SIDEBAR_W, need)))
+        main:SetPoint("TOPLEFT", window, "TOPLEFT", PAD + sidebar:GetWidth() + PAD, -TITLE_H)
         charSort.label:SetText(CharSortLabel())
     end
 
@@ -839,7 +917,8 @@ local function Build()
             bannerName:SetText("All characters")
             UI.SetColor(bannerName, C.text)
             bannerMeta:SetText(#scope .. (#scope == 1 and " character" or " characters")
-                .. (realmCount > 1 and ("  ·  " .. realmCount .. " realms") or "") .. "  ·  account summary")
+                .. (realmCount > 1 and ("  ·  " .. realmCount .. " realms") or ""))
+            bannerMeta2:SetText("Account summary")
             bannerGold:SetText(Extra(Data.TotalGold(ns.db), Data.AccountDelta(ns.db, 7), Data.MailGold(ns.db)))
             forget:Hide()
             hide:Hide()
@@ -855,6 +934,7 @@ local function Build()
         if char.faction then parts[#parts + 1] = char.faction end
         parts[#parts + 1] = (current and "Online now" or ("Seen " .. ns.FormatTimeAgo(char.lastSeen)))
             .. (char.zone and (" in " .. char.zone) or "")
+        local identity = #parts
         if char.bind then parts[#parts + 1] = "Hearth: " .. char.bind end
         if Data.IsHidden(ns.db, key) then parts[#parts + 1] = YELLOW .. "Hidden|r" end
         if char.bagSlots then
@@ -868,7 +948,8 @@ local function Build()
             parts[#parts + 1] = "mail: " .. (mailCount > 0 and (mailCount .. " items") or "gold")
                 .. (days and ((days <= MAIL_WARN_DAYS and RED or "") .. ", expires in " .. days .. "d" .. (days <= MAIL_WARN_DAYS and "|r" or "")) or "")
         end
-        bannerMeta:SetText(table.concat(parts, "  ·  "))
+        bannerMeta:SetText(table.concat(parts, "  ·  ", 1, identity))
+        bannerMeta2:SetText(identity < #parts and table.concat(parts, "  ·  ", identity + 1) or "")
         bannerGold:SetText(Extra(char.gold, Data.GoldDelta(char, 7), char.mailMoney))
         forget:SetShown(not current)
         hide:Show()
@@ -902,6 +983,20 @@ local function Build()
         status:ClearAllPoints()
         status:SetPoint("LEFT", toolbar, "LEFT", 2, 0)
         status:SetPoint("RIGHT", tool or toolbar, tool and "LEFT" or "RIGHT", -8, 0)
+
+        -- Widen the window until every part of the main column fits.
+        local bannerRight = 12 + Measure("label", bannerGold:GetText())
+            + (forget:IsShown() and (12 + forget:GetWidth()) or 0) + (hide:IsShown() and (6 + hide:GetWidth() + 12) or 12)
+        local bannerLeft = 12 + math.max(Measure("heading", bannerName:GetText()),
+            Measure("small", bannerMeta:GetText()), Measure("small", bannerMeta2:GetText()))
+        local mainNeed = math.max(tabsRight + 8 + SEARCH_W, bannerLeft + 12 + bannerRight,
+            2 + Measure("body", status:GetText()) + 8 + (tool and tool:GetWidth() or 0),
+            2 + Measure("small", hint:GetText()) + 20, list:NeededWidth() + 4)
+        local maxW = math.max(MIN_W, ScreenWidth())
+        local autoW = math.max(MIN_W, math.min(MAX_AUTO_W, math.floor(maxW * 0.75)))
+        local minW = math.min(autoW, math.max(MIN_W, math.ceil(PAD + sidebar:GetWidth() + PAD + mainNeed + PAD)))
+        if window.SetResizeBounds then window:SetResizeBounds(minW, MIN_H, maxW, MAX_H) end
+        if window:GetWidth() < minW then window:SetWidth(minW) end
     end
 
     function Window.ShowTab(id)
@@ -952,7 +1047,7 @@ function ApplyPosition()
     if not ns.db then return end
     local size = ns.db.windowSize
     if type(size) == "table" and tonumber(size.w) and tonumber(size.h) then
-        window:SetSize(math.max(MIN_W, math.min(1400, size.w)), math.max(MIN_H, math.min(1000, size.h)))
+        window:SetSize(math.max(MIN_W, math.min(ScreenWidth(), size.w)), math.max(MIN_H, math.min(MAX_H, size.h)))
     end
     local pos = ns.db.windowPos
     if type(pos) == "table" and pos.point and tonumber(pos.x) and tonumber(pos.y) then
