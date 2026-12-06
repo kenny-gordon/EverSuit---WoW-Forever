@@ -53,7 +53,10 @@ local function CountHeaders(options)
 end
 
 local function CreateCategoryButton(page, index, label)
-    local b = CreateFrame("Button", nil, page.categoryFrame)
+    local b = CreateFrame("Button", nil, page.categoryContent)
+    -- The buttons pass the wheel to their column.
+    b:EnableMouseWheel(true)
+    b:SetScript("OnMouseWheel", function(_, delta) if page.categoryWheel then page.categoryWheel(nil, delta) end end)
     b:SetHeight(S(NAV_H))
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetAllPoints(b)
@@ -84,7 +87,7 @@ local function BuildPage(key, title, desc, options, info, subtitle)
     page:SetSize(pageW, S(100))
     page:Hide()
 
-    page.title = UI.Text(page, title, 20)
+    page.title = UI.Text(page, title, "title")
     page.title:SetPoint("TOPLEFT", page, "TOPLEFT", S(PAD), -S(18))
     page.subtitle = UI.Text(page, subtitle or "", 12, C.muted)
     page.subtitle:SetPoint("LEFT", page.title, "RIGHT", S(10), 0)
@@ -125,9 +128,31 @@ local function BuildPage(key, title, desc, options, info, subtitle)
     end
     if page.categories then
         page.category = 1
-        page.categoryFrame = CreateFrame("Frame", nil, O.categoryBar)
-        page.categoryFrame:SetAllPoints(O.categoryBar)
-        page.categoryFrame:Hide()
+        -- The column scrolls (and clips) when a module has more pages than fit above the footer.
+        local frame = CreateFrame("ScrollFrame", nil, O.categoryBar)
+        frame:SetPoint("TOPLEFT", O.categoryBar, "TOPLEFT", 0, 0)
+        frame:SetPoint("BOTTOMRIGHT", O.categoryBar, "BOTTOMRIGHT", 0, O.footer and O.footer:GetHeight() or 0)
+        frame:EnableMouseWheel(true)
+        local content = CreateFrame("Frame", nil, frame)
+        content:SetSize(O.categoryBar:GetWidth(), 1)
+        frame:SetScrollChild(content)
+        -- The range comes from the content height: the client reports 0 for a scroll
+        -- frame whose child was sized while it was hidden.
+        local function wheel(_, delta)
+            local range = math.max(0, (content:GetHeight() or 0) - (frame:GetHeight() or 0))
+            frame:SetVerticalScroll(math.max(0, math.min(range, (frame:GetVerticalScroll() or 0) - delta * S(NAV_H) * 2)))
+            O:UpdateCategoryScroll(page)
+        end
+        frame:SetScript("OnMouseWheel", wheel)
+        page.categoryWheel = wheel
+        frame:SetScript("OnScrollRangeChanged", function() O:UpdateCategoryScroll(page) end)
+        frame:SetScript("OnSizeChanged", function() O:UpdateCategoryScroll(page) end)
+        local thumb = frame:CreateTexture(nil, "OVERLAY")
+        thumb:SetWidth(S(3))
+        UI.SetTextureColor(thumb, C.accent)
+        thumb:Hide()
+        page.categoryFrame, page.categoryContent, page.categoryThumb = frame, content, thumb
+        frame:Hide()
         page.categoryButtons = {}
         for i, entry in ipairs(page.categories) do
             page.categoryButtons[i] = CreateCategoryButton(page, i, entry.header.opt.label)
@@ -172,14 +197,47 @@ function O:UpdateCategories(page)
         if shown then
             local selected = page.category == i
             b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", page.categoryFrame, "TOPLEFT", 0, -y)
-            b:SetPoint("TOPRIGHT", page.categoryFrame, "TOPRIGHT", -EC.Px(1), -y)
+            b:SetPoint("TOPLEFT", page.categoryContent, "TOPLEFT", 0, -y)
+            b:SetPoint("TOPRIGHT", page.categoryContent, "TOPRIGHT", -EC.Px(1), -y)
+            b.navTop = y
             b.marker:SetShown(selected)
             UI.SetTextureColor(b.bg, selected and C.control or { 0, 0, 0, 0 })
             UI.SetColor(b.text, selected and C.text or { 0.82, 0.82, 0.82, 1 })
             y = y + S(NAV_H)
         end
     end
+    page.categoryContent:SetSize(O.categoryBar:GetWidth(), y + S(10))
+    self:UpdateCategoryScroll(page)
+end
+
+-- Keeps the column inside its range and sizes the scroll thumb (shown only on overflow).
+function O:UpdateCategoryScroll(page)
+    local frame, thumb = page.categoryFrame, page.categoryThumb
+    if not frame then return end
+    local view, total = frame:GetHeight() or 0, page.categoryContent:GetHeight() or 0
+    local range = math.max(0, total - view)
+    local value = math.max(0, math.min(range, frame:GetVerticalScroll() or 0))
+    if value ~= frame:GetVerticalScroll() then frame:SetVerticalScroll(value) end
+    if range <= 0 or view <= 0 then thumb:Hide(); return end
+    local height = math.max(S(20), view * view / total)
+    thumb:ClearAllPoints()
+    thumb:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -S(2), -(view - height) * value / range)
+    thumb:SetHeight(height)
+    thumb:Show()
+end
+
+-- Scrolls the selected page into view when a page is opened (by search or a link); never
+-- on hover refreshes, which would undo the mouse wheel.
+function O:RevealCategory(page)
+    local frame, b = page.categoryFrame, page.categoryButtons and page.categoryButtons[page.category]
+    if not (frame and b and b.navTop) then return end
+    local view, value = frame:GetHeight() or 0, frame:GetVerticalScroll() or 0
+    if view <= 0 then return end
+    if b.navTop < value then value = b.navTop - S(10)
+    elseif b.navTop + S(NAV_H) > value + view then value = b.navTop + S(NAV_H) + S(10) - view end
+    local range = math.max(0, (page.categoryContent:GetHeight() or 0) - view)
+    frame:SetVerticalScroll(math.max(0, math.min(range, value)))
+    self:UpdateCategoryScroll(page)
 end
 
 local function Layout(page)
@@ -401,21 +459,19 @@ local P = {}
 O.ProfileTools = P
 
 function P.Blocked()
-    return EC.Database.pendingReload or InCombatLockdown() or false
+    return EC.Database:ProfileChangeReason(false) ~= nil
 end
 
 -- Copying or resetting acts on the active profile, so it waits until any queued switch is reloaded.
 function P.CanReplaceActive()
-    return not P.Blocked() and EC.Database:AssignedProfile() == EC.Database.profile
+    return EC.Database:ProfileChangeReason(true) == nil
 end
 
 function P.Choices(excludeActive)
     local DB, list = EC.Database, {}
     for _, name in ipairs(DB:ListProfiles()) do
         if not excludeActive or name ~= DB.profile then
-            local users = DB:CountUsers(name)
-            list[#list + 1] = { value = name,
-                label = name .. " (" .. users .. (users == 1 and " character)" or " characters)") }
+            list[#list + 1] = { value = name, label = DB:ProfileLabel(name) }
         end
     end
     return list
@@ -471,6 +527,10 @@ function P.Reset()
     return false
 end
 
+function P.Delete(name, replacement)
+    return EC.Database:DeleteProfile(name, replacement)
+end
+
 function P.State()
     local DB = EC.Database
     local users = DB:CountUsers(DB.profile)
@@ -484,6 +544,71 @@ function P.State()
 end
 
 local everProfile = { name = "", copyCurrent = false, copyFrom = nil }
+local deleteProfile, deleteReplacement, deleteRevision = nil, nil, 0
+
+function O.ProfileDeletionOptions()
+    local DB = EC.Database
+    local function References()
+        return deleteProfile and DB:CountProfileReferences(deleteProfile) or 0
+    end
+    local function CanDelete()
+        return P.CanReplaceActive() and P.IsChoice(deleteProfile, true)
+            and (References() == 0 or deleteReplacement ~= deleteProfile and P.IsChoice(deleteReplacement, false))
+    end
+    return {
+        { type = "header", label = "Delete a profile" },
+        { type = "text", text = "Deletion permanently removes the selected profile's settings. "
+            .. "The active profile cannot be deleted: switch to another profile and reload first. "
+            .. "Referenced profiles require an explicit replacement for every saved character and specialization assignment, "
+            .. "including disabled specialization mappings. Account-wide data is not deleted." },
+        { type = "select", label = "Profile to delete", values = function() return P.Choices(true) end,
+          get = function() return deleteProfile end, disabled = function() return not P.CanReplaceActive() end,
+          apply = function() O:Refresh() end,
+          set = function(value)
+              deleteProfile, deleteReplacement = value, nil
+              deleteRevision = deleteRevision + 1
+          end },
+        { type = "text", text = function()
+              if not deleteProfile then return "Choose an inactive profile to inspect its saved assignments." end
+              local assignments = DB:ListProfileReferences(deleteProfile)
+              return "'" .. deleteProfile .. "': " .. References()
+                  .. " saved character/spec assignments (character aliases count separately)."
+                  .. (DB:IsLegacyProfile(deleteProfile) and "\nLegacy first-name/realm profile. Forever surnames are part of the character name; saved settings were retained, not merged." or "")
+                  .. (#assignments > 0 and ("\n" .. table.concat(assignments, "\n")) or "\nNo saved assignments.")
+          end },
+        { type = "select", label = "Reassign affected characters and specs to",
+          values = function()
+              local choices = {}
+              for _, choice in ipairs(P.Choices(false)) do
+                  if choice.value ~= deleteProfile then choices[#choices + 1] = choice end
+              end
+              return choices
+          end,
+          get = function() return deleteReplacement end,
+          apply = function() O:Refresh() end,
+          disabled = function() return not P.CanReplaceActive() or References() == 0 end,
+          set = function(value) deleteReplacement = value; deleteRevision = deleteRevision + 1 end,
+          desc = "Required when the profile has saved assignments. Reassigns all of them, including disabled spec mappings; it does not copy settings." },
+        { type = "buttons", buttons = {
+            { label = "Delete selected profile", confirm = "Click again to delete", width = 190,
+              confirmContext = function()
+                  return deleteRevision .. "\n" .. table.concat(DB:ListProfileReferences(deleteProfile), "\n")
+              end,
+              disabled = function() return not CanDelete() end,
+              desc = function()
+                  return "Permanently delete '" .. tostring(deleteProfile) .. "'."
+                      .. (References() > 0 and (" Reassign all saved character/spec assignments to '" .. tostring(deleteReplacement) .. "'.") or "")
+                      .. " Active settings and account-wide data are unchanged."
+              end,
+              func = function()
+                  if P.Delete(deleteProfile, deleteReplacement) then
+                      deleteProfile, deleteReplacement = nil, nil
+                      deleteRevision = deleteRevision + 1
+                  end
+              end },
+        } },
+    }
+end
 
 local function SelectedSpecialization()
     for _, choice in ipairs(EC.Specialization:Choices()) do
@@ -530,6 +655,63 @@ local function BuildProfileCreator(parent, width)
     return f
 end
 
+-- Profile sharing: export the active profile as one line of text, or import a
+-- pasted string as a new profile. Importing never changes an existing profile.
+local function BuildProfileSharing(parent, width)
+    local DB = EC.Database
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, S(84))
+    local label = UI.Text(f, "Profile string", 12)
+    label:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    local edit = UI.EditBox(f, math.max(200, width / UI.Dim(parent, 1) - 4), 20,
+        "Export a profile, or paste a string beginning with " .. EC.ProfileShare.PREFIX)
+    edit:SetMaxLetters(0)
+    edit:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -S(4))
+    local status = UI.Text(f, "", 12, UI.colors.muted)
+    status:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+    status:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+    status:SetJustifyH("LEFT")
+    status:SetWordWrap(false)
+    local export = UI.Button(f, "Export active profile", 170, 20)
+    export:SetPoint("TOPLEFT", edit, "BOTTOMLEFT", 0, -S(6))
+    UI.Tooltip(export, "Export active profile",
+        "Writes every Ever setting in the active profile into the box. Press Ctrl+C to copy it.")
+    local import = UI.Button(f, "Import as new profile", 170, 20)
+    import:SetPoint("LEFT", export, "RIGHT", S(8), 0)
+    UI.Tooltip(import, "Import as new profile",
+        "Creates a new profile from the pasted string. Existing profiles are never overwritten; "
+            .. "choose the new profile under Use a profile, then /reload.")
+    export.onClick = function()
+        local text, reason = DB:ExportProfile()
+        if not text then
+            status:SetText(reason)
+            return
+        end
+        edit:SetText(text)
+        edit:SetFocus()
+        edit:HighlightText()
+        status:SetText("Exported '" .. DB.profile .. "' (" .. #text .. " characters). Press Ctrl+C to copy.")
+    end
+    import.onClick = function()
+        local name, reason = DB:ImportProfile(edit:GetText())
+        if not name then
+            status:SetText(reason)
+            return
+        end
+        edit:SetText("")
+        edit:ClearFocus()
+        status:SetText("Imported as '" .. name .. "'. Choose it under Use a profile, then /reload.")
+        EC:Print("Imported profile '" .. name .. "'. Select it under Profiles > Use a profile, then /reload.")
+        O:Refresh()
+    end
+    edit:HookScript("OnTextChanged", function(self)
+        import:SetEnabled((self:GetText() or ""):find(EC.ProfileShare.PREFIX, 1, true) ~= nil)
+    end)
+    import:SetEnabled(false)
+    f.edit, f.export, f.import, f.status = edit, export, import, status
+    return f
+end
+
 function O.SpecializationProfileOptions()
     local DB = EC.Database
     return {
@@ -537,7 +719,7 @@ function O.SpecializationProfileOptions()
         { type = "text", text = "Optional per-character profile assignments for each specialization or talent group. "
             .. "Create your profiles above, enable this, then choose a profile for each spec. "
             .. "The matching profile loads at login. Changing spec selects it for the next /reload; "
-            .. "EverUI never forces a reload or replaces live protected frames. "
+            .. "EverSuit never forces a reload or replaces live protected frames. "
             .. "EverClick can also switch just its bindings automatically without reloading. "
             .. "Disabling this restores the profile used before enabling it." },
         { type = "toggle", label = "Use specialization profiles", disabled = P.Blocked,
@@ -602,6 +784,7 @@ local function ProfileOptions()
           desc = "Choose another profile to copy into the active profile. The source remains unchanged." },
         { type = "buttons", buttons = {
             { label = "Replace active profile with copy", confirm = "Click again to replace", width = 230,
+              confirmContext = function() return everProfile.copyFrom end,
               disabled = function()
                   return not (P.CanReplaceActive() and P.IsChoice(everProfile.copyFrom, true))
               end,
@@ -615,6 +798,11 @@ local function ProfileOptions()
           text = "Reload or select the active profile again before copying or resetting it." },
     }
     for _, opt in ipairs(replace) do options[#options + 1] = opt end
+    options[#options + 1] = { type = "header", label = "Share a profile" }
+    options[#options + 1] = { type = "text", text = "Share your setup as one line of text, or import someone "
+        .. "else's. Positions are saved for the exporter's screen size and may need adjusting." }
+    options[#options + 1] = { type = "custom", label = "Profile string", build = BuildProfileSharing }
+    for _, opt in ipairs(O.ProfileDeletionOptions()) do options[#options + 1] = opt end
     return options
 end
 O.ProfileOptions = ProfileOptions
@@ -682,28 +870,48 @@ local function GeneralOptions()
             desc = "Retry selected fonts and remeasure text. If a valid bundled font is still rejected, fully exit and restart the game; /reload does not reload new font files."},
     }}
     options[#options + 1] = { type = "header", label = "Colors and surfaces" }
-    options[#options + 1] = { type = "text", text = "The flat EverUI skin used by inheriting modules. Changes apply "
+    options[#options + 1] = { type = "text", text = "The flat EverSuit skin used by inheriting modules. Changes apply "
         .. "live; class, threat, item-quality and debuff colors stay unchanged." }
     for _, option in ipairs(EC.Skin:GetOptions()) do
         options[#options + 1] = option
     end
     options[#options + 1] = { type = "header", label = "Icons" }
-    options[#options + 1] = { type = "text", text = "Action, aura and bag icons in EverUI. Masque skins, "
+    options[#options + 1] = { type = "text", text = "Action, aura and bag icons in EverSuit. Masque skins, "
         .. "when installed, control their own icon crop." }
     for _, option in ipairs(EC.Media:GetIconOptions()) do
         options[#options + 1] = option
     end
     options[#options + 1] = { type = "header", label = "Unit colors" }
-    options[#options + 1] = { type = "text", text = "Reaction and power colors for EverUI unit frames, nameplates "
+    options[#options + 1] = { type = "text", text = "Reaction and power colors for EverSuit unit frames, nameplates "
         .. "and tooltips. Blizzard's colors are used until you turn on custom colors. Class colors are unchanged." }
     for _, option in ipairs(EC.Colors:GetOptions()) do
         options[#options + 1] = option
     end
+    options[#options + 1] = { type = "header", label = "EverSuit scale" }
+    options[#options + 1] = { type = "text", text = "One size for every EverSuit module: unit frames, bars, "
+        .. "bags, chat, meter, panel, windows and their text grow and shrink together. Sizes in module settings "
+        .. "are 1080p pixels; on larger screens EverSuit multiplies them automatically so the UI keeps its "
+        .. "proportions. Blizzard's UI scale does not change EverSuit sizes. Applies outside combat." }
+    options[#options + 1] = {
+        type = "toggle", label = "Scale with screen resolution",
+        get = function() return EC.ScaleSettings().auto ~= false end,
+        set = function(value) EC:SetSuiteScale(value, nil) end,
+        desc = "On: 1440p is 1.33x and 4K is 2x the 1080p size. Off: sizes are physical pixels on every screen.",
+    }
+    options[#options + 1] = {
+        type = "range", label = "EverSuit scale (%)", min = EC.SCALE_MIN, max = EC.SCALE_MAX, step = 5,
+        get = function() return tonumber(EC.ScaleSettings().percent) or 100 end,
+        set = function(value) EC:SetSuiteScale(nil, value) end,
+        desc = "Multiplies every EverSuit size. 100% keeps the designed proportions.",
+    }
+    options[#options + 1] = {type = "text", text = function()
+        return string.format("Effective size: %.2fx of a 1080p pixel (resolution %.2fx).",
+            EC.SuiteFactor(), EC.ScaleSettings().auto ~= false and EC.ResolutionFactor() or 1)
+    end}
     options[#options + 1] = { type = "header", label = "Blizzard UI scale" }
-    options[#options + 1] = { type = "text", text = "Blizzard scale changes native UI and UI-unit text/windows. "
-        .. "EverUI unit frames, action buttons, bag slots and their aura icons keep their configured pixel sizes; "
-        .. "use each module's width, height or icon-size controls to enlarge them. Positions remain saved in UI units. "
-        .. "This is not a uniform EverUI zoom. Scale buttons are available outside combat." }
+    options[#options + 1] = { type = "text", text = "Blizzard scale changes Blizzard's own interface. EverSuit "
+        .. "modules use the EverSuit scale above instead, so changing this does not resize them; frames stay "
+        .. "anchored to the same screen edges. Scale buttons are available outside combat." }
     options[#options + 1] = {
         type = "toggle", label = "Use Blizzard UI scale", hidden = function() return not NativeCVarsAvailable() end,
         get = function() return NativeUIScaleEnabled() end,
@@ -727,6 +935,9 @@ local function GeneralOptions()
     }}
     local modules = ModuleAppearanceOptions()
     for _, option in ipairs(EC.Density:GetOptions()) do options[#options + 1] = option end
+    if EC.Launcher then
+        for _, option in ipairs(EC.Launcher:GetOptions()) do options[#options + 1] = option end
+    end
     if #modules > 0 then
         options[#options + 1] = { type = "header", label = "Module overrides" }
         options[#options + 1] = { type = "text", text = "Choose which modules follow the suite appearance. "
@@ -782,17 +993,19 @@ local function LayoutOptions()
         } },
         PreviewGroupOption(),
         { type = "header", label = "Alignment aids" },
-        { type = "text", text = "While unlocked, hover a labelled selection and press the arrow keys to nudge it "
+        { type = "text", text = "While unlocked, hover or click a labelled selection and press the arrow keys to nudge it "
             .. "one point at a time (Shift: 10 points; with snapping on, one grid step). The editor toolbar shows "
-            .. "its anchor and offsets and toggles the grid and snapping." },
+            .. "its anchor, size and offsets, takes exact X and Y values, and toggles the grid, snapping and alignment. "
+            .. "Undo (Ctrl+Z) steps back; Revert returns every frame moved since unlocking, and right-click reverts one." },
     }
     for _, option in ipairs(EC.Layout:GetOptions()) do
         options[#options + 1] = option
     end
+    for _, option in ipairs(EC.LayoutPresets:GetOptions()) do options[#options + 1] = option end
     local resets = PositionResetButtons()
     if #resets > 0 then
         options[#options + 1] = { type = "header", label = "Reset positions" }
-        options[#options + 1] = { type = "text", text = "Returns frames to the default EverUI layout. Sizes, "
+        options[#options + 1] = { type = "text", text = "Returns frames to the default EverSuit layout. Sizes, "
             .. "appearance and other settings are unchanged." }
         options[#options + 1] = { type = "buttons", buttons = {
             { label = "Reset all positions", width = 190, confirm = "Click again to reset all positions",
@@ -818,9 +1031,16 @@ local function AdvancedOptions()
         { type = "custom", label = "Installed modules", build = BuildModuleList },
         { type = "header", label = "Diagnostics" },
         { type = "text", text = function()
-            return "EverCore version " .. tostring(EC.version) .. ". " .. P.State()
+            return EC.Version:Status() .. " " .. P.State()
         end },
+        { type = "toggle", label = "Share EverSuit version",
+            get = function() return EC.Version:SharingEnabled() end,
+            set = function(value) EC.Version:SetSharing(value) end,
+            desc = "Tells guild and group members which EverSuit release you run, and shows a notice when "
+                .. "someone reports a newer one. Sends only the version number. Nothing is downloaded." },
         { type = "buttons", buttons = {
+            { label = "Retained diagnostics", allowPendingReload = true, func = function() EC.Log:Show() end,
+              desc = "View local errors, warnings and recent actions. Filter, copy or explicitly clear retained logs." },
             { label = "Saved-variable check", width = 170, func = function() DB:PrintStatus() end,
               allowPendingReload = true,
               desc = "Prints to chat whether settings are read back between sessions on this client." },

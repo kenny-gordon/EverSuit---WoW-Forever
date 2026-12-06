@@ -24,7 +24,7 @@ check(dh.unit == "player" and dg.filter == "HARMFUL" and dg.maxFrameCount == 40 
 -- Fixed-size checks first; minimap matching is covered with the docking tests.
 set("playerAuras.matchMinimap", false)
 local iconSize, perRow, rows, gap, boxWidth, boxHeight = PA.Grid(db)
-check(perRow == db.perRow and rows >= 2 and math.abs(boxWidth - db.width) < 1 and math.abs(boxHeight - db.height) < 1,
+check(perRow == db.perRow and rows >= 2 and math.abs(boxWidth - EverCore.Px(db.width)) < 1 and math.abs(boxHeight - EverCore.Px(db.height)) < 1,
     "icons fill the box: rows follow from the height")
 check(perRow * iconSize + (perRow - 1) * gap <= boxWidth + 0.001 and rows * iconSize + (rows - 1) * gap <= boxHeight + 0.001,
     "the icon grid fits inside the box")
@@ -135,7 +135,7 @@ Minimap:SetSize(200, 180)
 PA.FollowMinimap()
 spans(200, 180, "resized minimap")
 Minimap:SetSize(10, 10)
-check(select(5, PA.Grid(db)) == db.width, "an unsized minimap falls back to the saved box size")
+check(math.abs(select(5, PA.Grid(db)) - EverCore.Px(db.width)) < 0.001, "an unsized minimap falls back to the saved box size in EverSuit units")
 Minimap.width, Minimap.height = mapW, mapH
 set("playerAuras.matchMinimap", false)
 check(math.abs(buffs:GetWidth() - boxWidth) < 0.001, "turning matching off restores the saved box size")
@@ -170,9 +170,10 @@ check(bg.sortMethod == AuraContainerSortMethod.Name and bg.sortDirection == Aura
     "native name sort updates")
 set("playerAuras.sort", "index")
 check(bg.sortMethod == AuraContainerSortMethod.AuraInstanceIDOnly, "order-applied sorting uses native aura instance IDs")
-set("playerAuras.width", 220)
+local narrowSize = PA.Grid(db)
+set("playerAuras.width", db.width + 80)
 local wideSize = PA.Grid(db)
-check(wideSize > iconSize and child:GetWidth() == wideSize and child:GetHeight() == wideSize,
+check(wideSize > narrowSize and child:GetWidth() == wideSize and child:GetHeight() == wideSize,
     "a wider box enlarges existing icons")
 set("playerAuras.showDuration", false)
 check(not child.timeParent:IsShown() and child.durationRegistrations == 1,
@@ -236,7 +237,7 @@ check(not buffs:IsShown() and not debuffs:IsShown() and not L.owned[buffs], "dis
 set("playerAuras.enabled", true)
 check(BuffFrame.EverKilled and buffs:IsShown() and L.owned[buffs] == PA.dock.buffs, "re-enabling replaces Blizzard buffs again")
 
-for key, value in pairs({perRow = 7, width = 150, height = 72, spacing = 6, growth = "left", sort = "time", showDuration = true,
+for key, value in pairs({perRow = 7, width = 222, height = 62, spacing = 6, growth = "left", sort = "time", showDuration = true,
         matchMinimap = true}) do
     set("playerAuras." .. key, value)
 end

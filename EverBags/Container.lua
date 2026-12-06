@@ -71,7 +71,7 @@ end
 
 -- Widest content the header and footer need, so text never overlaps.
 local function MinWidth(f)
-    local header = f.title:GetStringWidth() + UI.Snap(70) + f.sort:GetWidth() + f.close:GetWidth() + Px(36)
+    local header = f.title:GetStringWidth() + UI.Size(70) + f.sort:GetWidth() + f.close:GetWidth() + Px(36)
     if f.junk:IsShown() then header = header + f.junk:GetWidth() + Px(4) end
     local footer = f.free:GetStringWidth() + f.items:GetStringWidth() + f.money:GetStringWidth() + Px(42)
     if f.bagBar:IsShown() then footer = footer + f.bagBar:GetWidth() + Px(6) end
@@ -146,6 +146,7 @@ function EB:SetSearch(text)
     -- A failing native search falls back to Ever's own name filter.
     EB.nativeSearch = native ~= nil and pcall(native, text)
     if EB.window and EB.window:IsShown() then EB:UpdateSlots() end
+    if EB.UpdateBankSlots then EB:UpdateBankSlots() end
 end
 
 -- Highlights one bag's slots (bag bar hover); nil clears the highlight.
@@ -461,6 +462,7 @@ local function VisualOrder(records, cfg)
     end
     return visual
 end
+EB.VisualOrder = VisualOrder
 
 function EB:Rebuild()
     local f = EB.window

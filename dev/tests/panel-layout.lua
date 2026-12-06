@@ -6,9 +6,11 @@ local function check(value, message) __checks = __checks + 1; assert(value, mess
 local function near(a, b, message) check(math.abs(a - b) < 0.000001, message) end
 local function y(frame) local _, _, _, _, offset = frame:GetPoint(); return offset end
 local function actionOffset()
-    local _, relative = MainActionBar:GetPoint()
-    if EverBars and relative == EverBars.layoutAnchor then
-        return y(EverBars.layoutAnchor) - EverCore.Px(EverBars.db.bottomOffset)
+    -- EverBars' bar 1 sits at the configured offset above the bottom reservation.
+    local bar = EverBars and EverBars.bars and EverBars.bars["1"]
+    if bar and EverBars.active then
+        local scale = bar.frame:GetScale()
+        return y(bar.frame) * scale - EverCore.Px(EverBars.db.bottomOffset)
     end
     return y(MainActionBar)
 end
@@ -16,7 +18,7 @@ panel.db.enabled, panel.db.gold, panel.db.reserveSpace = true, true, true
 panel.db.position, panel.db.height, panel.db.edgePadding = "TOP", 24, 4
 panel:Apply()
 __advance()
-local inset = panel.frame:GetHeight() + 4
+local inset = panel.frame:GetHeight() + EverCore.UI.Size(4)
 near(layout.top, inset, "top reservation equals rendered panel height plus padding")
 near(y(MinimapCluster), -inset, "minimap clears top bar")
 -- A BuffFrame replaced by EverFrames sits under the cleaner's unscaled hidden parent.
@@ -83,7 +85,7 @@ near(actionOffset(), inset, "protected action bar remains untouched in combat")
 __inCombat = false
 __fire("PLAYER_REGEN_ENABLED")
 check(not panel.pendingApply and panel.active.position == "TOP", "pending panel layout applies after combat")
-near(layout.top, panel.frame:GetHeight() + 4, "new bar height drives reservation")
+near(layout.top, panel.frame:GetHeight() + EverCore.UI.Size(4), "new bar height drives reservation")
 near(actionOffset(), 0, "protected action bar restores after combat")
 panel.db.reserveSpace = false
 panel:Apply()

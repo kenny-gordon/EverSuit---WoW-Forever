@@ -44,11 +44,33 @@ local function ApplyRings(square)
                     local ok, value = Try(Minimap, "Get" .. name)
                     if ok and type(value) == "number" then EM.nativeRings[name] = value end
                 end
-                if EM.nativeRings[name] ~= nil then Try(Minimap, "Set" .. name, 0) end
+                EM.settingRing = true
+                Try(Minimap, "Set" .. name, 0)
+                EM.settingRing = nil
             elseif EM.nativeRings[name] ~= nil then
+                EM.settingRing = true
                 Try(Minimap, "Set" .. name, EM.nativeRings[name])
+                EM.settingRing = nil
                 EM.nativeRings[name] = nil
             end
+        end
+    end
+end
+
+-- Blizzard sets the rings again on its own (zone changes, map updates), which brought the
+-- round glow back on a square map. While square, its values become the ones restored later
+-- and the ring stays at 0.
+if type(Minimap) == "table" then
+    for _, name in ipairs(RINGS) do
+        if type(Minimap["Set" .. name]) == "function" then
+            pcall(hooksecurefunc, Minimap, "Set" .. name, function(_, value)
+                if EM.settingRing or not EM.squared or value == 0 then return end
+                EM.nativeRings = EM.nativeRings or {}
+                if type(value) == "number" then EM.nativeRings[name] = value end
+                EM.settingRing = true
+                Try(Minimap, "Set" .. name, 0)
+                EM.settingRing = nil
+            end)
         end
     end
 end
@@ -105,12 +127,15 @@ function EM:ApplyShape(db)
         if _G.GetMinimapShape == SquareShape then _G.GetMinimapShape = self.nativeShape end
         self.nativeShape = nil
     end
+    local shapeChanged = (self.ownsShape or false) ~= square
     self.ownsShape = square or nil
+    if shapeChanged then self:RefreshButtonShape() end
 
     local size = self.active and db.customSize and db.size or 0
     if size > 0 then
         if not self.nativeSize then self.nativeSize = { Minimap:GetWidth(), Minimap:GetHeight() } end
-        local snapped = UI.Snap(size)
+        -- The saved size is in EverSuit units; whole pixels on screen at the minimap's scale.
+        local snapped = EC.Px(size, Minimap)
         if math.abs(Minimap:GetWidth() - snapped) > 0.01 or math.abs(Minimap:GetHeight() - snapped) > 0.01 then
             Try(Minimap, "SetSize", snapped, snapped)
             changed = true
@@ -124,6 +149,16 @@ function EM:ApplyShape(db)
     self:LayoutBorder()
     self.border:SetShown(square and db.border and true or false)
     if changed then EM.RefreshRender() end
+end
+
+-- LibDBIcon reads GetMinimapShape only when it places a button; buttons placed before the
+-- shape changed kept circling the old round edge. Re-place every one of them.
+function EM:RefreshButtonShape()
+    if type(LibStub) ~= "table" and type(LibStub) ~= "function" then return end
+    local ok, lib = pcall(LibStub, "LibDBIcon-1.0", true)
+    if ok and type(lib) == "table" and type(lib.SetButtonRadius) == "function" then
+        pcall(lib.SetButtonRadius, lib, type(lib.radius) == "number" and lib.radius or 5)
+    end
 end
 
 -- Edit Mode can rescale the cluster, so the 1px offset follows the map's own scale.

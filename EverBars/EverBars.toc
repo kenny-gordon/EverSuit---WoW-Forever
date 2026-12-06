@@ -1,15 +1,23 @@
 ## Interface: 16001, 120000, 120105
 ## Title: EverBars
-## Notes: Compact action bars for EverUI: square icons, XP and reputation bars, mouseover fading, short hotkeys and range/power tint.
+## Notes: Bartender-style action bars for EverSuit: per-bar layout, paging, visibility and fading, XP and reputation bars, short hotkeys and range/power tint.
+## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.2.1
+## Version: 0.3.0
 ## Dependencies: EverCore
 ## OptionalDeps: Masque
 ## IconTexture: Interface\Icons\Ability_DualWield
 
+Libs\LibActionButton-1.0\LibActionButton-1.0.lua
+Bars.lua
+ActionBars.lua
+UtilityBars.lua
+Blizzard.lua
 Core.lua
+Status.lua
 Hotkeys.lua
 Tint.lua
 Skin.lua
 Layout.lua
 Fade.lua
+Keybind.lua

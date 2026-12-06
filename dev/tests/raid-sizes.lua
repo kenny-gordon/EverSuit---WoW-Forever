@@ -88,8 +88,9 @@ for _, preset in ipairs(presets) do
         local position = tostring(x) .. ":" .. tostring(y)
         check(parent == container and not positions[position], "all forty players have unique positions")
         positions[position] = true
-        check(x <= 0 and math.abs(x) + cell:GetWidth() <= container:GetWidth() + 0.000001,
-            "each right-anchored cell fits the full raid width")
+        local right = tostring(cfg.point):find("RIGHT") ~= nil
+        check((right and x <= 0 or not right and x >= 0) and math.abs(x) + cell:GetWidth() <= container:GetWidth() + 0.000001,
+            "each edge-anchored cell fits the full raid width")
         check(y <= 0 and math.abs(y) + EC.Px(cfg.height + UF.ExtraHeight(cfg)) <= container:GetHeight() + 0.000001,
             "each cell and its auxiliary rows fit the full raid height")
     end
@@ -133,7 +134,8 @@ do
     check(EC.Options:SetOption(name, "raid.growth", "up"), "upward growth remains supported")
     roster(40)
     footprint(40)
-    check(cells[40].points.BOTTOMRIGHT ~= nil, "the fortieth player follows upward right-side growth")
+    local side = tostring(EverFrames.db.raid.point):find("RIGHT") and "RIGHT" or "LEFT"
+    check(cells[40].points["BOTTOM" .. side] ~= nil, "the fortieth player follows upward growth from the anchored side")
     EC.Options:SetOption(name, "raid.orientation", saved.orientation)
     EC.Options:SetOption(name, "raid.growth", saved.growth)
 end

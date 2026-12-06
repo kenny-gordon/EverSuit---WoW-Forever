@@ -105,8 +105,10 @@ if EverFrames and EverFrames.ready then
         check(math.abs(holder:GetHeight() - oneBar) < 1e-6, "hidden bars give their space back")
         d.classResources.position = "below"
         EF:ApplyExtras()
-        check(container.points.TOP and container.points.TOP.relative == holder
-            and container.points.TOP.relativePoint == "BOTTOM", "class resources can sit below the player frame")
+        check(container.points.TOPRIGHT and container.points.TOPRIGHT.relative == holder
+            and container.points.TOPRIGHT.relativePoint == "BOTTOM"
+            and math.abs(container.points.TOPRIGHT.x - EF.frames.player:GetWidth() / 2) < 1e-6,
+            "class resources can sit below the player frame, right-aligned under its bars")
         d.classResources.enabled = false
         EF:ApplyExtras()
         check(container:GetParent() == PlayerFrame and container.points.TOP.relative == PlayerFrame,
@@ -124,7 +126,15 @@ end
 
 -- "Only my debuffs" queries the PLAYER filter.
 local targetFrame = EverFrames and EverFrames.frames.target
-if targetFrame and targetFrame.auras and not targetFrame.preview and EC.Auras:IsSupported() then
+-- Client-drawn rows hand the same filters to their AuraContainer groups.
+local function GroupFilter(row, key)
+    local c = row and row.container
+    local group = c and c.groups and c.groups[key]
+    return group and group.filter
+end
+if targetFrame and targetFrame.auras and targetFrame.auras.container then
+    check(GroupFilter(targetFrame.auras, "debuffs") == "HARMFUL|PLAYER", "target debuffs use the player filter")
+elseif targetFrame and targetFrame.auras and not targetFrame.preview and EC.Auras:IsSupported() then
     __lastAuraFilter = nil
     EC.Auras:Update(targetFrame.auras)
     check(__lastAuraFilter == "HARMFUL|PLAYER", "target debuffs use the player filter")
@@ -132,20 +142,27 @@ end
 
 if EverFrames and EverFrames.ready and EverFrames.groups.Party then
     local EH = EverFrames
-    check(EH.defaults.raid.point == "RIGHT" and EH.defaults.raid.orientation == "vertical"
+    check(EH.defaults.raid.point == "TOPLEFT" and EH.defaults.raid.orientation == "vertical"
         and EH.defaults.raid.growth == "down" and EH.defaults.party.growth == "down",
-        "grids default to right-side columns")
-    check(EH.db.party.auras.playerBuffs, "heal grids show only your buffs by default")
-    local cell = EH.groups.Party.frames[1]
-    check(cell.auras == nil or cell.auras.slots[1].queryFilter == "HELPFUL|PLAYER", "buff slots query your own auras")
+        "grids default to top-left columns")
+    check(EH.db.raid.auras.playerBuffs and not EH.db.party.auras.playerBuffs,
+        "raid cells show only your buffs, party cells everyone's, as Blizzard's frames do")
+    local raidCell, cell = EH.groups.Raid.frames[1], EH.groups.Party.frames[1]
+    check(raidCell.auras == nil or (raidCell.auras.container and GroupFilter(raidCell.auras, "buffs") == "HELPFUL|PLAYER")
+        or (not raidCell.auras.container and raidCell.auras.slots[1].queryFilter == "HELPFUL|PLAYER"), "raid buff slots query your own auras")
+    check(cell.auras == nil or (cell.auras.container and GroupFilter(cell.auras, "buffs") == "HELPFUL")
+        or (not cell.auras.container and cell.auras.slots[1].queryFilter == nil), "party buff slots query everyone's buffs")
+    check(EH.db.party.powerHeight > 0, "party cells show a mana bar")
 
     local raid, cfg = EH.groups.Raid, EH.db.raid
     if raid and cfg.orientation == "vertical" and cfg.growth == "down" then
         local w, sp = EC.Px(cfg.width), EC.Px(cfg.spacing)
-        local p2, p6 = raid.frames[2].points.TOPRIGHT, raid.frames[6].points.TOPRIGHT
+        local right = tostring(cfg.point):find("RIGHT") ~= nil
+        local corner, sign = right and "TOPRIGHT" or "TOPLEFT", right and -1 or 1
+        local p2, p6 = raid.frames[2].points[corner], raid.frames[6].points[corner]
         check(p2 and p2.x == 0 and p2.y < 0, "raid group members stack down")
-        check(p6 and math.abs(p6.x + (w + sp)) < 1e-6 and p6.y == 0,
-            "the next raid group starts a new column toward screen center")
+        check(p6 and math.abs(p6.x - sign * (w + sp)) < 1e-6 and p6.y == 0,
+            "the next raid group starts a new column away from the anchored edge")
     end
     if raid and cfg.orientation == "horizontal" and cfg.growth == "up" then
         local w, sp = EC.Px(cfg.width), EC.Px(cfg.spacing)
@@ -155,13 +172,25 @@ if EverFrames and EverFrames.ready and EverFrames.groups.Party then
     end
 
     -- Highlights: dispel > aggro > target.
-    local layer, wasShown = cell.indicators, cell.shown
+    local layer, wasShown = cell.highlightLayer, cell.shown
     cell.shown = true
     __auras.HARMFUL[1].dispelName = "Magic"
+    local queried, query = {}, C_UnitAuras.GetAuraDataByIndex
+    if query then
+        C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter) queried[filter] = true; return query(unit, index, filter) end
+    end
     EH:UpdateGroupIndicators(cell)
-    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex and not __auraError then
+    C_UnitAuras.GetAuraDataByIndex = query
+    local tint = EH.DispelTint(cell)
+    if tint then
+        -- The client colours the border (in combat too); Ever's wash shows while readable.
+        -- Without the aura API Ever cannot read debuffs: only the client's border shows.
+        check(tint:IsShown() and tint.groups.dispel.filter == "HARMFUL|RAID" and (layer.wash:IsShown() or not query),
+            "dispellable debuffs tint the cell")
+        check(not query or (layer.dispel == "Magic" and queried["HARMFUL|RAID"]), "only debuffs you can dispel by default")
+    elseif C_UnitAuras and C_UnitAuras.GetAuraDataByIndex and not __auraError then
         check(layer.dispel == "Magic" and layer.wash:IsShown(), "dispellable debuffs tint the cell")
-        check(__lastAuraFilter == "HARMFUL|RAID", "only debuffs you can dispel by default")
+        check(queried["HARMFUL|RAID"], "only debuffs you can dispel by default")
     else
         check(not layer.dispel and not layer.wash:IsShown(), "no dispel tint without the aura API")
     end
@@ -181,6 +210,34 @@ if EverFrames and EverFrames.ready and EverFrames.groups.Party then
     check(layer.hover:IsShown(), "mouseover highlights the cell")
     cell.scripts.OnLeave(cell)
     check(not layer.hover:IsShown(), "the highlight clears on leave")
+
+    -- Own-buff corners.
+    check(#layer.corners == 4 and EH.db.cornerAuras == "", "four corners, and classes without healer buffs start empty")
+    check(EH.CLASS_CORNERS.DRUID and EH.CLASS_CORNERS.PRIEST, "healing classes get starter corner buffs")
+    local buff = __auras.HELPFUL[1]
+    if buff and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex and not __auraError then
+        buff.spellId, buff.name = 774, "Rejuvenation"
+        check(EH.SetCornerSpells(" Renew, 774 ,, x, y, z") == "Renew, 774, x, y", "the corner list is cleaned and capped at four")
+        check(not layer.corners[1]:IsShown() and layer.corners[2]:IsShown() and not layer.corners[3]:IsShown(),
+            "a corner lights while your matching buff is on the unit")
+        check(__lastAuraFilter == "HELPFUL|PLAYER", "corners only read your own buffs")
+        local c = layer.corners[2]
+        check(c.points.TOPRIGHT and c.points.TOPRIGHT.relative == cell.health and c.width == EC.Px(6),
+            "the second entry sits in the top right corner of the health bar")
+        EH.SetCornerSpells("rejuvenation")
+        check(layer.corners[1]:IsShown(), "names match without regard to case")
+        buff.name = __secret
+        buff.spellId = __secret
+        EH:UpdateGroupIndicators(cell)
+        check(not layer.corners[1]:IsShown(), "restricted buffs never light a corner")
+        buff.spellId, buff.name = 774, "Rejuvenation"
+        EC.Options:SetOption("EverFrames", "party.highlights.corners", false)
+        check(not layer.corners[1]:IsShown(), "corners can be turned off per group")
+        EC.Options:SetOption("EverFrames", "party.highlights.corners", true)
+        EH.SetCornerSpells("")
+        check(not layer.corners[1]:IsShown(), "an empty list lights nothing")
+        buff.spellId, buff.name = nil, nil
+    end
     cell.shown = wasShown
     EH:UpdateGroupIndicators(cell)
 end
@@ -240,9 +297,20 @@ if EverBags and EverBags.ready and EverBags.window then
     check(not window:IsShown(), "closing the backpack closes the window")
     open[2] = true; ToggleBag(2)
     check(window:IsShown(), "single-bag keys open the window")
+    -- Closing the window never calls Blizzard's bag functions: from addon code they
+    -- taint its bag state and block the bank's free tab purchase.
     __bagCalls = {}
     window:Hide()
-    check(__bagCalls[1] == "CloseAllBags" and not window:IsShown(), "closing the window closes Blizzard's bags too")
+    check(#__bagCalls == 0 and not window:IsShown(), "closing the window leaves Blizzard's bag functions alone")
+    open[2] = nil; ToggleBag(2)
+    check(window:IsShown(), "the next bag key reopens a window closed with its close button")
+    open[2] = true; ToggleBag(2)
+    check(not window:IsShown(), "and the key after that closes it")
+    __bagCalls = {}
+    Bags:SetWindowShown(true)
+    check(window:IsShown() and #__bagCalls == 0, "the window opens on its own without Blizzard's bag functions")
+    open[2] = nil; ToggleBag(2)
+    check(not window:IsShown(), "the bag key then closes a window opened on its own")
     for bag = 0, 5 do open[bag] = true end
     OpenAllBags(MerchantFrame)
     check(window:IsShown(), "vendors, mail and the bank open the window")
@@ -253,7 +321,7 @@ if EverBags and EverBags.ready and EverBags.window then
     window:Show()
     __bagCalls = {}
     window:Hide()
-    check(__bagCalls[1] == "CloseAllBags", "without IsBagOpen, closing the window still closes Blizzard's bags")
+    check(#__bagCalls == 0, "without IsBagOpen, closing the window also leaves Blizzard's bag functions alone")
     -- Search, junk marker, money and free-slot footer.
     local info = C_Container.GetContainerItemInfo
     C_Container.GetContainerItemInfo = function(bag, s)
@@ -419,6 +487,48 @@ if EverBags and EverBags.ready and EverBags.window then
     Bags:SellJunk()
     for _ = 1, 4 do __advance() end
     check(printed[#printed] == "No junk was sold.", "a sale the server ignored is not counted")
+    local readFailed
+    present, printed = {true}, {}
+    C_Container.GetContainerItemInfo = function(bag, s)
+        if bag == 0 and s == 1 and readFailed then error("item read failed") end
+        if bag == 0 and present[s] then return {iconFileID = 1, itemID = 2770 + s, quality = 0, stackCount = 1} end
+    end
+    C_Container.UseContainerItem = function() readFailed = true end
+    Bags:SellJunk()
+    for _ = 1, 9 do __advance() end
+    check(Bags.selling == nil and printed[#printed]:find("Could not confirm 1 attempted junk sale", 1, true),
+        "failed confirmation reads report an unconfirmed sale instead of a sale")
+    readFailed, present, printed = false, {true}, {}
+    C_Container.UseContainerItem = function() readFailed = true end
+    Bags:SellJunk()
+    __advance(); __advance()
+    readFailed, present[1] = false, nil
+    for _ = 1, 8 do __advance() end
+    check(Bags.selling == nil and tostring(printed[#printed]):find("^Sold 1 junk item[%. ]"),
+        "a later readable empty slot confirms a previously unreadable sale")
+    readFailed, present, printed = false, {true}, {}
+    C_Container.UseContainerItem = function() readFailed = true end
+    C_Container.GetContainerItemInfo = function(bag, s)
+        if bag == 0 and s == 1 and readFailed then return {iconFileID = 1} end
+        if bag == 0 and present[s] then return {iconFileID = 1, itemID = 2770 + s, quality = 0, stackCount = 1} end
+    end
+    Bags:SellJunk(true)
+    for _ = 1, 9 do __advance() end
+    check(Bags.selling == nil and printed[#printed]:find("Could not confirm 1 attempted junk sale", 1, true),
+        "an incomplete item record remains unconfirmed even during automatic selling")
+    readFailed, present, printed = false, {true, true}, {}
+    C_Container.GetContainerItemInfo = function(bag, s)
+        if bag == 0 and s == 2 and readFailed then return {iconFileID = 1, itemID = 2772, isLocked = __secret} end
+        if bag == 0 and present[s] then return {iconFileID = 1, itemID = 2770 + s, quality = 0, stackCount = 1} end
+    end
+    C_Container.UseContainerItem = function(_, s)
+        if s == 1 then present[1] = nil else readFailed = true end
+    end
+    Bags:SellJunk()
+    for _ = 1, 10 do __advance() end
+    check(Bags.selling == nil and tostring(printed[1]):find("^Sold 1 junk item[%. ]")
+        and printed[2]:find("Could not confirm 1 attempted junk sale", 1, true),
+        "confirmed and restricted pending sales are reported separately")
     EC.PrintAs, C_Container.GetContainerItemInfo = sellPrint, sellInfo
     local sold = {}
     C_Container.UseContainerItem = function(bag, s) sold[#sold + 1] = bag * 10 + s end
@@ -494,18 +604,51 @@ if EverBars then
     check(EB.ShortHotkey("s-2") == "S2", "abbreviated modifiers are shortened")
     check(EB.ShortHotkey(__secret) == __secret, "secret hotkeys are left alone")
     if ui then
-        local b = ActionButton1
+        local bar1, b = EB.bars["1"], EverBarsActionButton1
+        check(bar1 and b and b:GetParent() == bar1.frame, "bar 1 owns its LibActionButton buttons")
         check(b.EverBarsSkinned, "action buttons are skinned")
-        check(b.icon.texCoord and b.icon.texCoord[1] == 0.08, "action icons are cropped")
-        check(b.SlotArt.alpha == 0, "ornate button art is hidden")
-        check(b.checkedTexture.color[1] == EC.Skin.colors.accent[1], "checked state follows the suite accent")
-        local skin = EC.Skin:GetSettings()
-        local accent = skin.accent
-        skin.accent = "cyan"
-        EC.Skin:Apply()
-        check(b.checkedTexture.color[1] == EC.Skin.colors.accent[1], "checked state updates with the suite accent")
-        skin.accent = accent
-        EC.Skin:Apply()
+        check(select(1, b.icon:GetTexCoord()) == 0.08, "action icons are cropped")
+        check(ActionButton1:GetAttribute("statehidden") and not ActionButton1:IsShown(),
+            "Blizzard action buttons are retired")
+        check(MainActionBar:GetParent() == EverCore.Cleaner.hiddenParent, "Blizzard bar frames are hidden")
+        check(b.state_actions[0] == 1 and b.state_actions[7] == 73 and EverBarsActionButton61.state_actions[0] == 61,
+            "buttons use Blizzard action pages (bar 2 is page 6)")
+        local driver = bar1.frame.stateDrivers.page
+        check(driver:find("%[overridebar%]%[possessbar%]%[shapeshift%]possess") and driver:find("%[bonusbar:1%]7")
+            and driver:find("%[bar:2%]2") and driver:match(";1$"), "bar 1 pages like Blizzard main bar")
+        check(EB:PagingDriver(EB.bars["2"]) == "6", "other bars keep their own page")
+        EB.db.bars["1"].paging.alt = 2
+        check(EB:PagingDriver(bar1):find("%[mod:alt%]2"), "modifier paging is configurable")
+        EB.db.bars["1"].paging.alt = 0
+        EB.db.bars["1"].paging.custom, EB.db.bars["1"].paging.condition = true, "[combat]2;1"
+        check(EB:PagingDriver(bar1) == "[combat]2;1", "custom paging replaces the rules")
+        EB.db.bars["1"].paging.custom = false
+        check(b.config.outOfRangeColoring == "button" and b.config.showGrid == true, "range tint follows settings")
+        -- Ghost buttons: empty buttons take the shared or per-bar opacity.
+        local empty = EverBarsActionButton61
+        check(math.abs(b:GetAlpha() - 0.35) < 0.001 and empty:GetAlpha() == 0,
+            "empty buttons use bar 1's ghost opacity and the shared opacity elsewhere")
+        b:SetAlpha(1)
+        check(math.abs(b:GetAlpha() - 0.35) < 0.001, "LibActionButton showing an empty button keeps the ghost opacity")
+        b.hasAction = true
+        b:UpdateAction()
+        check(b:GetAlpha() == 1, "a button with an action is fully shown")
+        b.hasAction = nil
+        b:UpdateAction()
+        EC.Options:SetOption("EverBars", "emptyAlpha", 50)
+        check(empty:GetAlpha() == 0.5, "the shared empty-button opacity applies live")
+        local cursor = GetCursorInfo
+        GetCursorInfo = function() return "spell" end
+        __fire("CURSOR_CHANGED")
+        check(empty:GetAlpha() == 1 and b:GetAlpha() == 1, "empty buttons show fully while dragging a spell")
+        GetCursorInfo = cursor
+        __fire("CURSOR_CHANGED")
+        check(empty:GetAlpha() == 0.5, "they return to ghost opacity after the drop")
+        EC.Options:SetOption("EverBars", "emptyAlpha", 0)
+        EC.Options:SetOption("EverBars", "rangeTint", "hotkey")
+        check(b.config.outOfRangeColoring == "hotkey", "hotkey range tint reaches the buttons")
+        EC.Options:SetOption("EverBars", "rangeTint", "icon")
+        b.HotKey:SetText("SHIFT-1")
         check(b.HotKey:GetText() == "S1", "button hotkeys show the short form")
         b.HotKey:SetText("CTRL-3")
         check(b.HotKey:GetText() == "C3", "later hotkey updates stay short")
@@ -513,26 +656,32 @@ if EverBars then
         check(b.HotKey:GetText() == "CTRL-3", "turning off short hotkeys restores the native text")
         EC.Options:SetOption("EverBars", "shortHotkeys", true)
         check(b.HotKey:GetText() == "C3", "turning short hotkeys back on is live")
-        b.HotKey:SetText("SHIFT-4")
-        EC.Options:SetOption("EverBars", "shortHotkeys", false)
-        check(b.HotKey:GetText() == "SHIFT-4", "later native key changes remain reversible")
-        EC.Options:SetOption("EverBars", "shortHotkeys", true)
         check(b.Name.alpha == 0, "macro names are hidden by default")
-        check(MainActionBar.EndCaps.alpha == 0, "bar end caps are hidden")
-        ActionButton_UpdateRangeIndicator(b, true, false)
-        check(b.icon.vertex[1] > 0.8 and b.icon.vertex[2] < 0.3, "out-of-range icons are tinted")
-        ActionButton_UpdateRangeIndicator(b, true, true)
-        check(b.icon.vertex[2] == 1, "in-range icons are restored")
-        check(EB:OpenKeybindMode() and __quickBindOpened == 1, "native quick keybind mode opens")
-        __inCombat = true
-        check(not EB:OpenKeybindMode() and __quickBindOpened == 1, "quick keybind mode is blocked in combat")
-        __inCombat = false
-        QuickKeybindFrame_Open = nil
-        check(not EB:OpenKeybindMode(), "missing native keybind mode is reported")
-        QuickKeybindFrame_Open = function() __quickBindOpened = __quickBindOpened + 1 end
         EC.Options:SetOption("EverBars", "showMacroNames", true)
         check(b.Name.alpha == 1, "macro names can be shown")
         EC.Options:SetOption("EverBars", "showMacroNames", false)
+        SetBinding("1", "ACTIONBUTTON1")
+        __fire("UPDATE_BINDINGS")
+        check(__overrideBindings[bar1.frame]["1"] == "EverBarsActionButton1:Keybind",
+            "Blizzard keybindings move onto EverBars buttons")
+        check(EB:ToggleKeybindMode(true) and EB.keybindMode, "keybind mode starts")
+        EB:ToggleKeybindMode(false)
+        __inCombat = true
+        check(not EB:ToggleKeybindMode(true), "keybind mode is blocked in combat")
+        __inCombat = false
+        EB.db.bars["1"].fade = "mouseover"
+        EB:UpdateFade()
+        check(bar1.frame:GetAlpha() == 0, "a bar can fade on its own")
+        EB.db.bars["1"].fade, EB.db.bars["1"].fadeCondition = "custom", "[combat]show;fade"
+        __inCombat = true
+        EB:UpdateFade()
+        check(bar1.frame:GetAlpha() == 1, "custom fade conditions show the bar")
+        __inCombat = false
+        EB:UpdateFade()
+        check(bar1.frame:GetAlpha() == 0, "custom fade conditions fade the bar")
+        EB.db.bars["1"].fade = "always"
+        EB:UpdateFade()
+        check(bar1.frame:GetAlpha() == 1, "always-shown bars restore their alpha")
     end
 end
 
@@ -545,7 +694,9 @@ if EverMaps then
         check(EM.border and EM.border:IsShown(), "the minimap has a flat border")
         check(EM.zone.text:GetText() == "Stormwind City", "zone text is shown")
         check(MinimapZoomIn:IsShown() == false, "zoom buttons are hidden")
-        check(#EM.collected == 1, "minimap addon buttons are collected")
+        -- The test addon's button and EverSuit's own launcher (EverCore bundles LibDBIcon).
+        check(#EM.collected == 2 and _G.LibDBIcon10_EverSuit and _G.LibDBIcon10_EverSuit.EverMapsCollected,
+            "minimap addon buttons are collected")
         MinimapZoomIn:SetShown(true)
         check(not MinimapZoomIn:IsShown(), "native SetShown cannot bypass suppression")
         EC.Options:SetOption("EverMaps", "hideZoom", false)
@@ -613,11 +764,19 @@ if EverMaps then
         check(__dropdownOpened == MiniMapTrackingDropDown, "right-click opens tracking")
         Minimap.scripts.OnMouseUp(Minimap, "MiddleButton")
         check(__calendarOpened == 1, "middle-click opens the calendar")
+        -- The flat tracking and calendar icons stand in for the native buttons.
+        check(EverMapsTrackingButton:IsShown() and EverMapsCalendarButton:IsShown(),
+            "flat tracking and calendar icons replace the native buttons")
+        EC.Options:SetOption("EverMaps", "hideTracking", false)
+        EC.Options:SetOption("EverMaps", "hideCalendar", false)
+        check(MiniMapTracking:IsShown() and GameTimeFrame:IsShown() and not EverMapsTrackingButton:IsShown()
+            and not EverMapsCalendarButton:IsShown(), "the native buttons return without the flat icons")
         EC.Options:SetOption("EverMaps", "clickActions", false)
-        check(MiniMapTracking:IsShown() and GameTimeFrame:IsShown(), "buttons return without click actions")
         Minimap.scripts.OnMouseUp(Minimap, "MiddleButton")
         check(__calendarOpened == 1, "clicks do nothing when disabled")
         EC.Options:SetOption("EverMaps", "clickActions", true)
+        EC.Options:SetOption("EverMaps", "hideTracking", true)
+        EC.Options:SetOption("EverMaps", "hideCalendar", true)
         EC.Options:SetOption("EverMaps", "flatMail", false)
         check(MiniMapMailBorder:IsShown() and select(1, MiniMapMailFrame:GetPoint(1)) == "TOPRIGHT",
             "the native mail position returns")
@@ -658,12 +817,101 @@ if EverMaps then
         genericButton:SetSize(24, 24)
         local mapPin = CreateFrame("Button", "TomTomMinimapButton", Minimap)
         mapPin:SetSize(24, 24)
+        local protectedButton = CreateFrame("Button", "ProtectedMinimapButton", Minimap)
+        protectedButton:SetSize(24, 24)
+        function protectedButton:IsProtected() return true end
         EM.db.collectOther = false
         check(not EM.IsCollectable(genericButton), "other addon buttons are opt-in")
         EM.db.collectOther = true
         check(EM.IsCollectable(genericButton) and not EM.IsCollectable(mapPin),
             "opt-in collection skips map pins")
         EM.db.collectOther = collectOther
+
+        local w, h = Minimap:GetWidth(), Minimap:GetHeight()
+        genericButton:SetPoint("CENTER", Minimap, "CENTER", -w * 0.35, -h * 0.35)
+        mapPin:SetPoint("CENTER", Minimap, "CENTER", -w * 0.35, -h * 0.35)
+        protectedButton:SetPoint("CENTER", Minimap, "CENTER", -w * 0.35, -h * 0.35)
+        EM:AlignOtherButtons()
+        local _, _, _, alignedX, alignedY = genericButton:GetPoint(1)
+        check(math.abs(alignedX + w / 2 + EC.UI.Size(5)) < 0.01 and math.abs(alignedY - alignedX) < 0.01,
+            "an uncollected addon button follows the square edge")
+        check(select(4, mapPin:GetPoint(1)) == -w * 0.35, "map pins are not moved to the square edge")
+        check(select(4, protectedButton:GetPoint(1)) == -w * 0.35,
+            "protected addon buttons are not moved")
+        local alto = CreateFrame("Button", "AltoholicMinimapButton", Minimap)
+        alto:SetSize(31, 31)
+        alto:SetPoint("TOPLEFT", Minimap, "TOPLEFT", 10, -45)
+        __fire("ADDON_LOADED", "Altoholic")
+        __advance()
+        check(select(1, alto:GetPoint(1)) == "CENTER" and select(2, alto:GetPoint(1)) == Minimap,
+            "a late-loaded non-LibDBIcon button follows the square map")
+        genericButton:ClearAllPoints()
+        genericButton:SetPoint("CENTER", Minimap, "CENTER", w * 0.35, 0)
+        check(math.abs(select(4, genericButton:GetPoint(1)) - w / 2 - EC.UI.Size(5)) < 0.01,
+            "an addon can update its button's angle while square alignment is active")
+        Minimap:SetSize(w + 20, h + 20)
+        check(math.abs(select(4, genericButton:GetPoint(1)) - (w + 20) / 2 - EC.UI.Size(5)) < 0.01,
+            "aligned buttons follow minimap resizes")
+        Minimap:SetSize(w, h)
+        genericButton:ClearAllPoints()
+        genericButton:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 10, -10)
+        check(genericButton:GetNumPoints() == 1 and select(2, genericButton:GetPoint(1)) == UIParent,
+            "a button moved away from the minimap keeps its new anchor")
+        genericButton:ClearAllPoints()
+        genericButton:SetPoint("CENTER", Minimap, "CENTER", w * 0.35, 0)
+        __inCombat = true
+        genericButton:ClearAllPoints()
+        genericButton:SetPoint("CENTER", Minimap, "CENTER", -w * 0.35, 0)
+        check(select(4, genericButton:GetPoint(1)) == -w * 0.35,
+            "button alignment waits until combat ends")
+        __inCombat = false
+        __fire("PLAYER_REGEN_ENABLED")
+        check(math.abs(select(4, genericButton:GetPoint(1)) + w / 2 + EC.UI.Size(5)) < 0.01,
+            "deferred button alignment applies after combat")
+        genericButton:ClearAllPoints()
+        genericButton:SetPoint("CENTER", Minimap, "CENTER", w * 0.35, 0)
+        EM.db.alignOther = false
+        EM:AlignOtherButtons()
+        check(select(4, genericButton:GetPoint(1)) == w * 0.35,
+            "turning off alignment restores the addon's last anchor")
+        check(select(1, alto:GetPoint(1)) == "TOPLEFT" and select(4, alto:GetPoint(1)) == 10,
+            "turning off alignment restores a different native anchor style")
+        EM.db.alignOther = true
+        EM:AlignOtherButtons()
+        EC.Options:SetOption("EverMaps", "square", false)
+        check(select(4, genericButton:GetPoint(1)) == w * 0.35,
+            "returning to a round map restores the original anchor")
+        EC.Options:SetOption("EverMaps", "square", true)
+        __loadedAddons.HidingBar = true
+        __fire("ADDON_LOADED", "HidingBar")
+        __advance()
+        check(select(4, genericButton:GetPoint(1)) == w * 0.35,
+            "a late-loaded dedicated collector restores the addon's original anchor")
+        __loadedAddons.HidingBar = nil
+        EM:AlignOtherButtons()
+        local otherHolder = CreateFrame("Frame", nil, UIParent)
+        genericButton:SetParent(otherHolder)
+        genericButton:ClearAllPoints()
+        genericButton:SetPoint("CENTER", otherHolder, "CENTER", 3, 4)
+        EM:AlignOtherButtons()
+        check(select(2, genericButton:GetPoint(1)) == otherHolder and select(4, genericButton:GetPoint(1)) == 3,
+            "an addon that reparents its button keeps control of the new anchor")
+        alto:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", -10, 10)
+        EM:AlignOtherButtons()
+        check(alto:GetNumPoints() == 2 and alto.points.TOPLEFT.x == 10 and alto.points.BOTTOMRIGHT.x == -10,
+            "multiple addon anchors preserve the original and the newly added anchor")
+        local multiCombat = CreateFrame("Button", "CombatMinimapButton", Minimap)
+        multiCombat:SetSize(24, 24)
+        multiCombat:SetPoint("TOPLEFT", Minimap, "TOPLEFT", 10, -45)
+        EM:AlignOtherButtons()
+        __inCombat = true
+        multiCombat:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMRIGHT", -10, 10)
+        multiCombat.points.CENTER.x = multiCombat.points.CENTER.x + 0.00001
+        __inCombat = false
+        __fire("PLAYER_REGEN_ENABLED")
+        __advance()
+        check(multiCombat:GetNumPoints() == 2 and multiCombat.points.TOPLEFT.x == 10
+            and multiCombat.points.BOTTOMRIGHT.x == -10, "multi-anchor restoration waits until combat ends")
 
         local alpha = CreateFrame("Button", "LibDBIcon10_Alpha", Minimap)
         alpha:SetSize(24, 24)
@@ -672,10 +920,10 @@ if EverMaps then
         EM:CollectButtons()
         check(EM.collected[1] == alpha and EM.collected[#EM.collected] == zulu,
             "collected buttons are sorted by frame name")
-        check(alpha:GetWidth() == 26 and EM.shownButtons == 3, "flat drawer buttons fit the grid")
+        check(math.abs(alpha:GetWidth() - EC.UI.Size(26)) < 0.001 and EM.shownButtons == 4, "flat drawer buttons fit the grid")
         alpha:Hide()
         local _, _, relPoint, x = EM.collected[2]:GetPoint(1)
-        check(EM.shownButtons == 2 and relPoint == "TOPLEFT" and x > 0,
+        check(EM.shownButtons == 3 and relPoint == "TOPLEFT" and x > 0,
             "hidden buttons leave no gaps in the drawer")
         local listedDrawer = false
         for _, name in ipairs(UISpecialFrames) do listedDrawer = listedDrawer or name == "EverMapsDrawer" end
@@ -690,10 +938,11 @@ if EverMaps then
         local nativeWidth, nativeHeight = Minimap:GetWidth(), Minimap:GetHeight()
         EC.Options:SetOption("EverMaps", "customSize", true)
         EC.Options:SetOption("EverMaps", "size", 200)
-        check(Minimap:GetWidth() == 200 and Minimap:GetHeight() == 200, "custom map size applies")
+        local mapSize = EC.Px(200, Minimap)
+        check(math.abs(Minimap:GetWidth() - mapSize) < 0.001 and math.abs(Minimap:GetHeight() - mapSize) < 0.001, "custom map size applies in EverSuit units")
         Minimap:SetSize(150, 160)
         EM:Apply()
-        check(Minimap:GetWidth() == 200 and Minimap:GetHeight() == 200, "custom size is reapplied after a client resize")
+        check(math.abs(Minimap:GetWidth() - mapSize) < 0.001 and math.abs(Minimap:GetHeight() - mapSize) < 0.001, "custom size is reapplied after a client resize")
         EC.Options:SetOption("EverMaps", "customSize", false)
         check(Minimap:GetWidth() == nativeWidth and Minimap:GetHeight() == nativeHeight,
             "disabling custom size restores the prior map size")
@@ -847,17 +1096,17 @@ if EverChat then
         p, _, rp, x, y = ChatFrame1:GetPoint()
         check(EverChat.db.layout.x == savedLayout.x and EverChat.db.layout.y == savedLayout.y
             and EverChat.db.layout.width == savedLayout.width and EverChat.db.layout.height == savedLayout.height,
-            "native Edit Mode cannot overwrite the EverUI chat profile")
+            "native Edit Mode cannot overwrite the EverSuit chat profile")
         check(x == savedLayout.x and y == savedLayout.y + EC.Layout.bottom
             and ChatFrame1:GetWidth() == EC.Px(savedLayout.width),
-            "the EverUI chat position and size return after native Edit Mode closes")
+            "the EverSuit chat position and size return after native Edit Mode closes")
         if EditModeManagerFrame and EditModeManagerFrame.RevertAllChanges then
             EC.Layout:ApplyEditMode(true)
             ChatFrame1:StopMovingOrSizing()
             EditModeManagerFrame:RevertAllChanges()
             ChatFrame1.GetLeft, ChatFrame1.GetBottom = function() return 400 end, function() return 400 end
             EC.Layout:ApplyEditMode(false)
-            check(EverChat.db.layout.x == savedLayout.x, "reverting Edit Mode changes keeps the EverUI chat profile")
+            check(EverChat.db.layout.x == savedLayout.x, "reverting Edit Mode changes keeps the EverSuit chat profile")
         end
         ChatFrame1.GetLeft, ChatFrame1.GetBottom = nil, nil
         for k, v in pairs(savedLayout) do EverChat.db.layout[k] = v end
@@ -958,7 +1207,7 @@ if EverMeter then
             local point, relative, relPoint, x, y = placed()
             check(point == "BOTTOMLEFT" and relative == UIParent and relPoint == "BOTTOMLEFT" and x == 28
                 and y == 290 + inset, "the meter is placed only from its own saved position")
-            check(math.abs(EM.frame:GetWidth() - EC.UI.Snap(EM.db.width)) < 0.001, "the meter keeps its own width")
+            check(math.abs(EM.frame:GetWidth() - EC.UI.Size(EM.db.width)) < 0.001, "the meter keeps its own width")
             local before = {placed()}
             chat:SetHeight(chat:GetHeight() + 40)
             chat:Hide()
@@ -1198,7 +1447,7 @@ if EverMeter then
         EM.frame.GetHeight = function() return 400 end
         EM.FinishSizing()
         EM.frame.GetWidth, EM.frame.GetHeight = getWidth, getHeight
-        check(EM.db.width == 251 and EM.db.rows > savedRows and EM.db.rows <= 25,
+        check(EM.db.width == math.floor(251.4 / EC.Unit() + 0.5) and EM.db.rows > savedRows and EM.db.rows <= 25,
             "resizing saves the width and the number of bars that fit")
         check(not EM.sizing, "resizing finishes once")
         EM.db.width, EM.db.rows = savedWidth, savedRows

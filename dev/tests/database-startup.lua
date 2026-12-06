@@ -4,16 +4,16 @@ local function check(value, message)
     assert(value, message)
 end
 local function unchanged()
-    return EverUIDB == __rejectedDatabase and EverUIDB.schema == 99
-        and EverUIDB.probe.sessions == 91 and EverUIDB.probe.lastStamp == nil
-        and EverUIDB.global.sentinel == 42 and EverUIDB.global.EverCore == nil
-        and EverUIDB.global.EverCoreMenu.style == "blizzard" and EverUIDB.global.EverCoreMenu.advanced == true
-        and EverUIDB.profiles.Future.custom.anchor == 123 and EverUIDB.profiles.Default == nil
-        and EverUIDB.profileKeys["Player-TestRealm"] == "Future"
-        and EverUIDB.profileKeys["Player - TestRealm"] == nil
+    return EverSuitDB == __rejectedDatabase and EverSuitDB.schema == 99
+        and EverSuitDB.probe.sessions == 91 and EverSuitDB.probe.lastStamp == nil
+        and EverSuitDB.global.sentinel == 42 and EverSuitDB.global.EverCore == nil
+        and EverSuitDB.global.EverCoreMenu.style == "blizzard" and EverSuitDB.global.EverCoreMenu.advanced == true
+        and EverSuitDB.profiles.Future.custom.anchor == 123 and EverSuitDB.profiles.Default == nil
+        and EverSuitDB.profileKeys["Player-TestRealm"] == "Future"
+        and EverSuitDB.profileKeys["Player - TestRealm"] == nil
 end
 check(EC.databaseReady == false and not DB.ready and not EC.loggedIn, "unsafe database disables suite startup")
-check(type(DB.error) == "string" and DB.error:find("EverUIDB", 1, true)
+check(type(DB.error) == "string" and DB.error:find("EverSuitDB", 1, true)
     and DB.error:find("99") and DB.error:find(tostring(DB.schema), 1, true),
     "future schema diagnostic identifies the database and supported versions")
 check(#__errors == 0, "full module TOC load completes without cascading getter errors")

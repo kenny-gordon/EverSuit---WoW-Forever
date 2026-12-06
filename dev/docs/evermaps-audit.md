@@ -1,5 +1,9 @@
 # EverMaps audit and refactor
 
+> Historical audit from November 2026. The current review is the
+> [EverSuit addon audit](eversuit-addon-audit.md); this one may describe
+> behaviour that has since changed.
+
 This document records a full review of EverMaps, a comparison with minimap
 addons that run on WoW: Forever (Interface 16001), and the refactor that
 followed. EverMaps restyles Blizzard's own minimap. It never moves the minimap

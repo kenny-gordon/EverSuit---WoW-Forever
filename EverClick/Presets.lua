@@ -73,11 +73,16 @@ end
 local function Resolve(preset, spells)
     local byID, byName, resolved = {}, {}, {}
     for _, spell in ipairs(spells) do byID[spell.id], byName[spell.name] = spell.name, true end
+    -- Fallback lists overlap (quick heal falls back to the direct heal), so at low
+    -- level two slots could resolve to one spell; each spell fills one slot per scope.
+    local used = {}
     for _, slot in ipairs(preset) do
+        local scope = slot.scope or "friendly"
         for i = 2, #slot do
             local name = byID[slot[i]] or SpellName(slot[i])
-            if name and byName[name] then
-                resolved[#resolved + 1] = { combo = slot[1], scope = slot.scope or "friendly", name = name }
+            if name and byName[name] and not used[scope .. ":" .. name] then
+                used[scope .. ":" .. name] = true
+                resolved[#resolved + 1] = { combo = slot[1], scope = scope, name = name }
                 break
             end
         end

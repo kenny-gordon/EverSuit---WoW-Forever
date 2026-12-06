@@ -1,0 +1,12 @@
+# Text files are stored with LF; WoW reads either ending.
+* text=auto eol=lf
+
+# Game media
+*.tga binary
+*.blp binary
+*.ttf binary
+*.otf binary
+*.png binary
+*.jpg binary
+*.ogg binary
+*.mp3 binary

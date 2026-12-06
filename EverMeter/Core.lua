@@ -1,4 +1,4 @@
--- EverMeter: a flat damage, healing and threat meter for EverUI.
+-- EverMeter: a flat damage, healing and threat meter for EverSuit.
 -- Direction follows Details! (one compact window, mode and segment switching
 -- from the header, class-colored bars, spell tooltips, chat reports) and
 -- Blizzard's own meter (always show yourself); written from scratch.
@@ -30,7 +30,7 @@ end
 
 function EM:ShouldShow()
     local db = self.db
-    if not db.enabled then return false end
+    if not db.enabled or EC.Layout.editMode then return false end
     if self.unlocked then return true end
     if self.hidden then return false end
     if db.visibility == "group" then return InGroup() and true or false end
@@ -56,6 +56,7 @@ function EM:Apply()
     self.grip:SetShown(self.unlocked and true or false)
     self.frame:SetShown(self:ShouldShow())
     self:Refresh()
+    self:ApplyNative()
     if InCombatLockdown() and self.frame:IsShown() then self:Tick() end
 end
 
@@ -214,13 +215,55 @@ EC:RegisterModule("EverMeter", {
     order    = 50,
     isReady  = function() return EM.ready == true end,
     notReady = "Not ready.",
+    onEditModeChanged = function()
+        if EM.ready then EM:ApplyNative(); EM:UpdateVisibility() end
+    end,
     db       = function() return EM.db end,
+    fontContrast = true,
+    settlePriority = { ["*"] = 200 },
+    density  = {
+        values = {
+            compact = { fontSize = 11, barHeight = 18, width = 300, rows = 6 },
+            comfortable = { fontSize = 12, barHeight = 22, width = 438, rows = 8 },
+        },
+        summary = { compact = "meter 300 wide with six 18-unit rows and 11-unit text",
+            comfortable = "meter 438 wide with eight 22-unit rows and 12-unit text" },
+        footprints = function(cfg)
+            if not cfg.enabled then return {} end
+            local snap = EC.UI.Size
+            return { { label = "the meter", rect = EC.Density.Rect(cfg, snap(cfg.width),
+                snap(20) + cfg.rows * (snap(cfg.barHeight) + snap(cfg.spacing)) + EC.Px(1)) } }
+        end,
+    },
     setMoveMode = function(state, quiet) SetUnlocked(state, quiet) end,
     resetPositions = function()
         if not EM.db then return false end
         local d = EM.defaults
+        EM.db.presetPosition, EM.db.everPresetPosition, EM.db.nativePresetPosition = nil, nil, nil
         EM.db.point, EM.db.relPoint, EM.db.x, EM.db.y = d.point, d.relPoint, d.x, d.y
         if EM.frame then EM:Place() end
+    end,
+    -- Copy native geometry or use Ever's independently aligned left column.
+    layoutPreset = function(name)
+        if not EM.db then return false end
+        EM.db.presetPosition, EM.db.everPresetPosition = nil, nil
+        EM.db.nativePresetPosition = true
+        -- Ever: the top-left corner, mirroring the minimap: the side margin from the left edge
+        -- and the same 24-unit top edge as the minimap, auras and boss lane. Blizzard's Classic
+        -- and Modern frames fill the top-left, so there the meter takes the left column above
+        -- the chat instead.
+        local spot = name == "ever"
+            and {point = "TOPLEFT", relPoint = "TOPLEFT", x = EC.LayoutPresets:EverSideMargin(),
+                y = -EC.Layout.top - EC.Px(24)}
+            or {point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = EC.Px(24), y = EC.Px(372)}
+        if name == "ever" then
+            -- Saved sizes are EverSuit units, the same as the chat column it lines up with.
+            EM.db.width, EM.db.height = EC.LayoutPresets:EverSideWidth(), 172
+            EM.db.rows = 8
+        else EM.db.width, EM.db.height = EM.defaults.width, EM.defaults.height end
+        EM.db.point, EM.db.relPoint, EM.db.x, EM.db.y = spot.point, spot.relPoint, spot.x, spot.y
+        if EM.frame then EM:Place() end
+        return true
     end,
     commands = {
         { name = "toggle", desc = "show or hide the meter window", run = ToggleWindow },
@@ -228,7 +271,7 @@ EC:RegisterModule("EverMeter", {
         { name = "segment", desc = "switch segment (current, overall, next, previous); no argument toggles",
           usage = "[segment]", run = SegmentCommand },
         { name = "reset", desc = "clear all meter data", run = Reset },
-        { name = "report", desc = "post the top entries (channel: auto, self, say, party, raid, instance, guild, officer, whisper <name>)",
+        { name = "report", desc = 'post the top entries (channel: auto, self, say, party, raid, instance, guild, officer, whisper <name>; quote names with spaces)',
           usage = "[count] [channel]", run = function(rest) EM:Report(rest) end },
         { name = "unlock", desc = "allow moving and resizing the window", run = function() SetUnlocked(true) end },
         { name = "lock", desc = "lock the window", run = function() SetUnlocked(false) end },
@@ -236,6 +279,8 @@ EC:RegisterModule("EverMeter", {
     options = {
         { type = "header", label = "General" },
         { type = "toggle", key = "enabled", label = "Show the meter window", apply = Apply },
+        { type = "toggle", key = "hideBlizzard", label = "Hide Blizzard's meter", apply = Apply,
+          desc = "Avoids duplicate windows without disabling Blizzard's meter data. Turn this off to keep both displays." },
         { type = "select", key = "visibility", label = "Show", values = EM.VISIBILITY, apply = Apply,
           desc = "When the window is shown. \"In combat\" keeps it up for a few seconds after combat." },
         { type = "select", key = "mode", label = "Display", values = modeValues, apply = Apply },
@@ -275,5 +320,7 @@ EC:RegisterModule("EverMeter", {
           default = EM.defaults.barHeight, apply = Apply },
         { type = "range", key = "spacing", label = "Bar spacing", min = 0, max = 6, default = EM.defaults.spacing, apply = Apply },
         { type = "range", key = "fontSize", label = "Font size", min = 8, max = 16, default = EM.defaults.fontSize, apply = Apply },
+        { type = "range", key = "backgroundAlpha", label = "Background opacity", min = 0, max = 1, step = 0.05,
+          default = EM.defaults.backgroundAlpha, apply = Apply },
     },
 })

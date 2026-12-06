@@ -77,6 +77,177 @@ function ECh:PlaceDock()
     L:Place(cf, cfg)
     L:SetMoverLabel(cf, "EverChat - chat dock")
     self.placing = nil
+    self:ApplyDockClamp()
+    self:PlaceButtonColumn()
+    self:PlaceButtonRow()
+    self:CheckDockPosition()
+end
+
+-- Blizzard clamps ChatFrame1 to the screen with insets that keep its button column and
+-- edit box on screen; those push a dock near the edge or bottom away from where EverSuit
+-- placed it. Docked, the window is positioned exactly, so clamping is off and its insets
+-- are zero; Blizzard re-applying either is undone. Undocking restores Blizzard's values.
+function ECh:ApplyDockClamp()
+    local cf = _G.ChatFrame1
+    if not (cf and cf.SetClampRectInsets and cf.GetClampRectInsets and cf.SetClampedToScreen) then return end
+    local want = self.docked and self.active and not L.editMode
+    self.clamping = true
+    if want then
+        if not self.nativeClamp then
+            self.nativeClamp = {clamped = cf.IsClampedToScreen and cf:IsClampedToScreen(),
+                insets = {cf:GetClampRectInsets()}}
+        end
+        cf:SetClampedToScreen(false)
+        cf:SetClampRectInsets(0, 0, 0, 0)
+    elseif self.nativeClamp then
+        local native = self.nativeClamp
+        self.nativeClamp = nil
+        cf:SetClampRectInsets(unpack(native.insets))
+        if native.clamped ~= nil then cf:SetClampedToScreen(native.clamped) end
+    end
+    self.clamping = nil
+    if not self.clampWatched then
+        self.clampWatched = true
+        local function Reassert()
+            if ECh.nativeClamp and not ECh.clamping then
+                -- Blizzard's newer values become the ones restored on undocking.
+                ECh.nativeClamp.clamped = cf.IsClampedToScreen and cf:IsClampedToScreen()
+                ECh.nativeClamp.insets = {cf:GetClampRectInsets()}
+                ECh:ApplyDockClamp()
+            end
+        end
+        hooksecurefunc(cf, "SetClampedToScreen", Reassert)
+        hooksecurefunc(cf, "SetClampRectInsets", Reassert)
+    end
+end
+
+-- Warns once per session when the dock does not land where it was placed.
+function ECh:CheckDockPosition()
+    if self.dockChecked or not (C_Timer and C_Timer.After) then return end
+    self.dockChecked = true
+    C_Timer.After(1, function()
+        local cf, cfg = _G.ChatFrame1, ECh.db and ECh.db.layout
+        if not (cf and cfg and ECh.docked) then return end
+        local left, bottom = EC.SafeNumber(cf:GetLeft()), EC.SafeNumber(cf:GetBottom())
+        if not (left and bottom) then return end
+        local scale = cf:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        local wantLeft, wantBottom = cfg.x, cfg.y + L.bottom
+        if math.abs(left * scale - wantLeft) > 1 or math.abs(bottom * scale - wantBottom) > 1 then
+            EC.Log:Write("warn", "EverChat", "chat.position", string.format(
+                "dock at %.1f, %.1f instead of %.1f, %.1f (clamped %s, insets %s)", left * scale, bottom * scale,
+                wantLeft, wantBottom, tostring(cf.IsClampedToScreen and cf:IsClampedToScreen()),
+                table.concat({cf:GetClampRectInsets()}, " ")), tostring(cf:GetPoint(1)) .. " " .. tostring(select(4, cf:GetPoint(1)))
+                .. " " .. tostring(select(5, cf:GetPoint(1))))
+        end
+    end)
+end
+
+-- Docked, Blizzard's chat buttons (social, menu, channels, voice) sit in a row in the tab
+-- bar, right of the last docked tab, instead of in the column beside the window. Blizzard
+-- re-anchors some of them on its own events; those moves are put back on the next frame.
+-- Undocking returns every button to the anchors it had.
+local ROW_BUTTONS = { "QuickJoinToastButton", "ChatFrameChannelButton", "ChatFrameToggleVoiceDeafenButton",
+    "ChatFrameToggleVoiceMuteButton", "ChatFrameMenuButton" }
+local rowNative, rowWatched = {}, {}
+
+local function SavePoints(frame)
+    local points = {}
+    for i = 1, (frame.GetNumPoints and frame:GetNumPoints() or 0) do points[i] = { frame:GetPoint(i) } end
+    return points
+end
+
+-- The rightmost shown tab on ChatFrame1's tab row.
+local function LastTab()
+    local first = _G.ChatFrame1Tab
+    local top = first and first:IsShown() and EC.SafeNumber(first:GetTop())
+    if not top then return nil end
+    local best, right = first, EC.SafeNumber(first:GetRight()) or 0
+    for i = 2, 20 do
+        local tab = _G["ChatFrame" .. i .. "Tab"]
+        local tabTop = tab and tab:IsShown() and EC.SafeNumber(tab:GetTop())
+        local tabRight = tabTop and EC.SafeNumber(tab:GetRight())
+        if tabRight and math.abs(tabTop - top) < 4 and tabRight > right then best, right = tab, tabRight end
+    end
+    return best
+end
+
+local function QueueRow()
+    if ECh.rowQueued or ECh.placingRow then return end
+    ECh.rowQueued = true
+    C_Timer.After(0, function()
+        ECh.rowQueued = nil
+        ECh:PlaceButtonRow()
+    end)
+end
+
+function ECh:PlaceButtonRow()
+    local want = self.docked and self.active and not L.editMode
+    local tab = want and LastTab()
+    self.placingRow = true
+    if tab then
+        local previous, gap = tab, EC.Px(4)
+        for _, name in ipairs(ROW_BUTTONS) do
+            local button = _G[name]
+            if type(button) == "table" and button.SetPoint and button:IsShown() then
+                if not rowNative[button] then rowNative[button] = SavePoints(button) end
+                if not rowWatched[button] then
+                    rowWatched[button] = true
+                    hooksecurefunc(button, "SetPoint", function() if rowNative[button] then QueueRow() end end)
+                end
+                button:ClearAllPoints()
+                button:SetPoint("LEFT", previous, "RIGHT", previous == tab and gap or EC.Px(2), 0)
+                previous = button
+            end
+        end
+    elseif not want then
+        for button, points in pairs(rowNative) do
+            button:ClearAllPoints()
+            for _, p in ipairs(points) do button:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
+            rowNative[button] = nil
+        end
+    end
+    self.placingRow = nil
+end
+
+-- Docked, the chat may sit closer to the screen edge than Blizzard's button column (left
+-- of the window) needs, and Blizzard clamps the window about 35 in to keep that column on
+-- screen. The column moves to the right of EverChat's panel instead, and only the clamp's
+-- left side is relaxed; undocking restores both.
+function ECh:PlaceButtonColumn()
+    local cf = _G.ChatFrame1
+    local column = cf and (cf.buttonFrame or _G.ChatFrame1ButtonFrame)
+    if not (column and column.ClearAllPoints) then return end
+    if self.docked and self.active and not L.editMode then
+        if not self.nativeButtons then
+            self.nativeButtons = {side = cf.buttonSide}
+        end
+        local anchor = cf.EverChatBG or cf
+        self.placingButtons = true
+        column:ClearAllPoints()
+        column:SetPoint("TOPLEFT", anchor, "TOPRIGHT", EC.Px(4, column), 0)
+        column:SetPoint("BOTTOMLEFT", anchor, "BOTTOMRIGHT", EC.Px(4, column), 0)
+        cf.buttonSide = "right"
+        -- Its buttons now sit in the tab row (PlaceButtonRow); the empty column's own
+        -- background would otherwise draw a grey strip beside the panel.
+        if not self.nativeButtons.regions and column.GetRegions then
+            local hidden = {}
+            for _, region in ipairs({ column:GetRegions() }) do
+                if region.IsShown and region:IsShown() then
+                    region:Hide()
+                    hidden[#hidden + 1] = region
+                end
+            end
+            self.nativeButtons.regions = hidden
+        end
+        self.placingButtons = nil
+    elseif self.nativeButtons then
+        local native = self.nativeButtons
+        self.nativeButtons = nil
+        for _, region in ipairs(native.regions or {}) do region:Show() end
+        if type(FCF_SetButtonSide) == "function" then
+            pcall(FCF_SetButtonSide, cf, native.side or "left", true)
+        end
+    end
 end
 
 -- Edit Mode layouts and Blizzard chat code re-anchor and resize ChatFrame1
@@ -113,6 +284,9 @@ function ECh:ApplyDock()
         WatchDock(cf)
     elseif not want and self.docked then
         self.docked = false
+        self:ApplyDockClamp()
+        self:PlaceButtonColumn()
+        self:PlaceButtonRow()
         L:Forget(cf)
         local state = L.native[cf]
         if state and self.nativePoints then state.points = self.nativePoints end
@@ -127,10 +301,17 @@ end
 local function SaveDock(frame)
     if not ECh.docked or ECh.placing or frame ~= _G.ChatFrame1 or L.editMode then return end
     local cfg = ECh.db.layout
+    local before = string.format("%s %.1f %.1f", tostring(cfg.point), cfg.x or 0, cfg.y or 0)
     L:Save(frame, cfg)
+    -- Blizzard saves the chat position from several code paths; record which one moved the dock.
+    if EC.Log and EC.Log.Write then
+        EC.Log:Write("action", "EverChat", "chat.save",
+            before .. " -> " .. string.format("%s %.1f %.1f", tostring(cfg.point), cfg.x or 0, cfg.y or 0),
+            type(debugstack) == "function" and debugstack(2, 8, 0) or nil)
+    end
     if frame.GetWidth then
-        cfg.width = math.floor(frame:GetWidth() / EC.Px(1) + 0.5)
-        cfg.height = math.floor(frame:GetHeight() / EC.Px(1) + 0.5)
+        cfg.width = math.floor(frame:GetWidth() / EC.Unit() + 0.5)
+        cfg.height = math.floor(frame:GetHeight() / EC.Unit() + 0.5)
     end
 end
 
@@ -231,6 +412,14 @@ function ECh:ApplyExtras(frames)
         hooked = true
         if type(FCF_SavePositionAndDimensions) == "function" then
             hooksecurefunc("FCF_SavePositionAndDimensions", SaveDock)
+        end
+        -- Blizzard re-sides the column when the window moves; keep it right of the dock.
+        if type(FCF_SetButtonSide) == "function" then
+            hooksecurefunc("FCF_SetButtonSide", function(frame)
+                if frame == _G.ChatFrame1 and not ECh.placingButtons and ECh.nativeButtons then
+                    ECh:PlaceButtonColumn()
+                end
+            end)
         end
         if type(FCF_RestorePositionAndDimensions) == "function" then
             hooksecurefunc("FCF_RestorePositionAndDimensions", function(frame)

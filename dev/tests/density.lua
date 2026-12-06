@@ -14,13 +14,13 @@ local function matches(actual, expected, path)
             check(type(actual[key]) == "table", label .. " exists")
             matches(actual[key], value, label)
         else
-            check(actual[key] == value, label .. " defaults to Comfortable sizing")
+            check(actual[key] == value, label .. " defaults to Compact sizing")
         end
     end
 end
 for module, saved in pairs(snapshots) do
-    local comfortable = D:Config(module, "comfortable")
-    if comfortable then matches(saved, comfortable, module) end
+    local compact = D:Config(module, "compact")
+    if compact then matches(saved, compact, module) end
 end
 local widgetMethods = getmetatable(UIParent).__index
 local createFontString = widgetMethods.CreateFontString
@@ -84,11 +84,7 @@ for _, density in ipairs({"comfortable", "compact"}) do
         if EverFrames and EverBars then
             check(spec[2] > 720 or #warnings > 0, "low-resolution expanded stacks produce a clearance warning")
             local cfg = EverFrames.db.frames.focustarget
-            local bars = EverBars.db
-            local top = EC.Layout.bottom / EC.Px(1) + bars.bottomOffset
-                + bars.rows * (bars.buttonSize + bars.rowSpacing)
-                + 2 * (bars.progressHeight + bars.progressSpacing)
-                + 2 * (bars.buttonSize + bars.rowSpacing)
+            local top = (EC.Layout:BottomStackTop() or 0) / EC.Px(1)
             local bottom = cfg.y / EC.Px(1) - UF.ExtraHeight(cfg)
             if bottom < top + 16 then check(#warnings > 0, "unsafe stock spacing is never presented as clear") end
             if spec[2] >= 1440 then check(bottom >= top + 16, "raised V clears the fully expanded preset stack on high-resolution defaults") end
@@ -120,11 +116,11 @@ if EverFrames then
     cfg.auras.stackFontSize, cfg.auras.durationFontSize, cfg.auras.showDurationText = 9, 8, true
     cfg.auras.iconSize = 18
     EverFrames:ConfigureUnitFrame(frame, cfg)
-    check(near(select(2, frame.castBar.label:GetFont()), math.min(10, EC.Px(18))),
+    check(near(select(2, frame.castBar.label:GetFont()), EC.Px(math.min(10, 18))),
         "cast text is independent of bar height and physically fitted")
     local slot = frame.auras.slots[1]
-    check(near(select(2, slot.stack:GetFont()), math.min(9, EC.Px(16))), "aura stack text honors its own fitted size")
-    check(near(select(2, slot.cooldown:GetCountdownFontString():GetFont()), math.min(8, EC.Px(16))),
+    check(near(select(2, slot.stack:GetFont()), EC.Px(math.min(9, 16))), "aura stack text honors its own fitted size")
+    check(near(select(2, slot.cooldown:GetCountdownFontString():GetFont()), EC.Px(math.min(8, 16))),
         "native aura countdown text honors its own fitted size")
     local width, height = slot:GetWidth(), slot:GetHeight()
     cfg.auras.stackFontSize, cfg.cast.fontSize = 24, 24
@@ -141,7 +137,7 @@ if EverFrames then
     slot.cooldown.GetCountdownFontString = getter
     EverFrames.db.castbar.fontSize = 9
     EverFrames:ApplySettings("extras")
-    check(near(select(2, EverFrames.castOwner.castBar.label:GetFont()), math.min(9, EC.Px(16))),
+    check(near(select(2, EverFrames.castOwner.castBar.label:GetFont()), EC.Px(math.min(9, 16))),
         "standalone cast bar passes its independent text setting")
     local PA = EverFrames.playerAuras
     EverFrames.db.playerAuras.stackFontSize, EverFrames.db.playerAuras.durationFontSize = 9, 10
@@ -151,10 +147,40 @@ if EverFrames then
         and select(2, button.time:GetFont()) <= 10, "native player aura count and duration use independent text settings")
 end
 if EverBars then
-    local position = EverBars.db.position
-    EverBars.db.position = {point = "CENTER", relPoint = "CENTER", x = 25, y = 40}
-    check(D:Summary("comfortable"):find("Custom action-stack position", 1, true), "custom action layouts are explicitly flagged")
-    EverBars.db.position = position
+    local cfg = EverBars.db.bars["1"]
+    local position = cfg.position
+    cfg.position = {point = "CENTER", relPoint = "CENTER", x = 25, y = 40}
+    check(D:Summary("comfortable"):find("Custom action-bar positions", 1, true), "custom action layouts are explicitly flagged")
+    cfg.position = position
+end
+if EverFrames and EverMeter then
+    local width, height = UIParent:GetWidth(), UIParent:GetHeight()
+    GetPhysicalScreenSize = function() return 1920, 1080 end
+    UIParent:SetScale(1)
+    UIParent:SetSize(768 * 1920 / 1080, 768)
+    __fire("DISPLAY_SIZE_CHANGED")
+    check(EC.LayoutPresets:Apply("ever"), "Ever preset applies for scale clearance")
+    local party, player = EverFrames.db.party, EverFrames.db.frames.player
+    local savedParty, savedPlayer = EC.DeepCopy(party), EC.DeepCopy(player)
+    for _, cfg in ipairs({party, player}) do
+        cfg.point, cfg.relPoint, cfg.x, cfg.y = EverMeter.db.point, EverMeter.db.relPoint, EverMeter.db.x, EverMeter.db.y
+    end
+    local summary = D:Summary("comfortable")
+    check(summary:find("Party frames may overlap the meter", 1, true), "density preview warns about the party collision")
+    check(summary:find("Player frame may overlap the meter", 1, true), "density preview warns about the player collision")
+    local x = EverMeter.db.x
+    EverMeter.db.x = 900
+    summary = D:Summary("comfortable")
+    check(not summary:find("overlap the meter", 1, true), "moving the meter clear removes the warnings")
+    EverMeter.db.x = x
+    EverMeter.db.enabled = false
+    summary = D:Summary("comfortable")
+    check(not summary:find("overlap the meter", 1, true), "a disabled meter does not produce overlap warnings")
+    EverMeter.db.enabled = true
+    for _, key in ipairs({"point", "relPoint", "x", "y"}) do
+        party[key], player[key] = savedParty[key], savedPlayer[key]
+    end
+    UIParent:SetSize(width, height)
 end
 GetPhysicalScreenSize = screen
 UIParent:SetScale(scale)

@@ -81,7 +81,8 @@ function O:FindSettings(text)
                 for _, spec in ipairs(opt.buttons or {}) do labels[#labels + 1] = { spec.label, spec.desc } end
             elseif opt.type == "custom" then
                 labels[1] = { opt.label or ((category or source.name) .. " editor"), opt.desc }
-            elseif opt.type == "toggle" or opt.type == "range" or opt.type == "select" or opt.type == "color" then
+            elseif opt.type == "toggle" or opt.type == "range" or opt.type == "select" or opt.type == "color"
+                or opt.type == "input" then
                 labels[1] = { opt.label, opt.desc }
             end
             if not Resolve(opt.hidden) then

@@ -1,7 +1,20 @@
-# Releasing EverUI
+# Releasing EverSuit
 
-EverUI ships as one suite archive plus one archive per module. Each module archive bundles the
+EverSuit ships as one suite archive plus one archive per module. Each module archive bundles the
 EverCore it requires, so a player can install a single module on its own or the whole suite.
+
+## Version
+
+Every addon ships with the same version, and EverCore's `.toc` is the source the
+tests and the packager read. To change it, update every suite `.toc` (including
+EverFishing's client-specific ones) and the version in the root and EverFishing
+READMEs in one step:
+
+```powershell
+node dev\tools\set-version.js 0.4.0
+```
+
+Then add the release to [EverFishing's changelog](../../EverFishing/CHANGELOG.md).
 
 ## Build
 
@@ -10,19 +23,43 @@ node dev\tools\package.js --check   # validate tocs and versions, write nothing
 node dev\tools\package.js           # write dev\dist\*.zip (git-ignored)
 ```
 
-The packager zips the git-tracked files in each `Ever*` addon folder, at their working-tree
-contents; `dev/` (docs, tests, tools) is never packaged. Every archive includes
+The packager zips the git-tracked files in the explicitly listed suite addon folders,
+at their working-tree contents; `dev/` (docs, tests, tools) is never packaged. Every archive includes
 `EverCore/LICENSE.txt`, which must match the repository's root `LICENSE.txt`. It stops with
 an error when:
 
 - a `.toc` lists a file that git does not track;
 - a module `.toc` does not declare `## Dependencies: EverCore`;
 - any addon's `## Version` differs from the EverCore version.
-- either EverUI license file is missing or their contents differ.
+- either EverSuit license file is missing or their contents differ.
 
 Archives are deterministic, so rebuilding the same tree produces byte-identical zips.
 
+EverAlts and EverFishing are included in the suite and have individual archives.
+EverFishing's client-specific TOCs are all checked for their supported interfaces,
+tracked file references, EverCore dependency and matching release version.
+
+## EverSuit data cutover
+
+Before loading the new addons, back up the account and character SavedVariables
+files for EverCore and previously installed addons outside the release tree.
+Changing a saved-variable name does not prevent WoW from rewriting an addon's
+existing saved-variable file on logout. The new `EverSuitDB` starts empty and
+does not import EverUI profiles, bindings, chat or gold history, guild ledger
+and budgets, or old separate-addon data. New guild peers use a separate protocol;
+old builds cannot exchange ledger data with them. Rebuilding history requires
+new observations or explicitly opted-in sharing among compatible peers.
+
 ## Checklist
+
+### EverAlts and EverFishing
+
+- Run
+  `node dev\tests\run.js 'EverAlts fresh startup' 'EverAlts saved late load' 'EverAlts Forever names' 'EverAlts invalid database' 'EverFishing fresh startup' 'EverFishing combat late load'`.
+- In Forever, test EverAlts collection, bank/profession updates, tooltips,
+  character deletion and persistence across reloads. Test EverFishing's protected
+  click, lure and loot flows, including load during combat, with taint logging.
+  Mock checks do not certify live-client permissions.
 
 ### Dual-client Midnight compatibility (0.2.1)
 
@@ -57,7 +94,7 @@ and [action cooldown records](https://github.com/Gethe/wow-ui-source/blob/live/I
 
 - Replace addon folders as a set; remove the obsolete `EverHeals` directory.
   The new `EverClick` package depends only on EverCore, not EverFrames.
-- Start from the clean schema-1 baseline (`baseline = "EverUI"`). Old development
+- Start from the clean schema-1 baseline (`baseline = "EverSuit"`). Old development
   settings reset completely; no profile migration or legacy backups are stored.
   Keep an external SavedVariables backup if old development settings are needed.
 - Verify old development profiles reset once and new baseline settings persist
@@ -103,10 +140,10 @@ and [action cooldown records](https://github.com/Gethe/wow-ui-source/blob/live/I
 3. If a module now needs a newer EverCore API, raise `EC.apiVersion` in `EverCore/Core.lua` and
    that module's `minCoreApi`. Modules built against an older EverCore will then report
    "needs a newer EverCore" instead of loading half-working.
-4. The current saved-data contract is baseline `EverUI`, schema 1. Do not restore
+4. The current saved-data contract is baseline `EverSuit`, schema 1. Do not restore
    pre-release migration chains. Any future incompatible change needs an explicit
    compatibility/reset policy and tests; newer baseline schemas are rejected safely.
 5. Run the full mock suite: `npm --prefix dev/tests test`. It must report every scenario passing.
-6. Run `node dev\tools\package.js` and smoke-test `dev\dist\EverUI-<version>.zip` and one module zip in a
+6. Run `node dev\tools\package.js` and smoke-test `dev\dist\EverSuit-<version>.zip` and one module zip in a
    clean `Interface\AddOns` folder: log in, run `/ever`, and check for Lua errors.
 7. Tag the commit `v<version>` and attach the `dev\dist` archives to the release.

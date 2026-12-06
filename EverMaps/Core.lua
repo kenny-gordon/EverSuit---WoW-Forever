@@ -1,9 +1,9 @@
--- EverMaps: flat, square minimap styling for EverUI.
+-- EverMaps: flat, square minimap styling for EverSuit.
 -- Direction follows BasicMinimap and SexyMap (square map, clutter off, wheel
 -- zoom, ping names, auto zoom-out), ElvUI (flat difficulty and mail) and
 -- HidingBar / MinimapButtonButton (addon buttons gathered into one drawer).
 -- Everything is written from scratch against EverCore's helpers.
--- EverUI can own the cluster position while Blizzard keeps map interactions.
+-- EverSuit can own the cluster position while Blizzard keeps map interactions.
 --
 -- Files: Core (shared helpers, apply, setup), Map (shape, size, zoom),
 -- Info (zone, coordinates, difficulty, pings), Buttons (drawer),
@@ -32,6 +32,7 @@ EM.defaults = {
     flatDifficulty = true,
     collectButtons = true,
     collectOther = false,
+    alignOther = true,
     flatButtons = true,
     drawerColumns = 6,
     clickActions = true,
@@ -169,19 +170,66 @@ EC.RegisterCallback(EM, "EverCore_LayoutShared", function(_, name)
     if name == "panelClock" or name == "panelAddons" then EM:ApplyLinked() end
 end)
 
+-- Ever: the map's right edge lines up with the right-edge action bars (Ever's side margin).
+function EM:EverRightMargin()
+    return EC.LayoutPresets:EverSideMargin()
+end
+
+-- EverMaps' tooltips open where Blizzard's default tooltips do (bottom right, or wherever
+-- Edit Mode and EverTips put them), not beside the map where they cover it.
+function EM.TooltipOwner(frame)
+    if type(GameTooltip_SetDefaultAnchor) == "function" and pcall(GameTooltip_SetDefaultAnchor, GameTooltip, frame) then
+        return
+    end
+    GameTooltip:SetOwner(frame, "ANCHOR_LEFT")
+end
+
+function EM:VisibleOffsets(root)
+    local scale = root:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local mapScale = Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local rootLeft, rootTop = EC.SafeNumber(root:GetLeft()), EC.SafeNumber(root:GetTop())
+    local mapLeft, mapTop = EC.SafeNumber(Minimap:GetLeft()), EC.SafeNumber(Minimap:GetTop())
+    local rootWidth, mapWidth = EC.SafeNumber(root:GetWidth()), EC.SafeNumber(Minimap:GetWidth())
+    assert(rootLeft and rootTop and mapLeft and mapTop and rootWidth and mapWidth
+        and EC.SafeNumber(scale) and scale > 0 and EC.SafeNumber(mapScale) and mapScale > 0,
+        "The minimap's visible bounds are unavailable.")
+    return ((mapLeft + mapWidth) * mapScale - (rootLeft + rootWidth) * scale) / scale,
+        (mapTop * mapScale - rootTop * scale) / scale, scale
+end
+
+local function RestoreClamp()
+    local saved = EM.nativeClamp
+    if saved then
+        saved.root:SetClampRectInsets(unpack(saved.insets))
+        EM.nativeClamp = nil
+    end
+end
+
 function EM:ApplyPosition()
     local L = EC.Layout
     local root = _G.MinimapCluster or _G.Minimap
     if not root then return end
     if not self.active or not self.db.managePosition or L.editMode then
+        RestoreClamp()
         L:ReleaseNative(root, "EverMaps")
         return
+    end
+    if self.db.visibleBoundsPosition then
+        if self.nativeClamp and self.nativeClamp.root ~= root then RestoreClamp() end
+        if not self.nativeClamp then self.nativeClamp = {root = root, insets = {root:GetClampRectInsets()}} end
+        local right, top = self:VisibleOffsets(root)
+        local insets = self.nativeClamp.insets
+        root:SetClampRectInsets(insets[1], math.min(insets[2], right), math.min(insets[3], top), insets[4])
+    else
+        RestoreClamp()
     end
     local cfg = self.db.position or L:CaptureNativePosition(root, "EverMaps", false)
     if not cfg or not L:PlaceNative(root, cfg, "EverMaps", false) then return end
     self.db.position = cfg
     EC.Appearance:SetOwner(root, "EverMaps")
     L:SetMoverLabel(root, "EverMaps - minimap")
+    -- The cluster's box has invisible margins around the map; move and align by the map.
+    L:SetMoverBounds(root, Minimap)
 end
 
 function EM:Apply()

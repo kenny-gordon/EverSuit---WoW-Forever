@@ -112,7 +112,7 @@ local state = false
 local toggle = UI.Toggle(UIParent, "A long label", 220, function() return state end, function(v) state = v end)
 toggle.text.GetStringHeight = function() return UI.Snap(44) end
 toggle:Refresh()
-check(toggle.text.wordWrap and same(toggle:GetHeight(), UI.Snap(48)), "checkbox rows grow to fit wrapped text")
+check(toggle.text.wordWrap and same(toggle:GetHeight(), math.max(UI.Size(24), UI.Snap(44) + UI.Size(4))), "checkbox rows grow to fit wrapped text")
 toggle:Disable()
 click(toggle)
 check(not state and toggle.text.textColor[1] == UI.colors.muted[1], "disabled toggles are muted and do not write")
@@ -207,14 +207,16 @@ check(GameTooltip.lines[1]:find(textureSelect.button.label:GetText(), 1, true)
     and GameTooltip.lines[1]:find("Use < and >", 1, true),
     "selector tooltips reveal the full value and how to choose")
 textureSelect.button:GetScript("OnLeave")(textureSelect.button)
-check(O.footer.text.points.RIGHT.relative == O.footer.reload, "footer reserves room for the reload action")
+check(O.footer.text.points.RIGHT.relative == O.footer.diagnostics
+    and O.footer.diagnostics.points.RIGHT.relative == O.footer.reload,
+    "footer reserves room for the diagnostics and reload actions")
 
 local EB = EverBags
 EB:Layout()
 local f = EB.window
 local _, _, _, _, gridY = f.grid:GetPoint()
 check(-gridY >= f.search:GetHeight() + EC.Px(8), "bag header controls stay above the inventory grid")
-check(f:GetWidth() >= f.title:GetStringWidth() + f.sort:GetWidth() + f.close:GetWidth() + UI.Snap(70) + EC.Px(36),
+check(f:GetWidth() >= f.title:GetStringWidth() + f.sort:GetWidth() + f.close:GetWidth() + UI.Size(70) + EC.Px(36),
     "narrow bag windows retain a usable search field")
 check(f.close.EverBG ~= nil, "bag close button uses the shared flat skin")
 local scale, slots = UIParent:GetScale(), f.grid.slotCount
@@ -227,7 +229,7 @@ for _, s in ipairs({0.7, 1, 1.3, 1.6}) do
     check(-top >= f.search:GetHeight() + EC.Px(8), "bag header clearance at scale " .. s)
     check(-top >= f.title:GetStringHeight() + EC.Px(14), "large bag title clearance at scale " .. s)
     check(f:GetWidth() >= f.title:GetStringWidth() + f.sort:GetWidth()
-        + f.close:GetWidth() + UI.Snap(70) + EC.Px(36), "empty bag search clearance at scale " .. s)
+        + f.close:GetWidth() + UI.Size(70) + EC.Px(36), "empty bag search clearance at scale " .. s)
     check(f:GetHeight() >= -top + f.money:GetStringHeight() + EC.Px(12),
         "empty bag footer clearance at scale " .. s)
 end

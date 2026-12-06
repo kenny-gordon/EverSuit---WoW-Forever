@@ -9,6 +9,28 @@ A.defaults = {
     showCooldown = true, showDurationText = false, showStacks = true, playerDebuffs = false, playerBuffs = false,
 }
 local warnings = {}
+local MAX_AURAS = 40
+
+-- Debuff type colours, as Blizzard's DebuffTypeColor: shared by aura icon borders and the
+-- unit-frame dispel highlights. Untyped debuffs keep a plain red border.
+A.DISPEL_COLORS = {
+    Magic = { 0.2, 0.6, 1 }, Curse = { 0.6, 0, 1 }, Disease = { 0.6, 0.4, 0 }, Poison = { 0, 0.6, 0 },
+}
+local UNTYPED = { 0.8, 0.15, 0.15, 1 }
+function A.DispelColor(kind)
+    if EC.IsSecret(kind) or type(kind) ~= "string" or not A.DISPEL_COLORS[kind] then return end
+    local native = type(DebuffTypeColor) == "table" and DebuffTypeColor[kind]
+    if native and native.r then return { native.r, native.g, native.b } end
+    return A.DISPEL_COLORS[kind]
+end
+
+-- Paints a debuff icon's 1px border in its type's colour.
+local function PaintDebuffBorder(slot, kind)
+    local color = A.DispelColor(kind) or UNTYPED
+    slot.debuffType = color ~= UNTYPED and kind or nil
+    -- Through the skin, so palette and accent changes keep the type colour.
+    for _, edge in ipairs(slot.EverEdges or {}) do EC.Skin.ColorTexture(edge, color, 1) end
+end
 local function Warn(key, message)
     if warnings[key] then return end
     warnings[key] = true
@@ -21,18 +43,86 @@ local function Try(key, fn, ...)
     return ok, result
 end
 
+---------------------------------------------------------------------------
+-- Hidden auras: a profile-wide list of aura names or spell IDs that every Ever
+-- aura row skips, so the next aura takes the slot (ElvUI / Cell block lists).
+-- Restricted names and IDs cannot be compared, so those auras always show.
+---------------------------------------------------------------------------
+local hiddenCache
+
+-- Reading never creates the saved entry, so opening settings leaves the profile untouched.
+local function FilterDB(create)
+    local DB = EC.Database
+    if not (DB and DB:Init()) then return nil end
+    if create then return EC:GetModuleDB("AuraFilter", { hidden = "" }) end
+    local profile = DB.ace and DB.ace.profile
+    local saved = profile and profile.AuraFilter
+    return type(saved) == "table" and saved or { hidden = "" }
+end
+
+local function Parse(text)
+    local ids, names, entries = {}, {}, {}
+    for entry in tostring(text or ""):gmatch("[^,\n]+") do
+        entry = entry:match("^%s*(.-)%s*$")
+        if entry ~= "" then
+            local id = tonumber(entry)
+            if id then ids[id] = true else names[entry:lower()] = true end
+            entries[#entries + 1] = entry
+        end
+    end
+    return { ids = ids, names = names, entries = entries }
+end
+
+function A:HiddenList()
+    local db = FilterDB()
+    if not db then return Parse("") end
+    local text = type(db.hidden) == "string" and db.hidden or ""
+    if not hiddenCache or hiddenCache.text ~= text then
+        hiddenCache = Parse(text)
+        hiddenCache.text = text
+    end
+    return hiddenCache
+end
+
+-- Saves a comma-separated list and returns the cleaned text.
+function A:SetHiddenList(text)
+    local db = FilterDB(true)
+    if not db then return nil end
+    local parsed = Parse(text)
+    db.hidden = table.concat(parsed.entries, ", ")
+    hiddenCache = nil
+    if self.RefreshAll then self:RefreshAll() end
+    return db.hidden
+end
+
+-- list: the parsed HiddenList, when the caller already has it for a run of auras.
+function A:IsHidden(data, list)
+    list = list or self:HiddenList()
+    if not next(list.ids) and not next(list.names) then return false end
+    local id, name = data.spellId, data.name
+    if not EC.IsSecret(id) and type(id) == "number" and list.ids[id] then return true end
+    if not EC.IsSecret(name) and type(name) == "string" and list.names[name:lower()] then return true end
+    return false
+end
+
+-- Re-reads every configured row, so list changes apply at once.
+local rows = setmetatable({}, { __mode = "k" })
+local ShowContainer, LayoutContainer -- client-drawn rows, defined with the containers below
+function A:RefreshAll()
+    for row in pairs(rows) do
+        if row:IsShown() and row.unit then self:Update(row) end
+    end
+end
+
 function A:IsSupported()
     return C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function"
 end
 
+-- Forever rejects addon queries for auras the client marks secret, so those indexes are skipped.
 function A:CanInspect(unit, index, filter)
     if not C_Secrets or type(C_Secrets.ShouldUnitAuraIndexBeSecret) ~= "function" then return true end
     local ok, restricted = Try("access check", C_Secrets.ShouldUnitAuraIndexBeSecret, unit, index, filter)
-    if not ok or EC.IsSecret(restricted) or restricted then
-        Warn("restricted-access", "Restricted aura inspection is unavailable; native displays are retained where available.")
-        return false
-    end
-    return true
+    return ok and not EC.IsSecret(restricted) and not restricted
 end
 
 local function Geometry(settings, width)
@@ -56,10 +146,6 @@ local function Tooltip(slot)
         GameTooltip:Show()
         return
     end
-    if not A:CanInspect(row.unit, slot.index, slot.queryFilter or slot.filter) then
-        GameTooltip:Hide()
-        return
-    end
     local fn
     if slot.filter == "HELPFUL" then fn = GameTooltip.SetUnitBuffByAuraInstanceID
     else fn = GameTooltip.SetUnitDebuffByAuraInstanceID end
@@ -67,7 +153,8 @@ local function Tooltip(slot)
     if fn and (EC.IsSecret(slot.instanceID) or slot.instanceID ~= nil) then
         ok = Try("tooltip", fn, GameTooltip, row.unit, slot.instanceID)
     elseif GameTooltip.SetUnitAura then
-        ok = Try("tooltip", GameTooltip.SetUnitAura, GameTooltip, row.unit, slot.index, slot.queryFilter or slot.filter)
+        ok = Try("tooltip", GameTooltip.SetUnitAura, GameTooltip, row.unit, slot.auraIndex or slot.index,
+            slot.queryFilter or slot.filter)
     else
         Warn("tooltip", "Aura tooltips are unavailable on this client.")
     end
@@ -81,13 +168,13 @@ local function Clear(slot)
     slot.instanceID = nil
 end
 
-local function SetCooldown(slot, data)
-    local row, cooldown = slot.row, slot.cooldown
+-- Starts an aura's timer swipe: the client's duration object where it exists (restricted
+-- timers stay with the client), readable start and duration otherwise.
+function A.ApplyCooldown(cooldown, unit, data)
     cooldown:Clear()
-    if not row.settings.showCooldown or row.owner.preview then return end
     if C_UnitAuras.GetAuraDuration and cooldown.SetCooldownFromDurationObject
         and (EC.IsSecret(data.auraInstanceID) or data.auraInstanceID ~= nil) then
-        local ok, duration = Try("duration", C_UnitAuras.GetAuraDuration, row.unit, data.auraInstanceID)
+        local ok, duration = Try("duration", C_UnitAuras.GetAuraDuration, unit, data.auraInstanceID)
         if ok and duration then
             Try("cooldown", cooldown.SetCooldownFromDurationObject, cooldown, duration, true)
             return
@@ -99,6 +186,13 @@ local function SetCooldown(slot, data)
     elseif type(duration) == "number" and type(expires) == "number" and duration > 0 then
         Try("cooldown", cooldown.SetCooldown, cooldown, expires - duration, duration)
     end
+end
+
+local function SetCooldown(slot, data)
+    local row = slot.row
+    slot.cooldown:Clear()
+    if not row.settings.showCooldown or row.owner.preview then return end
+    A.ApplyCooldown(slot.cooldown, row.unit, data)
 end
 
 local function SetStacks(slot, data)
@@ -122,8 +216,18 @@ local function SetStacks(slot, data)
     end
 end
 
+local updateCursor = {}
 function A:Update(row)
     if not row then return end
+    -- The client draws container rows; only the preview uses Ever's own slots.
+    if row.container and not row.owner.preview then
+        for _, slot in ipairs(row.slots) do Clear(slot) end
+        ShowContainer(row, true)
+        row:Show()
+        if row.onAvailability then row.onAvailability(true) end
+        return
+    end
+    ShowContainer(row, false)
     local available = self:IsSupported()
     local exists = UnitExists(row.unit)
     if not row.owner.preview and (EC.IsSecret(exists) or not exists) then
@@ -131,12 +235,33 @@ function A:Update(row)
         if row.onAvailability then row:Hide(); row.onAvailability(false) end
         return
     end
+    -- One cursor and one hidden-list read per update, not per slot or aura.
+    local cursor, hidden = updateCursor, self:HiddenList()
+    for key in pairs(cursor) do cursor[key] = nil end
     for _, slot in ipairs(row.slots) do
         local ok, data
+        slot.auraIndex = nil
         if row.owner.preview then
             ok, data = true, { icon = 136243, applications = slot.index, duration = 0 }
-        elseif available and self:CanInspect(row.unit, slot.index, slot.queryFilter or slot.filter) then
-            ok, data = Try("query", C_UnitAuras.GetAuraDataByIndex, row.unit, slot.index, slot.queryFilter or slot.filter)
+        elseif available then
+            -- Restricted auras are skipped; later readable auras fill the slot instead.
+            -- Hidden auras are skipped the same way.
+            local filter = slot.queryFilter or slot.filter
+            local index = cursor[filter] or 1
+            ok, data = true, nil
+            while index <= MAX_AURAS do
+                if self:CanInspect(row.unit, index, filter) then
+                    ok, data = Try("query", C_UnitAuras.GetAuraDataByIndex, row.unit, index, filter)
+                    if not (ok and type(data) == "table" and not EC.IsSecret(data) and EC.CanAccessTable(data)
+                        and self:IsHidden(data, hidden)) then
+                        break
+                    end
+                    ok, data = true, nil
+                end
+                index = index + 1
+            end
+            cursor[filter] = index + 1
+            if index <= MAX_AURAS then slot.auraIndex = index end
         end
         if not ok or EC.IsSecret(data) or (data ~= nil and not EC.CanAccessTable(data)) then
             available = false
@@ -154,6 +279,9 @@ function A:Update(row)
             if not textureOK then available = false end
             SetStacks(slot, data)
             SetCooldown(slot, data)
+            if slot.filter == "HARMFUL" then
+                PaintDebuffBorder(slot, row.owner.preview and slot.index == 1 and "Curse" or data.dispelName)
+            end
             slot:SetShown(textureOK)
             if type(row.onAuraData) == "function" then row.onAuraData(slot, data) end
             if slot.hovered and textureOK then Tooltip(slot) end
@@ -170,7 +298,8 @@ function A:SetUnit(row, unit)
     row.unit = unit
     row:Show()
     row:UnregisterAllEvents()
-    Try("event", row.RegisterUnitEvent, row, "UNIT_AURA", unit)
+    -- A container follows its unit by itself; the event drives the slots (and the preview).
+    if not row.container then Try("event", row.RegisterUnitEvent, row, "UNIT_AURA", unit) end
     self:Update(row)
 end
 
@@ -178,6 +307,7 @@ function A:Deactivate(row)
     if not row then return end
     row:UnregisterAllEvents()
     for _, slot in ipairs(row.slots) do Clear(slot) end
+    ShowContainer(row, false)
     row:Hide()
     if row.onAvailability then row.onAvailability(false) end
 end
@@ -186,13 +316,14 @@ function A:Layout(row, cfg)
     if not row then return end
     local size, columns, height = Geometry(row.settings, cfg.width)
     local px = EC.Px(1)
-    row:SetSize(EC.Px(cfg.width - 2), EC.Px(height))
+    -- Icons start at the frame's left edge, in line with its border.
+    row:SetSize(EC.Px(cfg.width), EC.Px(height))
     row:ClearAllPoints()
     if row.above then
-        row:SetPoint("BOTTOMLEFT", row.owner, "TOPLEFT", px,
-            (cfg.nameFontSize or 11) + EC.Px(3 + EC.UnitFrame.DetailHeight(row.owner.layoutCfg or cfg)))
+        row:SetPoint("BOTTOMLEFT", row.owner, "TOPLEFT", 0,
+            EC.Px((cfg.nameFontSize or 11) + 3 + EC.UnitFrame.DetailHeight(row.owner.layoutCfg or cfg)))
     else
-        row:SetPoint("TOPLEFT", row.owner, "BOTTOMLEFT", px,
+        row:SetPoint("TOPLEFT", row.owner, "BOTTOMLEFT", 0,
             -px - EC.Px(EC.UnitFrame.DetailHeight(cfg) + EC.UnitFrame.PrivateAuraHeight(cfg)
                 + (cfg.cast and cfg.cast.above and 0 or EC.CastBar:GetHeight(cfg))))
     end
@@ -206,8 +337,10 @@ function A:Layout(row, cfg)
         end
         slot:ClearAllPoints()
         slot:SetPoint("TOPLEFT", row, "TOPLEFT", EC.Px(col * (size + 1)), -EC.Px(line * (size + 1)))
-        EC.Skin.Flat(slot, nil, slot.filter == "HARMFUL" and {0.8, 0.15, 0.15, 1} or nil)
+        EC.Skin.Flat(slot, nil, slot.filter == "HARMFUL" and UNTYPED or nil)
+        if slot.filter == "HARMFUL" and slot.debuffType then PaintDebuffBorder(slot, slot.debuffType) end
     end
+    LayoutContainer(row, EC.Px(size), columns)
 end
 
 local function CreateSlot(row, filter, index)
@@ -236,12 +369,167 @@ local function CreateSlot(row, filter, index)
     return slot
 end
 
+---------------------------------------------------------------------------
+-- Client-drawn rows. Forever hides aura data from addons in combat, so unit-frame rows
+-- hand the work to Blizzard's AuraContainer: the client reads, sorts, times and colours
+-- the auras itself and keeps them updating mid-fight (as PlayerAuras and Tempus do).
+-- The slots above remain for the unlocked preview, clients without containers and
+-- nameplates, whose filters need aura data.
+---------------------------------------------------------------------------
+function A:ContainersSupported()
+    return C_AuraContainerUtil ~= nil and AuraContainerSortMethod ~= nil
+        and type(AnchorUtil) == "table" and type(AnchorUtil.FlowDirection) == "table"
+end
+
+local function UsesContainers(owner)
+    return A.useContainers ~= false and A:ContainersSupported()
+        and EC.UnitFrame.Style(EC.Appearance:GetOwner(owner)).auraContainers == true
+end
+
+-- Sizes and styles one client aura button; registered regions keep the anchors set here.
+local function SizeButton(row, button)
+    local settings, size = row.settings, row.iconSize or EC.Px(row.settings.iconSize)
+    button:SetSize(size, size)
+    local px = EC.Px(1)
+    local e = button.EverEdges
+    e[1]:SetHeight(px); e[2]:SetHeight(px); e[3]:SetWidth(px); e[4]:SetWidth(px)
+    local unitSize = size / EC.Unit()
+    EC.Media:SetNumberFont(button.count,
+        EC.Media:FitFontSize(settings.stackFontSize, math.max(8, unitSize - 3), unitSize), "OUTLINE")
+    EC.Media:SetNumberFont(button.time,
+        EC.Media:FitFontSize(settings.durationFontSize, math.max(8, unitSize - 3), unitSize), "OUTLINE")
+    button.countParent:SetShown(settings.showStacks ~= false)
+    button.timeParent:SetShown(settings.showDurationText == true)
+    if button.cooldown then button.cooldown:SetShown(settings.showCooldown ~= false) end
+end
+
+local function InitButton(row, button, harmful)
+    row.buttons[#row.buttons + 1] = button
+    local owner = EC.Appearance:GetOwner(row.owner)
+    if owner then EC.Appearance:SetOwner(button, owner) end
+    button.EverEdges = {}
+    for i = 1, 4 do
+        local edge = button:CreateTexture(nil, "BORDER")
+        EC.Skin.ColorTexture(edge, harmful and UNTYPED or EC.Skin.colors.border)
+        button.EverEdges[i] = edge
+    end
+    local e = button.EverEdges
+    e[1]:SetPoint("TOPLEFT"); e[1]:SetPoint("TOPRIGHT")
+    e[2]:SetPoint("BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT")
+    e[3]:SetPoint("TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT")
+    e[4]:SetPoint("TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT")
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    button.icon:SetPoint("TOPLEFT", button, "TOPLEFT", EC.Px(1), -EC.Px(1))
+    button.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -EC.Px(1), EC.Px(1))
+    EC.Media:CropIcon(button.icon)
+    if type(button.SetDurationCooldown) == "function" then
+        button.cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+        button.cooldown:SetAllPoints(button.icon)
+        button.cooldown:SetDrawEdge(false)
+        if button.cooldown.SetReverse then button.cooldown:SetReverse(true) end
+        if button.cooldown.SetHideCountdownNumbers then button.cooldown:SetHideCountdownNumbers(true) end
+        button.cooldown.noCooldownCount = true
+    end
+    -- Text sits on its own layers above the swipe, so toggling them never touches the
+    -- client-owned font strings.
+    button.countParent = CreateFrame("Frame", nil, button, "DisableUntrustedLayoutScriptsTemplate")
+    button.countParent:SetAllPoints(button)
+    button.count = button.countParent:CreateFontString(nil, "OVERLAY")
+    button.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -EC.Px(1), EC.Px(1))
+    button.timeParent = CreateFrame("Frame", nil, button, "DisableUntrustedLayoutScriptsTemplate")
+    button.timeParent:SetAllPoints(button)
+    button.time = button.timeParent:CreateFontString(nil, "OVERLAY")
+    button.time:SetPoint("CENTER", button.icon, "CENTER", 0, 0)
+    if button.cooldown then
+        local level = button.cooldown:GetFrameLevel() + 1
+        button.countParent:SetFrameLevel(level)
+        button.timeParent:SetFrameLevel(level)
+    end
+    if button.SetTooltipAnchorPoint then button:SetTooltipAnchorPoint("ANCHOR_RIGHT") end
+    SizeButton(row, button)
+    -- Registered regions cannot be re-anchored; layout is finished before adoption.
+    button:SetIcon(button.icon)
+    button:SetApplicationCount(button.count)
+    button:SetDurationText(button.time)
+    if button.cooldown then Try("container cooldown", button.SetDurationCooldown, button, button.cooldown) end
+    if harmful then
+        for _, edge in ipairs(e) do
+            edge:SetColorTexture(1, 1, 1, 1)
+            Try("dispel border", button.AddDispelTypeTexture, button, edge, {
+                style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
+                showWithoutDispelType = true,
+                customDispelColorMap = { None = CreateColor(UNTYPED[1], UNTYPED[2], UNTYPED[3], 1) },
+            })
+        end
+    end
+end
+
+-- One container per filter set and icon count: groups cannot be removed, so a changed
+-- set builds a fresh container and the old one is retired.
+local function ContainerSignature(settings)
+    return table.concat({ settings.buffCount, settings.debuffCount,
+        tostring(settings.playerBuffs), tostring(settings.playerDebuffs) }, ":")
+end
+
+local function BuildContainer(row)
+    local settings = row.settings
+    local c = CreateFrame("AuraContainer", nil, row, "CustomAuraContainerTemplate")
+    c.signature = ContainerSignature(settings)
+    for _, group in ipairs({
+        { "buffs", settings.playerBuffs and "HELPFUL|PLAYER" or "HELPFUL", settings.buffCount, false },
+        { "debuffs", settings.playerDebuffs and "HARMFUL|PLAYER" or "HARMFUL", settings.debuffCount, true },
+    }) do
+        if group[3] > 0 then
+            local harmful = group[4]
+            local ok = Try("aura container", c.AddAuraGroup, c, group[1], group[2], {
+                maxFrameCount = group[3],
+                initializeFrame = function(button) InitButton(row, button, harmful) end,
+            })
+            if not ok then return nil end
+            c.everGroups = c.everGroups or {}
+            c.everGroups[#c.everGroups + 1] = group[1]
+        end
+    end
+    return c
+end
+
+function LayoutContainer(row, size, columns)
+    local c = row.container
+    if not c then return end
+    local gap = EC.Px(1)
+    row.iconSize = size
+    c:ClearAllPoints()
+    c:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    c:SetFlowLayoutAnchorPoint("TOPLEFT")
+    c:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Down)
+    c:SetFlowLayoutMaximumLineSize(columns * (size + gap) - gap)
+    for _, key in ipairs(c.everGroups or {}) do
+        Try("aura layout", c.SetAuraGroupLayout, c, key,
+            { elementSpacing = gap, lineSpacing = gap, elementWidth = size, elementHeight = size })
+    end
+    for _, button in ipairs(row.buttons) do
+        if not button:IsForbidden() then SizeButton(row, button) end
+    end
+end
+
+function ShowContainer(row, shown)
+    local c = row.container
+    if not c then return end
+    if shown and row.unit then
+        if c.unit ~= row.unit and Try("container unit", c.SetUnit, c, row.unit) then c.unit = row.unit end
+        c:Show()
+    else
+        c:Hide()
+    end
+end
+
 -- Hides an owner's aura row without reporting it unavailable (the user turned it off).
 function A:Disable(owner)
     local row = owner.auraRow
     if row then
         row:UnregisterAllEvents()
         for _, slot in ipairs(row.slots) do Clear(slot) end
+        ShowContainer(row, false)
         row:Hide()
     end
     owner.auras = nil
@@ -265,6 +553,7 @@ function A:Configure(owner, unit, cfg, above)
         row.owner, row.slots, row.pool = owner, {}, { HELPFUL = {}, HARMFUL = {} }
         row:SetScript("OnEvent", function(self) A:Update(self) end)
         owner.auraRow = row
+        rows[row] = true
     end
     for _, slot in ipairs(row.slots) do Clear(slot) end
     row.settings, row.above, row.slots = settings, above, {}
@@ -278,6 +567,26 @@ function A:Configure(owner, unit, cfg, above)
             slot.cooldown:SetHideCountdownNumbers(not settings.showDurationText)
             row.slots[#row.slots + 1] = slot
         end
+    end
+    -- Unit frames draw through a client container; the slots stay for the preview.
+    row.buttons, row.containers = row.buttons or {}, row.containers or {}
+    if UsesContainers(owner) then
+        local signature = ContainerSignature(settings)
+        if row.container and row.container.signature ~= signature then
+            ShowContainer(row, false)
+            row.container = nil
+        end
+        if not row.container then
+            -- Earlier sets are kept, so switching back reuses their container and buttons.
+            row.container = row.containers[signature] or BuildContainer(row)
+            row.containers[signature] = row.container
+            if not row.container then
+                Warn("container", "AuraContainer refused the aura groups; Ever draws aura icons itself.")
+            end
+        end
+    elseif row.container then
+        ShowContainer(row, false)
+        row.container = nil
     end
     owner.auras = row
     self:Layout(row, cfg)

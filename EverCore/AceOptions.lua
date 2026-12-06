@@ -1,6 +1,6 @@
 local ADDON, EC = ...
 local O = EC.Options
-local APP = "EverUI"
+local APP = "EverSuit"
 local search, profileName, copyFrom = "", "", nil
 local copyCurrent = false
 
@@ -124,7 +124,7 @@ local function EditorName(category)
     return "Open " .. (category or "settings"):lower() .. " editor"
 end
 
--- pageKey is the EverUI page that hosts specialized editors for these options.
+-- pageKey is the EverSuit page that hosts specialized editors for these options.
 local function AddOptions(group, options, info, context, pageKey)
     local current, category = group, nil
     local header
@@ -148,6 +148,7 @@ local function AddOptions(group, options, info, context, pageKey)
             current.args[id] = { type = "header", name = opt.label, order = i, hidden = hidden }
         elseif opt.type == "buttons" then
             for n, spec in ipairs(opt.buttons) do
+                local confirmContext
                 local function disabled()
                     return optionDisabled() or Disabled(info, spec)
                 end
@@ -156,12 +157,17 @@ local function AddOptions(group, options, info, context, pageKey)
                     desc = function() return Description(spec, info, section) end,
                     order = i + n / 100,
                     confirm = spec.confirm and function()
+                        if spec.confirmContext then confirmContext = spec.confirmContext() end
                         return (spec.desc and Description(spec) or spec.label) .. "\nContinue?"
                     end or nil,
                     hidden = function() return hidden() or Hidden(spec) end,
                     disabled = disabled,
                     func = function()
                         if hidden() or Hidden(spec) or disabled() then return end
+                        if spec.confirmContext and confirmContext ~= spec.confirmContext() then
+                            O:Notify("Settings changed. Confirm the current selection again.")
+                            return
+                        end
                         Run(spec.func)
                         O:NoteChange(spec.label)
                     end,
@@ -174,7 +180,7 @@ local function AddOptions(group, options, info, context, pageKey)
             local label = opt.label or EditorName(category)
             local entry = {
                 type = "execute", name = label, order = i,
-                desc = "Opens this specialized editor in the EverUI window. Its changes apply to "
+                desc = "Opens this specialized editor in the EverSuit window. Its changes apply to "
                     .. (info and EC:GetModuleTitle(info) or "the suite") .. " only.",
                 disabled = optionDisabled,
                 hidden = hidden,
@@ -212,7 +218,7 @@ local function AddOptions(group, options, info, context, pageKey)
             if #context.tokens > 0 then
                 AddResult(context, entry, info, category, opt.label, opt.key, Description(opt), baseHidden)
             end
-        elseif opt.type == "toggle" or opt.type == "range" or opt.type == "select" then
+        elseif opt.type == "toggle" or opt.type == "range" or opt.type == "select" or opt.type == "input" then
             local get, set = O.Accessors(info, opt)
             local entry = {
                 type = opt.type, name = opt.label, order = i,
@@ -258,6 +264,7 @@ end
 
 local function Profiles()
     local DB, P = EC.Database, O.ProfileTools
+    local confirmedCopy
     local group = {type = "group", name = "Profiles", order = 2, args = {}, icon = O.PROFILE_ICON,
         iconCoords = O.ICON_COORDS}
     AddState(group)
@@ -323,10 +330,18 @@ local function Profiles()
     group.args.copy = {
         type = "execute", name = "Replace active profile with copy", order = 6,
         desc = "Overwrites the active profile for every character sharing it. Reload before making further changes.",
-        confirm = function() return "Replace '" .. DB.profile .. "' with settings from '" .. tostring(copyFrom) .. "'?" end,
+        confirm = function()
+            confirmedCopy = copyFrom
+            return "Replace '" .. DB.profile .. "' with settings from '" .. tostring(confirmedCopy) .. "'?"
+        end,
         disabled = function() return not (P.CanReplaceActive() and copyFrom and P.IsChoice(copyFrom, true)) end,
         func = function()
-            P.Copy(copyFrom)
+            if not confirmedCopy or confirmedCopy ~= copyFrom then
+                O:Notify("Copy source changed. Confirm the current selection again.")
+                return
+            end
+            P.Copy(confirmedCopy)
+            confirmedCopy = nil
             Refresh()
         end,
     }
@@ -374,14 +389,14 @@ local function SuiteGroup(name, order, desc, icon)
 end
 
 function O:BuildAceOptions()
-    local root = {type = "group", name = "EverUI", childGroups = "tree", args = {}}
+    local root = {type = "group", name = "EverSuit", childGroups = "tree", args = {}}
     AddState(root)
     root.args.overview = {
         type = "description", order = 0, width = "full",
-        name = "EverUI settings for the suite and installed modules. Find settings searches every page. "
+        name = "EverSuit settings for the suite and installed modules. Find settings searches every page. "
             .. "Setup runs in order: Profiles (who), Layout (where), then Appearance (how). Each module's "
             .. "Appearance section says whether it uses the suite appearance or a custom one. Specialized "
-            .. "editors open in the EverUI window.",
+            .. "editors open in the EverSuit window.",
     }
     local results = {type = "group", name = "Find settings", order = 1, args = {}}
     AddState(results)
@@ -419,6 +434,11 @@ function O:BuildAceOptions()
     table.remove(specOptions, 1) -- The adapter already supplies the section heading.
     AddOptions(specProfiles, specOptions, nil, context, "Profiles")
     root.args.profiles.args.specialization = specProfiles
+    local deletion = { type = "group", name = "Delete a profile", order = 12, args = {} }
+    local deletionOptions = O.ProfileDeletionOptions()
+    table.remove(deletionOptions, 1)
+    AddOptions(deletion, deletionOptions, nil, context, "Profiles")
+    root.args.profiles.args.deletion = deletion
     for _, key in ipairs({"use", "newName", "copyCurrent", "create", "source", "copy", "reset"}) do
         local entry = root.args.profiles.args[key]
         context.page = "Profiles"
@@ -479,7 +499,7 @@ function O:RegisterAceOptions()
     self.aceRegistered = true
 end
 
--- Keep the old entry point for callers, but always open the EverUI window.
+-- Keep the old entry point for callers, but always open the EverSuit window.
 function O:OpenAceConfig(moduleName)
     if not EC.Database.ready then
         EC:Print("Configuration unavailable: the database has not initialized safely.")

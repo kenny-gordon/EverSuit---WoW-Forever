@@ -51,6 +51,8 @@ if EP and EP.frame then
     local list = FeedList()
     check(list and list.empty and list.empty:IsShown(), "options explain where data feeds come from")
 
+    -- EverCore bundles LibDataBroker for its launcher, so the library is usually there already.
+    local bundled = LibStub("LibDataBroker-1.1", true) ~= nil
     local ldb = FakeBroker()
     local clicks = {}
     local feed = ldb:NewDataObject("TestFeed", {
@@ -59,7 +61,7 @@ if EP and EP.frame then
         OnTooltipShow = function(tip) tip:AddLine("Quest log details") end,
     })
     ldb:NewDataObject("TestConfig", { type = "config panel" })
-    check(EP.feeds.TestFeed == nil, "the library is picked up when its addon finishes loading")
+    check(bundled or EP.feeds.TestFeed == nil, "the library is picked up when its addon finishes loading")
     __fire("ADDON_LOADED", "SomeBrokerAddon")
     check(EP.broker == ldb and EP.feeds.TestFeed, "existing feeds are found once the library appears")
     check(EP.feeds.TestConfig == nil, "only data sources and launchers become readouts")
@@ -121,7 +123,7 @@ end
 ---------------------------------------------------------------------------
 local EB = __namespaces.EverBars
 if __masque and EB and EB.active then
-    check(__masque.addon == "EverUI" and __masque.group == "Action Bars", "buttons join an EverUI Masque group")
+    check(__masque.addon == "EverSuit" and __masque.group == "Action Bars", "buttons join an EverSuit Masque group")
     check(#__masque.buttons > 0 and #__masque.buttons == #EB.buttons, "every action button is given to Masque")
     local all = true
     for _, button in ipairs(__masque.buttons) do
@@ -138,8 +140,8 @@ if __masque and EB and EB.active then
     local note = FindWidget(page, function(opt) return opt.type == "text" and type(opt.text) == "string"
         and opt.text:find("Masque", 1, true) end)
     check(flat and not flat:IsShown(), "the flat skin option steps aside for Masque")
-    check(note and note:IsShown() and note.opt.text:find("EverUI > Action Bars", 1, true),
-        "options identify the EverUI Masque group for button skins")
+    check(note and note:IsShown() and note.opt.text:find("EverSuit > Action Bars", 1, true),
+        "options identify the EverSuit Masque group for button skins")
     EC.Options.frame:Hide()
     check(#__errors == 0, table.concat(__errors, "\n"))
 elseif EB and EB.active and EB.db.flatButtons then

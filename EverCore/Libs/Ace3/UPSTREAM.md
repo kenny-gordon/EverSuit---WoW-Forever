@@ -20,7 +20,7 @@ These versions do not require AceEvent, AceTimer, AceAddon, or AceHook.
 
 ## Database compatibility
 
-EverUIDB uses baseline `EverUI`, schema 1, with `profiles`, `profileKeys`,
+EverSuitDB uses baseline `EverSuit`, schema 1, with `profiles`, `profileKeys`,
 `global`, and the persistence probe. Pre-baseline development data resets before
 AceDB is initialized; no versioned migration chain or backup tables are retained.
 Module tables remain directly inside their profile/global scope, not AceDB
@@ -34,7 +34,7 @@ existing module-held tables remain valid until reload, while later calls to
 `GetModuleDB` see the new saved values/defaults, matching the legacy API.
 Creating a profile with a copy uses the active profile's settings.
 
-A saved schema newer than 8 (or an invalid schema) is rejected before any
+A saved schema newer than the supported schema (or an invalid schema) is rejected before any
 saved-variable writes, AceDB construction, or probe updates. `Database:Init()`
 returns false and exposes `Database.error` / `EverCore.databaseError`; callers
 must stop initialization on failure. `GetModuleDB` refuses access on failure.

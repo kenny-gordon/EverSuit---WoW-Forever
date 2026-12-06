@@ -1,13 +1,15 @@
 ## Interface: 16001, 120000, 120105
 ## Title: EverChat
-## Notes: Flat docked chat for EverUI: timestamps, class colors, keywords, history, short channels, links and copy.
+## Notes: Flat docked chat for EverSuit: timestamps, class colors, keywords, history, short channels, links and copy.
+## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.2.1
+## Version: 0.3.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Letter_15
 
 Messages.lua
 Extras.lua
+Filters.lua
 Shared.lua
 Copy.lua
 Skin.lua

@@ -96,7 +96,7 @@ A:SetOverride("EverMaps", true)
 check(A:Set("EverMaps", "numberFont", "Bebas Neue"), "minimap number font override is accepted")
 check(EverMaps.coords.text:GetFont() == M.font["Bebas Neue"]
     and badge.text:GetFont() == M.font["Bebas Neue"], "minimap numeric text uses its override")
-check(badge:GetWidth() >= EC.UI.Snap(83), "difficulty badge resizes after a font change")
+check(badge:GetWidth() >= EC.UI.Size(83), "difficulty badge resizes after a font change")
 check(A:Set("EverMaps", "numberFont", "Barlow Condensed"), "minimap can choose another number font")
 local narrowWidth = badge:GetWidth()
 __inCombat = true
@@ -104,7 +104,7 @@ check(A:Set("EverMaps", "numberFont", "Bebas Neue"), "minimap font choice can ch
 check(badge:GetWidth() == narrowWidth, "difficulty badge geometry waits for combat to end")
 __inCombat = false
 __fire("PLAYER_REGEN_ENABLED")
-check(badge:GetWidth() >= EC.UI.Snap(83), "deferred difficulty badge resizing applies after combat")
+check(badge:GetWidth() >= EC.UI.Size(83), "deferred difficulty badge resizing applies after combat")
 badge.text.GetStringWidth = getWidth
 badge:SetShown(wasShown)
 EverPlates:ReleasePlate("target")

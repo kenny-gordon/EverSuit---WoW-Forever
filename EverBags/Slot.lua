@@ -283,7 +283,9 @@ end
 -- Dimmed when the search excludes it or another bag is highlighted in the bag bar.
 function EB:UpdateDim(s)
     local info = s.everInfo
-    local dim = EB.focusBag ~= nil and s.everBag ~= EB.focusBag
+    -- Each window's bag bar highlights only its own bags.
+    local focus = s.everBank and EB.bankFocusBag or (not s.everBank and EB.focusBag) or nil
+    local dim = focus ~= nil and s.everBag ~= focus
     if not dim then
         if info then dim = not MatchesSearch(info) else dim = Searching() end
     end

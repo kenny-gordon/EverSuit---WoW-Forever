@@ -1,0 +1,13 @@
+## Interface: 20504, 30403, 40402, 50500
+## Title: EverFishing
+## Notes: EverSuit fishing click-to-cast and automatic lures.
+## Category: EverSuit
+## Author: Ken Gordon
+## Version: 0.3.0
+## Dependencies: EverCore
+## IconTexture: Interface\Icons\Ui_profession_fishing
+
+Data.lua
+Core.lua
+Catches.lua
+Gear.lua

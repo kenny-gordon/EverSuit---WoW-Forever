@@ -6,12 +6,14 @@ local UI = EC.UI
 local function Colors() return EC.Skin:GetColors("EverPanel") end
 
 local defaults = {
-    enabled = true, position = "BOTTOM", height = 24, fontSize = 12,
+    enabled = true, position = "TOP", height = 24, fontSize = 11,
     location = true, xp = false, friends = true, guild = true, microMenu = false,
-    gold = true, bags = true, durability = true, performance = true, clock = true, addons = false,
+    gold = true, bags = true, durability = true, ammo = true, shards = true, performance = true, clock = true, addons = false,
     showLabels = true, valueColor = "accent", clockSource = "local", clock24 = true,
     reserveSpace = true, edgePadding = 4, sizing = "equal",
-    xpBar = false, repBar = false, progressHeight = 5,
+    xpBar = false, repBar = false, honorBar = false, progressHeight = 5,
+    progressText = "hidden", progressTextFormat = "full", progressRested = true, progressQuestXP = true,
+    progressTooltip = true, progressPulse = true, honorMaxLevelOnly = false, repAutoWatch = false,
     brokers = {},
 }
 
@@ -31,7 +33,7 @@ local nativeFrames = {
 function EP:ReserveSpace()
     local active = self.active
     local inset = active.reserveSpace and self.frame:IsShown()
-        and (self.frame:GetHeight() + (self.progressHeight or 0) + active.edgePadding) or 0
+        and (self.frame:GetHeight() + (self.progressHeight or 0) + EC.UI.Size(active.edgePadding)) or 0
     EC.Layout:SetInsets(active.position == "TOP" and inset or 0, active.position == "BOTTOM" and inset or 0)
 end
 
@@ -96,6 +98,8 @@ function EP:PublishShared()
     local clock, addons = SpecById("clock"), SpecById("addons")
     EC.Layout:Publish("panelClock", (shown and clock and self:Shown(clock)) and true or nil)
     EC.Layout:Publish("panelAddons", (shown and addons and self:Shown(addons)) and true or nil)
+    -- EverBars may put its XP and reputation bars along this edge.
+    EC.Layout:Publish("panelEdge", self.db.enabled and self.db.position or nil)
 end
 
 -- Plain text of a readout, without color codes; handy for tests and the probe.
@@ -200,7 +204,7 @@ function EP:Layout()
             if self:Shown(spec) then
                 local widget = self.widgets[spec.id]
                 EC.Media:SetFont(widget.text, db.fontSize, "")
-                widths[spec.id] = widget.text:GetStringWidth() + UI.Snap(16)
+                widths[spec.id] = widget.text:GetStringWidth() + UI.Size(16)
                 pending[#pending + 1] = spec
             end
         end
@@ -253,7 +257,7 @@ function EP:Apply()
     local top = self.db.position == "TOP"
     self.frame:SetPoint(top and "TOPLEFT" or "BOTTOMLEFT", UIParent, top and "TOPLEFT" or "BOTTOMLEFT", 0, 0)
     self.frame:SetPoint(top and "TOPRIGHT" or "BOTTOMRIGHT", UIParent, top and "TOPRIGHT" or "BOTTOMRIGHT", 0, 0)
-    self.frame:SetHeight(UI.Snap(self.db.height))
+    self.frame:SetHeight(UI.Size(self.db.height))
     self.applying = nil
     self:RefreshProgress()
     self:Layout()
@@ -265,8 +269,8 @@ end
 local function CreateWidget(spec)
     local widget = CreateFrame("Button", nil, EP.frame)
     widget.text = UI.Text(widget, "", EP.db.fontSize)
-    widget.text:SetPoint("LEFT", widget, "LEFT", UI.Snap(8), 0)
-    widget.text:SetPoint("RIGHT", widget, "RIGHT", -UI.Snap(8), 0)
+    widget.text:SetPoint("LEFT", widget, "LEFT", UI.Size(8), 0)
+    widget.text:SetPoint("RIGHT", widget, "RIGHT", -UI.Size(8), 0)
     widget.text:SetWordWrap(false)
     widget.text:SetJustifyH("CENTER")
     widget:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -342,13 +346,32 @@ EC.RegisterCallback(EP, "EverCore_GeometryChanged", function(_, moduleName)
     if moduleName and moduleName ~= "EverPanel" then return end
     if EP.frame then EP:Apply() end
 end)
-EC.RegisterCallback(EP, "EverCore_LayoutShared", function(_, name)
+EC.RegisterCallback(EP, "EverCore_LayoutShared", function(_, name, value)
+    if name == "progressEdge" then
+        EP:SetEdgeProvider("EverBars", value)
+        return
+    end
     if name ~= "addonButtons" or not EP.frame then return end
     EP:Apply()
     EC.Options:Refresh()
 end)
 
 local function Apply() EP:Apply() end
+local function EdgeReplaced() return EP:EdgeReplaced() end
+local EDGE_REASON = "EverBars shows its XP and reputation bars along the panel. Change them in EverBars."
+local function StripOff(key) return function() return EP:EdgeReplaced() or not EP.db[key] end end
+local function NoHonor() return type(UnitHonorMax) ~= "function" end
+local PROGRESS_TEXT = {
+    { value = "hover", label = "On mouseover" },
+    { value = "always", label = "Always" },
+    { value = "hidden", label = "Never" },
+}
+local PROGRESS_FORMAT = {
+    { value = "full", label = "Values and percent" },
+    { value = "values", label = "Values" },
+    { value = "percent", label = "Percent" },
+    { value = "remaining", label = "Remaining" },
+}
 local options = {
     { type = "header", label = "General" },
     { type = "toggle", key = "enabled", label = "Show EverPanel", apply = Apply },
@@ -371,15 +394,40 @@ local options = {
       values = { { value = "local", label = "Local time" }, { value = "realm", label = "Realm time" } } },
     { type = "toggle", key = "clock24", label = "24-hour clock", apply = Apply },
     { type = "header", label = "Progress bars" },
-    { type = "toggle", key = "xpBar", label = "XP strip", apply = Apply,
-      desc = "Stacks a thin experience bar above a bottom panel (below a top panel), including rested XP. Hidden at level cap or with XP gain disabled. Native tracking bars are unchanged." },
-    { type = "toggle", key = "repBar", label = "Watched reputation strip", apply = Apply,
+    { type = "toggle", key = "xpBar", label = "XP strip", apply = Apply, disabled = EdgeReplaced,
+      disabledReason = EDGE_REASON,
+      desc = "Stacks a thin experience bar above a bottom panel (below a top panel). Hidden at level cap or with XP gain disabled. Native tracking bars are unchanged." },
+    { type = "toggle", key = "progressRested", label = "Show rested XP", apply = Apply, disabled = StripOff("xpBar"),
+      disabledReason = EDGE_REASON, desc = "A blue section past your XP shows how far rested XP reaches." },
+    { type = "toggle", key = "progressQuestXP", label = "Show XP from completed quests", apply = Apply,
+      disabled = StripOff("xpBar"), disabledReason = EDGE_REASON,
+      desc = "An amber section on the XP strip shows the XP of completed quests you have not turned in yet." },
+    { type = "toggle", key = "progressPulse", label = "Flash the XP strip on level-up", apply = Apply,
+      disabled = StripOff("xpBar"), disabledReason = EDGE_REASON },
+    { type = "toggle", key = "repBar", label = "Watched reputation strip", apply = Apply, disabled = EdgeReplaced,
+      disabledReason = EDGE_REASON,
       desc = "Stacks another strip for the faction watched in Blizzard's Reputation panel. Supports reputation, renown, friendship and paragon when available. Hover for details." },
-    { type = "range", key = "progressHeight", label = "Progress strip height", min = 3, max = 16, step = 1, apply = Apply },
+    { type = "toggle", key = "repAutoWatch", label = "Watch the faction you last gained reputation with", apply = Apply,
+      disabled = StripOff("repBar"), disabledReason = EDGE_REASON,
+      desc = "Switches Blizzard's watched faction, and so this strip, whenever you gain reputation. Factions inside collapsed headers of the Reputation panel are skipped." },
+    { type = "toggle", key = "honorBar", label = "Honor strip", apply = Apply, disabled = EdgeReplaced,
+      disabledReason = EDGE_REASON, hidden = NoHonor },
+    { type = "toggle", key = "honorMaxLevelOnly", label = "Honor strip only at max level", apply = Apply,
+      disabled = StripOff("honorBar"), disabledReason = EDGE_REASON, hidden = NoHonor },
+    { type = "select", key = "progressText", label = "Strip text", values = PROGRESS_TEXT, apply = Apply,
+      disabled = EdgeReplaced, disabledReason = EDGE_REASON, desc = "Text on thin strips overlaps the panel; raise the strip height to read it comfortably." },
+    { type = "select", key = "progressTextFormat", label = "Text format", values = PROGRESS_FORMAT, apply = Apply,
+      disabled = function() return EP:EdgeReplaced() or EP.db.progressText == "hidden" end, disabledReason = EDGE_REASON },
+    { type = "toggle", key = "progressTooltip", label = "Show strip tooltips", apply = Apply,
+      disabled = EdgeReplaced, disabledReason = EDGE_REASON },
+    { type = "range", key = "progressHeight", label = "Progress strip height", min = 3, max = 16, step = 1, apply = Apply,
+      disabled = EdgeReplaced, disabledReason = EDGE_REASON },
     { type = "header", label = "Readouts" },
 }
 for _, spec in ipairs(items) do
     local option = { type = "toggle", key = spec.id, label = spec.label, desc = spec.desc, apply = Apply }
+    -- Class resources (ammo, soul shards) are offered only where they apply.
+    if spec.supported then option.hidden = function() return not EP:Supported(spec) end end
     if spec.requested then
         option.get = function() return (EP.db and EP.db[spec.id]) or spec.requested() or false end
         option.disabled = spec.requested
@@ -389,7 +437,7 @@ for _, spec in ipairs(items) do
 end
 
 EC:RegisterModule("EverPanel", {
-    minCoreApi = 1,
+    minCoreApi = 8,
     title    = "Info panel",
     category = "Interface",
     setup = Setup,
@@ -398,6 +446,19 @@ EC:RegisterModule("EverPanel", {
     desc = "Titan Panel / ElvUI-style information bar: zone, friends, guild, gold, bags, durability, performance, time and other addons' data feeds.",
     db = function() return EP.db end,
     isReady = function() return EP.frame ~= nil end,
+    -- The panel's strip sets the shared screen inset, so it applies before other modules.
+    layoutFirst = true,
+    density = {
+        values = { compact = { fontSize = 11 }, comfortable = { fontSize = 12 } },
+        summary = { compact = "panel text 11", comfortable = "panel text 12" },
+    },
+    layoutPreset = function(name)
+        if not EP.db or InCombatLockdown() then return false end
+        EP.db.position = name == "ever" and "BOTTOM" or "TOP"
+        EP.db.reserveSpace = true
+        EP:Apply()
+        return true
+    end,
     onEditModeChanged = function(active)
         if not EP.frame then return end
         if active then EP.editModeSuspended = true; EP.frame:Hide() end

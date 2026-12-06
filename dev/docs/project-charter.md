@@ -1,4 +1,4 @@
-# EverUI: Project Charter
+# EverSuit: Project Charter
 
 *The guiding star for the project. Every design and scope decision gets measured against this document.*
 
@@ -6,7 +6,7 @@
 
 ## 1. Vision
 
-EverUI is a modular UI system for WoW: Forever, bringing a consistent, clean and flat visual style together with thoughtful polish and quality-of-life improvements. Its broad, cohesive approach takes inspiration from suites such as EllesmereUI and ElvUI, while its modules let players choose only the parts they want.
+EverSuit is a modular UI system for WoW: Forever, bringing a consistent, clean and flat visual style together with thoughtful polish and quality-of-life improvements. Its broad, cohesive approach takes inspiration from suites such as EllesmereUI and ElvUI, while its modules let players choose only the parts they want.
 
 EverCore is the shared foundation and a required dependency for every Ever module. Modules can be installed and used independently of one another, or together as a coordinated suite; EverCore keeps their shared media, settings and options consistent.
 
@@ -82,7 +82,7 @@ is hidden solo by default, with an explicit opt-in for solo self-healing.
 
 | Module | Purpose | Inspiration |
 | --- | --- | --- |
-| EverCore | Master database (`EverUIDB`), shared media registration, hiding default Blizzard UI, one options window (`/ever`), one command namespace and suite-wide move mode | n/a |
+| EverCore | Master database (`EverSuitDB`), shared media registration, hiding default Blizzard UI, one options window (`/ever`), one command namespace and suite-wide move mode | n/a |
 | EverFrames | Solo, party, raid and boss frames, including healing indicators and 10/20/40-player grids | Shadow Unit Frames, Grid2, Cell |
 | EverClick | Independent secure click-casting, binding capture/editor and spell selection; no frame ownership | Clique |
 | EverBars | Flat restyle of the native action bars: square cropped icons, short hotkeys, range tint, hidden bar art and a shortcut to Blizzard's native Quick Keybind mode. Masque draws the skin when installed. The optional compact layout arranges and normalizes the eight standard bars, and hands placement back to Edit Mode when turned off or while Edit Mode is open; paging stays native | Masque, ElvUI, Bartender4 and Dominos |

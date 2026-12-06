@@ -6,7 +6,7 @@ local settings = L:GetSettings()
 -- Modules no longer duplicate the global layout controls on their own pages.
 local banned = {
     ["Unlock"] = true, ["Lock"] = true, ["Unlock party"] = true, ["Unlock raid"] = true,
-    ["Preview party"] = true, ["Preview raid"] = true, ["Move EverUI frames"] = true,
+    ["Preview party"] = true, ["Preview raid"] = true, ["Move EverSuit frames"] = true,
     ["Reset position"] = true, ["Reset positions"] = true, ["Reset chat position"] = true,
     ["Reset stack position"] = true,
 }

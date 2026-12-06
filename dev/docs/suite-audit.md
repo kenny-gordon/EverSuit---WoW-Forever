@@ -1,5 +1,8 @@
 # EverUI suite audit
 
+Historical audit: this documents earlier EverUI releases. See the current
+EverSuit release checklist for the fresh database and package boundaries.
+
 ## 0.2.1 dual-client Midnight candidate
 
 The shared manifests now accept Forever 16001 and Retail Midnight

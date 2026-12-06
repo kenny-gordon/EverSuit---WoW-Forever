@@ -18,7 +18,7 @@ EF.PREVIEW_CLASSES = PREVIEW_CLASSES
 -- Kept as a local name so external callers (EF.UpdateAll(f)) keep working.
 function EF.UpdateAll(self)
     UF.UpdateAll(self)
-    if self.opts.roster and self.indicators then EF:UpdateGroupIndicators(self) end
+    if self.highlightLayer then EF:UpdateGroupIndicators(self) end
 end
 
 ---------------------------------------------------------------------------
@@ -46,7 +46,15 @@ function EF:RegisterFrameEvents(f)
         UF.Try("UNIT_TARGET", f.RegisterUnitEvent, f, "UNIT_TARGET", "focus")
     end
     if unit == "pet" then pcall(f.RegisterUnitEvent, f, "UNIT_PET", "player") end
+    -- The player's raid group label follows roster changes.
+    if f.unitToken == "player" then f:RegisterEvent("GROUP_ROSTER_UPDATE") end
     if opts.roster then f:RegisterEvent("GROUP_ROSTER_UPDATE") end
+    -- Party and raid pet tokens follow their owner's summons and the roster.
+    local kind, owner = unit:match("^(%a+)pet(%d+)$")
+    if opts.pet and owner then
+        pcall(f.RegisterUnitEvent, f, "UNIT_PET", kind .. owner)
+        f:RegisterEvent("GROUP_ROSTER_UPDATE")
+    end
     if opts.boss then pcall(f.RegisterEvent, f, "INSTANCE_ENCOUNTER_ENGAGE_UNIT") end
     UF.RegisterStatusEvents(f)
 end
@@ -63,6 +71,9 @@ end
 
 local function UnitChanged(f, key, value)
     if key ~= "unit" or not f.unitToken or value == f.unit then return end
+    -- Blizzard's group list clears the unit of a button it no longer uses and hides it;
+    -- the frame keeps its last unit until the list gives it a new one.
+    if value == nil then return end
     f.unit = value
     f.informationUnavailable = nil
     UF.ClearPrediction(f)
@@ -74,18 +85,39 @@ local function UnitChanged(f, key, value)
     if f:IsShown() then EF.UpdateAll(f) end
 end
 
+-- Raid markers sit on the side away from the screen edge a frame is anchored to. Raid grids and
+-- multi-column party layouts use the top edge (cells sit 2 px apart), and bosses
+-- keep markers on the right, clear of the tracker column and optional side cast bar.
+function EF:RaidTargetSide(f, cfg)
+    local group = f.nativeGroup
+    if group == "raid" or (group == "party" and (cfg.orientation == "horizontal" or (cfg.perColumn or 5) < 5)) then
+        return "TOP"
+    end
+    if group == "boss" or (cfg.cast and cfg.cast.enabled and cfg.cast.side) then return "RIGHT" end
+    return tostring(cfg.relPoint or cfg.point or ""):find("LEFT") and "RIGHT" or "LEFT"
+end
+
+function EF:PlaceRaidTarget(f, cfg)
+    f.raidTargetSide = self:RaidTargetSide(f, cfg)
+    if UF.PlaceRaidTarget then UF.PlaceRaidTarget(f) end
+    if f == self.frames.player and self.LayoutIndicators then self:LayoutIndicators() end
+end
+
 -- Reapplies size, bars and every information surface to an existing frame.
 -- Secure frames: call out of combat only (EverFrames queues this through EC:ApplyWhenSafe).
 function EF:ConfigureUnitFrame(f, cfg)
     f.cfg = cfg
     f:SetSize(Px(cfg.width), Px(cfg.height))
+    f.raidTargetSide = self:RaidTargetSide(f, cfg)
 
     UF.ConfigureBars(f, cfg)
 
     UF.Configure(f, cfg)
-    if f.opts.roster and f.indicators then
+    if cfg.highlights and not f.highlightLayer then self:BuildGroupIndicators(f) end
+    if f.highlightLayer then
         self:LayoutGroupIndicators(f)
-        f.highlights = EC.MergeDefaults(EC.DeepCopy(cfg.highlights or {}), EF.highlightDefaults)
+        f.highlights = EC.MergeDefaults(EC.DeepCopy(cfg.highlights or {}),
+            f.opts.roster and EF.highlightDefaults or EF.soloHighlightDefaults)
     end
     EF:ConfigureVehicle(f)
     EC.ClickFrames:Register(f)
@@ -113,9 +145,48 @@ function EF:DeactivateUnitFrame(f)
     f:Hide()
 end
 
+---------------------------------------------------------------------------
+-- Tooltips. As Grid2, Cell and ElvUI: always, hidden in combat, only with Shift held,
+-- or never, so a tooltip need not cover the grid while healing with click-casting.
+---------------------------------------------------------------------------
+function EF.TooltipAllowed(f)
+    local mode = f.cfg and f.cfg.tooltip or "always"
+    if mode == "never" then return false end
+    if mode == "notCombat" then return not InCombatLockdown() end
+    if mode == "modifier" then return IsShiftKeyDown() and true or false end
+    return true
+end
+
+local function ShowTooltip(f)
+    if f.preview or not EF.TooltipAllowed(f) then
+        if GameTooltip:GetOwner() == f then GameTooltip:Hide() end
+        return
+    end
+    -- As Blizzard's unit frames: the standard tooltip spot (bottom right, or wherever
+    -- EverTips puts it), not beside the frame, where it would cover the frames being healed.
+    if type(GameTooltip_SetDefaultAnchor) == "function" then
+        GameTooltip_SetDefaultAnchor(GameTooltip, f)
+    else
+        GameTooltip:SetOwner(f, "ANCHOR_RIGHT")
+    end
+    pcall(GameTooltip.SetUnit, GameTooltip, f.unit)
+    GameTooltip:Show()
+end
+
+-- The hovered frame's tooltip follows Shift and entering or leaving combat.
+local function RefreshHoveredTooltip()
+    local f = EF.hovered
+    if f and f:IsShown() then ShowTooltip(f) end
+end
+for _, event in ipairs({ "MODIFIER_STATE_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
+    EC:On(event, RefreshHoveredTooltip)
+end
+
 function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
     opts = opts or {}
-    local f = CreateFrame("Button", name, parent or UIParent, "SecureUnitButtonTemplate,SecureActionButtonTemplate")
+    -- SecureUnitButtonTemplate alone: SecureActionButtonTemplate's OnClick would replace it and
+    -- ignore mouse-up clicks while ActionButtonUseKeyDown is on, breaking target and menu clicks.
+    local f = CreateFrame("Button", name, parent or UIParent, "SecureUnitButtonTemplate")
     EC.Appearance:SetOwner(f, "EverFrames")
     f.unit = unit
     f.unitToken = unit
@@ -147,7 +218,7 @@ function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
 
     -- Text overlay (name + missing health); the rest is applied by ConfigureUnitFrame.
     f.name, f.missing = UF.BuildTextOverlay(f, health, cfg)
-    if opts.roster then EF:BuildGroupIndicators(f) end
+    if opts.roster or cfg.highlights then EF:BuildGroupIndicators(f) end
     EF:RegisterFrameEvents(f)
     f:SetScript("OnEvent", UF.OnEvent)
     f:SetScript("OnAttributeChanged", UnitChanged)
@@ -156,12 +227,14 @@ function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
     -- Tooltip
     f:SetScript("OnEnter", function(self)
         EF:SetHover(self, true)
-        if self.preview then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        pcall(GameTooltip.SetUnit, GameTooltip, self.unit)
-        GameTooltip:Show()
+        EF.hovered = self
+        ShowTooltip(self)
     end)
-    f:SetScript("OnLeave", function(self) EF:SetHover(self, false); GameTooltip:Hide() end)
+    f:SetScript("OnLeave", function(self)
+        EF:SetHover(self, false)
+        if EF.hovered == self then EF.hovered = nil end
+        if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+    end)
 
     -- Dragging (only while unlocked, never in combat).
     -- Members of a group drag their whole container.

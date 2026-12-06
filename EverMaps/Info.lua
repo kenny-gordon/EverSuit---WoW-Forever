@@ -28,12 +28,12 @@ end
 local function Label(point, relPoint, y, kind)
     local f = CreateFrame(kind or "Frame", nil, Minimap)
     EC.Appearance:SetOwner(f, "EverMaps")
-    f:SetHeight(UI.Snap(18))
+    f:SetHeight(UI.Size(18))
     f:SetPoint(point .. "LEFT", Minimap, relPoint .. "LEFT", 0, y)
     f:SetPoint(point .. "RIGHT", Minimap, relPoint .. "RIGHT", 0, y)
     f.text = UI.Text(f, "", 12)
-    f.text:SetPoint("LEFT", f, "LEFT", UI.Snap(4), 0)
-    f.text:SetPoint("RIGHT", f, "RIGHT", -UI.Snap(4), 0)
+    f.text:SetPoint("LEFT", f, "LEFT", UI.Size(4), 0)
+    f.text:SetPoint("RIGHT", f, "RIGHT", -UI.Size(4), 0)
     f.text:SetJustifyH("CENTER")
     f.text:SetWordWrap(false)
     return f
@@ -62,7 +62,7 @@ function EM.SetupZoneButton(button)
     end)
     button:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        EM.TooltipOwner(self)
         local zone = type(GetZoneText) == "function" and EC.SafeString(GetZoneText(), "") or ""
         local sub = type(GetSubZoneText) == "function" and EC.SafeString(GetSubZoneText(), "") or ""
         GameTooltip:AddLine(zone ~= "" and zone or EC.SafeString(self.text:GetText(), ""), 1, 1, 1)
@@ -124,7 +124,7 @@ end
 local DIFFICULTY_COLORS = { normal = { 1, 1, 1 }, heroic = { 1, 0.5, 0.1 }, mythic = { 0.75, 0.4, 1 } }
 
 local function ResizeDifficulty(badge)
-    badge:SetWidth(UI.Snap(math.max(18, (badge.text:GetStringWidth() or 12) + 8)))
+    badge:SetWidth(UI.Snap(math.max(UI.Size(18), (badge.text:GetStringWidth() or 12) + UI.Size(8))))
 end
 
 function EM.DifficultyInfo()
@@ -175,12 +175,12 @@ end)
 local function SetupDifficulty()
     local f = CreateFrame("Frame", nil, Minimap)
     EC.Appearance:SetOwner(f, "EverMaps")
-    f:SetSize(UI.Snap(24), UI.Snap(16))
-    f:SetPoint("TOPLEFT", Minimap, "TOPLEFT", UI.Snap(3), -UI.Snap(3))
+    f:SetSize(UI.Size(24), UI.Size(16))
+    f:SetPoint("TOPLEFT", Minimap, "TOPLEFT", UI.Size(3), -UI.Size(3))
     f:SetFrameLevel(Minimap:GetFrameLevel() + 5)
     EC.Skin.Flat(f, UI.colors.window, UI.colors.border)
-    f.text = UI.Text(f, "", 10)
-    EC.Media:SetNumberFont(f.text, 10, "")
+    f.text = UI.Text(f, "", "small")
+    EC.Media:SetNumberFont(f.text, EC.Type.small, "")
     f.text:SetPoint("CENTER", f, "CENTER", 0, 0)
     f:EnableMouse(true)
     f:SetScript("OnEnter", function(self)
@@ -201,8 +201,8 @@ local function PingLabel()
     if EM.ping then return EM.ping end
     local f = CreateFrame("Frame", nil, Minimap)
     EC.Appearance:SetOwner(f, "EverMaps")
-    f:SetSize(UI.Snap(140), UI.Snap(18))
-    f:SetPoint("TOP", Minimap, "TOP", 0, -UI.Snap(22))
+    f:SetSize(UI.Size(140), UI.Size(18))
+    f:SetPoint("TOP", Minimap, "TOP", 0, -UI.Size(22))
     f:SetFrameLevel(Minimap:GetFrameLevel() + 6)
     EC.Skin.Flat(f, UI.colors.window, UI.colors.border)
     f.text = UI.Text(f, "", 11)
@@ -225,9 +225,9 @@ function EM:OnPing(unit)
     local f = PingLabel()
     f.text:SetText(name)
     f.text:SetTextColor(r, g, b, 1)
-    local maxWidth = math.max(60, (Minimap:GetWidth() or 140) - UI.Snap(48))
-    local width = (f.text.GetStringWidth and f.text:GetStringWidth() or 60) + 16
-    f:SetWidth(UI.Snap(math.min(maxWidth, math.max(60, width))))
+    local maxWidth = math.max(UI.Size(60), (Minimap:GetWidth() or 140) - UI.Size(48))
+    local width = (f.text.GetStringWidth and f.text:GetStringWidth() or UI.Size(60)) + UI.Size(16)
+    f:SetWidth(UI.Snap(math.min(maxWidth, math.max(UI.Size(60), width))))
     f:Show()
     self.pingToken = (self.pingToken or 0) + 1
     local token = self.pingToken
@@ -238,9 +238,11 @@ end
 -- Setup and apply
 ---------------------------------------------------------------------------
 function EM:SetupInfo()
-    self.zone = Label("BOTTOM", "TOP", UI.Snap(3), "Button")
+    -- Inside the map's top edge, mirroring the coordinates inside its bottom edge: a map
+    -- placed at the screen's top margin keeps that margin clear.
+    self.zone = Label("TOP", "TOP", -UI.Size(3), "Button")
     EM.SetupZoneButton(self.zone)
-    self.coords = Label("BOTTOM", "BOTTOM", UI.Snap(3))
+    self.coords = Label("BOTTOM", "BOTTOM", UI.Size(3))
     SetupDifficulty()
     for _, event in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
         EC:On(event, function() EM:UpdateZone() end)

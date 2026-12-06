@@ -53,6 +53,9 @@ local ACTION_TYPES = {
     spell = true, item = true, macro = true, focus = true, assist = true, none = true,
 }
 
+-- Types Blizzard's unit-button click handler treats as native interactions.
+local UNIT_INTERACTIONS = { target = true, menu = true, togglemenu = true }
+
 -- Defaults applied first, then user bindings override.
 local DEFAULTS = {
     left  = { type = "target" },
@@ -122,13 +125,28 @@ end
 ---------------------------------------------------------------------------
 -- Attribute manipulation
 ---------------------------------------------------------------------------
-local function Eligible(frame)
-    if not frame or not frame.SetAttribute or not frame.GetAttribute then return false end
+-- A frame EverClick may still write to: attribute-capable and not forbidden.
+local function Usable(frame)
+    local kind = type(frame)
+    if kind ~= "table" and kind ~= "userdata" then return false end
+    if not frame.SetAttribute or not frame.GetAttribute then return false end
     if frame.IsForbidden and frame:IsForbidden() then return false end
+    return true
+end
+ECli.Usable = Usable
+
+-- A frame EverClick may adopt: a protected secure button that accepts clicks.
+function ECli.Eligible(frame)
+    if not Usable(frame) or not frame.RegisterForClicks then return false end
+    if frame.IsObjectType and not frame:IsObjectType("Button") then return false end
+    if frame.IsProtected and not frame:IsProtected() then return false end
     return true
 end
 
 local function Write(frame, state, attribute, value)
+    -- What EverClick itself set this pass, so reaction rules can see the fallback.
+    state.written = state.written or {}
+    state.written[attribute] = value
     if state.collect then
         state.collect[attribute] = { value = value }
         return
@@ -140,11 +158,11 @@ local function Write(frame, state, attribute, value)
 end
 
 local function Restore(frame, state)
-    if not Eligible(frame) then return end
+    if not Usable(frame) then return end
     for attribute, snapshot in pairs(state.attributes) do
         frame:SetAttribute(attribute, snapshot.value)
     end
-    state.attributes = {}
+    state.attributes, state.written = {}, nil
 end
 
 local function ValidValue(value)
@@ -178,6 +196,24 @@ local function ApplyOne(cell, state, combo, action, scope)
     -- in combat. No insecure unit-reaction checks or cached unit tokens are used.
     if scope == "friendly" or scope == "hostile" then
         local suffix = "ec" .. scope .. tostring(num):gsub("%-", "")
+        -- On clients with Blizzard Click Casting, SecureUnitButton_OnClick reads the
+        -- click's type before the help/harm remap and drops target/menu clicks that have
+        -- no native binding (every modified click). A reaction rule over the host's
+        -- "*type1" target or "*type2" menu would therefore never cast. Give the
+        -- unremapped click an empty type so it passes; the remap then picks the spell.
+        local typeKey = prefix .. "type" .. num
+        local fallback = state.written and state.written[typeKey]
+        if _G.C_ClickBindings and type(num) == "number"
+            and (fallback == nil or UNIT_INTERACTIONS[fallback]) then
+            Write(cell, state, typeKey, "")
+            if fallback then
+                -- EverClick's own all-units target/menu keeps working on the other reaction;
+                -- a later rule for that reaction replaces this remap.
+                local other = scope == "friendly" and "harmbutton" or "helpbutton"
+                Write(cell, state, prefix .. other .. num, "ecfallback" .. num)
+                Write(cell, state, prefix .. "type-ecfallback" .. num, fallback)
+            end
+        end
         Write(cell, state, prefix .. (scope == "friendly" and "helpbutton" or "harmbutton") .. num, suffix)
         num = "-" .. suffix
     else
@@ -236,13 +272,13 @@ end
 -- Public API
 ---------------------------------------------------------------------------
 function ECli.ClickCast:Apply(cell)
-    if not Eligible(cell) or not ECli.frames[cell] then return false end
+    if not Usable(cell) or not ECli.frames[cell] then return false end
     return self:ApplyAll()
 end
 
 function ECli.ClickCast:ApplyAll()
     for frame in pairs(ECli.frames) do
-        if Eligible(frame) then frame.EverClickPending = InCombatLockdown() or nil end
+        if Usable(frame) then frame.EverClickPending = InCombatLockdown() or nil end
     end
     return EC:ApplyWhenSafe("EverClick:bindings", function() self:Sync() end)
 end
@@ -250,31 +286,36 @@ end
 -- Membership and enabled state are read when deferred work runs, never captured.
 function ECli.ClickCast:Sync()
     if InCombatLockdown() then return self:ApplyAll() end
+    local header = ECli.Header
+    if header then header:UndoAll() end
     for frame, state in pairs(active) do
         self:RestoreConditions(state)
         Restore(frame, state)
         if self.RestoreHover then self:RestoreHover(frame) end
-        if Eligible(frame) then frame.EverClickPending = nil end
-        if not ECli.frames[frame] and Eligible(frame) then active[frame] = nil end
+        if Usable(frame) then frame.EverClickPending = nil end
+        if not ECli.frames[frame] then active[frame] = nil end
     end
     for frame in pairs(ECli.frames) do
-        if Eligible(frame) then frame.EverClickPending = nil end
+        if Usable(frame) then frame.EverClickPending = nil end
     end
     local info = EC:GetModule("EverClick")
     local nativeConflict = ECli:CheckNativeBindings()
     if not ECli.ready or not ECli.db or ECli.db.enabled == false
-        or nativeConflict or (info and (info.paused or EC:GetConflict(info))) then return end
+        or nativeConflict or (info and (info.paused or EC:GetConflict(info))) then
+        if header then header:Refresh(false) end
+        return
+    end
     for frame in pairs(ECli.frames) do
-        if Eligible(frame) and not ECli:IsFrameDisabled(frame) then
+        if Usable(frame) and not ECli:IsFrameDisabled(frame) then
             local state = active[frame] or { attributes = {} }
             active[frame] = state
-            frame.EverClickPending = nil
             -- Click registrations have no portable snapshot API. Keep the host's
             -- timing/buttons intact; opt-in frame owners register their clicks.
             self:ApplyConfigured(frame, state, false)
             if self.ApplyHover then self:ApplyHover(frame) end
         end
     end
+    if header then header:Refresh(true) end
 end
 
 function ECli.ClickCast:Restore(frame)
@@ -283,7 +324,7 @@ function ECli.ClickCast:Restore(frame)
     for i = #ECli.cells, 1, -1 do
         if ECli.cells[i] == frame then table.remove(ECli.cells, i) end
     end
-    if Eligible(frame) then frame.EverClickPending = active[frame] and InCombatLockdown() or nil end
+    if Usable(frame) then frame.EverClickPending = active[frame] and InCombatLockdown() or nil end
     if ECli.discovering then return true end
     return self:ApplyAll()
 end
@@ -407,6 +448,13 @@ function ECli.ClickCast:Bind(combo, atype, value, previousCombo, scope, previous
     local msg = "Bound " .. normalized .. " -> " .. self:Describe(action)
         .. (scope and scope ~= "general" and (" (" .. scope .. ")") or "") .. "."
     if InCombatLockdown() then msg = msg .. " Applies after combat." end
+    if action.type == "spell" and ECli.SpellKnown and not ECli:SpellKnown(action.spell) then
+        msg = msg .. " That spell is not in your spellbook, so this click does nothing until you learn it."
+    end
+    if self.NativeDropsInteraction and self:NativeDropsInteraction(normalized, action, scope) then
+        msg = msg .. " On this client Blizzard's unit buttons ignore Target/Unit menu on shift/ctrl/alt clicks; "
+            .. "use a plain click, or a macro such as /target [@mouseover]."
+    end
     return true, msg
 end
 

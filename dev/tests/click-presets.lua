@@ -22,6 +22,41 @@ local editor = Click:BuildBindingEditor(UIParent, EC.UI.Snap(640))
 check(editor.scope.getValue() == "friendly", "fresh preset users immediately see their healing bindings in the editor")
 check(#__out > 0 and table.concat(__out, "\n"):find("healing bindings", 1, true), "automatic setup explicitly announces the chosen combinations")
 
+do
+    -- Unit tooltips list the bindings that apply to the hovered unit.
+    local oldOwner, oldAssist, oldAttack = GameTooltip.GetOwner, UnitCanAssist, UnitCanAttack
+    GameTooltip.GetOwner = function(self) return self.owner end
+    local hostile = false
+    UnitCanAssist = function() return not hostile end
+    UnitCanAttack = function() return hostile end
+    local function Tip()
+        GameTooltip:SetOwner(frame)
+        Click.Tooltip:Decorate(GameTooltip)
+        return table.concat(GameTooltip.lines, "\n")
+    end
+    local text = Tip()
+    check(text:find("Click-casting", 1, true) and text:find("Shift-Left\t" .. __presetNames[ids[1]], 1, true),
+        "friendly unit tooltips list the friendly heals with readable click names")
+    check(not text:find("Target", 1, true) and not text:find("Unit menu", 1, true),
+        "default left Target / right Unit menu are left out of the tooltip")
+    check(text:find("Alt-Right\t" .. __presetNames[ids[7]], 1, true)
+        and (class ~= "DRUID" or not text:find(__presetNames[ids[8]], 1, true)),
+        "out of combat the tooltip shows out-of-combat rules and hides combat-only ones")
+    hostile = true
+    check(not Tip():find(__presetNames[ids[1]], 1, true), "hostile units do not list friendly-only heals")
+    hostile = false
+    CC:Bind("button4", "spell", "Spell nobody learned")
+    check(Tip():find("Mouse 4\tSpell nobody learned (not learned)", 1, true), "unlearned spells are marked in the tooltip")
+    CC:Clear("button4")
+    Click.db.tooltip = false
+    check(Tip() == "", "the tooltip option turns the list off")
+    Click.db.tooltip = true
+    GameTooltip:SetOwner(UIParent)
+    Click.Tooltip:Decorate(GameTooltip)
+    check(#GameTooltip.lines == 0, "tooltips owned by unmanaged frames are untouched")
+    GameTooltip.GetOwner, UnitCanAssist, UnitCanAttack = oldOwner, oldAssist, oldAttack
+end
+
 local original, reader = Click.db, Click.ReadKnownSpells
 local function Fresh()
     Click.db = EC.DeepCopy(Click.defaults)
@@ -67,6 +102,34 @@ check(not success and errorMessage:find("spellbook unavailable", 1, true) and #_
 Click.ReadKnownSpells = reader
 __fire("SPELLS_CHANGED")
 check(Click.db.classPresetApplied and CC:Get("shift-left", "friendly"), "a later spellbook event retries the pending first-run preset")
+
+-- Unlearned spells are flagged, learned ones (by name, rank suffix or ID) are not.
+check(Click:SpellKnown(__presetNames[ids[1]]) and Click:SpellKnown(__presetNames[ids[1]] .. "(Rank 3)")
+    and Click:SpellKnown(ids[1]) and not Click:SpellKnown("Spell nobody learned") and not Click:SpellKnown(999999),
+    "learned-spell checks match names, ranked names and IDs from the spellbook")
+local okBind, bindMessage = CC:Bind("button4", "spell", "Spell nobody learned")
+check(okBind and bindMessage:find("not in your spellbook", 1, true), "saving an unlearned spell explains why it will not cast")
+local before = #__out
+Click.lastSilentWarning = nil
+Click:WarnSilentBindings()
+Click:WarnSilentBindings()
+check(#__out == before + 1 and __out[#__out]:find("button4", 1, true), "unlearned bindings are announced once, not on every spellbook event")
+CC:Clear("button4")
+Click:WarnSilentBindings()
+check(#__out == before + 1 and Click.lastSilentWarning == "", "fixing the binding clears the warning without new chat lines")
+local oldReader = Click.ReadKnownSpells
+Click.ReadKnownSpells = function() return {} end
+check(Click:SpellKnown("Anything"), "an unreadable spellbook never produces false warnings")
+Click.ReadKnownSpells = oldReader
+
+-- Low level: only the direct heal is known, and it is also the quick heal's fallback.
+Fresh()
+Click.ReadKnownSpells = function() return {{id = ids[2], name = __presetNames[ids[2]]}} end
+Click:ApplyClassPreset(true)
+local quick, direct = CC:Get("shift-left", "friendly"), CC:Get("ctrl-left", "friendly")
+check((quick and quick.spell or nil) ~= (direct and direct.spell or nil) and (quick or direct),
+    "one learned spell fills one preset slot, never two clicks with the same heal")
+Click.ReadKnownSpells = reader
 
 Fresh()
 local known = __presetKnown

@@ -113,6 +113,57 @@ function ET:SetupHealth()
         end
     end)
     if GameTooltip.SetUnit then hooksecurefunc(GameTooltip, "SetUnit", update) end
+    -- Re-assert the flush layout when shown (tooltip scale changes the pixel size)
+    -- and if anything puts the bar back on its native anchors.
+    local function relayout()
+        if ET.active and ET.healthLaidOut and not ET.layingOutHealth then ET:LayoutHealthBar(true) end
+    end
+    bar:HookScript("OnShow", relayout)
+    hooksecurefunc(bar, "SetPoint", relayout)
+end
+
+-- Blizzard insets the bar 2 units from each side to clear its stone border. Under
+-- the flat skin that reads as an indent, so the bar spans the tooltip's full width
+-- inside its own 1px frame, a small gap below. Native anchors return on opt-out.
+local BAR_GAP = 2
+function ET:LayoutHealthBar(active)
+    local bar, tt = self.healthBar, GameTooltip
+    if not bar or bar:IsForbidden() then return end
+    if not self.healthPoints then
+        self.healthPoints = {}
+        for i = 1, bar:GetNumPoints() do self.healthPoints[i] = { bar:GetPoint(i) } end
+    end
+    if not active then
+        if self.healthFrame then self.healthFrame:Hide() end
+        if self.healthLaidOut then
+            bar:ClearAllPoints()
+            for _, point in ipairs(self.healthPoints) do bar:SetPoint(unpack(point)) end
+            self.healthLaidOut = nil
+        end
+        return
+    end
+    local px = EC.Px(1, bar)
+    local top = -(EC.Px(BAR_GAP, bar) + px)
+    self.layingOutHealth = true
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", tt, "BOTTOMLEFT", px, top)
+    bar:SetPoint("TOPRIGHT", tt, "BOTTOMRIGHT", -px, top)
+    self.layingOutHealth = nil
+    self.healthLaidOut = true
+    -- A child drawn one level under the bar, so its fill stays above the frame.
+    local frame = self.healthFrame
+    if not frame then
+        frame = CreateFrame("Frame", nil, bar)
+        EC.Appearance:SetOwner(frame, "EverTips")
+        self.healthFrame = frame
+    end
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", bar, "TOPLEFT", -px, px)
+    frame:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", px, -px)
+    frame:SetFrameLevel(math.max(0, bar:GetFrameLevel() - 1))
+    -- Edges take the tooltip's current border color (class, reaction, quality).
+    EC.Skin.Flat(frame, EC.Skin.colors.window, tt.EverTipsBorderColor or EC.Skin.colors.border, px)
+    frame:Show()
 end
 
 function ET:ApplyHealth()
@@ -123,6 +174,7 @@ function ET:ApplyHealth()
             ColorBar(self)
             EC.Media:RestoreNativeStatusBar(self.healthBar)
         end
+        self:LayoutHealthBar(self.active)
     end
     if self.healthText then EC.Media:SetNumberFont(self.healthText, self.db.smallFontSize, self.db.fontFlags) end
     self:UpdateHealth()

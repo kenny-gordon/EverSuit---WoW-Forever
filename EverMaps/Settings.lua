@@ -24,6 +24,27 @@ local function Toggle(key, label)
     end
 end
 
+-- Prints how each collected button draws (alpha, strata and level, icon color) next to the
+-- drawer's own values, for diagnosing buttons that look faded in the drawer.
+local function Diagnose()
+    local drawer = EM.drawer
+    if not drawer then return end
+    local function Num(v) return type(v) == "number" and string.format("%.2f", v) or tostring(v) end
+    EC:PrintAs("EverMaps", string.format("drawer: shown %s, alpha %s (effective %s), %s level %s",
+        tostring(drawer:IsShown()), Num(drawer:GetAlpha()), Num(drawer:GetEffectiveAlpha()),
+        tostring(drawer:GetFrameStrata()), tostring(drawer:GetFrameLevel())))
+    for _, b in ipairs(EM.collected or {}) do
+        local icon = type(b.icon) == "table" and b.icon
+        local r, g, bl, a
+        if icon and icon.GetVertexColor then r, g, bl, a = icon:GetVertexColor() end
+        EC:PrintAs("EverMaps", string.format("%s: shown %s, alpha %s (effective %s), %s level %s, icon %s %s %s %s%s%s",
+            tostring(b:GetName()), tostring(b:IsShown()), Num(b:GetAlpha()), Num(b:GetEffectiveAlpha()),
+            tostring(b:GetFrameStrata()), tostring(b:GetFrameLevel()), Num(r), Num(g), Num(bl), Num(a),
+            icon and icon.IsDesaturated and icon:IsDesaturated() and ", desaturated" or "",
+            icon and icon.GetAlpha and (", icon alpha " .. Num(icon:GetAlpha())) or ""))
+    end
+end
+
 local function CollectorNote()
     local owner = EM.ButtonCollector()
     return owner and (owner .. " is loaded and manages minimap buttons instead.") or nil
@@ -44,6 +65,7 @@ EC:RegisterModule("EverMaps", {
     isReady  = function() return EM.ready == true end,
     notReady = "Not ready.",
     db       = function() return EM.db end,
+    settlePriority = { ["*"] = math.huge },
     -- Edit Mode may resize or rescale the map; reassert size, border and mail afterwards.
     onEditModeChanged = function() if EM.ready and Ready() then EM:Apply() end end,
     resetPositions = function()
@@ -51,10 +73,30 @@ EC:RegisterModule("EverMaps", {
         local root = _G.MinimapCluster or _G.Minimap
         if root then EC.Layout:CancelMove(root) end
         EM.db.position = EC.DeepCopy(EM.defaults.position)
+        EM.db.visibleBoundsPosition = nil
         EM:Apply()
+    end,
+    -- Presets copy geometry into EverSuit's movable native root.
+    layoutPreset = function(name)
+        if not EM.db or InCombatLockdown() then return false end
+        local root = _G.MinimapCluster or _G.Minimap
+        if root then EC.Layout:CancelMove(root) end
+        EM.db.managePosition = true
+        local cfg = EC.Layout:CaptureNativePosition(root, "EverMaps", false)
+        if not cfg then return false end
+        EM.db.visibleBoundsPosition = name == "ever"
+        if name == "ever" then
+            local rightOffset, topOffset, scale = EM:VisibleOffsets(root)
+            cfg = {point = "TOPRIGHT", relPoint = "TOPRIGHT",
+                x = -EM:EverRightMargin() / scale - rightOffset, y = -EC.Px(24) / scale - topOffset}
+        end
+        EM.db.position = cfg
+        EM:Apply()
+        return true
     end,
     commands = {
         { name = "collect", desc = "gather new addon minimap buttons into the drawer", run = Collect },
+        { name = "diag", desc = "print how the collected drawer buttons draw", run = Diagnose },
         { name = "toggle",  desc = "turn minimap styling on or off", run = Toggle("enabled", "Minimap styling") },
         { name = "coords",  desc = "show or hide player coordinates", run = Toggle("coords", "Coordinates") },
     },
@@ -63,8 +105,8 @@ EC:RegisterModule("EverMaps", {
         { type = "toggle", key = "enabled", label = "Style the minimap", apply = Apply,
           reload = NeedsReload, reloadNote = BUTTON_RESTORE_NOTE,
           desc = "Applies the flat Ever look." },
-        { type = "toggle", key = "managePosition", label = "Position minimap with EverUI", apply = Apply,
-          desc = "Move the minimap from the Layout page (or /ever unlock). The position is stored in your EverUI profile. Off returns positioning to Blizzard." },
+        { type = "toggle", key = "managePosition", label = "Position minimap with EverSuit", apply = Apply,
+          desc = "Move the minimap from the Layout page (or /ever unlock). The position is stored in your EverSuit profile. Off returns positioning to Blizzard." },
         { type = "toggle", key = "square", label = "Square map", apply = Apply,
           desc = "Also tells minimap-button libraries the map is square, so their buttons follow the edge." },
         { type = "toggle", key = "border", label = "1px border", apply = Apply },
@@ -82,10 +124,10 @@ EC:RegisterModule("EverMaps", {
         { type = "toggle", key = "hideClutter", label = "Hide border art and compass", apply = Apply },
         { type = "toggle", key = "hideWorldMap", label = "Hide the world map button", apply = Apply,
           desc = "Only hidden while the flat zone text is on; clicking it opens the world map." },
-        { type = "toggle", key = "hideTracking", label = "Hide the tracking button", apply = Apply,
-          desc = "Only hidden when right-click can open the tracking menu instead." },
-        { type = "toggle", key = "hideCalendar", label = "Hide the calendar button", apply = Apply,
-          desc = "Only hidden when middle-click can open the calendar instead." },
+        { type = "toggle", key = "hideTracking", label = "Flat tracking icon", apply = Apply,
+          desc = "Replaces Blizzard's tracking button with a flat icon in the map's top-left corner." },
+        { type = "toggle", key = "hideCalendar", label = "Flat calendar icon", apply = Apply,
+          desc = "Replaces Blizzard's calendar button with a flat icon in the map's top-left corner." },
         { type = "toggle", key = "hideDiel", label = "Hide the day/night indicator", apply = Apply,
           desc = "WoW: Forever's day and night cycle badge on the minimap." },
         { type = "select", key = "clockMode", label = "Minimap clock", apply = Apply, values = {
@@ -102,6 +144,13 @@ EC:RegisterModule("EverMaps", {
         { type = "toggle", key = "showPings", label = "Show who pinged the map", apply = Apply },
         { type = "range", key = "autoZoom", label = "Zoom out after (seconds, 0 = never)", min = 0, max = 60,
           default = defaults.autoZoom, apply = Apply },
+        -- Blizzard's own setting (a character CVar), shown here beside the other map options.
+        { type = "toggle", label = "Rotate the map",
+          get = function() return type(GetCVarBool) == "function" and GetCVarBool("rotateMinimap") or false end,
+          set = function(value)
+              if type(SetCVar) == "function" then SetCVar("rotateMinimap", value and "1" or "0") end
+          end,
+          desc = "The map turns with you and north moves around the edge; off keeps north up." },
         { type = "header", label = "Text" },
         { type = "toggle", key = "zoneText", label = "Flat zone text", apply = Apply,
           desc = "Replaces the native zone label with one colored by PvP status. Click it to open the world map." },
@@ -135,6 +184,8 @@ EC:RegisterModule("EverMaps", {
         { type = "toggle", key = "collectOther", label = "Also collect other addon buttons", apply = Apply,
           reload = NeedsReload, reloadNote = BUTTON_RESTORE_NOTE,
           desc = "Includes buttons that do not use LibDBIcon. Map pins from quest, gathering and waypoint addons are skipped." },
+        { type = "toggle", key = "alignOther", label = "Align other addon buttons to the square map", apply = Apply,
+          desc = "Moves compatible uncollected minimap buttons to the square edge without changing their saved positions. Turn off to restore their original anchors." },
         { type = "toggle", key = "flatButtons", label = "Flat square button icons", apply = Apply,
           reload = NeedsReload, reloadNote = "Round button art returns after a UI reload.",
           desc = "Removes the round gold ring from collected buttons." },

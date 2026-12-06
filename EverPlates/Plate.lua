@@ -140,7 +140,7 @@ function EP:SyncNative(f)
     local replacing = f.nativeActive and cfg.display == "ever"
     local hiding = f.nativeActive and cfg.display == "hidden"
     if replacing then
-        if cfg.showCast then
+        if cfg.showCast and (cfg.castStyle == "native" or f.castFallback or not f.castOwner.castBar) then
             Keep(f, Component(f, "CastBarsContainer"))
             Keep(f, f.nativeCast)
         end
@@ -182,12 +182,42 @@ function EP:SyncNative(f)
     wipe(hiddenSet); wipe(keptSet); wipe(visitedSet)
 end
 
+local CAST_GAP = 2
+
+-- EverSuit's shared cast bar sits under the health bar; Blizzard's bar is kept whenever the
+-- shared bar cannot represent a cast (empowered stages, restricted progress) or is not selected.
+local function ConfigureCast(f, active)
+    local owner, cfg = f.castOwner, f.layoutCfg
+    active = active and cfg.showCast and cfg.castStyle ~= "native" and EC.CastBar:IsSupported()
+    f.castFallback = nil
+    owner.unit, owner.informationUnavailable = f.unit, nil
+    if not active then
+        EC.CastBar:Configure(owner, {cast = {enabled = false}})
+        owner:Hide()
+        return
+    end
+    local height = cfg.castHeight or 14
+    owner:ClearAllPoints()
+    owner:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -EC.Px(CAST_GAP))
+    owner:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -EC.Px(CAST_GAP))
+    owner:SetHeight(EC.Px(height))
+    local bar = EC.CastBar:Configure(owner, {cast = {enabled = true, height = height,
+        showIcon = true, showTime = true, showTarget = cfg.castTarget == true, fontSize = EC.Type.small}})
+    bar:ClearAllPoints()
+    bar:SetAllPoints(owner)
+    owner:Show()
+    EC.CastBar:Update(bar)
+end
+
 function EP:Deactivate(f)
     f.nativeActive = nil
     f:UnregisterAllEvents()
+    ConfigureCast(f, false)
     UF.ClearPrediction(f)
     EC.Auras:Deactivate(f.auras)
     if f.hover then f.hover:Hide() end
+    if f.aggroGlow then f.aggroGlow:Hide() end
+    if f.executeTint then f.executeTint:Hide() end
     if self.mouseoverPlate == f then self.mouseoverPlate = nil end
     self:SyncNative(f)
     f:Hide()
@@ -209,18 +239,40 @@ local function ApplyNameOnly(f)
     if nameOnly then
         f.name:SetPoint("CENTER", f, "CENTER", 0, 0)
     else
+        -- Like Blizzard's plates, the full name is centered above the bar and may
+        -- extend past it; the level badge follows the name instead of clipping it.
         local inset = EC.Px(1, f)
-        f.name:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, inset)
+        f.name:SetWidth(0)
+        f.name:SetPoint("BOTTOM", f, "TOP", 0, inset)
         if showLevel then
             level:ClearAllPoints()
-            level:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -inset, inset)
-            f.name:SetPoint("BOTTOMRIGHT", level, "BOTTOMLEFT", -EC.Px(2, f), 0)
-        else
-            f.name:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -inset, inset)
+            level:SetPoint("BOTTOMLEFT", f.name, "BOTTOMRIGHT", EC.Px(3, f), 0)
         end
     end
     if f.detailRow then f.detailRow:SetShown(not nameOnly) end
     if nameOnly and f.hover then f.hover:Hide() end
+    if nameOnly and f.aggroGlow then f.aggroGlow:Hide() end
+    local title = f.titleText
+    if title then
+        local showTitle = nameOnly and f.titleLabel ~= nil
+        title:SetShown(showTitle)
+        if showTitle then
+            title:ClearAllPoints()
+            title:SetPoint("TOP", f.name, "BOTTOM", 0, -EC.Px(1, f))
+        end
+    end
+    -- Blizzard keeps raid markers on name-only friendly plates; groups find marked
+    -- players by them. Without a bar, the marker sits above the name.
+    local icon = f.raidTargetIcon
+    if icon then
+        if nameOnly then
+            icon:ClearAllPoints()
+            icon:SetSize(EC.Px(14, f), EC.Px(14, f))
+            icon:SetPoint("BOTTOM", f.name, "TOP", 0, EC.Px(2, f))
+        else
+            UF.PlaceRaidTarget(f)
+        end
+    end
 end
 
 -- Resizes rather than scales so 1px borders stay pixel-perfect.
@@ -230,7 +282,13 @@ local function ApplySize(f)
     local unit = f.unit
     local attackable = unit and Call(UnitCanAttack, "player", unit)
     local friendly = unit and Call(UnitIsFriend, "player", unit)
-    f.nameOnly = friendly == true and cfg.friendlyNameOnly == true
+    local isPlayer = unit and Call(UnitIsPlayer, unit)
+    -- Idle enemies: NPCs you can attack that are out of combat and not your target. The bar
+    -- returns once they enter combat (UNIT_FLAGS) or you target them. Restricted combat
+    -- state keeps the bar.
+    f.idleNameOnly = cfg.idleEnemyNameOnly == true and attackable == true and isPlayer ~= true
+        and not f.isTarget and Call(UnitAffectingCombat, unit) == false
+    f.nameOnly = (friendly == true and cfg.friendlyNameOnly == true) or f.idleNameOnly
     if attackable == true then
         scale = scale * cfg.enemyScale
     elseif friendly == true then
@@ -243,7 +301,6 @@ local function ApplySize(f)
         scale = scale * cfg.eliteScale
     end
     local controlled = unit and Call(UnitPlayerControlled, unit)
-    local isPlayer = unit and Call(UnitIsPlayer, unit)
     if controlled == true and isPlayer ~= true then scale = scale * cfg.petScale end
     if f.isTarget and cfg.showTarget then scale = scale * (cfg.targetScale or 1) end
     scale = math.min(2, math.max(0.5, scale))
@@ -279,6 +336,8 @@ local function UpdateTarget(f)
     ApplyNameOnly(f)
 end
 
+local UpdateExecuteTint -- defined below with its color curves
+
 local function UpdateExecute(f)
     local marker = f.execute
     if not marker then return end
@@ -287,9 +346,56 @@ local function UpdateExecute(f)
     marker:SetPoint("TOPLEFT", f.health, "TOPLEFT", offset, 0)
     marker:SetPoint("BOTTOMLEFT", f.health, "BOTTOMLEFT", offset, 0)
     marker:SetShown(not f.nameOnly and pct > 0 and Call(UnitCanAttack, "player", f.unit) == true)
+    UpdateExecuteTint(f)
 end
 
-local classificationSuffix = {elite = "+", rare = " |cffc0c0c0R|r", rareelite = "+ |cffc0c0c0R|r"}
+-- Execute range tints the bar's filled part. Readable health shows or hides the tint;
+-- hidden health uses a step color curve the client evaluates (full alpha at or below the
+-- threshold, none above). Curves are cached by threshold and color.
+local executeCurves = {}
+local function ExecuteCurve(pct, c)
+    if type(CreateColor) ~= "function" or type(UnitHealthPercent) ~= "function"
+        or not C_CurveUtil or type(C_CurveUtil.CreateColorCurve) ~= "function" then return nil end
+    local key = string.format("%d:%.3f:%.3f:%.3f", pct, c[1], c[2], c[3])
+    if executeCurves[key] ~= nil then return executeCurves[key] or nil end
+    local ok, curve = pcall(function()
+        local curve = C_CurveUtil.CreateColorCurve()
+        local edge = pct / 100
+        curve:AddPoint(0, CreateColor(c[1], c[2], c[3], 1))
+        curve:AddPoint(edge, CreateColor(c[1], c[2], c[3], 1))
+        curve:AddPoint(math.min(1, edge + 0.001), CreateColor(c[1], c[2], c[3], 0))
+        curve:AddPoint(1, CreateColor(c[1], c[2], c[3], 0))
+        return curve
+    end)
+    executeCurves[key] = ok and curve or false
+    return ok and curve or nil
+end
+
+function UpdateExecuteTint(f)
+    local tint = f.executeTint
+    if not tint then return end
+    local cfg = f.layoutCfg
+    local pct = cfg.executePercent or 0
+    if not cfg.executeColor or pct <= 0 or f.nameOnly or Call(UnitCanAttack, "player", f.unit) ~= true then
+        tint:Hide()
+        return
+    end
+    local c = EP:Color("execute", cfg)
+    local readable = UF.HealthPercent(f.unit)
+    if readable then
+        tint:SetVertexColor(c[1], c[2], c[3], 1)
+        tint:SetShown(readable * 100 <= pct)
+        return
+    end
+    local curve = ExecuteCurve(pct, c)
+    local drawn = curve and UF.Try("execute tint", function()
+        local color = UnitHealthPercent(f.unit, false, curve)
+        tint:SetVertexColor(color:GetRGBA())
+    end)
+    tint:SetShown(drawn and true or false)
+end
+
+local classificationSuffix ={elite = "+", rare = " |cffc0c0c0R|r", rareelite = "+ |cffc0c0c0R|r"}
 
 -- Replaces Blizzard's suppressed level and classification art with compact text:
 -- difficulty-colored level, "+" for elite, "R" for rare and "??" for bosses.
@@ -323,25 +429,85 @@ local function UpdateLevel(f)
     ApplyNameOnly(f)
 end
 
+-- Idle enemies show only a name, so it carries their reaction color whatever the setting.
+-- NPC titles ("<Innkeeper>") from the unit's tooltip data, shown under name-only names.
+-- Cached by GUID; units whose GUID is hidden are looked up each full update. Hidden or
+-- missing tooltip lines show no title.
+local titleCache, titleCacheSize = {}, 0
+function EP:NpcTitle(unit)
+    if not (C_TooltipInfo and type(C_TooltipInfo.GetUnit) == "function") then return nil end
+    local guid = Call(UnitGUID, unit)
+    guid = type(guid) == "string" and guid or nil
+    if guid and titleCache[guid] ~= nil then return titleCache[guid] or nil end
+    local ok, data = UF.Try("nameplate title", C_TooltipInfo.GetUnit, unit)
+    local title
+    if ok and type(data) == "table" and not EC.IsSecret(data) and type(data.lines) == "table" then
+        for i = 2, 3 do
+            local line = data.lines[i]
+            local text = type(line) == "table" and EC.SafeString(line.leftText, nil)
+            if text and text:match("^<.+>$") then title = text break end
+        end
+    end
+    if guid and ok then
+        if titleCacheSize >= 500 then titleCache, titleCacheSize = {}, 0 end
+        titleCache[guid], titleCacheSize = title or false, titleCacheSize + 1
+    end
+    return title
+end
+
+local function UpdateTitle(f)
+    local text, cfg = f.titleText, f.layoutCfg
+    if not text then return end
+    local title
+    if cfg.showNpcTitle and (cfg.friendlyNameOnly or cfg.idleEnemyNameOnly) and f.unit
+        and Call(UnitIsPlayer, f.unit) ~= true then
+        title = EP:NpcTitle(f.unit)
+    end
+    f.titleLabel = title
+    text:SetText(title or "")
+end
+
 local function UpdateNameColor(f)
-    if f.layoutCfg.nameColor ~= "unit" or not f.unit then return end
+    if not f.unit or (f.layoutCfg.nameColor ~= "unit" and not f.idleNameOnly) then return end
     if Call(UnitIsDeadOrGhost, f.unit) then return end
     if Call(UnitIsConnected, f.unit) == false then return end
     f.name:SetTextColor(EP:NameColor(f.unit))
 end
 
 local function UpdateColor(f)
-    local r, g, b, state = EP:ThreatColor(f.unit, f.layoutCfg)
+    local r, g, b, state, restricted, tanking = EP:ThreatColor(f.unit, f.layoutCfg)
     f.colorState = state
     f.health:SetStatusBarColor(r, g, b)
     if f.health.bg then f.health.bg:SetColorTexture(EC.Darken(r, g, b, 0.22)) end
+    if restricted then UF.PaintHealthGradient(f.health, f.health.bg, f.unit) end
+    if state == "threat-restricted" then
+        -- Threat is hidden: the client picks tanking or reaction color from the secret flag.
+        local fill = f.health:GetStatusBarTexture()
+        local whenTanking, otherwise = EP:RestrictedThreatColors(f.unit, f.layoutCfg)
+        local drawn = whenTanking and fill and fill.SetVertexColorFromBoolean
+            and UF.Try("nameplate threat color", fill.SetVertexColorFromBoolean, fill, tanking, whenTanking, otherwise)
+        if not drawn then
+            f.colorState = "reaction"
+            UF.Warn("nameplate-threat-secret", "Nameplate threat is restricted and this client cannot draw it; "
+                .. "using reaction colors.")
+        end
+    end
     EC.Media:SetBarTextColor(f.missing, r, g, b)
+    -- The outline sits outside the border, so it never competes with target or focus borders.
+    local glow = f.aggroGlow
+    if glow then
+        local show = not f.nameOnly and EP:TargetingMe(f.unit, f.layoutCfg)
+        if show then
+            local c = EP:Color("targetingMe", f.layoutCfg)
+            for _, edge in ipairs(glow.edges) do edge:SetColorTexture(c[1], c[2], c[3], 0.9) end
+        end
+        glow:SetShown(show)
+    end
 end
 
 local function RefreshStatus(f)
     UF.UpdateStatus(f)
     UpdateNameColor(f)
-    if f.nameOnly and f.raidTarget then f.raidTarget:Hide() end
 end
 
 -- Highlights the plate under the cursor. The driver frame polls only while a
@@ -373,6 +539,11 @@ function EP:UpdateTargets()
         if f.nativeActive and f.layoutCfg then
             UpdateTarget(f)
             self:UpdatePlate(f, "health")
+            -- Targeting can end name-only presentation, which hides the outline and quest marker.
+            if f.layoutCfg.idleEnemyNameOnly then
+                UpdateColor(f)
+                self:UpdateQuest(f)
+            end
             f:SetAlpha(f.baseAlpha)
         end
     end
@@ -412,6 +583,7 @@ function EP:UpdatePlate(f, scope)
         self:SyncNative(f)
     else
         UF.UpdateName(f)
+        UpdateTitle(f)
         UpdateTarget(f)
         UF.UpdateHealth(f)
         UpdateLevel(f)
@@ -495,7 +667,9 @@ local function OnEvent(f, event, unit)
         return
     end
     if event == "UNIT_TARGET" then
-        -- The unit's target only matters to off-tank coloring.
+        -- The unit's target drives off-tank coloring, the targeting-you outline and the
+        -- cast bar's target name.
+        if f.castOwner.castBar then EC.CastBar:UpdateTarget(f.castOwner.castBar) end
         return EP:UpdatePlate(f, "threat")
     end
     EP:UpdatePlate(f, healthEvents[event] and "health" or threatEvents[event] and "threat" or nil)
@@ -506,8 +680,20 @@ end
 ---------------------------------------------------------------------------
 EP.frames = {} -- every overlay created, so layout changes apply live
 
+-- Blizzard rescales plates with distance and selection. The 1px border and bar inset
+-- are sized once, so a shrinking plate drew them under a pixel and they vanished on
+-- some sides. The overlay keeps UIParent's scale instead and sizes itself (ApplySize).
+local function PinScale(f)
+    if not f.SetIgnoreParentScale then return end
+    f:SetIgnoreParentScale(true)
+    local scale = UIParent:GetEffectiveScale()
+    if f:GetScale() ~= scale then f:SetScale(scale) end
+end
+EP.PinScale = PinScale
+
 local function ApplyPlateLayout(f)
     local cfg = f.layoutCfg
+    PinScale(f)
     EC.Skin.Flat(f, EC.Skin.colors.surface)
     UpdateTarget(f)
     local inset = EC.Px(1, f)
@@ -522,22 +708,46 @@ local function ApplyPlateLayout(f)
     EC.Media:SetFont(f.name, fontSize, "OUTLINE")
     EC.Media:SetNumberFont(f.missing, fontSize, "OUTLINE")
     if f.levelText then EC.Media:SetNumberFont(f.levelText, fontSize, "OUTLINE") end
+    if f.titleText then EC.Media:SetFont(f.titleText, math.max(6, fontSize - 2), "OUTLINE") end
     UF.ConfigurePrediction(f, cfg)
     f.predictionSettings.enabled = cfg.showPrediction and not f.nameOnly
     if f.unit and f.nativeActive then
         EP:UpdatePlate(f, "health")
     end
     f.quest:ClearAllPoints()
-    f.quest:SetPoint("BOTTOMLEFT", f, "TOPRIGHT", EC.Px(2), fontSize + EC.Px(2))
+    f.quest:SetPoint("BOTTOMLEFT", f, "TOPRIGHT", EC.Px(2), EC.Px(fontSize + 2))
     if f.detailRow and f.info then
         f.detailRow:ClearAllPoints()
-        f.detailRow:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, fontSize + EC.Px(1))
+        f.detailRow:SetPoint("BOTTOMLEFT", f, "TOPLEFT", inset, EC.Px(fontSize + 1))
         f.detailRow:SetWidth(math.max(0, f:GetWidth() - EC.Px(2)))
         EC.Media:SetFont(f.info, fontSize, "")
     end
     if f.hover then f.hover:SetColorTexture(1, 1, 1, 0.12) end
+    if f.aggroGlow then
+        local s = EC.Px(2, f)
+        local top, bottom, left, right = unpack(f.aggroGlow.edges)
+        for _, edge in ipairs(f.aggroGlow.edges) do edge:ClearAllPoints() end
+        top:SetPoint("BOTTOMLEFT", f, "TOPLEFT", -s, 0)
+        top:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", s, 0)
+        top:SetHeight(s)
+        bottom:SetPoint("TOPLEFT", f, "BOTTOMLEFT", -s, 0)
+        bottom:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", s, 0)
+        bottom:SetHeight(s)
+        left:SetPoint("TOPRIGHT", f, "TOPLEFT", 0, 0)
+        left:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", 0, 0)
+        left:SetWidth(s)
+        right:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, 0)
+        right:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 0, 0)
+        right:SetWidth(s)
+    end
     if f.execute then EC.Skin.ColorTexture(f.execute, EC.Skin.colors.text) end
+    local fill = f.health:GetStatusBarTexture()
+    if f.executeTint and fill then
+        f.executeTint:ClearAllPoints()
+        f.executeTint:SetAllPoints(fill)
+    end
     EC.Auras:Layout(f.auras, cfg)
+    if f.castOwner.castBar then ConfigureCast(f, true) end
     if f.auras then
         for _, slot in ipairs(f.auras.slots) do
             if slot.priorityColor then PaintAuraBorder(slot, slot.priorityColor) end
@@ -549,7 +759,7 @@ end
 -- settings snapshot so dragging a slider stays cheap.
 function EP:ApplyLayout()
     if not self.db then return end
-    local keys = {"width", "height", "nameFontSize", "targetScale", "executePercent",
+    local keys = {"width", "height", "nameFontSize", "targetScale", "executePercent", "castHeight",
         "friendlyScale", "enemyScale", "eliteScale", "bossScale", "petScale"}
     for _, key in ipairs(keys) do
         if self.layoutCfg then self.layoutCfg[key] = self.db[key] end
@@ -615,6 +825,8 @@ end)
 
 -- Widget-only plates (objectives, vehicles) and soft-interact objects stay Blizzard.
 local function KeepNative(unit)
+    -- The personal resource display keeps Blizzard's power and class-resource bars.
+    if Call(UnitIsUnit, unit, "player") == true then return true end
     if type(UnitNameplateShowsWidgetsOnly) == "function" then
         local ok, widgetsOnly = UF.Try("nameplate widgets-only mode", UnitNameplateShowsWidgetsOnly, unit)
         if not ok or EC.IsSecret(widgetsOnly) or widgetsOnly == true then return true end
@@ -664,9 +876,21 @@ local function CreateOverlay(plate, uf)
     if hover.SetBlendMode then hover:SetBlendMode("ADD") end
     hover:Hide()
     f.hover = hover
+    -- Four strips just outside the border; they never cover the bar, border or name.
+    local aggroGlow = CreateFrame("Frame", nil, f)
+    aggroGlow:SetAllPoints(f)
+    aggroGlow.edges = {}
+    for i = 1, 4 do aggroGlow.edges[i] = aggroGlow:CreateTexture(nil, "ARTWORK") end
+    aggroGlow:Hide()
+    f.aggroGlow = aggroGlow
     local execute = f.textOverlay:CreateTexture(nil, "ARTWORK")
     execute:Hide()
     f.execute = execute
+    -- Covers only the filled part of the bar (anchored to its fill in ApplyPlateLayout).
+    local executeTint = health:CreateTexture(nil, "ARTWORK", nil, 7)
+    executeTint:SetColorTexture(1, 1, 1, 1)
+    executeTint:Hide()
+    f.executeTint = executeTint
     local quest = f.textOverlay:CreateTexture(nil, "OVERLAY")
     quest:SetTexture("Interface\\GossipFrame\\AvailableQuestIcon")
     quest:SetSize(EC.Px(12), EC.Px(12))
@@ -677,6 +901,21 @@ local function CreateOverlay(plate, uf)
     levelText:SetWordWrap(false)
     levelText:Hide()
     f.levelText = levelText
+    local titleText = f.textOverlay:CreateFontString(nil, "OVERLAY")
+    titleText:SetWordWrap(false)
+    titleText:SetTextColor(0.8, 0.8, 0.8)
+    titleText:Hide()
+    f.titleText = titleText
+
+    local castOwner = CreateFrame("Frame", nil, f)
+    castOwner.OnCastAvailability = function(_, available)
+        local fallback = not available or nil
+        if f.castFallback == fallback then return end
+        f.castFallback = fallback
+        if f.nativeActive then EP:SyncNative(f) end
+    end
+    castOwner:Hide()
+    f.castOwner = castOwner
 
     f:SetScript("OnEvent", OnEvent)
     plate.EverFrame = f
@@ -730,6 +969,7 @@ function EP:SkinPlate(plate, unit)
         UF.Try("UNIT_MAX_HEALTH_MODIFIERS_CHANGED", f.RegisterUnitEvent, f, "UNIT_MAX_HEALTH_MODIFIERS_CHANGED", unit)
     end
     f:Show()
+    ConfigureCast(f, true)
     self:UpdatePlate(f)
 end
 

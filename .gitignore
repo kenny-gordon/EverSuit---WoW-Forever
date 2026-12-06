@@ -1,17 +1,24 @@
 /*/
+!/EverAlts/
 !/EverBags/
 !/EverBars/
 !/EverChat/
 !/EverClick/
 !/EverCore/
+!/EverFishing/
 !/EverFrames/
+!/EverGuild/
 !/EverMaps/
 !/EverMeter/
 !/EverPanel/
 !/EverPlates/
 !/EverTips/
+!/LibEverComm/
 !/dev/
 
 dev/tests/node_modules/
 .playwright-mcp/
 dev/dist/
+
+# Local scratch copies of the test runner
+dev/tests/.scratch*

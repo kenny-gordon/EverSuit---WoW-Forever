@@ -6,14 +6,8 @@ _G.EverClick = ECli
 local defaults = ECli.ClickCast:NewBindingProfile()
 defaults.enabled, defaults.disabledFrames = true, {}
 defaults.useSpecializationBindings, defaults.specializations = false, {}
+defaults.tooltip = true
 ECli.defaults = defaults
-
-local function Eligible(frame)
-    if not frame or not frame.GetAttribute or not frame.SetAttribute
-        or not frame.RegisterForClicks then return false end
-    if frame.IsForbidden and frame:IsForbidden() then return false end
-    return true
-end
 
 local function Registered(frame)
     ECli:RegisterFrame(frame, "core")
@@ -30,9 +24,7 @@ EC.RegisterCallback(ECli, "EverCore_ModulePaused", function(_, name)
 end)
 
 local function Native(frame)
-    if not Eligible(frame) then return end
-    if frame.IsObjectType and not frame:IsObjectType("Button") then return end
-    if frame.IsProtected and not frame:IsProtected() then return end
+    if not ECli.Eligible(frame) then return end
     local unit = frame:GetAttribute("unit")
     if EC.IsSecret(unit) or type(unit) ~= "string" or unit == "" then return end
     EC.ClickFrames:Register(frame)
@@ -40,7 +32,7 @@ end
 
 local hooks = {}
 local function NativeHook(frame)
-    if not Eligible(frame) then return end
+    if not ECli.Usable(frame) then return end
     local name = frame.GetName and frame:GetName()
     if type(name) ~= "string" then return end
     if name == "PlayerFrame" or name == "TargetFrame" or name == "FocusFrame"
@@ -52,7 +44,9 @@ local function NativeHook(frame)
         or name:match("^CompactRaidFrame%d+$")
         or name:match("^CompactRaidGroup%d+Member%d+$")
         or name:match("^CompactRaidGroup%d+Pet%d+$")
-        or name:match("^CompactPartyFrameMember%d+$") then
+        or name:match("^CompactPartyFrameMember%d+$")
+        or name:match("^CompactPartyFramePet%d+$")
+        or name:match("^CompactArenaFrameMember%d+$") then
         EC:ApplyWhenSafe("EverClick:native:" .. name, function()
             if ECli.ready then Native(frame) end
         end)
@@ -86,6 +80,8 @@ function ECli:DiscoverFrames()
         Native(_G["PartyMemberFrame" .. i .. "PetFrame"])
         Native(_G["PartyFrameMemberFrame" .. i])
         Native(_G["CompactPartyFrameMember" .. i])
+        Native(_G["CompactPartyFramePet" .. i])
+        Native(_G["CompactArenaFrameMember" .. i])
     end
     for i = 1, 80 do Native(_G["CompactRaidFrame" .. i]) end
     for i = 1, 5 do
@@ -167,7 +163,10 @@ for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_SPECIALIZATION_CHANGED
 end
 
 EC:On("SPELLS_CHANGED", function()
-    if ECli.ready then ECli:ApplyClassPreset() end
+    if ECli.ready then
+        ECli:ApplyClassPreset()
+        ECli:WarnSilentBindings()
+    end
 end)
 
 local function CmdBind(rest)
@@ -179,6 +178,17 @@ local function CmdBind(rest)
     local scope, scoped = combo:match("^(%a+):(.+)$")
     local _, message = ECli.ClickCast:Bind(scoped or combo, atype, value, nil, scope)
     EC:PrintAs(ADDON, message)
+end
+
+local function CmdImport(rest)
+    local words = {}
+    for word in rest:lower():gmatch("%S+") do words[word] = true end
+    local _, message = ECli:ImportNativeBindings(words.clear, words.replace)
+    EC:PrintAs(ADDON, message)
+end
+
+local function NoNative()
+    return not (_G.C_ClickBindings and type(C_ClickBindings.GetProfileInfo) == "function")
 end
 
 local function CmdUnbind(combo)
@@ -207,8 +217,15 @@ EC:RegisterModule(ADDON, {
     commands = {
         { name = "bind", usage = "<combo> <type> [value]", desc = "save a click-cast binding", run = CmdBind },
         { name = "unbind", usage = "<combo>", desc = "remove a custom binding", run = CmdUnbind },
+        { name = "import", usage = "[clear] [replace]",
+          desc = "copy Blizzard Click Casting bindings; clear also resets Blizzard's so EverClick resumes",
+          run = CmdImport },
         { name = "bindings", desc = "list saved and default bindings", run = function()
             for _, line in ipairs(ECli.ClickCast:List()) do EC:PrintAs(ADDON, line) end
+        end },
+        { name = "check", desc = "hover a unit frame, then run this: explains what each binding would do there",
+          run = function()
+            for _, line in ipairs(ECli:Diagnose()) do EC:PrintAs(ADDON, line) end
         end },
     },
     options = {
@@ -219,6 +236,38 @@ EC:RegisterModule(ADDON, {
         { type = "toggle", key = "useSpecializationBindings", label = "Separate bindings per specialization",
             desc = "Automatically selects this specialization's bindings. New empty sets get learned class healing presets; Target / Unit menu stay unchanged. Turning this off returns to your unchanged shared bindings.",
             apply = function() ECli:ApplySettings() end },
+        { type = "toggle", key = "tooltip", label = "Show bindings in unit tooltips",
+            desc = "Hovering a click-cast unit frame lists what each click does on that unit right now: "
+                .. "friendly or hostile rules and the in combat / out of combat set are taken into account. "
+                .. "Unlearned spells are greyed out." },
+        { type = "subheader", label = "Blizzard Click Casting", hidden = NoNative },
+        { type = "text", hidden = NoNative, text = function()
+            if ECli.nativeConflict then
+                local plan = ECli.db and ECli:NativeBindingPlan()
+                return "EverClick is paused: Blizzard Click Casting has " .. (plan and #plan or 0)
+                    .. " custom binding(s), and they act on every unit button, EverFrames included. "
+                    .. "Import copies them into All units without replacing your EverClick actions. "
+                    .. "Import and clear also resets Blizzard's profile to default left Target / right Unit menu so EverClick takes over."
+            end
+            return "Blizzard Click Casting is at its defaults, so EverClick handles clicks. "
+                .. "Import copies any native bindings you add there later."
+        end },
+        { type = "buttons", hidden = NoNative, buttons = {
+            { label = "Import Blizzard bindings", width = 190,
+                desc = "Copy Blizzard Click Casting spells, macros and target/menu clicks into All units. "
+                    .. "Existing EverClick actions on the same click are kept. Blizzard's profile is not changed.",
+                func = function()
+                    local _, message = ECli:ImportNativeBindings(false)
+                    EC:PrintAs(ADDON, message)
+                end },
+            { label = "Import and clear Blizzard bindings", width = 240, confirm = "Click again to reset Blizzard's",
+                desc = "Import, then reset Blizzard Click Casting to default left Target / right Unit menu so EverClick resumes. "
+                    .. "Blizzard's profile is reset only when every native binding was imported.",
+                func = function()
+                    local _, message = ECli:ImportNativeBindings(true)
+                    EC:PrintAs(ADDON, message)
+                end },
+        } },
         { type = "text", text = "New empty healing-class bindings get learned-spell starter presets automatically. "
             .. "Shift-left: quick heal; Ctrl-left: direct heal; Shift-right: HoT/support; Ctrl-right: cleanse; "
             .. "Middle: shield/cooldown; Alt-left: class heal; Alt-right: resurrection when available. "
@@ -246,7 +295,8 @@ EC:RegisterModule(ADDON, {
         end },
         { type = "header", label = "Unit-frame integration" },
         { type = "text", text = "Refresh to inspect registered unit buttons. Click a named frame to exclude it or enable it again. "
-            .. "Standard ClickCastFrames registrations are checked every second; unregistered frames are never guessed. "
+            .. "Standard ClickCastFrames registrations are picked up at once (or within a second if another addon owns that table); unregistered frames are never guessed. "
+            .. "Group-header addons (oUF, ElvUI, Grid2, Shadowed Unit Frames) register through ClickCastHeader, so frames they create in combat get their bindings at once, keyboard and wheel included. "
             .. "Published ElvUI/oUF, Grid2 and Cell frame collections are supported where available. "
             .. "A custom addon can also call EverClick:RegisterFrame(frame) / :UnregisterFrame(frame)." },
         { type = "custom", label = "Registered unit frames", build = function(parent, width)

@@ -53,10 +53,8 @@ EverMeter:Refresh()
 local cast = assert(EverFrames.castOwner and EverFrames.castOwner.castBarFrame,
     "standalone Frames cast surface must exist")
 
-local progress = {}
-for _, container in ipairs(StatusTrackingBarManager.barContainers) do
-    progress[#progress + 1] = container:GetShownBar()
-end
+-- EverBars draws its own XP and reputation bars.
+local progress = {EverBarsProgressXP, EverBarsProgressRep}
 local surfaces = {
     EverFrames = {roots = {EverFrames.frames.player, EverFrames.castOwner, EverFrames.groups.Party.frames[1]},
         colors = {{EverFrames.frames.player.EverBG, "surface"}, {EverFrames.groups.Party.frames[1].EverBG, "surface"}},
@@ -73,18 +71,18 @@ local surfaces = {
         colors = {{EverBags.window.EverBG, "window"}, {EverBags.window.sort.EverBG, "control"}},
         fonts = {EverBags.window.title, EverBags.window.search, EverBags.window.sort.label,
             EverBags.window.close.label, EverBags.window.free, EverBags.window.money}},
-    EverBars = {roots = {ActionButton1, progress[1], progress[2]},
-        colors = {{ActionButton1.EverBG, "panel"}, {progress[1].EverBG, "surface"},
+    EverBars = {roots = {EverBarsActionButton1, progress[1], progress[2]},
+        colors = {{EverBarsActionButton1.EverBG, "panel"}, {progress[1].EverBG, "surface"},
             {progress[2].EverBG, "surface"}},
-        fonts = {ActionButton1.HotKey, ActionButton1.Count, ActionButton1.Name,
-            progress[1].OverlayFrame.Text, progress[2].OverlayFrame.Text},
-        bars = {progress[1].StatusBar, progress[2].StatusBar}},
+        fonts = {EverBarsActionButton1.HotKey, EverBarsActionButton1.Count, EverBarsActionButton1.Name,
+            progress[1].text, progress[2].text},
+        bars = {progress[1].fill, progress[2].fill}},
     EverMaps = {roots = {EverMaps.border, EverMaps.toggle, EverMaps.zone, EverMaps.coords},
         colors = {{EverMaps.border.EverBG, "window"}, {EverMaps.toggle.EverBG, "control"},
             {EverMaps.drawer.EverBG, "window"}},
         fonts = {EverMaps.zone.text, EverMaps.coords.text}},
     EverMeter = {roots = {EverMeter.frame},
-        colors = {{EverMeter.frame.EverBG, "window"}},
+        colors = {{EverMeter.frame.EverBG, "window", EverMeter.db.backgroundAlpha}},
         fonts = {EverMeter.title, EverMeter.segment.text, EverMeter.rows[1].left, EverMeter.rows[1].right},
         bars = {EverMeter.rows[1]}},
     EverPanel = {roots = {EverPanel.frame},
@@ -108,7 +106,7 @@ local meterBackground = {unpack(EverMeter.rows[1].bg.color)}
 local zoneColor = {unpack(EverMaps.zone.text.textColor)}
 local globalFont = GameFontNormal:GetFont()
 local tabSize, chatSize, progressSize = select(2, ChatFrame1Tab.Text:GetFont()),
-    select(2, ChatFrame1:GetFont()), select(2, progress[1].OverlayFrame.Text:GetFont())
+    select(2, ChatFrame1:GetFont()), select(2, progress[1].text:GetFont())
 
 local function verify(stage)
     __advance()
@@ -165,7 +163,7 @@ for index, name in ipairs(names) do
 end
 
 local scopedBars = EC.Skin:GetColors("EverBars")
-check(same(ActionButton1.checkedTexture.color,
+check(same(EverBarsActionButton1.checkedTexture.color,
     {scopedBars.accent[1], scopedBars.accent[2], scopedBars.accent[3], 0.35}),
     "native checked highlight uses Bars accent without changing checked opacity")
 EverBags.window.sort:GetScript("OnEnter")(EverBags.window.sort)
@@ -189,7 +187,7 @@ verify("Maps returns to suite without changing other modules")
 check(same(EverMaps.toggle.icon.vertexColor, EC.Skin:GetColors("EverMaps").text),
     "existing Maps drawer icon updates to the inherited suite text color")
 check(select(2, ChatFrame1Tab.Text:GetFont()) == tabSize and select(2, ChatFrame1:GetFont()) == chatSize
-    and select(2, progress[1].OverlayFrame.Text:GetFont()) == progressSize,
+    and select(2, progress[1].text:GetFont()) == progressSize,
     "independent font changes preserve module/native font sizes")
 
 -- Late-created real roots must resolve the local appearance on their first paint.

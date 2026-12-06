@@ -21,7 +21,8 @@ EF.playerAuras = PA
 local function Settings() return EF.db.playerAuras end
 
 -- Box size in UIParent units. With matchMinimap the pair takes the minimap's width
--- and, stacked with the spacing between them, its height; otherwise the saved size.
+-- and, stacked with the spacing between them, its height; otherwise the saved size,
+-- which is in EverSuit units like every other EverSuit dimension.
 local MIN_MAP = 40
 function PA.BoxSize(cfg)
     local map = _G.Minimap
@@ -35,24 +36,27 @@ function PA.BoxSize(cfg)
             return w * scale, math.max(10, (h * scale - spacing) / 2)
         end
     end
-    return cfg.width, cfg.height
+    return EC.Px(cfg.width), EC.Px(cfg.height)
 end
 
--- Icon edge and rows that fit the box, in whole physical pixels.
+-- Icon edge and rows that fit the box, in whole physical pixels; the gap and the
+-- minimum icon edge follow the suite scale.
 function PA.Grid(cfg)
-    local px = EC.GetPixelScale()
+    local px, factor = EC.GetPixelScale(), EC.SuiteFactor()
+    local gap = math.max(1, math.floor(GAP * factor + 0.5))
+    local minEdge = math.max(1, math.floor(8 * factor + 0.5))
     local perRow = math.max(1, math.floor(cfg.perRow))
     local boxW, boxH = PA.BoxSize(cfg)
     local width, height = math.floor(boxW / px + 0.5), math.floor(boxH / px + 0.5)
-    local edge = math.max(8, math.floor((width - (perRow - 1) * GAP) / perRow))
-    local rows = math.max(1, math.floor((height + GAP) / (edge + GAP)))
-    return edge * px, perRow, rows, GAP * px, width * px, height * px
+    local edge = math.max(minEdge, math.floor((width - (perRow - 1) * gap) / perRow))
+    local rows = math.max(1, math.floor((height + gap) / (edge + gap)))
+    return edge * px, perRow, rows, gap * px, width * px, height * px
 end
 
 local function StyleText(button, size)
     local cfg = PA.appliedCfg or Settings()
-    local height = size / EC.Px(1)
-    local timeSize = math.max(8, math.min(14, math.floor(size * 0.42)))
+    local height = size / EC.Unit()
+    local timeSize = math.max(8, math.min(14, math.floor(height * 0.42)))
     EC.Media:SetNumberFont(button.time, EC.Media:FitFontSize(cfg.durationFontSize, timeSize, height), "OUTLINE")
     EC.Media:SetNumberFont(button.count, EC.Media:FitFontSize(cfg.stackFontSize, math.max(8, timeSize), height), "OUTLINE")
 end
@@ -165,7 +169,7 @@ local function Configure(holder, cfg)
     local size, _, _, gap, width, height = PA.Grid(cfg)
     local right = cfg.growth == "right"
     local anchor = right and "TOPLEFT" or "TOPRIGHT"
-    holder.pixelScale = EC.GetPixelScale()
+    holder.pixelScale = EC.Unit()
     holder:SetSize(width, height)
     header:ClearAllPoints()
     header:SetPoint(anchor, holder, anchor, 0, 0)
@@ -228,7 +232,7 @@ local function FollowMinimap()
             -- The minimap was resized or rescaled: resize both boxes to match.
             local _, _, _, _, width, height = PA.Grid(cfg)
             if math.abs(holder:GetWidth() - width) > 0.01 or math.abs(holder:GetHeight() - height) > 0.01
-                or holder.pixelScale ~= EC.GetPixelScale() then
+                or holder.pixelScale ~= EC.Unit() then
                 Configure(holder, cfg)
                 if not cfg[key].docked then EC.Layout:Place(holder, cfg[key], true) end
             end

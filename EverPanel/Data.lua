@@ -146,6 +146,54 @@ local function DurabilityTooltip(add)
 end
 
 ---------------------------------------------------------------------------
+-- Ammo and soul shards (classic-era resources)
+---------------------------------------------------------------------------
+local AMMO_SLOT = INVSLOT_AMMO or 0
+local SOUL_SHARD = 6265
+
+local function PlayerClass()
+    local _, class = UnitClass("player")
+    return not EC.IsSecret(class) and class or nil
+end
+
+local function AmmoEquipped()
+    return type(GetInventoryItemID) == "function" and GetInventoryItemID("player", AMMO_SLOT) ~= nil
+end
+
+local function AmmoCount()
+    assert(type(GetInventoryItemCount) == "function", "Inventory count API is unavailable.")
+    if not AmmoEquipped() then return 0 end
+    return Number(GetInventoryItemCount("player", AMMO_SLOT))
+end
+
+local function Ammo()
+    local count = AmmoCount()
+    if count == 0 then return "No ammo", RED end
+    return tostring(count), Threshold(count, 200, 50, true)
+end
+
+local function AmmoTooltip(add)
+    local link = type(GetInventoryItemLink) == "function" and GetInventoryItemLink("player", AMMO_SLOT)
+    local name = type(link) == "string" and link:match("%[(.-)%]")
+    add(name or "Ammo slot", name and tostring(AmmoCount()) or "Empty")
+end
+
+local function ShardCount()
+    local getCount = (C_Item and C_Item.GetItemCount) or _G.GetItemCount
+    assert(type(getCount) == "function", "Item count API is unavailable.")
+    return Number(getCount(SOUL_SHARD))
+end
+
+local function Shards()
+    local count = ShardCount()
+    return tostring(count), Threshold(count, 5, 2, true)
+end
+
+local function ShardsTooltip(add)
+    add("Soul shards in bags", tostring(ShardCount()))
+end
+
+---------------------------------------------------------------------------
 -- Performance (ElvUI "System")
 ---------------------------------------------------------------------------
 local function Performance()
@@ -322,8 +370,21 @@ local function FriendsTooltip(add)
     if shown == 0 and online == 0 and bnetOnline == 0 then add("No friends online", nil, GREY) end
 end
 
+-- The client blocks the message-of-the-day read for addons in combat (it reports
+-- ADDON_ACTION_BLOCKED), so it is read out of combat only and the last value is kept,
+-- as ElvUI's guild datatext does. Guild() refreshes it on GUILD_MOTD and roster updates.
+local function GuildMOTD()
+    if not InCombatLockdown() then
+        local read = C_GuildInfo and C_GuildInfo.GetMOTD or GetGuildRosterMOTD
+        local ok, motd = pcall(type(read) == "function" and read or function() end)
+        if ok then EP.guildMOTD = EC.SafeString(motd, nil) end
+    end
+    return EP.guildMOTD
+end
+
 local function Guild()
     if not IsInGuild() then return "No guild", GREY end
+    GuildMOTD()
     local _, online = GetNumGuildMembers()
     return Number(online) .. " online", GREEN
 end
@@ -332,8 +393,8 @@ local function GuildTooltip(add)
     if not IsInGuild() then return add("Not in a guild", nil, GREY) end
     local name = GetGuildInfo("player")
     if name and not EC.IsSecret(name) then add(name, nil, GREEN) end
-    local motd = type(GetGuildRosterMOTD) == "function" and GetGuildRosterMOTD()
-    if motd and not EC.IsSecret(motd) and motd ~= "" then add(motd, nil, GREY) end
+    local motd = GuildMOTD()
+    if motd and motd ~= "" then add(motd, nil, GREY) end
     local total = Number((GetNumGuildMembers()))
     local shown = 0
     for i = 1, total do
@@ -445,13 +506,23 @@ EP.items = {
     { id = "bags", label = "Bags", get = Bags, tooltip = BagsTooltip, events = { "BAG_UPDATE_DELAYED" },
       desc = "Free slots in equipped bags; warnings use general-purpose capacity, not specialty slots.", hint = "Click: open bags",
       click = function()
-          if ToggleAllBags then ToggleAllBags()
-          else EC:PrintAs("EverPanel", "The bag toggle API is unavailable.") end
+          if not EC:ToggleBags() then EC:PrintAs("EverPanel", "The bag toggle API is unavailable.") end
       end },
     { id = "durability", label = "Durability", get = Durability, tooltip = DurabilityTooltip,
       events = { "UPDATE_INVENTORY_DURABILITY", "PLAYER_EQUIPMENT_CHANGED" },
       desc = "Lowest durability among equipped items.", hint = "Click: character window",
       click = Toggle({ "ToggleCharacter", "PaperDollFrame" }) },
+    { id = "ammo", label = "Ammo", get = Ammo, tooltip = AmmoTooltip,
+      events = { "UNIT_INVENTORY_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED" },
+      supported = function()
+          return Has("GetInventoryItemCount") and (PlayerClass() == "HUNTER" or AmmoEquipped())
+      end,
+      desc = "Arrows or bullets in your ammo slot. Shown for hunters, or whenever ammo is equipped.",
+      hint = "Click: character window", click = Toggle({ "ToggleCharacter", "PaperDollFrame" }) },
+    { id = "shards", label = "Soul shards", get = Shards, tooltip = ShardsTooltip, events = { "BAG_UPDATE_DELAYED" },
+      supported = function() return PlayerClass() == "WARLOCK" and (Has("C_Item.GetItemCount") or Has("GetItemCount")) end,
+      desc = "Soul shards in your bags. Warlocks only.", hint = "Click: open bags",
+      click = function() EC:ToggleBags() end },
     { id = "performance", label = "Performance", get = Performance, tooltip = PerformanceTooltip, periodic = true,
       desc = "Frame rate and world-server latency.", hint = "Click: free addon memory",
       click = CollectGarbage },

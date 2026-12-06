@@ -1,5 +1,9 @@
 # EverPlates audit and refactor
 
+> Historical audit from November 2026. The current review is the
+> [EverSuit addon audit](eversuit-addon-audit.md); this one may describe
+> behaviour that has since changed.
+
 This document records a review of EverPlates (Core.lua, Color.lua, Plate.lua),
 a comparison with established nameplate addons, and the changes that followed.
 EverPlates draws a flat overlay on Blizzard's own nameplates. It never reparents,
@@ -63,28 +67,57 @@ assets from the reference addons are bundled.
 | Raid target icon | Ever icon |
 | Selection highlight, aggro/threat state | Target border, focus border, role-aware threat colors |
 | Buffs and debuffs | Ever aura row or native (option) |
-| Cast bar, widgets, class resources | Native, retained |
+| Cast bar | EverSuit flat bar by default; Blizzard's full container for empowered/restricted casts or by choice |
+| Widgets, class resources | Native, retained |
 | Crowd control, loss of control, PvP objectives, soft target, offscreen | Native, retained when exposed |
 | Health text | Shared health text formats (off by default, as Blizzard) |
 
 ## Not adopted
 
-- **Replacing native cast bars.** Interruptibility can be restricted on this
-  client, and EverCore's cast bar treats that as unavailable. The native cast bar
-  keeps the full information, so it stays native with a visibility switch.
+- **Unconditionally replacing native cast bars.** Empowered stages and restricted
+  cast progress cannot be reproduced by EverCore's bar, so EverPlates' suite-styled
+  cast bar hands those casts to Blizzard's complete cast container and resumes
+  afterwards. Restricted interruptibility is drawn by the client from the secret
+  value. A **Blizzard** cast style remains available.
 - **Dynamic execute coloring.** Comparing health percentages is not safe when
   health values are restricted. The marker is a static line, so it never reads
   unit health.
-- **Nameplate CVars.** Stacking, visibility distance and always-show settings
-  affect Blizzard's global nameplate system, not just EverPlates. EverPlates
-  leaves them to Blizzard's Interface settings rather than overriding another
-  addon's or the player's global choices.
+- **Nameplate CVars** (since adopted). EverPlates now offers Blizzard's own
+  nameplate settings under **Client nameplate settings**. They read and write the
+  game's account values directly, never enter the profile, lock in combat and are
+  hidden when the client lacks them, so they cannot drift from Blizzard's options.
 - **Hardcoded crowd-control and enrage spell lists.** Aura highlighting uses
   only metadata from the API; it does not guess IDs or label unrecognized
   effects as priority.
 - **Custom per-NPC colors.** This would need a stable NPC identity and a usable
-  color-picker option across both settings UIs. Threat colors remain fixed
-  semantic colors; nameplates can use the suite's class/reaction colors.
+  color-picker option across both settings UIs. Threat state colors have since
+  become customizable through the shared color swatch; per-NPC colors still need
+  a stable NPC identity.
+
+## December 2026 gap work
+
+A comparison with Plater, Platynator, KuiNameplates, Threat Plates and ElvUI
+produced these additions:
+
+| Gap | Resolution |
+| --- | --- |
+| No sign that an enemy is attacking you | **Outline enemies targeting you**: a 2px ring outside the border, damage role only, driven by `UNIT_TARGET` |
+| Casts did not say who they were aimed at | **Cast target name** after the spell name, from the caster's target; restricted names are formatted by the client |
+| Fixed threat colors | **Threat colors** swatches for every threat state, tapped and the outline |
+| Name-only was friendly-only | **Name-only idle enemies**: out-of-combat, untargeted enemy NPCs, reaction-colored names |
+| Few client settings | Minions, minor enemies, keep on screen, stacked spacing and opacity behind walls |
+
+| Threat colors vanished in encounters: the live probe showed nameplate threat, health, casts and auras hidden | The client draws the hidden tanking flag (`SetVertexColorFromBoolean`): tanking vs reaction. Finer stages need readable threat |
+| Execute range was only a line | **Color bars in execute range**: a tint over the bar fill; hidden health uses a client-evaluated step curve |
+| Name-only plates lacked NPC titles | Titles from `C_TooltipInfo.GetUnit`, cached by GUID |
+| Unknown restrictions for the new features | `/ever probe` samples the plate's target comparison, unit combat state, GUID, tooltip data and a live draw of the tanking flag |
+
+Aura whitelists were dropped: nameplate auras cannot be read in encounters, so
+Blizzard's aura display remains the filtered option. Range fading, per-NPC rules,
+per-type layouts, text placement and bar smoothing remain open.
+
+Two items from the comparison were already covered: remaining cast time (shown by
+the EverSuit cast bar) and threat percentage (the **Threat** detail field).
 - **Health percentage.** This was already available through the shared
   **Health text > Percentage** setting; it did not need a nameplate-specific
   implementation.

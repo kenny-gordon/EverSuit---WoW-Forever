@@ -30,10 +30,16 @@ local defaults = {
     bossScale = 1,
     petScale = 1,
     friendlyNameOnly = false,
+    idleEnemyNameOnly = false,
+    showNpcTitle = true,
+    targetingMe = true,
+    castTarget = true,
+    threatColors = {},
     executePercent = 0,
+    executeColor = false,
     auras = EC.DeepCopy(EC.Auras.defaults),
     details = EC.DeepCopy(EC.UnitFrame.defaults),
-    display = "ever", showCast = true, nativeAuras = true,
+    display = "ever", showCast = true, castStyle = "ever", castHeight = 14, nativeAuras = true,
 }
 defaults.details.healthFormat = "none"
 defaults.details.showStatus = false
@@ -46,9 +52,12 @@ function EP:NormalizeSettings()
     if db.display == "both" then db.display = "ever" end
     if not roles[db.threatRole] then db.threatRole = "auto" end
     if db.nameColor ~= "unit" then db.nameColor = "white" end
+    if db.castStyle ~= "native" then db.castStyle = "ever" end
+    db.castHeight = math.min(30, math.max(8, math.floor(tonumber(db.castHeight) or 14)))
     db.targetScale = math.min(1.5, math.max(1, tonumber(db.targetScale) or 1))
     db.nonTargetAlpha = math.min(1, math.max(0.2, tonumber(db.nonTargetAlpha) or 1))
     db.executePercent = math.min(50, math.max(0, tonumber(db.executePercent) or 0))
+    if type(db.threatColors) ~= "table" then db.threatColors = {} end
     for _, key in ipairs({"friendlyScale", "enemyScale", "eliteScale", "bossScale", "petScale"}) do
         db[key] = math.min(1.5, math.max(0.75, tonumber(db[key]) or 1))
     end
@@ -170,7 +179,7 @@ local roleValues = {
 }
 
 EC:RegisterModule("EverPlates", {
-    minCoreApi = 1,
+    minCoreApi = 8,
     title    = "Nameplates",
     category = "Frames",
     setup    = Setup,
@@ -183,6 +192,8 @@ EC:RegisterModule("EverPlates", {
     isReady  = function() return EP.ready end,
     notReady = "Not ready (in combat or C_NamePlate missing).",
     db       = function() return EP.db end,
+    fontContrast = true,
+    unitFrames = { prediction = true },
     commands = {
         { name = "threat", desc = "toggle threat-based coloring", run = ToggleThreat },
         { name = "role", desc = "set threat role: auto, tank or damage (no argument cycles)", run = SetRole },
@@ -220,6 +231,9 @@ EC:RegisterModule("EverPlates", {
           desc = "Fades plates that are not your target, only while you have a target." },
         { type = "toggle", key = "mouseoverHighlight", label = "Mouseover highlight", apply = ApplySettings,
           desc = "Brightens the plate under your cursor." },
+        { type = "toggle", key = "targetingMe", label = "Outline enemies targeting you", apply = ApplySettings,
+          desc = "Draws a colored outline around enemies whose target is you. Off for the tank role, "
+              .. "where threat colors already show it." },
         { type = "header", label = "Size and layout" },
         { type = "range", key = "width", label = "Width", min = 40, max = 300, default = defaults.width,
           apply = ApplyLayout },
@@ -241,13 +255,35 @@ EC:RegisterModule("EverPlates", {
         { type = "toggle", key = "friendlyNameOnly", label = "Friendly name-only plates",
           apply = ApplySettings,
           desc = "Hides friendly health bars, borders and detail text while keeping the unit name and aura row." },
+        { type = "toggle", key = "idleEnemyNameOnly", label = "Name-only idle enemies",
+          apply = ApplySettings,
+          desc = "Enemy NPCs that are out of combat and not your target show only their name, in their "
+              .. "reaction color. The bar returns when they enter combat or you target them." },
+        { type = "toggle", key = "showNpcTitle", label = "NPC titles on name-only plates",
+          apply = ApplySettings,
+          disabled = function() return not (EP.db.friendlyNameOnly or EP.db.idleEnemyNameOnly) end,
+          disabledReason = "Turn on a name-only option first.",
+          desc = "Shows titles such as <Innkeeper> or <Flight Master> under name-only names, "
+              .. "from the unit's tooltip." },
         { type = "buttons", buttons = {
             { label = "Refresh plates", func = function() RefreshAll() end,
               desc = "Reskins every visible nameplate." },
         } },
         { type = "header", label = "Casts and auras" },
-        { type = "toggle", key = "showCast", label = "Show native cast bars", apply = ApplySettings,
-          desc = "Preserves Blizzard's cast, channel and empowered-cast information." },
+        { type = "toggle", key = "showCast", label = "Show cast bars", apply = ApplySettings,
+          desc = "Shows enemy and friendly casts, channels and interrupts under the plate." },
+        { type = "select", key = "castStyle", label = "Cast bar style", apply = ApplySettings,
+          disabled = function() return not EP.db.showCast end, values = {
+            {value = "ever", label = "EverSuit"}, {value = "native", label = "Blizzard"},
+          }, desc = "EverSuit matches the suite's flat bars and fonts. Blizzard's bar is still used for "
+              .. "empowered casts and any cast detail this client restricts." },
+        { type = "range", key = "castHeight", label = "Cast bar height", min = 8, max = 30, step = 1,
+          default = defaults.castHeight, apply = ApplyLayout,
+          disabled = function() return not EP.db.showCast or EP.db.castStyle == "native" end },
+        { type = "toggle", key = "castTarget", label = "Cast target name", apply = ApplySettings,
+          disabled = function() return not EP.db.showCast or EP.db.castStyle == "native" end,
+          desc = "Adds the caster's target after the spell name, class-colored for players, or "
+              .. "\"You\" when it is you." },
         { type = "toggle", key = "nativeAuras", label = "Use Blizzard aura display", apply = ApplySettings,
           desc = "Recommended for native parity: retains Blizzard's curated nameplate auras and filtering. "
               .. "Off uses Ever's limited read-only aura row instead." },
@@ -266,12 +302,90 @@ for _, option in ipairs({
     { type = "range", key = "executePercent", label = "Execute marker (%)", min = 0, max = 50, step = 1,
       default = defaults.executePercent, apply = ApplyLayout,
       desc = "Draws a line on enemy health bars at this percentage. 0 turns it off." },
+    { type = "toggle", key = "executeColor", label = "Color bars in execute range", apply = ApplySettings,
+      disabled = function() return (EP.db.executePercent or 0) <= 0 end,
+      disabledReason = "Set an execute percentage first.",
+      desc = "Tints enemy bars with the Execute range color once health is at or below the execute "
+          .. "percentage. Hidden health is compared by the client, not read." },
     { type = "toggle", key = "showLevelBadge", label = "Level and classification",
       desc = "Shows level beside the name, colored by difficulty: + elite, R rare, ?? boss.",
       apply = ApplySettings },
     { type = "toggle", key = "showQuestMarker", label = "Quest objective marker",
       desc = "Marks units identified as quest objectives by the client.", apply = ApplySettings },
 }) do options[#options + 1] = option end
+-- Client nameplate settings. These are Blizzard's own account settings, read and
+-- written directly so they never drift from the game's Interface options.
+local function CVarsAvailable() return type(GetCVar) == "function" and type(SetCVar) == "function" end
+local function CVarNumber(name)
+    if not CVarsAvailable() then return nil end
+    local ok, value = pcall(GetCVar, name)
+    return ok and tonumber(value) or nil
+end
+local function SetCVarSafe(name, value)
+    if CVarsAvailable() and not InCombatLockdown() then pcall(SetCVar, name, tostring(value)) end
+end
+EP.CVarNumber, EP.SetCVarSafe = CVarNumber, SetCVarSafe
+local function NoCVar(name) return function() return CVarNumber(name) == nil end end
+local inCombat = function() return InCombatLockdown() end
+local combatReason = "Blizzard locks nameplate settings during combat."
+options[#options + 1] = { type = "header", label = "Client nameplate settings" }
+options[#options + 1] = { type = "text", text = "These change Blizzard's own nameplate settings for your "
+    .. "account, the same ones found in the game's Interface options." }
+for _, option in ipairs({
+    { type = "toggle", label = "Stack overlapping plates", hidden = NoCVar("nameplateMotion"),
+      get = function() return CVarNumber("nameplateMotion") == 1 end,
+      set = function(value) SetCVarSafe("nameplateMotion", value and 1 or 0) end,
+      desc = "Stacks plates vertically so they never overlap. Off lets plates overlap in place." },
+    { type = "toggle", label = "Always show enemy plates", hidden = NoCVar("nameplateShowEnemies"),
+      get = function() return CVarNumber("nameplateShowEnemies") == 1 end,
+      set = function(value) SetCVarSafe("nameplateShowEnemies", value and 1 or 0) end },
+    { type = "toggle", label = "Always show friendly plates", hidden = NoCVar("nameplateShowFriends"),
+      get = function() return CVarNumber("nameplateShowFriends") == 1 end,
+      set = function(value) SetCVarSafe("nameplateShowFriends", value and 1 or 0) end },
+    { type = "range", label = "Plate view distance", min = 10, max = 60, step = 1,
+      hidden = NoCVar("nameplateMaxDistance"),
+      get = function() return math.floor((CVarNumber("nameplateMaxDistance") or 41) + 0.5) end,
+      set = function(value) SetCVarSafe("nameplateMaxDistance", value) end,
+      desc = "How far away, in yards, plates appear. The client may cap this below the slider's maximum." },
+    { type = "toggle", label = "Shrink distant plates", hidden = NoCVar("nameplateMinScale"),
+      get = function() return (CVarNumber("nameplateMinScale") or 1) < 1 end,
+      set = function(value) SetCVarSafe("nameplateMinScale", value and 0.8 or 1) end,
+      desc = "Blizzard shrinks far plates to 80%. Off keeps every plate full size. "
+          .. "EverPlates keeps borders one pixel wide either way." },
+    { type = "toggle", label = "Show enemy minions", hidden = NoCVar("nameplateShowEnemyMinions"),
+      get = function() return CVarNumber("nameplateShowEnemyMinions") == 1 end,
+      set = function(value) SetCVarSafe("nameplateShowEnemyMinions", value and 1 or 0) end,
+      desc = "Plates for enemy pets, guardians and totems." },
+    { type = "toggle", label = "Show minor enemies", hidden = NoCVar("nameplateShowEnemyMinus"),
+      get = function() return CVarNumber("nameplateShowEnemyMinus") == 1 end,
+      set = function(value) SetCVarSafe("nameplateShowEnemyMinus", value and 1 or 0) end,
+      desc = "Plates for weak trash enemies that Blizzard marks as minor." },
+    { type = "toggle", label = "Show friendly minions", hidden = NoCVar("nameplateShowFriendlyMinions"),
+      get = function() return CVarNumber("nameplateShowFriendlyMinions") == 1 end,
+      set = function(value) SetCVarSafe("nameplateShowFriendlyMinions", value and 1 or 0) end,
+      desc = "Plates for friendly pets, guardians and totems." },
+    { type = "toggle", label = "Keep plates on screen", hidden = NoCVar("nameplateOtherTopInset"),
+      get = function() return (CVarNumber("nameplateOtherTopInset") or -1) >= 0 end,
+      set = function(value)
+          SetCVarSafe("nameplateOtherTopInset", value and 0.08 or -1)
+          if CVarNumber("nameplateLargeTopInset") then SetCVarSafe("nameplateLargeTopInset", value and 0.1 or -1) end
+      end,
+      desc = "Holds plates of units above the screen at its top edge instead of letting them leave it. "
+          .. "On uses Blizzard's default margins." },
+    { type = "range", label = "Stacked plate spacing", min = 0.5, max = 2, step = 0.1,
+      hidden = NoCVar("nameplateOverlapV"),
+      get = function() return math.floor((CVarNumber("nameplateOverlapV") or 1.1) * 10 + 0.5) / 10 end,
+      set = function(value) SetCVarSafe("nameplateOverlapV", value) end,
+      desc = "Vertical gap between stacked plates, relative to plate height. Blizzard's default is 1.1." },
+    { type = "range", label = "Opacity behind walls", min = 0, max = 1, step = 0.05,
+      hidden = NoCVar("nameplateOccludedAlphaMult"),
+      get = function() return math.floor((CVarNumber("nameplateOccludedAlphaMult") or 0.4) * 20 + 0.5) / 20 end,
+      set = function(value) SetCVarSafe("nameplateOccludedAlphaMult", value) end,
+      desc = "Fades plates of units you cannot see. Blizzard's default is 0.4." },
+}) do
+    option.disabled, option.disabledReason, option.apply = inCombat, combatReason, ApplyLayout
+    options[#options + 1] = option
+end
 EC.UnitFrame.AppendOptions(options, "", nil, true, ApplySettings)
 local predictionOptions = {}
 EC.UnitFrame.AppendPredictionOptions(predictionOptions, "", nil, ApplySettings)

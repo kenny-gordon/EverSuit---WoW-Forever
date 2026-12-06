@@ -17,6 +17,11 @@ canaccesstable, issecrettable = access, secretTable
 if EverFrames then
     local EF = EverFrames
     check(EF.ready and EF.groups.Raid.frames[40], "Retail retains all forty secure raid slots")
+    -- Client-drawn rows (aura-containers.lua) never query; this block covers Ever's own
+    -- slots, which nameplates and clients without AuraContainer still use.
+    local clientDrawn = EF.groups.Party.frames[1].auras and EF.groups.Party.frames[1].auras.container ~= nil
+    EC.Auras.useContainers = false
+    EF:ApplySettings("party")
     local cell = EF.groups.Party.frames[1]
     cell:Show()
     local row = cell.auras
@@ -26,20 +31,29 @@ if EverFrames then
     C_Secrets = {ShouldUnitAuraIndexBeSecret = function(unit, index, filter)
         check(unit == "player" and type(index) == "number" and type(filter) == "string",
             "aura preflight receives the same unit, index and filter as the query")
-        return blocked
+        return blocked and index == 1
     end}
-    C_UnitAuras.GetAuraDataByIndex = function()
+    local restrictedQueried
+    C_UnitAuras.GetAuraDataByIndex = function(_, index)
         queried = queried + 1
-        error("restricted aura queries must never execute")
+        if blocked and index == 1 then
+            restrictedQueried = true
+            error("Auras cannot be accessed when secret while tainted")
+        end
+        if index == 2 then return {icon = 222, auraInstanceID = 72, applications = 1} end
     end
+    cell.informationUnavailable = nil
     EC.Auras:Update(row)
-    check(queried == 0 and not row.slots[1]:IsShown(), "restricted aura rows are cleared before prohibited queries")
-    check(EF.FindDispel("player", true) == nil and queried == 0,
-        "restricted dispel inspection never calls a prohibited aura API")
+    check(not restrictedQueried and row.slots[1]:IsShown() and row.slots[1].icon.texture == 222
+        and row.slots[1].auraIndex == 2, "restricted auras are skipped and readable auras fill their slot")
+    check(row:IsShown() and not cell.informationUnavailable, "restricted auras keep the Ever aura row available")
+    check(not EC.Auras:CanInspect("player", 1, "HELPFUL"), "restricted aura fields are reported as unreadable")
+    check(EF.FindDispel("player", true) == nil and not restrictedQueried, "restricted dispel types are never queried")
     blocked = false
+    queried = 0
     C_UnitAuras.GetAuraDataByIndex = function() queried = queried + 1 end
     EC.Auras:Update(row)
-    check(queried > 0, "aura inspection resumes when client restrictions clear")
+    check(queried > 0, "aura inspection continues when client restrictions clear")
     C_Secrets = secrets
     C_UnitAuras.GetAuraDataByIndex = function(_, index)
         if index == 1 then return {icon = 136243, auraInstanceID = 71, applications = __secret} end
@@ -65,6 +79,9 @@ if EverFrames then
     C_UnitAuras.GetAuraDataByIndex = query
     __stackDisplayText = nil
     EC.Auras:Update(row)
+    EC.Auras.useContainers = nil
+    EF:ApplySettings("party")
+    check(not clientDrawn or EF.groups.Party.frames[1].auras.container, "party cells return to client-drawn rows")
 end
 
 if EverBars then
@@ -82,8 +99,8 @@ if EverBars then
     EC.Layout:ReleaseNative(side, "EverBars")
     check(side.systemInfo == nativeInfo and side.ignoreFramePositionManager == ignored,
         "releasing Retail positioning does not write secure Edit Mode metadata")
-    local button = ActionButton1
-    check(EB.ready and button.EverBarsSkinned, "Retail native action buttons remain skinned")
+    local button = EverBarsActionButton1
+    check(EB.ready and button.EverBarsSkinned, "Retail action buttons are skinned")
     local old = EB.db.cooldownDesaturation
     EB.db.cooldownDesaturation = true
     button.action = 1

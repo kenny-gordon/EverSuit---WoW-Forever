@@ -1,86 +1,20 @@
--- EverBars icon tints: out-of-range and out-of-power colours, and cooldown desaturation.
+-- EverBars long-cooldown desaturation. Range and out-of-power colours are drawn by
+-- LibActionButton-1.0 from the EverBars settings (ActionBars.lua builds its config).
 local ADDON, EB = ...
 local EC = _G.EverCore
 local internal = EB.internal
 local Part = internal.Part
 
----------------------------------------------------------------------------
--- Range tint: the whole icon turns red when the target is out of range.
----------------------------------------------------------------------------
-local RANGE_TINT, POWER_TINT = { 0.85, 0.2, 0.2 }, { 0.35, 0.45, 1 }
-
+-- The action slot a button currently shows: LibActionButton keeps it per state; native
+-- buttons (pet, stance, extra action) expose `action`.
 local function ActionSlot(button)
+    if button._state_type ~= nil then
+        local action = button._state_type == "action" and button._state_action
+        if type(action) == "number" and not EC.IsSecret(action) then return action end
+        return nil
+    end
     local action = button.action or (button.GetAttribute and button:GetAttribute("action"))
     if type(action) == "number" and not EC.IsSecret(action) then return action end
-end
-
-local function OnRange(button, checksRange, inRange)
-    local icon = button and Part(button, "icon")
-    if not icon or not button.EverBarsSkinned then return end
-    if EC.IsSecret(checksRange) or EC.IsSecret(inRange) then return end
-    local wasOut = button.EverBarsOutOfRange
-    if EB.active and EB.db.rangeColor and checksRange and not inRange then
-        button.EverBarsOutOfRange = true
-    elseif button.EverBarsOutOfRange then
-        button.EverBarsOutOfRange = nil
-    end
-    if wasOut ~= button.EverBarsOutOfRange then
-        local update = button.UpdateUsable
-        if type(update) == "function" then pcall(update, button)
-        else
-            icon:SetVertexColor(1, 1, 1)
-            EB.UpdateUsable(button)
-        end
-    end
-end
-
--- Clients without the global range callback report range per action slot.
-function EB.OnActionRange(_, slot, inRange, checksRange)
-    if type(slot) ~= "number" or EC.IsSecret(slot) then return end
-    for _, button in ipairs(EB.buttons) do
-        if ActionSlot(button) == slot then OnRange(button, checksRange, inRange) end
-    end
-end
-
-local function IsUsable(action)
-    local api = C_ActionBar and C_ActionBar.IsUsableAction or _G.IsUsableAction
-    if type(api) ~= "function" then return end
-    local ok, usable, noPower = pcall(api, action)
-    if ok then return usable, noPower end
-end
-
--- Blizzard's usable refresh resets the icon color, so range and power tints
--- are reapplied afterwards.
-local UpdateCooldownDesaturation
-
-function EB.UpdateUsable(button)
-    local icon = button and Part(button, "icon")
-    if not icon or not EB.active or not button.EverBarsSkinned then return end
-    local range = button.EverBarsOutOfRange and EB.db.rangeColor
-    local hotkey = Part(button, "HotKey")
-    if hotkey and hotkey.SetTextColor and button.EverBarsHotkeyColor then
-        if range and EB.db.rangeTint == "hotkey" then
-            if not button.EverBarsHotkeyRangeColored then
-                button.EverBarsHotkeyRangeColored = true
-                hotkey:SetTextColor(RANGE_TINT[1], RANGE_TINT[2], RANGE_TINT[3])
-            end
-        elseif button.EverBarsHotkeyRangeColored then
-            button.EverBarsHotkeyRangeColored = nil
-            hotkey:SetTextColor(unpack(button.EverBarsHotkeyColor))
-        end
-    end
-    if range and EB.db.rangeTint ~= "hotkey" then
-        icon:SetVertexColor(RANGE_TINT[1], RANGE_TINT[2], RANGE_TINT[3])
-    elseif EB.db.powerColor then
-        local action = ActionSlot(button)
-        if action then
-            local _, noPower = IsUsable(action)
-            if noPower and not EC.IsSecret(noPower) then
-                icon:SetVertexColor(POWER_TINT[1], POWER_TINT[2], POWER_TINT[3])
-            end
-        end
-    end
-    if UpdateCooldownDesaturation then UpdateCooldownDesaturation(button) end
 end
 
 local function GlobalCooldownDuration()
@@ -96,7 +30,7 @@ local function GlobalCooldownDuration()
     return 1.5
 end
 
-UpdateCooldownDesaturation = function(button)
+local function UpdateCooldownDesaturation(button)
     local icon = Part(button, "icon") or Part(button, "Icon")
     if not icon or type(icon.SetDesaturated) ~= "function" then return end
     local now = GetTime and GetTime() or 0
@@ -137,9 +71,17 @@ local function HookCooldown(button)
     end
 end
 
+-- Reads the slot's cooldown directly, for clients that hand the cooldown frame an opaque
+-- duration object instead of numbers.
 local function RefreshActionCooldown(button)
     local action, get = ActionSlot(button), _G.GetActionCooldown
-    if not action then return end
+    if not action then
+        if button.EverBarsCooldownDesaturated then
+            button.EverBarsCooldownDuration, button.EverBarsCooldownEnd = nil, nil
+            UpdateCooldownDesaturation(button)
+        end
+        return
+    end
     local ok, start, duration
     if C_ActionBar and type(C_ActionBar.GetActionCooldown) == "function" then
         local info
@@ -161,8 +103,24 @@ local function RefreshActionCooldown(button)
     UpdateCooldownDesaturation(button)
 end
 
+-- One refresh per frame however many cooldown events arrive.
+local cooldownQueued = false
+local function RefreshAllCooldowns()
+    cooldownQueued = false
+    if not (EB.ready and EB.active and EB.db.cooldownDesaturation) then return end
+    for _, button in ipairs(EB.buttons) do RefreshActionCooldown(button) end
+end
+for _, event in ipairs({ "ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
+    "ACTIONBAR_SLOT_CHANGED" }) do
+    EC:On(event, function()
+        if cooldownQueued or not EB.ready then return end
+        cooldownQueued = true
+        C_Timer.After(0, RefreshAllCooldowns)
+    end)
+end
+
 -- Shared with the later EverBars files through EB.internal; not a public API.
-internal.OnRange = OnRange
+internal.ActionSlot = ActionSlot
 internal.UpdateCooldownDesaturation = UpdateCooldownDesaturation
 internal.HookCooldown = HookCooldown
 internal.RefreshActionCooldown = RefreshActionCooldown

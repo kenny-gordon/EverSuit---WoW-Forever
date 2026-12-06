@@ -53,7 +53,7 @@ for _, option in ipairs(A:GetOptions("EverFrames")) do keys[option.key or ""] = 
 check(keys["appearance.cooldownSwipe"] and keys["appearance.cooldownSwipe"].type == "range"
     and keys["appearance.cooldownSwipe"].max == 100, "sweep darkness is in the module Appearance section")
 
--- Shared EverUI surfaces use the helper.
+-- Shared EverSuit surfaces use the helper.
 local player = EverFrames and EverFrames.frames and EverFrames.frames.player
 local slot = player and player.auras and player.auras.HELPFUL and player.auras.HELPFUL[1]
 if slot and slot.cooldown then check(near(alpha(slot.cooldown), 0.2), "unit frame aura sweeps follow the module darkness") end

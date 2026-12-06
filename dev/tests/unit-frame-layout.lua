@@ -37,7 +37,8 @@ for _, group in ipairs(groups) do
     local power = math.min(cfg.powerHeight or 0, math.max(0, cfg.height - 4))
     local healthHeight = cfg.height - 2 - (power > 0 and power + 1 or 0)
     local inlineName = math.max(0, (textWidth(cfg) - 8) * 0.5 - 6)
-    local expected = healthHeight >= 20 and EC.Px(inlineName) < (cfg.fontSize or 12) * 4
+    -- Text and frame widths share the EverSuit unit.
+    local expected = healthHeight >= 20 and inlineName < (cfg.fontSize or 12) * 4
     check(frame.stackedText == expected, group.key .. " selects a layout based on available space")
     local unit, saved = frame.unit, __units[frame.unit]
     __units[unit] = {name = "Moivessa", health = 461, maximum = 1000}

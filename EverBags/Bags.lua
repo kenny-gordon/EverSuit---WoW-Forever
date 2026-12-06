@@ -4,6 +4,7 @@
 -- bank bag; only retail adds a reagent bag at 5 (NUM_TOTAL_EQUIPPED_BAG_SLOTS).
 -- The keyring (-2) exists only on clients that define KEYRING_CONTAINER.
 local ADDON, EB = ...
+local EC = _G.EverCore
 
 local band = bit and bit.band or function(a, b)
     local r, p = 0, 1
@@ -72,14 +73,22 @@ end
 
 function EB:GetItemInfo(bag, slot)
     local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
-    if ok and type(info) == "table" and info.iconFileID then return info end
+    if not ok or EC.IsSecret(info) then return nil, false end
+    if info == nil then return nil, true end
+    if not EC.CanAccessTable(info) or EC.IsSecret(info.iconFileID) or not info.iconFileID then return nil, false end
+    return info, EC.SafeNumber(info.itemID) ~= nil
 end
 
 -- One read of every slot. Returns records { bag, slot, info, kind } in bag
 -- order, plus free/total counts for general bags and per-bag summaries.
 function EB:Scan(cfg)
+    return EB:ScanContainers(EB:Containers(cfg))
+end
+
+-- The same pass over any list of containers (the bank window uses it too).
+function EB:ScanContainers(containers)
     local scan = { records = {}, bags = {}, free = 0, total = 0 }
-    for _, bag in ipairs(EB:Containers(cfg)) do
+    for _, bag in ipairs(containers) do
         local n = SlotCount(bag)
         local kind = EB:BagKind(bag)
         local summary = { bag = bag, size = n, free = 0, kind = kind }

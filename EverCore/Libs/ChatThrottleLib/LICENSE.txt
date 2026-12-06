@@ -1,0 +1,4 @@
+ChatThrottleLib by Mikk
+
+ChatThrottleLib is released into the Public Domain, as stated in the header
+of ChatThrottleLib.lua.

@@ -11,26 +11,103 @@ UI.colors = C
 
 -- Rounds a UI-unit length to a whole number of physical pixels, so flat
 -- 1px borders stay crisp wherever a control is placed.
+-- Snaps a UI-unit value (a measured width, an accumulated offset) to the physical
+-- pixel grid without resizing it.
 function UI.Snap(v)
-    local p = EC.Px(1)
+    local p = EC.GetPixelScale()
     return math.floor(v / p + 0.5) * p
 end
+
+-- Converts an EverSuit size (a layout constant or saved size) to UI units on the
+-- physical pixel grid, so it follows the EverSuit scale.
+function UI.Size(v)
+    local p = EC.GetPixelScale()
+    return math.floor(v * EC.SuiteFactor() + 0.5) * p
+end
+
+-- Windows that EverCore scales by the suite unit (see RegisterWindow) are laid out in
+-- local units; everything else converts EverSuit sizes with UI.Size.
+function UI.InScaledWindow(region)
+    local roots = EC.Media.unitRoots
+    while region and region.GetParent do
+        if roots[region] then return true end
+        region = EC.SafeParent(region)
+    end
+    return false
+end
+
+-- A widget dimension for a parent anywhere: local units in scaled windows, EverSuit units elsewhere.
+function UI.Dim(parent, v)
+    return UI.InScaledWindow(parent) and UI.Snap(v) or UI.Size(v)
+end
 local S = UI.Snap
+
+local windows = setmetatable({}, {__mode = "k"})
+
+function UI.FitWindow(frame)
+    local width, height = frame:GetWidth(), frame:GetHeight()
+    if width <= 0 or height <= 0 then return end
+    local maxWidth, maxHeight = 920, 720
+    local native = _G.SettingsPanel or _G.InterfaceOptionsFrame
+    if native then
+        local ratio = native:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        local w, h = EC.SafeNumber(native:GetWidth()), EC.SafeNumber(native:GetHeight())
+        if w and h and w > 0 and h > 0 then maxWidth, maxHeight = w * ratio, h * ratio end
+    end
+    maxWidth = math.min(maxWidth, math.max(1, UIParent:GetWidth() - 32))
+    maxHeight = math.min(maxHeight, math.max(1, UIParent:GetHeight() - 32))
+    -- Windows built in plain layout units take the EverSuit unit as their base scale.
+    -- They fit the screen rather than Blizzard's settings panel.
+    local base = 1
+    if windows[frame] == "units" then
+        base = EC.Unit()
+        maxWidth, maxHeight = math.max(1, UIParent:GetWidth() - 32), math.max(1, UIParent:GetHeight() - 32)
+    end
+    local scale = base * math.min(1, maxWidth / (width * base), maxHeight / (height * base))
+    local previous = frame:GetScale()
+    if math.abs(previous - scale) < 0.00001 then return end
+    local points = {}
+    for i = 1, frame:GetNumPoints() do points[i] = {frame:GetPoint(i)} end
+    frame:SetScale(scale)
+    frame:ClearAllPoints()
+    for _, point in ipairs(points) do
+        frame:SetPoint(point[1], point[2], point[3], point[4] * previous / scale, point[5] * previous / scale)
+    end
+    -- Borders were sized for the old scale; keep them on whole physical pixels.
+    if EC.Skin and EC.Skin.RefreshGeometry then EC.Skin:RefreshGeometry() end
+end
+
+-- units = true for a window whose sizes are plain numbers rather than EC.Px values:
+-- EverCore scales the whole window, text included, by the EverSuit unit.
+function UI.RegisterWindow(frame, units)
+    if windows[frame] then return end
+    windows[frame] = units and "units" or true
+    if units then EC.Media.unitRoots[frame] = true end
+    frame:HookScript("OnShow", UI.FitWindow)
+    UI.FitWindow(frame)
+end
+
+local function FitWindows()
+    for frame in pairs(windows) do UI.FitWindow(frame) end
+end
+EC:On("UI_SCALE_CHANGED", FitWindows)
+EC:On("DISPLAY_SIZE_CHANGED", FitWindows)
 
 local SetColor = EC.Skin.TextColor
 UI.SetColor = SetColor
 UI.SetTextureColor = EC.Skin.ColorTexture
 
--- Settings controls use a slightly larger size than HUD text for comfortable reading.
-local LABEL = 13
+-- Settings controls use the heading step for comfortable reading.
+local LABEL = EC.Type.heading
 UI.LABEL_SIZE = LABEL
 
 ---------------------------------------------------------------------------
 -- Text
 ---------------------------------------------------------------------------
+-- Chrome text always lands on the shared type scale; size may be a role name.
 function UI.Text(parent, text, size, color, layer)
     local fs = parent:CreateFontString(nil, layer or "OVERLAY")
-    EC.Media:SetFont(fs, size or 12, "")
+    EC.Media:SetFont(fs, EC.TypeSize(size or "label"), "")
     SetColor(fs, color or C.text)
     fs:SetJustifyH("LEFT")
     if text then fs:SetText(text) end
@@ -57,7 +134,7 @@ end
 function UI.Header(parent, text, width)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(S(width or 300), S(36))
-    f.text = UI.Text(f, text, 15, C.accent)
+    f.text = UI.Text(f, text, "heading", C.accent)
     f.text:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, S(7))
     local line = f:CreateTexture(nil, "ARTWORK")
     line:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
@@ -143,6 +220,7 @@ function UI.GripDots(grip, color)
 end
 
 function UI.ResizeGrip(frame, onDone)
+    local S = function(n) return UI.Dim(frame, n) end -- local units in scaled windows, EverSuit units elsewhere
     local grip = CreateFrame("Button", nil, frame)
     grip:SetSize(S(16), S(16))
     grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -S(3), S(3))
@@ -166,6 +244,7 @@ end
 UI.ICON_PATH = "Interface\\AddOns\\EverCore\\Media\\Icons\\"
 
 function UI.Glyph(parent, name, size, color, layer)
+    local S = function(n) return UI.Dim(parent, n) end -- local units in scaled windows, EverSuit units elsewhere
     local t = parent:CreateTexture(nil, layer or "OVERLAY")
     t:SetTexture(UI.ICON_PATH .. name .. ".tga")
     t:SetSize(S(size or 14), S(size or 14))
@@ -175,6 +254,7 @@ end
 
 -- Square button showing a glyph instead of a label; the glyph follows the button state.
 function UI.IconButton(parent, icon, size, onClick, iconSize)
+    local S = function(n) return UI.Dim(parent, n) end -- local units in scaled windows, EverSuit units elsewhere
     local b = UI.Button(parent, "", size, size, onClick)
     b.icon = UI.Glyph(b, icon, iconSize or math.min(16, math.floor((size or 24) * 0.7)))
     b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
@@ -190,6 +270,7 @@ function UI.IconButton(parent, icon, size, onClick, iconSize)
 end
 
 function UI.CloseButton(parent, size, onClick)
+    local S = function(n) return UI.Dim(parent, n) end -- local units in scaled windows, EverSuit units elsewhere
     local b = UI.IconButton(parent, "close", size or 24, onClick or function() parent:Hide() end)
     UI.Tooltip(b, "Close", "Close this window. Escape also closes it.")
     return b
@@ -414,6 +495,7 @@ end
 -- Toggle: flat checkbox with a label; the whole row is clickable
 ---------------------------------------------------------------------------
 function UI.Toggle(parent, label, width, get, set)
+    local S = function(n) return UI.Dim(parent, n) end -- local units in scaled windows, EverSuit units elsewhere
     local row = CreateFrame("Button", nil, parent)
     row:SetSize(S(width or 200), S(24))
 
@@ -624,6 +706,7 @@ end
 -- EditBox with an optional placeholder
 ---------------------------------------------------------------------------
 function UI.EditBox(parent, width, height, placeholder)
+    local S = function(n) return UI.Dim(parent, n) end -- local units in scaled windows, EverSuit units elsewhere
     local e = CreateFrame("EditBox", nil, parent)
     e:SetSize(S(width or 160), S(height or 22))
     e:SetAutoFocus(false)
@@ -660,8 +743,50 @@ function UI.EditBox(parent, width, height, placeholder)
     return e
 end
 
+-- Labelled one-line text setting: saves on Enter or when focus leaves, if changed.
+function UI.Input(parent, label, width, get, set, placeholder)
+    local S = function(n) return UI.Dim(parent, n) end -- local units in scaled windows, EverSuit units elsewhere
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(S(width or 200), S(44))
+    row.text = UI.Text(row, label, LABEL)
+    row.text:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    row.text:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
+    row.text:SetWordWrap(false)
+    local edit = UI.EditBox(row, (width or 200), 22, placeholder)
+    edit:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+    edit:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
+    row.edit, row.hoverTarget = edit, edit
+    local function Commit(self)
+        local value = self:GetText()
+        if value ~= (get() or "") then set(value) end
+    end
+    edit:SetScript("OnEnterPressed", function(self) Commit(self); self:ClearFocus() end)
+    edit:HookScript("OnEditFocusLost", Commit)
+    edit:SetScript("OnEscapePressed", function(self)
+        self:SetText(get() or "")
+        self:ClearFocus()
+    end)
+    row.Refresh = function(self)
+        if not edit:HasFocus() then edit:SetText(get() or "") end
+        edit:EnableMouse(self.enabled ~= false)
+        SetColor(self.text, self.enabled ~= false and C.text or C.muted)
+        if edit.UpdatePlaceholder then edit:UpdatePlaceholder() end
+    end
+    row.SetEnabled = function(self, enabled)
+        self.enabled = enabled and true or false
+        if not enabled then edit:ClearFocus() end
+        self:Refresh()
+    end
+    row.Enable = function(self) self:SetEnabled(true) end
+    row.Disable = function(self) self:SetEnabled(false) end
+    row.IsEnabled = function(self) return self.enabled ~= false end
+    row:Refresh()
+    return row
+end
+
 -- EditBox with a leading magnifier glyph that lights up while focused.
 function UI.SearchBox(parent, width, height, placeholder)
+    local S = function(n) return UI.Dim(parent, n) end -- local units in scaled windows, EverSuit units elsewhere
     local e = UI.EditBox(parent, width, height, placeholder)
     local size = math.min(14, (height or 22) - 6)
     e.icon = UI.Glyph(e, "search", size, C.muted)

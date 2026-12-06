@@ -9,15 +9,17 @@ _G.EverMeter = EM
 
 EM.defaults = {
     enabled = true,
+    hideBlizzard = true,
     mode = "damage",
     segment = "current",
     visibility = "always",
-    rows = 8,
-    -- Same width as EverChat's default docked panel (420 chat + 2 x 4 padding + 10 scroll bar).
-    width = 438,
-    barHeight = 22,
+    rows = 6,
+    width = 300,
+    barHeight = 18,
     spacing = 1,
-    fontSize = 12,
+    fontSize = 11,
+    -- The same translucent surface as EverChat's panel (its default opacity).
+    backgroundAlpha = 0.6,
     showRank = true,
     perSecond = true,
     showPercent = false,
@@ -154,6 +156,11 @@ function EM:SetAmountText(fs, entry, mode, info)
     if text then return fs:SetText(text) end
     local ps = entry.perSecond
     if mode.perSecond and self.db.perSecond and ps ~= nil and not entry.percent then
+        -- The client abbreviation keeps every decimal below 1000 ("8.047619"), so the rate is
+        -- rounded by the client formatter, which accepts restricted values.
+        if pcall(function() fs:SetFormattedText("%s (%.0f)", Abbreviate(entry.value), ps) end) then
+            return
+        end
         if pcall(function() fs:SetFormattedText("%s (%s)", Abbreviate(entry.value), Abbreviate(ps)) end) then
             return
         end
@@ -297,6 +304,7 @@ function EM:ReadMeter(mode)
         entry.icon = not mode.noIcon and EC.SafeNumber(source.specIconID, nil) or nil
         entry.guid = EC.SafeString(source.sourceGUID, nil)
         entry.creatureID = EC.SafeNumber(source.sourceCreatureID, nil)
+        entry.deathRecapID = EC.SafeNumber(source.deathRecapID, nil)
     end
     local entries = Finish(count)
     -- The client already orders sources by amount; readable data is re-sorted

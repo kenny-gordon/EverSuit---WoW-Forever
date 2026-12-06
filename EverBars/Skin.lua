@@ -1,5 +1,6 @@
 -- EverBars button skin: flat square buttons (or Masque), equipped-item border,
--- and per-button geometry and fonts.
+-- and per-button geometry and fonts, for EverBars' LibActionButton buttons and the
+-- Blizzard pet, stance, vehicle and extra-action buttons it shows.
 local ADDON, EB = ...
 local EC = _G.EverCore
 local UI = EC.UI
@@ -10,6 +11,8 @@ local RefreshActionCooldown = internal.RefreshActionCooldown
 
 -- Ornate button layers that the flat style replaces.
 local HIDDEN_LAYERS = { "NormalTexture", "SlotArt", "SlotBackground", "FloatingBG", "Border", "IconMask" }
+local OVERLAYS = { "Flash", "NewActionTexture", "SpellHighlightTexture", "AutoCastable", "AutoCastShine",
+    "AutoCastOverlay" }
 
 ---------------------------------------------------------------------------
 -- Equipped items: Blizzard marks them with a green Border texture, which the
@@ -44,7 +47,7 @@ function EB:GetMasqueGroup()
     if self.masqueGroup == nil then
         local masque = LibStub and LibStub("Masque", true)
         local ok, group = false, nil
-        if masque then ok, group = pcall(masque.Group, masque, "EverUI", "Action Bars") end
+        if masque then ok, group = pcall(masque.Group, masque, "EverSuit", "Action Bars") end
         self.masqueGroup = ok and group or false
     end
     return self.masqueGroup or nil
@@ -61,11 +64,39 @@ local function HookButton(button, hotkey)
         end
         button.EverBarsHotkeyColor = color
     end
-    if type(button.UpdateUsable) == "function" then hooksecurefunc(button, "UpdateUsable", EB.UpdateUsable) end
     if hotkey and not hotkey.EverBarsHooked then
         hotkey.EverBarsHooked = true
         hooksecurefunc(hotkey, "SetText", UpdateHotkey)
     end
+end
+
+-- Blizzard's exit art has a round frame around the arrow; this crop keeps the arrow.
+local EXIT_ART, EXIT_CROP = "Interface\\Vehicles\\UI-Vehicles-Button-Exit-Up", { 0.2, 0.8, 0.2, 0.8 }
+
+function EB.IconFromNormal(button, normal)
+    local art = button:CreateTexture(nil, "ARTWORK")
+    local atlas = normal.GetAtlas and normal:GetAtlas()
+    local file = normal.GetTexture and normal:GetTexture()
+    if type(atlas) == "string" and not EC.IsSecret(atlas) and atlas ~= "" then
+        art:SetAtlas(atlas)
+    else
+        if EC.IsSecret(file) or (type(file) ~= "string" and type(file) ~= "number") then file = EXIT_ART end
+        art:SetTexture(file)
+        art:SetTexCoord(EXIT_CROP[1], EXIT_CROP[2], EXIT_CROP[3], EXIT_CROP[4])
+    end
+    button.icon, button.EverBarsOwnIcon = art, true
+    -- The disabled art is another full picture; the desaturated icon replaces it.
+    local disabled = button.GetDisabledTexture and button:GetDisabledTexture()
+    if disabled then disabled:SetAlpha(0) end
+    -- After "Request Stop" is clicked, Blizzard disables the button until you land.
+    if button.HookScript then
+        local function sync() art:SetDesaturated(button.IsEnabled and not button:IsEnabled()) end
+        button:HookScript("OnDisable", sync)
+        button:HookScript("OnEnable", sync)
+        if button.Disable then hooksecurefunc(button, "Disable", sync) end
+        if button.Enable then hooksecurefunc(button, "Enable", sync) end
+    end
+    return art
 end
 
 function EB:SkinButton(button)
@@ -80,7 +111,9 @@ function EB:SkinButton(button)
     if masque and not button.EverBarsSkinned then
         HookButton(button, hotkey)
         button.EverBarsMasque = true
-        local ok, err = pcall(masque.AddButton, masque, button)
+        local ok, err
+        if type(button.AddToMasque) == "function" then ok, err = pcall(button.AddToMasque, button, masque)
+        else ok, err = pcall(masque.AddButton, masque, button) end
         if not ok then geterrorhandler()(err) end
     elseif flat and not button.EverBarsSkinned then
         HookButton(button, hotkey)
@@ -93,9 +126,12 @@ function EB:SkinButton(button)
         end
         if button.GetNormalTexture then
             local normal = button:GetNormalTexture()
+            -- Buttons whose picture is their normal texture (the vehicle exit and
+            -- flight-path "Request Stop") get that art as an icon before it is hidden.
+            if normal and not icon then icon = EB.IconFromNormal(button, normal) end
             if normal then normal:SetAlpha(0) end
         end
-        if icon then EC.Media:CropIcon(icon) end
+        if icon and not button.EverBarsOwnIcon then EC.Media:CropIcon(icon) end
         EC.Skin.Flat(button, UI.colors.panel, UI.colors.border)
         button.EverBarsFlat = true
         local border = Part(button, "Border")
@@ -108,6 +144,10 @@ function EB:SkinButton(button)
         end
         if button.GetHighlightTexture then FlatState(button:GetHighlightTexture(), 1, 1, 1, 0.15) end
         if button.GetPushedTexture then FlatState(button:GetPushedTexture(), 1, 1, 1, 0.25) end
+        -- Auto-attack and auto-shot flash: Blizzard's red frame art is sized for its own
+        -- button, so it becomes a flat red wash inside the border.
+        local flash = Part(button, "Flash")
+        if flash and flash.SetColorTexture then flash:SetColorTexture(1, 0.1, 0.1, 0.35) end
         if button.GetCheckedTexture then
             local c = UI.colors.accent
             local checked = button:GetCheckedTexture()
@@ -119,9 +159,6 @@ function EB:SkinButton(button)
     self:RefreshButtonGeometry(button)
     RefreshActionCooldown(button)
     UpdateCooldownDesaturation(button)
-    if button.EverBarsOutOfRange and type(button.UpdateUsable) == "function" then
-        pcall(button.UpdateUsable, button)
-    end
     self.UpdateEquipped(button)
 end
 
@@ -143,6 +180,16 @@ function EB:RefreshButtonGeometry(button)
             cooldown:ClearAllPoints()
             cooldown:SetPoint("TOPLEFT", button, "TOPLEFT", px, -px)
             cooldown:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -px, px)
+        end
+        -- Native overlays keep Blizzard's button size unless refitted: the auto-attack flash,
+        -- the new-action glow, spell highlights and the pet autocast brackets and sparkles.
+        for _, key in ipairs(OVERLAYS) do
+            local overlay = Part(button, key)
+            if overlay and overlay.ClearAllPoints and overlay ~= icon then
+                overlay:ClearAllPoints()
+                overlay:SetPoint("TOPLEFT", button, "TOPLEFT", px, -px)
+                overlay:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -px, px)
+            end
         end
         for _, spec in ipairs({
             {hotkey, "TOPRIGHT", -px, -px},
@@ -178,3 +225,15 @@ function EB:RefreshButtonGeometry(button)
         end
     end
 end
+
+---------------------------------------------------------------------------
+-- LibActionButton redraws a button when its action or page changes; the cooldown tint
+-- equipped border and the empty-button (ghost) opacity follow.
+---------------------------------------------------------------------------
+local LAB = LibStub("LibActionButton-1.0")
+LAB.RegisterCallback(EB, "OnButtonUpdate", function(_, button)
+    EB.UpdateGhost(button)
+    if not button.EverBarsSkinned then return end
+    RefreshActionCooldown(button)
+    EB.UpdateEquipped(button)
+end)

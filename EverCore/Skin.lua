@@ -173,7 +173,14 @@ local function Paint(region, entry)
     else region:SetColorTexture(r, g, b, a) end
 end
 
+-- A region becomes forbidden when its parent does (such as a nameplate inside an
+-- instance); it can no longer be painted, so it leaves the repaint registry.
+local function Forbidden(region)
+    return region.IsForbidden and region:IsForbidden()
+end
+
 local function Bind(region, color, text, alpha, factor, vertex)
+    if Forbidden(region) then regions[region] = nil; return end
     local entry = regions[region] or {}
     entry.color, entry.text, entry.alpha, entry.factor, entry.vertex = color, text, alpha, factor, vertex
     regions[region] = entry
@@ -224,9 +231,18 @@ function Skin:Apply(owner)
     end
     local applied = true
     for region, entry in pairs(regions) do
-        if not owner or EC.Appearance:GetOwner(region) == owner then
+        if Forbidden(region) then
+            regions[region] = nil
+        elseif not owner or EC.Appearance:GetOwner(region) == owner then
             local ok, err = pcall(Paint, region, entry)
-            if not ok then applied = false; geterrorhandler()(err) end
+            if not ok then
+                -- A region can be forbidden to addon code without IsForbidden saying so
+                -- (client-owned aura buttons). Drop it so one failure cannot repeat on
+                -- every repaint and flood the error handler.
+                regions[region] = nil
+                if applied then geterrorhandler()(err) end
+                applied = false
+            end
         end
     end
     if not owner then self:RefreshShadows() end
@@ -279,7 +295,7 @@ function Skin:GetOptions()
                 disabledReason = "Set Interface accent to Custom color to use it.",
             }),
         ColorOption("borderColor", "Border color",
-            "Color of the 1-pixel outline around EverUI panels, bars and buttons. Black by default; "
+            "Color of the 1-pixel outline around EverSuit panels, bars and buttons. Black by default; "
                 .. "hover and focus outlines still use the accent."),
         {
             type = "range", key = "skin.surfaceOpacity", label = "Surface opacity",
@@ -331,8 +347,11 @@ function Skin.Flat(frame, bg, border, borderSize, regionOwner)
         owner.EverBG:SetAllPoints(frame)
         snap(owner.EverBG)
         owner.EverEdges = {}
+        -- A status bar's fill draws on ARTWORK and would hide BORDER edges wherever it
+        -- is filled, leaving the border only around the empty part; draw above it.
+        local edgeLayer = frame.GetObjectType and frame:GetObjectType() == "StatusBar" and "OVERLAY" or "BORDER"
         for i = 1, 4 do
-            local t = frame:CreateTexture(nil, "BORDER", nil, 7)
+            local t = frame:CreateTexture(nil, edgeLayer, nil, 7)
             snap(t)
             owner.EverEdges[i] = t
         end

@@ -14,6 +14,7 @@ __units.target = {name = "Parity", health = 50, maximum = 100, maxHealthLoss = 0
 EP.db.showPrediction, EP.db.executePercent = true, 20
 EP.db.prediction = EC.DeepCopy(EC.UnitFrame.predictionDefaults)
 EP.db.display, EP.db.friendlyNameOnly, EP.db.nativeAuras = "ever", false, false
+EP.db.castStyle = "native"
 EP.db.targetScale = 1
 EP:ApplySettings()
 local plate = CreateFrame("Frame", nil, UIParent)
@@ -97,8 +98,10 @@ EP.db.friendlyNameOnly = true
 EP:ApplySettings()
 check(not f.execute:IsShown() and not prediction.maxHealthLoss:IsShown() and not prediction.absorbs:IsShown(),
     "friendly name-only mode hides every health decoration")
-check(not f.quest:IsShown() and (not f.raidTarget or not f.raidTarget:IsShown()),
-    "friendly name-only mode avoids leftover side markers")
+check(not f.quest:IsShown(), "friendly name-only mode avoids leftover side markers")
+local _, markerTo, markerPoint = f.raidTarget:GetPoint()
+check(f.raidTarget:IsShown() and markerTo == f.name and markerPoint == "TOP",
+    "friendly name-only plates keep the raid marker, above the name, as Blizzard does")
 UnitIsFriend, UnitCanAttack = friend, attack
 EP.db.friendlyNameOnly = false
 EP:ApplySettings()

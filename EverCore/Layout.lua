@@ -4,7 +4,7 @@ local L = {top = 0, bottom = 0, owned = {}, independent = {}, native = {}, mover
     moving = {}, moveHooks = {}, pendingStops = {}, shared = {}}
 EC.Layout = L
 local layoutDefaults = { snapToGrid = false, gridSize = 16, showGrid = true, gridOpacity = 40,
-    centerLines = true, previewGroup = "auto" }
+    centerLines = true, previewGroup = "auto", snapToFrames = true }
 L.defaults = layoutDefaults
 
 function L:GetSettings()
@@ -55,6 +55,13 @@ function L:GetOptions()
             get = function() return settings.snapToGrid end,
             set = Setter(settings, "snapToGrid", function() if L.UpdateToolbar then L:UpdateToolbar() end end),
         },
+        {
+            type = "toggle", key = "layout.snapToFrames", label = "Align dropped frames with nearby frames",
+            desc = "A dragged frame lines up with the edges and centres of other Ever frames and the screen "
+                .. "when dropped within 8 points of them. Grid snapping takes precedence while it is on.",
+            get = function() return settings.snapToFrames end,
+            set = Setter(settings, "snapToFrames", function() if L.UpdateToolbar then L:UpdateToolbar() end end),
+        },
     }
 end
 
@@ -89,14 +96,16 @@ local function FrameOffset(frame, point)
     return offset
 end
 
+L.FrameOffset = FrameOffset
+
 local function Anchor(frame, cfg)
     if L.moving[frame] or L.pendingStops[frame] then return end
     local state = L.native[frame]
     local applying = state and state.applying
     if state then state.applying = true end
     local ok, err = pcall(function()
-        frame:ClearAllPoints()
-        frame:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x,
+        EC.ClearPoints(frame)
+        EC.SetPoint(frame, cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x,
             cfg.y + FrameOffset(frame, cfg.relPoint or cfg.point))
     end)
     if state then state.applying = applying end
@@ -119,13 +128,14 @@ function L:BeginMove(frame)
     end
     if not EC:CanEnterMoveMode() then return false end
     if not self.owned[frame] then
-        EC:Print("This frame is no longer managed by EverUI.")
+        EC:Print("This frame is no longer managed by EverSuit.")
         return false
     end
     if not self.moveHooks[frame] then
         self.moveHooks[frame] = true
         frame:HookScript("OnHide", function() L:CancelMove(frame) end)
     end
+    if self.MarkMoveStart then self:MarkMoveStart(frame) end
     self.moving[frame], frame.dragging = true, true
     frame:StartMoving()
     return true
@@ -134,6 +144,7 @@ end
 function L:CancelMove(frame)
     if not self.moving[frame] then return false end
     self.moving[frame], frame.dragging = nil, nil
+    if self.moveStart then self.moveStart[frame] = nil end
     if InCombatLockdown() and frame:IsProtected() then
         self.pendingStops[frame] = true
     else
@@ -177,6 +188,29 @@ function L:Forget(frame)
     if self.RefreshMover then self:RefreshMover(frame) end
 end
 
+-- Where a frame's anchor point lies, in UIParent units.
+local function PointAt(f, point)
+    local left, bottom = EC.SafeNumber(f:GetLeft()), EC.SafeNumber(f:GetBottom())
+    local width, height = EC.SafeNumber(f:GetWidth()), EC.SafeNumber(f:GetHeight())
+    if not (left and bottom and width and height) then return nil end
+    local parent = EC.SafeNumber(UIParent:GetEffectiveScale()) or 1
+    local own = f.GetEffectiveScale and EC.SafeNumber(f:GetEffectiveScale()) or parent
+    local scale = parent > 0 and own / parent or 1
+    local x = point:find("LEFT") and left or point:find("RIGHT") and left + width or left + width / 2
+    local y = point:find("BOTTOM") and bottom or point:find("TOP") and bottom + height or bottom + height / 2
+    return x * scale, y * scale
+end
+
+-- How far (UIParent units) the visible bounds' anchor point sits from the frame's own.
+function L:BoundsShift(frame, point)
+    local shown = self.MoverBounds and self:MoverBounds(frame) or frame
+    if shown == frame then return 0, 0 end
+    local fx, fy = PointAt(frame, point)
+    local bx, by = PointAt(shown, point)
+    if not (fx and bx) then return 0, 0 end
+    return bx - fx, by - fy
+end
+
 function L:Save(frame, cfg)
     local point, _, relativePoint, x, y = frame:GetPoint()
     local extra = FrameOffset(frame, relativePoint or point)
@@ -193,9 +227,11 @@ function L:Save(frame, cfg)
         local ratio = frame.GetEffectiveScale and parentScale and parentScale > 0
             and frame:GetEffectiveScale() / parentScale or 1
         if not ratio or ratio <= 0 then ratio = 1 end
-        x = SnapAxis(x, AnchorFromCenter(anchor, UIParent:GetWidth(), "LEFT", "RIGHT"), 0, ratio, spacing)
-        savedY = SnapAxis(savedY, AnchorFromCenter(anchor, UIParent:GetHeight(), "BOTTOM", "TOP"), extra,
-            ratio, spacing)
+        -- A root with invisible margins snaps its visible bounds, not its box.
+        local dx, dy = self:BoundsShift(frame, point)
+        x = SnapAxis(x, AnchorFromCenter(anchor, UIParent:GetWidth(), "LEFT", "RIGHT"), dx / ratio, ratio, spacing)
+        savedY = SnapAxis(savedY, AnchorFromCenter(anchor, UIParent:GetHeight(), "BOTTOM", "TOP"),
+            extra + dy / ratio, ratio, spacing)
     end
     cfg.point, cfg.relPoint, cfg.x, cfg.y = point, relativePoint, x, savedY
     if settings.snapToGrid then
@@ -231,17 +267,17 @@ local function ApplyNative(frame, state)
     if not changed then state.applied = desired; return true end
     state.applying = true
     local ok, err = pcall(function()
-        frame:ClearAllPoints()
+        EC.ClearPoints(frame)
         for _, point in pairs(desired) do
-            frame:SetPoint(point[1], point[2], point[3], point[4], point[5])
+            EC.SetPoint(frame, point[1], point[2], point[3], point[4], point[5])
         end
     end)
     if ok then
         state.applied = desired
     else
         local restored, restoreError = pcall(function()
-            frame:ClearAllPoints()
-            for _, point in pairs(current) do frame:SetPoint(point[1], point[2], point[3], point[4], point[5]) end
+            EC.ClearPoints(frame)
+            for _, point in pairs(current) do EC.SetPoint(frame, point[1], point[2], point[3], point[4], point[5]) end
         end)
         if not restored then EC:Print("Layout anchor restoration failed: " .. EC.SafeString(restoreError, "restricted error")) end
     end
@@ -421,6 +457,10 @@ end
 --   addonButtons  ("panel") EverMaps asks for the addon menu in the info panel
 --   panelAddons   (true)   EverPanel's Addons readout is on screen, so EverMaps
 --                          may hide its minimap button; nil keeps it on the minimap
+--   panelEdge     ("TOP"|"BOTTOM") EverPanel is shown on that screen edge and takes
+--                          strips along it
+--   progressEdge  (provider) EverBars hands its XP, reputation and honor bars to
+--                          EverPanel: {replaces = true, LayoutEdge = fn(frame, position, offset)}
 function L:Publish(name, value)
     if self.shared[name] == value then return end
     self.shared[name] = value
@@ -429,6 +469,28 @@ end
 
 function L:GetShared(name)
     return self.shared[name]
+end
+
+-- Top edge of the bottom-centre action stack, in UIParent units from the screen bottom.
+-- The module that arranges that stack reports it (nil when it does not own one), so
+-- frames placed on top of it follow its real height without reading that module.
+L.bottomStack = {}
+-- Native frames whose visible content an EverSuit module draws elsewhere (EverBars' clean
+-- stack keeps empty native bar frames in Blizzard's position). They are not obstacles.
+L.detached = setmetatable({}, {__mode = "k"})
+function L:SetBottomStack(owner, top)
+    top = EC.SafeNumber(top)
+    if top and top <= 0 then top = nil end
+    local old = self.bottomStack[owner]
+    if old == top or (old and top and math.abs(old - top) < 0.01) then return end
+    self.bottomStack[owner] = top
+    EC:Fire("EverCore_BottomStackChanged", owner, top)
+end
+
+function L:BottomStackTop()
+    local top
+    for _, value in pairs(self.bottomStack) do top = math.max(top or 0, value) end
+    return top
 end
 
 function L:SetInsets(top, bottom)
@@ -443,6 +505,7 @@ function L:SetInsets(top, bottom)
     end
     self.top, self.bottom = top, bottom
     self:Refresh(true)
+    EC:Fire("EverCore_LayoutInsetsChanged")
 end
 
 function L:ApplyEditMode(active)

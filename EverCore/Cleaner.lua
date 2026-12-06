@@ -41,6 +41,7 @@ hidden:Hide()
 C.hiddenParent = hidden
 
 local pending, originals, requested = {}, {}, {}
+local geometryParents = {}
 -- These groups keep their events while hidden so a native fallback still updates.
 local unitGroups = {player = true, target = true, targettarget = true, focus = true,
     focustarget = true, pet = true, boss = true, party = true, raid = true, castbar = true}
@@ -51,6 +52,13 @@ end
 -- Player buff frames also keep UNIT_AURA so a restored BuffFrame is current.
 local keepEvents = {}
 for _, name in ipairs(C.groups.buffs) do keepEvents[name] = true end
+
+function C:GetNativeParent(frame)
+    if geometryParents[frame] then return geometryParents[frame] end
+    local original = originals[frame]
+    if original then return original.parent end
+    return frame:GetParent()
+end
 
 local function Kill(frame, name)
     if not frame or frame.EverKilled then return true end
@@ -78,6 +86,7 @@ local function Process(name, action)
     if action == "hide" then
         local child = name == "TargetFrame" and _G.TargetFrameToT or name == "FocusFrame" and _G.FocusFrameToT
         if child and not child.EverKilled then
+            geometryParents[child] = geometryParents[child] or child:GetParent()
             local ok, err = pcall(child.SetParent, child, UIParent)
             if not ok then
                 EC:Print("Cleaner retained " .. name .. ": " .. EC.SafeString(err, "child frame could not be preserved"))

@@ -120,6 +120,11 @@ local function PaintBorder(tt)
     if not tt.EverEdges then return end
     local color = tt.EverTipsBorderColor or BORDER
     for _, edge in ipairs(tt.EverEdges) do EC.Skin.ColorTexture(edge, color) end
+    -- The health bar's frame continues the tooltip's edges, so it shares their color.
+    local bar = tt == GameTooltip and ET.healthFrame
+    if bar and bar.EverEdges then
+        for _, edge in ipairs(bar.EverEdges) do EC.Skin.ColorTexture(edge, color) end
+    end
 end
 
 local function ApplyScale(tt)
@@ -128,6 +133,69 @@ local function ApplyScale(tt)
     if tt:GetScale() ~= scale then tt:SetScale(scale) end
     tt.EverTipsScaled = true
 end
+
+-- Progress bars Blizzard inserts into tooltips (quest, reputation, bonus objective)
+-- come from per-tooltip pools and carry stone-bordered art that reads as an inset
+-- frame inside the flat skin. They take the suite texture and a flat 1px frame;
+-- their art comes back on opt-out.
+local POOLS = { "statusBarPool", "progressBarPool" }
+local insetBars = setmetatable({}, { __mode = "k" })
+ET.insetBars = insetBars
+
+local function IsEverRegion(bar, region)
+    if region == bar.EverBG then return true end
+    for _, edge in ipairs(bar.EverEdges or {}) do if region == edge then return true end end
+end
+
+local function SkinInsetBar(tt, owner)
+    if type(owner) ~= "table" or not owner.GetObjectType or owner:IsForbidden() then return end
+    local bar = owner:GetObjectType() == "StatusBar" and owner or owner.Bar
+    if type(bar) ~= "table" or not bar.GetStatusBarTexture or bar:IsForbidden() then return end
+    local state = insetBars[owner]
+    if not state then
+        state = { bar = bar, hidden = {} }
+        insetBars[owner] = state
+    end
+    state.tooltip = tt
+    if state.active then return end
+    local fill = bar:GetStatusBarTexture()
+    for _, frame in ipairs(owner == bar and { bar } or { owner, bar }) do
+        for _, region in ipairs({ frame:GetRegions() }) do
+            if region ~= fill and region.GetObjectType and region:GetObjectType() == "Texture"
+                and not IsEverRegion(bar, region) then
+                if state.hidden[region] == nil then state.hidden[region] = region:GetAlpha() end
+                region:SetAlpha(0)
+            end
+        end
+    end
+    EC.Media:StyleNativeStatusBar(bar, "EverTips")
+    EC.Skin.Flat(bar, EC.Skin.colors.surface, BORDER, EC.Px(1, bar))
+    bar.EverBG:Show()
+    for _, edge in ipairs(bar.EverEdges) do edge:Show() end
+    state.active = true
+end
+
+local function UnskinInsetBar(owner, state)
+    if not state.active then return end
+    state.active = nil
+    for region, alpha in pairs(state.hidden) do region:SetAlpha(alpha) end
+    wipe(state.hidden)
+    local bar = state.bar
+    EC.Media:RestoreNativeStatusBar(bar)
+    if bar.EverBG then bar.EverBG:Hide() end
+    for _, edge in ipairs(bar.EverEdges or {}) do edge:Hide() end
+end
+
+local function SkinInsetBars(tt)
+    if not tt.EverTipsActive or tt:IsForbidden() then return end
+    for _, key in ipairs(POOLS) do
+        local pool = tt[key]
+        if type(pool) == "table" and type(pool.EnumerateActive) == "function" then
+            for owner in pool:EnumerateActive() do SkinInsetBar(tt, owner) end
+        end
+    end
+end
+ET.SkinInsetBars = SkinInsetBars
 
 local function Refresh(tt)
     if not tt.EverTipsActive or tt:IsForbidden() or tt.EverTipsUpdating then return end
@@ -154,6 +222,7 @@ local function Refresh(tt)
     PaintBorder(tt)
     SetSkinShown(tt, true)
     ApplyPadding(tt)
+    SkinInsetBars(tt)
     tt.EverTipsUpdating = nil
 end
 ET.RefreshTooltip = Refresh
@@ -216,6 +285,9 @@ function ET:UnskinTooltip(tt)
     tt.EverTipsActive = nil
     tt.EverTipsBorderColor = nil
     SetSkinShown(tt, false)
+    for owner, state in pairs(insetBars) do
+        if state.tooltip == tt then UnskinInsetBar(owner, state) end
+    end
     local native = tt.EverTipsNative
     if native.backdrop and tt.SetBackdrop then
         tt:SetBackdrop(native.backdrop)
@@ -266,6 +338,17 @@ end
 -- it covers tooltips that addons create from GameTooltipTemplate. Embedded
 -- tooltips draw inside their parent and are left alone.
 function ET:InstallStyleHook()
+    -- Bars are often added after the tooltip is already shown.
+    if not self.barHooked then
+        self.barHooked = true
+        for _, name in ipairs({ "GameTooltip_ShowStatusBar", "GameTooltip_ShowProgressBar" }) do
+            if type(_G[name]) == "function" then
+                hooksecurefunc(name, function(tt)
+                    if ET.active and type(tt) == "table" and tt.IsForbidden then SkinInsetBars(tt) end
+                end)
+            end
+        end
+    end
     if self.styleHooked or type(_G.SharedTooltip_SetBackdropStyle) ~= "function" then return end
     self.styleHooked = true
     hooksecurefunc("SharedTooltip_SetBackdropStyle", function(tt, _, embedded)

@@ -69,9 +69,9 @@ function UF.ConfigurePrivateAuras(frame, cfg)
     local count = math.min(4, math.max(1, math.floor(tonumber(cfg.details.privateAuraCount) or 2)))
     count = math.min(count, math.max(1, math.floor((cfg.width - 2) / (size + 1))))
     row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", EC.Px(1),
+    row:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0,
         -EC.Px(UF.DetailHeight(cfg) + (cfg.cast and cfg.cast.above and 0 or EC.CastBar:GetHeight(cfg))))
-    row:SetSize(EC.Px(cfg.width - 2), EC.Px(height))
+    row:SetSize(EC.Px(cfg.width), EC.Px(height))
     for i = 1, count do
         local slot = frame.privateAuraSlots[i] or CreateFrame("Frame", nil, row)
         frame.privateAuraSlots[i] = slot
@@ -104,7 +104,7 @@ end
 
 function UF.ConfigureStatus(frame, cfg)
     local owner = EC.Appearance:GetOwner(frame)
-    if owner ~= "EverFrames" then return end
+    if not UF.Style(owner).details then return end
     if not frame.statusCleanupHooked then
         frame:HookScript("OnHide", UF.ClearStatus)
         frame.statusCleanupHooked = true
@@ -130,12 +130,9 @@ function UF.ConfigureStatus(frame, cfg)
         end
         indicator.pvpIcon:SetAllPoints(indicator)
         indicator.prestigeBadge:SetAllPoints(indicator)
-        if frame.details.stackDetails then
-            row.info:SetPoint("TOPLEFT", row, "TOPLEFT", size + EC.Px(4), 0)
-        else
-            row.info:SetPoint("LEFT", row, "LEFT", size + EC.Px(4), 0)
-        end
+        indicator.infoOffset = size + EC.Px(4)
         indicator:Show()
+        UF.PlaceInfoAfterPvP(frame)
     elseif frame.pvpIndicator then
         frame.pvpTimer = nil
         frame.pvpIndicator:SetScript("OnUpdate", nil)
@@ -145,20 +142,52 @@ function UF.ConfigureStatus(frame, cfg)
         if not frame.combatFeedback then
             local holder = CreateFrame("Frame", nil, frame.portraitFrame)
             holder:SetAllPoints(frame.portraitFrame)
-            holder:SetClipsChildren(true)
             holder:SetFrameLevel(frame.textOverlay:GetFrameLevel() + 1)
             holder.text = holder:CreateFontString(nil, "OVERLAY")
             holder.text:SetPoint("CENTER")
             holder.text:SetWordWrap(false)
             frame.combatFeedback = holder
         end
-        EC.Media:SetNumberFont(frame.combatFeedback.text, math.min(14, cfg.fontSize or 12), "OUTLINE")
-        frame.combatFeedback.text:SetWidth(math.max(1, frame.portraitFrame:GetWidth() - EC.Px(4)))
+        -- As Blizzard's portrait feedback: large and centred on the portrait, about two
+        -- fifths of its height, free to run past its edges so long numbers stay whole.
+        local portrait = frame.portraitFrame:GetHeight() / EC.Px(1)
+        local size = math.max(cfg.fontSize or 12, math.min(28, math.floor(portrait * 0.4 + 0.5)))
+        EC.Media:SetNumberFont(frame.combatFeedback.text, size, "THICKOUTLINE")
+        frame.combatFeedback.text:SetWidth(0)
         frame.combatFeedback:SetScript("OnUpdate", nil)
         frame.combatFeedback:Hide()
     elseif frame.combatFeedback then
         frame.combatFeedback:SetScript("OnUpdate", nil)
         frame.combatFeedback:Hide()
+    end
+end
+
+-- The detail text starts after the PvP icon only while an icon shows; otherwise it
+-- keeps the row's normal inset, matching frames without the PvP detail.
+function UF.PlaceInfoAfterPvP(frame)
+    local indicator, row = frame.pvpIndicator, frame.detailRow
+    if not indicator or not row or not row.info then return end
+    -- Blizzard's native PvP update can show its icons with a restricted (secret)
+    -- visibility, which cannot be tested; then the icon's space is kept.
+    local function Visible(region)
+        local value = region:IsShown()
+        if EC.IsSecret(value) then return nil end
+        return value and true or false
+    end
+    local frameShown, icon, badge = Visible(indicator), Visible(indicator.pvpIcon), Visible(indicator.prestigeBadge)
+    local shown
+    if frameShown == false then
+        shown = false
+    elseif frameShown == nil or icon == nil or badge == nil then
+        shown = true
+    else
+        shown = icon or badge
+    end
+    local x = shown and indicator.infoOffset or EC.Px(2)
+    if frame.details.stackDetails then
+        row.info:SetPoint("TOPLEFT", row, "TOPLEFT", x, 0)
+    else
+        row.info:SetPoint("LEFT", row, "LEFT", x, 0)
     end
 end
 
@@ -171,6 +200,7 @@ function UF.UpdatePvP(frame)
         indicator.pvpIcon:SetTexture("Interface\\TargetingFrame\\UI-PVP-FFA")
         indicator.pvpIcon:Show()
         indicator:SetScript("OnUpdate", nil)
+        UF.PlaceInfoAfterPvP(frame)
         return
     end
     local native = UnitFrameUtil and UnitFrameUtil.UpdateUnitPvPIndicator
@@ -208,6 +238,7 @@ function UF.UpdatePvP(frame)
     end
     frame.pvpTimer = timer and timer > 0 and math.ceil(timer / 1000) or nil
     indicator:SetScript("OnUpdate", frame.pvpTimer and PvPTick or nil)
+    UF.PlaceInfoAfterPvP(frame)
 end
 
 local function FeedbackTick(self, elapsed)

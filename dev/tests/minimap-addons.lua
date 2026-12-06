@@ -38,24 +38,24 @@ if __lateTimeManager then
 end
 
 ---------------------------------------------------------------------------
--- EverUI's own compartment entry
+-- EverSuit's own compartment entry
 ---------------------------------------------------------------------------
-local everui, labels = nil, 0
+local eversuit, labels = nil, 0
 for _, data in ipairs(compartment.registeredAddons) do
-    if data.text == "EverUI" then everui = data end
-    if data.text == "EverUI" or data.text == "EverCore" then labels = labels + 1 end
+    if data.text == "EverSuit" then eversuit = data end
+    if data.text == "EverSuit" or data.text == "EverCore" then labels = labels + 1 end
 end
-check(everui and labels == 1, "EverUI has one compartment entry, labelled EverUI rather than EverCore")
-check(everui.icon == EC:GetModuleIcon("EverCore") and everui.icon ~= nil, "the entry carries the EverUI icon")
+check(eversuit and labels == 1, "EverSuit has one compartment entry, labelled EverSuit rather than EverCore")
+check(eversuit.icon == EC:GetModuleIcon("EverCore") and eversuit.icon ~= nil, "the entry carries the EverSuit icon")
 check(compartment.Text:GetText() == tostring(#compartment.registeredAddons), "Blizzard's count includes it")
-everui.funcOnEnter(compartment)
-check(GameTooltip.text == "EverUI" and GameTooltip.lines[1] == "Click: open EverUI settings",
-    "the entry tooltip names EverUI and the click")
-everui.funcOnLeave(compartment)
+eversuit.funcOnEnter(compartment)
+check(GameTooltip.text == "EverSuit" and GameTooltip.lines[1] == "Click: open EverSuit settings",
+    "the entry tooltip names EverSuit and the click")
+eversuit.funcOnLeave(compartment)
 local openMenu, opened = EC.Options.OpenMenu, 0
 EC.Options.OpenMenu = function() opened = opened + 1 end
-everui.func(nil, { buttonName = "LeftButton" })
-check(opened == 1, "the EverUI entry opens the EverUI settings")
+eversuit.func(nil, { buttonName = "LeftButton" })
+check(opened == 1, "the EverSuit entry opens the EverSuit settings")
 EverCore_OnAddonCompartmentClick()
 check(opened == 2, "the old compartment function still opens the settings")
 EC.Options.OpenMenu = openMenu
@@ -81,15 +81,15 @@ if EM then
     local point, relative, relPoint, x, y = compartment:GetPoint(1)
     check(compartment:GetParent() == Minimap and point == "TOPRIGHT" and relative == Minimap
         and relPoint == "TOPRIGHT", "the addon button sits in the minimap's top-right corner")
-    near(x, -EC.UI.Snap(3), "the button keeps the corner inset horizontally")
-    near(y, -EC.UI.Snap(3), "the button keeps the corner inset vertically")
-    near(compartment:GetWidth(), EC.UI.Snap(16), "the button matches the drawer toggle's size")
+    near(x, -EC.UI.Size(3), "the button keeps the corner inset horizontally")
+    near(y, -EC.UI.Size(3), "the button keeps the corner inset vertically")
+    near(compartment:GetWidth(), EC.UI.Size(16), "the button matches the drawer toggle's size")
     check(compartment:IsShown() and compartment.EverBG and compartment.EverBG:IsShown(),
         "the addon button uses the flat skin")
     check(compartment.Background:GetAlpha() == 0, "Blizzard's round art gives way to the flat fill")
     check(EM.compartmentPlacement == "show", "the button is placed on the minimap")
     local _, _, _, toggleX = EM.toggle:GetPoint(1)
-    near(toggleX, -EC.UI.Snap(3 + 16 + 2), "the drawer toggle moves aside for the addon button")
+    near(toggleX, -EC.UI.Size(3 + 16 + 2), "the drawer toggle moves aside for the addon button")
     compartment:SetPoint("TOPRIGHT", MinimapCluster, "TOPRIGHT", -4, -4)
     check(select(2, compartment:GetPoint(1)) == Minimap, "the button stays put when Blizzard re-anchors it")
     compartment.scripts.OnEnter(compartment)
@@ -107,7 +107,7 @@ if EM then
     EC.Options:SetOption("EverMaps", "addonButton", "hide")
     check(not compartment:IsShown(), "the addon button can be hidden")
     local _, _, _, hiddenX = EM.toggle:GetPoint(1)
-    near(hiddenX, -EC.UI.Snap(3), "the drawer toggle takes the corner back")
+    near(hiddenX, -EC.UI.Size(3), "the drawer toggle takes the corner back")
     EC.Options:SetOption("EverMaps", "addonButton", "show")
     check(compartment:IsShown(), "the addon button returns")
 
@@ -164,8 +164,10 @@ if EP then
     check(spec and EP.db.addons == false and not EP.widgets.addons:IsShown(), "the Addons readout is off by default")
 
     -- A LibDataBroker launcher joins the list; duplicate names are listed once.
-    local ldb = LibStub:NewLibrary("LibDataBroker-1.1", 1)
-    if ldb then
+    -- EverCore bundles LibDataBroker for its launcher; a stand-in covers a build without it.
+    local ldb = LibStub("LibDataBroker-1.1", true)
+    if not ldb then
+        ldb = LibStub:NewLibrary("LibDataBroker-1.1", 1)
         ldb.callbacks = LibStub("CallbackHandler-1.0"):New(ldb)
         local objects = {}
         function ldb:NewDataObject(name, data)
@@ -174,6 +176,8 @@ if EP then
             return data
         end
         function ldb:DataObjectIterator() return pairs(objects) end
+    end
+    do
         EP:HookBroker()
         ldb:NewDataObject("Launcher", { type = "launcher", icon = "Interface\\Icons\\Spell_Nature_Polymorph",
             OnClick = function(_, button) __launcherClicked = button end,
@@ -188,7 +192,7 @@ if EP then
     local widget = EP.widgets.addons
     widget:GetScript("OnEnter")(widget)
     local tip = table.concat(GameTooltip.lines, "\n")
-    check(GameTooltip.text == "Addons" and tip:find("EverUI", 1, true) and tip:find("Test Addon", 1, true)
+    check(GameTooltip.text == "Addons" and tip:find("EverSuit", 1, true) and tip:find("Test Addon", 1, true)
         and tip:find("Launcher", 1, true) and tip:find("|TInterface\\Icons\\INV_Misc_QuestionMark", 1, true)
         and tip:find("Click: addon menu", 1, true), "the tooltip lists every entry with its icon and the click")
     widget:GetScript("OnLeave")(widget)
@@ -198,7 +202,7 @@ if EP then
     check(menu and menu:IsShown() and menu.EverBG and menu.EverBG:IsShown(), "click opens a flat menu")
     local rows = {}
     for _, row in ipairs(menu.rows) do if row:IsShown() then rows[#rows + 1] = row end end
-    check(#rows == 3 and rows[1].text:GetText() == "EverUI" and rows[2].text:GetText() == "Launcher"
+    check(#rows == 3 and rows[1].text:GetText() == "EverSuit" and rows[2].text:GetText() == "Launcher"
         and rows[3].text:GetText() == "Test Addon", "the menu lists the entries alphabetically")
     check(rows[3].icon.texture == "Interface\\Icons\\INV_Misc_QuestionMark", "menu rows show the addon icons")
     local expected = EP.db.position == "TOP" and "TOP" or "BOTTOM"

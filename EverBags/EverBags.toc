@@ -1,8 +1,9 @@
 ## Interface: 16001, 120000, 120105
 ## Title: EverBags
-## Notes: Flat one-window inventory for EverUI: search, sort, protected junk selling, item levels and a bag bar.
+## Notes: Flat one-window inventory for EverSuit: search, sort, protected junk selling, item levels and a bag bar.
+## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.2.1
+## Version: 0.3.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_Bag_08
 
@@ -10,4 +11,5 @@ Bags.lua
 Slot.lua
 Container.lua
 Actions.lua
+Bank.lua
 Core.lua

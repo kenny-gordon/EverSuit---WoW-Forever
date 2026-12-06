@@ -1,13 +1,21 @@
 ## Interface: 16001, 120000, 120105
 ## Title: EverFrames
-## Notes: Flat unit frames for EverUI: player, target, focus, pet, party, raid and boss frames, plus player buffs and debuffs.
+## Notes: Flat unit frames for EverSuit: player, target, focus, pet, party, raid and boss frames, plus player buffs and debuffs.
+## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.2.1
+## Version: 0.3.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_Head_Human_01
 
 Indicators.lua
 Frame.lua
+Settings.lua
+Groups.lua
 Extras.lua
+ClassPower.lua
+MirrorTimers.lua
 PlayerAuras.lua
+Presets.lua
+Options.lua
+Density.lua
 Core.lua

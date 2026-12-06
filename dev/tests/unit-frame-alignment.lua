@@ -15,17 +15,24 @@ for _, case in ipairs(cases) do
         case.configure(f, cfg)
         local b, cast = EC.Px(1), f.castBar
         check(f.textOverlay.clipsChildren and f.detailRow.clipsChildren, "text stays within its own surface")
-        near(f.detailRow:GetWidth(), f:GetWidth() - 2 * b, "detail row matches the main frame's inner edges")
-        near(cast:GetWidth(), f:GetWidth() - 2 * b, "cast bar matches the detail row")
+        near(f.detailRow:GetWidth(), f:GetWidth(), "detail row is flush with the main frame's outer edges")
+        near(f.detailRow.points.TOPLEFT.x, 0, "detail row starts at the frame's left border")
+        near(cast:GetWidth(), f:GetWidth(), "cast bar matches the detail row")
         near(cast.icon.points.LEFT.x, b, "cast icon leaves its one-pixel border")
         near(cast.icon:GetWidth(), cast:GetHeight() - 2 * b, "cast icon fits inside both borders")
         for _, edge in ipairs(cast.EverEdges) do check(edge.layer == "OVERLAY", "cast border stays above status-bar fill") end
         check(cast.label.points.RIGHT.relative == cast.shield, "cast label respects the interruptibility slot")
         check(f.pvpIndicator.points.TOPLEFT and not f.pvpIndicator.points.LEFT,
             "stacked PvP badge aligns with the first detail line")
-        if f.indicators and f.indicators.edges then
-            near(f.indicators.edges[1]:GetHeight(), 2 * b, "healing highlight borders reflow at the current pixel scale")
-            near(f.indicators.edges[3]:GetWidth(), 2 * b, "healing vertical highlights match horizontal ones")
+        f.pvpIndicator.pvpIcon:Hide()
+        UF.PlaceInfoAfterPvP(f)
+        near(f.detailRow.info.points.TOPLEFT.x, 2 * b, "detail text keeps the row inset when no PvP icon shows")
+        f.pvpIndicator.pvpIcon:Show()
+        UF.PlaceInfoAfterPvP(f)
+        check(f.detailRow.info.points.TOPLEFT.x > 2 * b, "a shown PvP icon moves the detail text past it")
+        if f.highlightLayer and f.highlightLayer.edges then
+            near(f.highlightLayer.edges[1]:GetHeight(), 2 * b, "healing highlight borders reflow at the current pixel scale")
+            near(f.highlightLayer.edges[3]:GetWidth(), 2 * b, "healing vertical highlights match horizontal ones")
         end
         near(f.power and f.power.points.BOTTOMLEFT.x or f.healthBounds.points.TOPLEFT.x,
             f.healthBounds.points.TOPLEFT.x, "power and health share the portrait inset")

@@ -1,4 +1,4 @@
--- EverUI styling for Blizzard's shared color picker, scoped to EverUI swatches.
+-- EverSuit styling for Blizzard's shared color picker, scoped to EverSuit swatches.
 local ADDON, EC = ...
 local UI, Skin = EC.UI, EC.Skin
 local C, S = UI.colors, UI.Snap

@@ -58,6 +58,39 @@ NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
 scanned = {}
 check(item("bags").get() == "100 free / 110" and scanned[5], "retail includes an explicitly advertised reagent bag")
 NUM_TOTAL_EQUIPPED_BAG_SLOTS, NUM_BAG_SLOTS = oldTotal, oldBags
+
+-- Ammo and soul shards are offered only to the classes that use them.
+do
+    local oldClass, oldID, oldCount, oldLink = UnitClass, GetInventoryItemID, GetInventoryItemCount, GetInventoryItemLink
+    local oldItem = C_Item.GetItemCount
+    local ammo = 150
+    GetInventoryItemID = function(_, slot) return slot == 0 and ammo > 0 and 2512 or nil end
+    GetInventoryItemCount = function(_, slot) return slot == 0 and ammo or 0 end
+    GetInventoryItemLink = function(_, slot) return slot == 0 and "|Hitem:2512|h[Rough Arrow]|h" or nil end
+    C_Item.GetItemCount = function(id) return id == 6265 and 4 or 0 end
+    UnitClass = function() return "Mage", "MAGE" end
+    ammo = 0
+    check(not EP:Supported(item("ammo")) and not EP:Supported(item("shards")), "mages see neither readout")
+    UnitClass = function() return "Hunter", "HUNTER" end
+    check(EP:Supported(item("ammo")) and not EP:Supported(item("shards")), "hunters get the ammo readout")
+    local text, color = item("ammo").get()
+    check(text == "No ammo" and color[1] == 1 and color[2] == 0.3, "an empty ammo slot warns")
+    ammo = 150
+    text, color = item("ammo").get()
+    check(text == "150" and color[2] == 0.82, "low ammo is yellow")
+    ammo = 1000
+    check(select(2, item("ammo").get())[1] == 0.3, "plenty of ammo is green")
+    local lines = {}
+    item("ammo").tooltip(function(label, value) lines[#lines + 1] = label .. "=" .. value end)
+    check(lines[1] == "Rough Arrow=1000", "the ammo tooltip names the ammo")
+    UnitClass = function() return "Warrior", "WARRIOR" end
+    check(EP:Supported(item("ammo")), "any class with ammo equipped gets the readout")
+    UnitClass = function() return "Warlock", "WARLOCK" end
+    check(EP:Supported(item("shards")) and item("shards").get() == "4", "warlocks see their soul shards")
+    check(select(2, item("shards").get())[2] == 0.82, "few shards are yellow")
+    UnitClass, GetInventoryItemID, GetInventoryItemCount, GetInventoryItemLink = oldClass, oldID, oldCount, oldLink
+    C_Item.GetItemCount = oldItem
+end
 C_Container.GetContainerNumSlots, C_Container.GetContainerNumFreeSlots = oldSlots, oldFree
 
 local oldNet = GetNetStats
@@ -170,6 +203,15 @@ motd = "Updated message"
 __fire("GUILD_MOTD")
 check(table.concat(GameTooltip.lines, "\n"):find("Updated message", 1, true),
     "hovered guild details refresh when the message of the day changes")
+leave("guild")
+-- The client blocks the message-of-the-day read in combat: the last value shows instead.
+local motdReads = 0
+GetGuildRosterMOTD = function() motdReads = motdReads + 1; return motd end
+__inCombat = true
+tip = enter("guild")
+__inCombat = false
+check(motdReads == 0, "the message of the day is never read in combat")
+check(tip:find("Updated message", 1, true), "combat guild tooltips keep the last message of the day")
 leave("guild")
 __guild, GetNumGuildMembers, GetGuildRosterInfo, __now, GetGuildRosterMOTD =
     oldGuild, oldCount, oldRoster, oldNow, oldMOTD

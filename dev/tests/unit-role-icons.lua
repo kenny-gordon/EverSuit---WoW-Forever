@@ -80,8 +80,8 @@ for _, group in ipairs(groups) do
         local inset = -frame.missing.points.RIGHT.x - EC.Px(4)
         local originalWidth = EC.Px((textWidth(frame.cfg) - 8) * 0.5)
         check(inset + 0.000001 >= iconSize + EC.Px(2), group.key .. " reserves horizontal space when the icon meets text")
-        check(near(inset + frame.missing:GetWidth(), originalWidth),
-            group.key .. " preserves the name width when reserving role space")
+        check(frame.inlineHealthText and frame.name.points.RIGHT.relative == frame.missing,
+            group.key .. " gives the name all space left of the self-sized health text")
     end
 
     for _, role in ipairs({ "TANK", "HEALER", "DAMAGER" }) do
@@ -174,8 +174,8 @@ for _, scale in ipairs({ 0.6, 1, 1.5 }) do
         check(iconBottom <= textTop + 0.000001 or inset + 0.000001 >= iconHeight + EC.Px(2),
             "role and text do not overlap at scale " .. scale .. " and font " .. fontSize)
         if inset > 0 then
-            check(near(inset + frame.missing:GetWidth(), EC.Px((textWidth(cfg) - 8) * 0.5)),
-                "reserving role space preserves name width at scale " .. scale .. " and font " .. fontSize)
+            check(frame.inlineHealthText and frame.name.points.RIGHT.relative == frame.missing,
+                "reserving role space keeps the name beside the health text at scale " .. scale .. " and font " .. fontSize)
         end
     end
 end

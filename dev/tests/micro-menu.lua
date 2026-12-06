@@ -10,12 +10,27 @@ check(CharacterMicroButton.EverBG and CharacterMicroButton.EverBG:IsShown(),
     "EverBars skins the native micro buttons")
 check(CharacterMicroButton:GetNormalTexture():GetAlpha() == 0,
     "the flat micro-button skin suppresses native frame art")
+local talent = TalentMicroButton
+check(talent.EverBG:IsShown() and talent:GetNormalTexture():GetAlpha() == 1,
+    "modern micro buttons keep their icon, drawn as the normal texture")
+check(talent.Background:GetAlpha() == 0 and talent.PushedBackground:GetAlpha() == 0
+    and talent:GetHighlightTexture():GetAlpha() == 0, "modern micro buttons lose the bevel and glow")
+local function EdgeIs(button, color)
+    local c = button.EverEdges[1].color or {}
+    return c[1] == color[1] and c[2] == color[2] and c[3] == color[3]
+end
+local enter, leave = talent:GetScript("OnEnter"), talent:GetScript("OnLeave")
+check(EdgeIs(talent, EC.Skin.colors.border), "an idle micro button has the plain border")
+if enter then enter(talent) end
+check(EdgeIs(talent, EC.Skin.colors.accent), "hovering a micro button lights its border in the accent colour")
+if leave then leave(talent) end
+check(EdgeIs(talent, EC.Skin.colors.border), "leaving a micro button restores its border")
 
 EC.Options:SetOption("EverPanel", "microMenu", true)
 __advance()
 check(EP.widgets.microMenu:IsShown(), "the panel micro-menu readout can be enabled")
 EP.widgets.microMenu:GetScript("OnClick")(EP.widgets.microMenu, "LeftButton")
-check(EP.microMenu and EP.microMenu:IsShown() and #EP.microMenu.rows == 2,
+check(EP.microMenu and EP.microMenu:IsShown() and #EP.microMenu.rows == 3,
     "the panel opens a menu using available Blizzard buttons")
 EP.microMenu.rows[1]:GetScript("OnClick")(EP.microMenu.rows[1], "LeftButton")
 check(CharacterMicroButton.activated, "the panel menu invokes the native Blizzard button")
@@ -61,10 +76,21 @@ bagButton:GetScript("OnReceiveDrag")(bagButton)
 bagButton:GetScript("OnEnter")(bagButton)
 check(bagButton.activated and bagButton.swapped and bagButton.tooltipShown,
     "bag styling preserves native clicks, swapping and tooltips")
+local l, r = bagButton.icon:GetTexCoord()
+check(l > 0 and r < 1, "bag icons are cropped like action button icons")
+check(bagButton.SlotHighlightTexture:GetAlpha() == 0, "the gold open-bag glow is replaced")
+bagButton:GetScript("OnLeave")(bagButton)
+bagButton.SlotHighlightTexture:Show()
+check(EdgeIs(bagButton, EC.Skin.colors.accent), "an open bag's slot keeps an accent border")
+bagButton.SlotHighlightTexture:Hide()
+check(EdgeIs(bagButton, EC.Skin.colors.border), "closing the bag restores the plain border")
 EC.Options:SetOption("EverBars", "styleBagBar", false)
 __advance()
 check(not bagButton.EverBG:IsShown() and bagButton:GetNormalTexture():GetAlpha() == 1,
     "bag skin can be disabled and native art restored")
+local rl, rr = bagButton.icon:GetTexCoord()
+check(rl == 0 and rr == 1 and bagButton.SlotHighlightTexture:GetAlpha() == 1,
+    "turning off the bag skin restores the icon crop and open-bag glow")
 check(CharacterMicroButton.EverBG:IsShown(), "bag styling is independent of micro-menu styling")
 
 EC.Options:SetOption("EverBars", "manageBagBarPosition", true)
@@ -99,6 +125,73 @@ check(not EC.Layout.owned[BagsBar], "Blizzard Edit Mode releases the bag-bar pos
 EC.Layout:SetEditMode(false)
 __advance()
 check(EC.Layout.owned[BagsBar], "bag placement resumes when Blizzard Edit Mode closes")
+
+for _, preset in ipairs({"ever", "classic", "modern"}) do
+    check(EC.LayoutPresets:Apply(preset), preset .. " copies utility geometry into EverSuit alignment")
+    __advance()
+    check(EC.Layout.owned[BagsBar] and EC.Layout.owned[MicroMenu],
+        preset .. " keeps utility geometry movable")
+    check(EB.db.manageBagBarPosition and EB.db.manageMicroMenuPosition
+        and (not EB.db.presetBagBarPosition) == (preset ~= "ever")
+        and (not EB.db.presetMicroMenuPosition) == (preset ~= "ever"),
+        preset .. " separates copied native geometry from Ever's edge alignment")
+end
+EC.Options:SetOption("EverBars", "fade.microMenu", "hidden")
+EC.Options:SetOption("EverBars", "fade.bagBar", "hidden")
+__advance()
+check(EC.LayoutPresets:Apply("ever"), "Ever applies with hidden utility bars")
+__advance()
+check(not MicroMenu:IsShown() and not BagsBar:IsShown(),
+    "applying a preset does not reveal hidden native utility bars")
+EC.Options:SetOption("EverBars", "fade.microMenu", "mouseover")
+EC.Options:SetOption("EverBars", "fade.bagBar", "mouseover")
+__advance()
+EC.Options:SetOption("EverBars", "manageBagBarPosition", true)
+EC.Options:SetOption("EverBars", "manageMicroMenuPosition", true)
+__advance()
+EC:SetMoveMode(true)
+check(EC.Layout:Nudge(BagsBar, 1, 0), "the manually managed bag bar remains movable")
+EC:SetMoveMode(false)
+local movedBagX = EB.db.bagBarPosition.x
+__fire("UI_SCALE_CHANGED")
+__advance()
+check(not EB.db.presetBagBarPosition and EB.db.bagBarPosition.x == movedBagX,
+    "a manually moved bag bar is not reset by geometry refresh")
+check(EB.db.presetMicroMenuPosition and EC.Layout.owned[MicroMenu],
+    "moving the bag bar retains independent manual menu ownership")
+EC.Layout:SetEditMode(true)
+check(not EC.Layout.owned[BagsBar] and not EC.Layout.owned[MicroMenu],
+    "Edit Mode restores both utility bars after applying a preset")
+EC.Layout:SetEditMode(false)
+__advance()
+check(EC.Layout.owned[BagsBar] and EC.Layout.owned[MicroMenu],
+    "both utility bars return after Edit Mode")
+check(EC.LayoutPresets:Apply("modern"), "Modern restores utility defaults before a scale change")
+local originalScale = UIParent:GetScale()
+UIParent:SetScale(0.8)
+__fire("UI_SCALE_CHANGED")
+__advance()
+check(EC.Layout.owned[BagsBar] and EC.Layout.owned[MicroMenu]
+    and not EB.db.presetMicroMenuPosition and not EB.db.presetBagBarPosition,
+    "scale changes retain copied utility positions and EverSuit movers")
+UIParent:SetScale(originalScale)
+__fire("UI_SCALE_CHANGED")
+__advance()
+EC.Options:SetOption("EverBars", "manageBagBarPosition", true)
+EC.Options:SetOption("EverBars", "manageMicroMenuPosition", true)
+__advance()
+EC.Layout:SetEditMode(true)
+BagsBar:SetParent(MicroMenu)
+EC.Layout:SetEditMode(false)
+__advance()
+check(BagsBar:GetParent() == MicroMenu and EC.Layout.owned[MicroMenu] and not EC.Layout.owned[BagsBar],
+    "a shared native utility root is moved once without reparenting its bag bar")
+EC.Layout:SetEditMode(true)
+BagsBar:SetParent(UIParent)
+EC.Layout:SetEditMode(false)
+__advance()
+check(EC.Layout.owned[BagsBar] and EC.Layout.owned[MicroMenu],
+    "independent utility placement resumes when the bars separate")
 EC.Options:SetOption("EverBars", "enabled", false)
 __advance()
 check(not EC.Layout.owned[BagsBar] and not bagButton.EverBG:IsShown(),

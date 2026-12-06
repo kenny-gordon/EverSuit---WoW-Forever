@@ -1,4 +1,4 @@
--- End-to-end settings journeys through the EverUI window.
+-- End-to-end settings journeys through the EverSuit window.
 local EC, O, DB, A = EverCore, EverCore.Options, EverCore.Database, EverCore.Appearance
 
 local function check(value, message)
@@ -199,6 +199,24 @@ local resetAppearance = widgetFor(page, "Reset custom appearance")
 check(resetAppearance and resetAppearance:IsEnabled(), "custom appearance can be reset")
 O:SetOption("EverFrames", "appearance.overrideSuite", wasCustom and "custom" or "suite")
 
+-- A long page list scrolls with the wheel, and hovering its buttons keeps the position.
+if EverBars then
+    O:Open("EverBars")
+    local bars = O.currentPage
+    local column, content = bars.categoryFrame, bars.categoryContent
+    column:SetHeight(100)
+    O:UpdateCategories(bars)
+    check(content:GetHeight() > 100, "the EverBars page list is taller than its column")
+    local button = bars.categoryButtons[3]
+    button:GetScript("OnMouseWheel")(button, -1)
+    local scrolled = column:GetVerticalScroll()
+    check(scrolled > 0, "the wheel over a page button scrolls the list")
+    button:GetScript("OnLeave")(button)
+    check(column:GetVerticalScroll() == scrolled, "leaving a button does not snap the list back")
+    column:GetScript("OnMouseWheel")(column, 1)
+    check(column:GetVerticalScroll() == 0, "the wheel scrolls back to the top")
+end
+
 -- Journey 3: search result to the exact setting and back without losing context.
 O:Open("EverBags")
 O.searchBox:SetText("player width")
@@ -247,12 +265,12 @@ O.searchBox.scripts.OnEnterPressed(O.searchBox)
 check(O.current ~= "Search" and O.backButton:IsShown(), "Enter opens the first match")
 O:ClearSearch()
 
--- Journey 4: specialized editors stay in the EverUI window.
+-- Journey 4: specialized editors stay in the EverSuit window.
 local clickEditor
 for _, opt in ipairs(EC:GetModule("EverClick").options) do
     if opt.type == "custom" then clickEditor = opt; break end
 end
-check(clickEditor and O:OpenEditor("EverClick", clickEditor), "the specialized editor opens in EverUI")
+check(clickEditor and O:OpenEditor("EverClick", clickEditor), "the specialized editor opens in EverSuit")
 check(O.frame:IsShown() and O.current == "EverClick", "the editor stays on the requested module")
 check(not O.blizzardButton, "the editor does not offer a return to the removed menu")
 local function findEditor(group)
@@ -269,12 +287,12 @@ check(editorEntry and not editorEntry.disabled() and not editorEntry.hidden(),
     "the retained AceConfig adapter exposes the specialized editor")
 local dialog = LibStub("AceConfigDialog-3.0")
 O.frame:Hide()
-dialog:Open("EverUI")
+dialog:Open("EverSuit")
 __advanceAceUI()
 editorEntry.func()
 __advanceAceUI()
-check(O.frame:IsShown() and O.current == "EverClick" and not dialog.OpenFrames.EverUI,
-    "the adapter hands its specialized editor to EverUI and closes its dialog")
+check(O.frame:IsShown() and O.current == "EverClick" and not dialog.OpenFrames.EverSuit,
+    "the adapter hands its specialized editor to EverSuit and closes its dialog")
 check(not O.blizzardButton, "the adapter handoff does not offer the removed menu")
 
 -- Journey 5: combat-queued changes are reported as queued, not applied.
@@ -293,7 +311,7 @@ O:SetOption("EverFrames", "frames.player.width", before)
 check(O.frame.resizeBounds and O.frame.resizeBounds[1] > 0, "the window has a minimum size")
 O.frame:SetSize(1200, 760)
 O:FinishResize()
-local saved = EverUIDB.global.EverCoreMenu.window
+local saved = EverSuitDB.global.EverCoreMenu.window
 check(saved and saved.w == 1200 and saved.h == 760, "the window size is remembered")
 check(O.current == "EverFrames" and O.currentPage:GetWidth() > 800, "resizing rebuilds the page at the new width")
 O.frame:SetSize(5000, 5000)
@@ -333,7 +351,7 @@ click(resetAll)
 check(not DB.pendingReload, "the first click only arms the reset")
 click(resetAll)
 check(DB.pendingReload and O.reloadPending, "confirmed module reset requires a reload")
-check(EverUIDB.profiles[DB.profile].EverBags == nil, "the module's settings were cleared")
+check(EverSuitDB.profiles[DB.profile].EverBags == nil, "the module's settings were cleared")
 check(EverFrames.db.frames.player.width == framesWidth, "other modules keep their settings")
 check(O.currentPage.title:GetText() == "Reload required" and O.footer.reload:IsShown(),
     "settings lock with a clear reload prompt")

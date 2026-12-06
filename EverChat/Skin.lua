@@ -60,7 +60,7 @@ local function TabDrop(tab, cf)
     local bottom, top = tab:GetBottom(), bg:GetTop()
     if type(bottom) ~= "number" or type(top) ~= "number" then return 0 end
     local gap = bottom - top
-    if gap <= 0 or gap > UI.Snap(TAB_MAX_DROP) then return 0 end
+    if gap <= 0 or gap > UI.Size(TAB_MAX_DROP) then return 0 end
     return gap
 end
 
@@ -82,7 +82,7 @@ function ECh:RefreshTab(cf)
     end
     local colors = EC.Skin:GetColors("EverChat")
     view.marker:SetHeight(EC.Px(2, tab))
-    view:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -UI.Snap(4), -TabDrop(tab, cf))
+    view:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -UI.Size(4), -TabDrop(tab, cf))
     local selected = not cf.isDocked or cf == (_G.SELECTED_DOCK_FRAME or _G.SELECTED_CHAT_FRAME)
     local hovered = tab:IsMouseOver()
     local surface = selected and colors.control or (hovered and colors.hover or colors.panel)
@@ -101,6 +101,24 @@ end
 
 function ECh:RefreshTabs()
     for _, cf in ipairs(self.chatFrames or {}) do self:RefreshTab(cf) end
+    -- Tabs opened, closed or re-docked move the button row that follows the last tab.
+    if self.PlaceButtonRow then self:PlaceButtonRow() end
+end
+
+function ECh:ResizeTabs()
+    if type(PanelTemplates_TabResize) ~= "function" then return end
+    local resized = false
+    for _, cf in ipairs(self.chatFrames or {}) do
+        local tab = _G[(cf:GetName() or "") .. "Tab"]
+        local text = tab and (tab.Text or _G[(cf:GetName() or "") .. "TabText"])
+        if tab and text and text.GetText and text.GetWidth
+            and not EC.IsSecret(cf.chatTarget) and not cf.chatTarget and not EC.IsSecret(text:GetText()) then
+            PanelTemplates_TabResize(tab, tab.sizePadding or 0)
+            tab.textWidth = text:GetWidth()
+            resized = true
+        end
+    end
+    if resized and type(FCF_DockUpdate) == "function" then FCF_DockUpdate() end
 end
 
 function ECh:RefreshNativeTabColor(tab)
@@ -117,8 +135,8 @@ local function SkinTab(cf, tab)
     EC.Appearance:SetOwner(tab, "EverChat")
     local view = CreateFrame("Frame", nil, tab)
     view:SetFrameLevel(math.max(0, tab:GetFrameLevel() - 1))
-    view:SetPoint("TOPLEFT", tab, "TOPLEFT", UI.Snap(4), -UI.Snap(6))
-    view:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -UI.Snap(4), 0)
+    view:SetPoint("TOPLEFT", tab, "TOPLEFT", UI.Size(4), -UI.Size(6))
+    view:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -UI.Size(4), 0)
     view:EnableMouse(false)
     view.marker = view:CreateTexture(nil, "OVERLAY")
     view.marker:SetPoint("BOTTOMLEFT")
@@ -161,10 +179,24 @@ local function OnWheel(self, delta)
     end
 end
 
+-- Blizzard saves each chat window's message size; read it there, not from the frame,
+-- because the frame holds the size after EverSuit scaling.
+function ECh.ChatFontSize(cf)
+    local id = cf and cf.GetID and cf:GetID()
+    if type(GetChatWindowInfo) == "function" and type(id) == "number" and id > 0 then
+        local ok, _, size = pcall(GetChatWindowInfo, id)
+        size = ok and EC.SafeNumber(size)
+        if size and size > 0 then return size end
+    end
+    if cf and EC.SafeNumber(cf.EverChatNativeSize) then return cf.EverChatNativeSize end
+    if cf and cf.EverChatFont and EC.SafeNumber(cf.EverChatFont.size) then return cf.EverChatFont.size end
+    local _, size = cf:GetFont()
+    return EC.SafeNumber(size, 14)
+end
+
 local function ChatFont(cf)
     if not cf.GetFont then return end
-    local _, size = cf:GetFont()
-    size = EC.SafeNumber(size, 14)
+    local size = ECh.ChatFontSize(cf)
     if ECh.active and ECh.db.sharedFont then
         if not cf.EverChatFont then
             local font, nativeSize, flags = cf:GetFont()
@@ -189,17 +221,28 @@ end
 
 -- Mirrors FloatingChatFrame_UpdateBackgroundAnchors: the panel must enclose the
 -- scroll bar and the combat log filter bar, which both sit outside the frame.
+-- Height of the edit box area the panel reserves under the window, or 0.
+local function EditArea(cf)
+    local db = ECh.db
+    if not (ECh.active and db.editBoxArea and not db.editBoxTop) then return 0 end
+    local edit = cf.editBox or _G[(cf.GetName and cf:GetName() or "") .. "EditBox"]
+    local height = type(edit) == "table" and EC.SafeNumber(edit:GetHeight())
+    return UI.Snap(height and height > 0 and height or UI.Size(28))
+end
+ECh.EditArea = EditArea
+
 function ECh:LayoutBackground(cf)
     local bg = cf.EverChatBG
     if not bg then return end
-    local pad = UI.Snap(self.db.padding)
+    local pad = UI.Size(self.db.padding)
     local right, top = pad, pad
-    if cf.ScrollBar then right = right + UI.Snap(SCROLLBAR_SPACE) end
+    if cf.ScrollBar then right = right + UI.Size(SCROLLBAR_SPACE) end
     local bar = QuickBar(cf)
-    if bar then top = top + UI.Snap(EC.SafeNumber(bar:GetHeight(), 24)) end
+    if bar then top = top + UI.Snap(EC.SafeNumber(bar:GetHeight(), UI.Size(24))) end
     bg:ClearAllPoints()
     bg:SetPoint("TOPLEFT", cf, "TOPLEFT", -pad, top)
-    bg:SetPoint("BOTTOMRIGHT", cf, "BOTTOMRIGHT", right, -pad)
+    bg:SetPoint("BOTTOMRIGHT", cf, "BOTTOMRIGHT", right, -pad - EditArea(cf))
+    -- Other modules line up with the main chat panel (the Ever meter mirrors it).
     return pad, right
 end
 
@@ -348,8 +391,17 @@ function ECh:SkinFrame(cf)
                 for i = 1, edit:GetNumPoints() do edit.EverChatPoints[i] = {edit:GetPoint(i)} end
             end
             edit:ClearAllPoints()
-            edit:SetPoint("BOTTOMLEFT", cf, "TOPLEFT", -pad, pad + UI.Snap(24))
-            edit:SetPoint("BOTTOMRIGHT", cf, "TOPRIGHT", right, pad + UI.Snap(24))
+            edit:SetPoint("BOTTOMLEFT", cf, "TOPLEFT", -pad, pad + UI.Size(24))
+            edit:SetPoint("BOTTOMRIGHT", cf, "TOPRIGHT", right, pad + UI.Size(24))
+        elseif EditArea(cf) > 0 then
+            -- The box fills the area the panel reserves under the window, edge to edge.
+            if not edit.EverChatPoints then
+                edit.EverChatPoints = {}
+                for i = 1, edit:GetNumPoints() do edit.EverChatPoints[i] = {edit:GetPoint(i)} end
+            end
+            edit:ClearAllPoints()
+            edit:SetPoint("TOPLEFT", cf, "BOTTOMLEFT", -pad, -pad)
+            edit:SetPoint("TOPRIGHT", cf, "BOTTOMRIGHT", right, -pad)
         elseif edit.EverChatPoints then
             edit:ClearAllPoints()
             for _, point in ipairs(edit.EverChatPoints) do edit:SetPoint(unpack(point)) end

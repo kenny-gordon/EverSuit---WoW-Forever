@@ -116,7 +116,8 @@ local function UpdateHotkey(hotkey)
         if text ~= hotkey.EverBarsRenderedText then hotkey.EverBarsOriginalText = text end
     end
     local original = hotkey.EverBarsOriginalText
-    local visible = not on or (db.showHotkeys and not (db.hideUnboundDot and IsUnbound(original)))
+    local visible = not on or (db.showHotkeys and not hotkey.EverBarsEmpty
+        and not (db.hideUnboundDot and IsUnbound(original)))
     hotkey:SetAlpha(visible and 1 or 0)
     if not original or type(text) ~= "string" or EC.IsSecret(text) then return end
     local display = on and db.shortHotkeys and EB.ShortHotkey(original) or original
