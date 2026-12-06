@@ -137,7 +137,11 @@ for _, spec in ipairs({{1920,1080,1}, {1920,1080,0.971}, {1920,1080,0.8},
     check(P.settled["EverFrames - Party"] or EF.db.party.point == "LEFT" and near(ever.groups.party.x, math.max(P:EverSideMargin(), EF.RaidTabClearance()))
         and near(ever.groups.party.y, (EC.Layout.bottom - EC.Layout.top) / 2),
         "Ever's group column centres on the left screen-edge margin, clear of Blizzard's raid tab")
-    check(EF.RaidTabClearance() >= EC.Px(22), "the group column clears the raid manager's collapsed tab")
+    if CompactRaidFrameManager and CompactRaidFrameManager.EverKilled then
+        check(EF.RaidTabClearance() == 0, "with raid tools replacing the raid manager there is no tab to clear")
+    else
+        check(EF.RaidTabClearance() >= EC.Px(22), "the group column clears the raid manager's collapsed tab")
+    end
     check(near(ever.auras.buffs.x, EF.EverAuraRight()),
         "Ever's aura column follows the minimap's width")
     check(near(ever.auras.buffs.y, -EC.Layout.top - EC.Px(24)) and not EF.db.playerAuras.matchMinimap,

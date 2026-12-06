@@ -40,6 +40,7 @@ elements, using the CurseForge references in the per-module audits as a guide.
 | Party and raid grids over Blizzard's raid manager tab | The Ever preset put the grids at the 4-unit side margin, over the collapsed tab | **Fixed**: the Ever preset starts party and raid just right of the tab |
 | Debuff type indicator on raid cells (Grid2, Cell, VuhDo) | Border colour only, shared with aggro and target | **Added**: an optional client-painted type badge that works in combat |
 | Name length (ElvUI tags, Cell, Grid2) | Names only clipped by the cell | **Added**: an optional letter limit; restricted names show whole |
+| Raid manager (Blizzard's tab; ElvUI and Cell raid utility bars) | Blizzard's tab at the left edge, over the group frames | **Added**: EverFrames raid tools, the same drawer (markers, world markers, checks, pull, leave) on a movable tab; Blizzard's tab returns when it is off |
 | Missing-health colour (ElvUI, Cell) | Always a darker shade of the bar | **Added**: darker bar colour, black or dimmed class colour |
 | Party pet frames (Blizzard option, off by default) | Not available | **Fixed**: option **Show party pets** (`party.showPets`, off by default); each pet has a small frame beside its owner, or below it in rows, and is offered to click-casting |
 | Raid pet frames (Blizzard option, off by default) | Not available | **Fixed**: option **Show raid pets** (`raid.showPets`, off by default); a band of short cells after the raid grid, packed out of combat, repacked when combat ends |

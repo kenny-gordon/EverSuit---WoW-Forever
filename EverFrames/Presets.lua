@@ -27,17 +27,28 @@ local function SpotCorner(spot, width, height)
     return ax - (p:find("LEFT") and 0 or p:find("RIGHT") and width or width / 2),
         ay - (p:find("BOTTOM") and 0 or p:find("TOP") and height or height / 2)
 end
-local function PresetSpots(name)
+-- lenient: a native frame that has no anchor yet (the pet frame early at login) leaves its
+-- spot nil instead of failing the whole refresh; the next layout pass fills it in.
+local function PresetSpots(name, lenient)
     local P, f = EC.LayoutPresets, EF.db.frames
+    local function Native(frameName)
+        if not lenient then return P:NativeFrameSpot(frameName) end
+        local ok, spot = pcall(P.NativeFrameSpot, P, frameName)
+        return ok and spot or nil
+    end
     local spots = {
         player = P:NativeSpot(name, "UnitFrame", "Player"),
         target = P:NativeSpot(name, "UnitFrame", "Target"),
         focus = P:NativeSpot(name, "UnitFrame", "Focus"),
-        pet = P:NativeFrameSpot("PetFrame"),
-        targettarget = P:NativeFrameSpot("TargetFrameToT"),
-        focustarget = P:NativeFrameSpot("FocusFrameToT"),
         castbar = name ~= "ever" and P:NativeCastSpot() or nil,
     }
+    -- Ever places pet, target-of-target and focus-target itself (below), so their native
+    -- anchors are read only for Blizzard's presets.
+    if name ~= "ever" then
+        spots.pet = Native("PetFrame")
+        spots.targettarget = Native("TargetFrameToT")
+        spots.focustarget = Native("FocusFrameToT")
+    end
     if name == "ever" then
         -- ElvUI-style: the player cast bar sits on top of Ever's bar stack, with the player
         -- and target beside it, close to the character. Units below are EverSuit units.
@@ -226,6 +237,13 @@ function EF.EverBossRowFits()
     return row / 2 <= math.min(width / 2 - left, right - width / 2)
 end
 
+-- Ever's raid tools: the left column, under the meter (its top is 24 down and it is 172 tall).
+EF.EVER_METER_HEIGHT = 172
+function EF.EverRaidToolsSpot()
+    return Spot("TOPLEFT", "TOPLEFT", EC.LayoutPresets:EverSideMargin(),
+        -EC.Layout.top - EC.Px(24 + EF.EVER_METER_HEIGHT + EF.EVER_LAYOUT.gap))
+end
+
 local function PresetGroupSpot(name, key)
     if name == "ever" then
         if key == "boss" then
@@ -249,15 +267,18 @@ end
 function EF.RefreshPresetPositions()
     local preset = EF.db and EF.db.presetPositions
     if not (preset and preset.frames and (preset.name == "ever" or preset.name == "modern" or preset.name == "classic")) then return end
-    local spots = PresetSpots(preset.name)
+    local spots = PresetSpots(preset.name, true)
     for _, unit in ipairs(EF.singles) do
         local frame = EF.frames[unit]
-        if preset.frames[unit] and not (frame and EC.Layout.moving[frame]) then
+        if preset.frames[unit] and spots[unit] and not (frame and EC.Layout.moving[frame]) then
             SetSpot(EF.db.frames[unit], spots[unit])
         end
     end
-    if preset.frames.castbar and not (EF.castOwner and EC.Layout.moving[EF.castOwner]) then
+    if preset.frames.castbar and spots.castbar and not (EF.castOwner and EC.Layout.moving[EF.castOwner]) then
         SetSpot(EF.db.castbar, spots.castbar)
+    end
+    if preset.name == "ever" and preset.frames.raidTools and not (EF.raidTools and EC.Layout.moving[EF.raidTools]) then
+        SetSpot(EF.db.raidTools, EF.EverRaidToolsSpot())
     end
     for _, key in ipairs({"party", "raid", "boss"}) do
         local group = EF.groups[key == "party" and "Party" or key == "raid" and "Raid" or "Boss"]
@@ -314,6 +335,11 @@ function EF.ApplyLayoutPreset(name)
     for _, unit in ipairs(EF.singles) do SetSpot(db.frames[unit], spots[unit]) end
     SetSpot(db.castbar, spots.castbar)
     db.presetPositions = {name = name, frames = {castbar = true}}
+    -- Raid tools: under the meter in Ever; Blizzard's presets leave them where they are.
+    if name == "ever" then
+        SetSpot(db.raidTools, EF.EverRaidToolsSpot())
+        db.presetPositions.frames.raidTools = true
+    end
     for _, unit in ipairs(EF.singles) do db.presetPositions.frames[unit] = true end
     for _, key in ipairs({"party", "raid", "boss"}) do
         db.presetPositions.frames[key] = true

@@ -3,7 +3,7 @@
 ## Notes: Click-casting for EverSuit on Blizzard and standard addon unit frames.
 ## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.3.0
+## Version: 0.4.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\Spell_Holy_FlashHeal
 

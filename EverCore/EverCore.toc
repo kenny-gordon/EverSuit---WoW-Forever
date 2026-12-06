@@ -3,7 +3,7 @@
 ## Notes: Shared engine for EverSuit: profiles, layout, appearance, media, the Blizzard UI cleaner and the settings window.
 ## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.3.0
+## Version: 0.4.0
 ## OptionalDeps: LibSharedMedia-3.0, !BugGrabber
 ## SavedVariables: EverSuitDB, EverCoreLogDB
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01

@@ -3,7 +3,7 @@
 ## Notes: Flat nameplates for EverSuit: role-aware threat colors, health gradient and target emphasis.
 ## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.3.0
+## Version: 0.4.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\Ability_Hunter_SniperShot
 

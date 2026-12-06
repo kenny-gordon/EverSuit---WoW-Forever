@@ -20,6 +20,7 @@ C.groups = {
     party    = { "PartyFrame", "CompactPartyFrame" },
     raid     = { "CompactRaidFrameContainer" },
     castbar  = { "PlayerCastingBarFrame", "CastingBarFrame" },
+    raidManager = { "CompactRaidFrameManager" },
     buffs    = { "BuffFrame", "DebuffFrame" },
     bars     = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight",
                  "MultiBarLeft", "MultiBarRight", "StanceBar", "PetActionBar" },
@@ -50,7 +51,8 @@ for group in pairs(unitGroups) do
     for _, name in ipairs(C.groups[group]) do unitNames[name] = true end
 end
 -- Player buff frames also keep UNIT_AURA so a restored BuffFrame is current.
-local keepEvents = {}
+-- Blizzard's raid manager keeps its events too, so it comes back working when restored.
+local keepEvents = { CompactRaidFrameManager = true }
 for _, name in ipairs(C.groups.buffs) do keepEvents[name] = true end
 
 function C:GetNativeParent(frame)

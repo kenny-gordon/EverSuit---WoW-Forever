@@ -3,7 +3,7 @@
 ## Notes: Guild-bank dashboard for EverSuit: observed activity, contributions and advisory budgets.
 ## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.3.0
+## Version: 0.4.0
 ## X-EverGuild-Build: 5
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01

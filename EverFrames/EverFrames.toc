@@ -3,11 +3,12 @@
 ## Notes: Flat unit frames for EverSuit: player, target, focus, pet, party, raid and boss frames, plus player buffs and debuffs.
 ## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.3.0
+## Version: 0.4.0
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_Head_Human_01
 
 Indicators.lua
+RaidTools.lua
 Frame.lua
 Settings.lua
 Groups.lua

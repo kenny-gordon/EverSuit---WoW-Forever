@@ -291,6 +291,36 @@ const scenarios = [
   { name: 'Compact raid cells full suite', addons, only: ['compact-raid.lua'] },
   { name: 'Frame polish', addons: ['EverCore', 'EverFrames'], only: ['frame-polish.lua'] },
   { name: 'Frame polish full suite', addons, only: ['frame-polish.lua'] },
+  { name: 'Raid tools', addons: ['EverCore', 'EverFrames'], only: ['raid-tools.lua'], setup: `
+      CompactRaidFrameManager = CreateFrame("Frame", "CompactRaidFrameManager", UIParent)
+      CompactRaidFrameManager:RegisterEvent("UPDATE_TEST")
+      __inRaid, __readyChecks, __rolePolls = false, 0, 0
+      LE_PARTY_CATEGORY_INSTANCE, __members, __instanceGroup = 2, 0, false
+      IsInGroup = function(category) if category == 2 then return __instanceGroup end return __group ~= "solo" end
+      GetNumGroupMembers = function() return __members end
+      IsInRaid = function() return __inRaid end
+      PlaceRaidMarker = function() end
+      DoReadyCheck = function() __readyChecks = __readyChecks + 1 end
+      InitiateRolePoll = function() __rolePolls = __rolePolls + 1 end
+      C_PartyInfo = C_PartyInfo or {}
+      C_PartyInfo.DoCountdown = function(seconds) __countdown = seconds end
+      C_PartyInfo.LeaveParty = function() __left = true end
+    ` },
+  { name: 'Raid tools full suite', addons, only: ['raid-tools.lua'], setup: `
+      CompactRaidFrameManager = CreateFrame("Frame", "CompactRaidFrameManager", UIParent)
+      CompactRaidFrameManager:RegisterEvent("UPDATE_TEST")
+      __inRaid, __readyChecks, __rolePolls = false, 0, 0
+      LE_PARTY_CATEGORY_INSTANCE, __members, __instanceGroup = 2, 0, false
+      IsInGroup = function(category) if category == 2 then return __instanceGroup end return __group ~= "solo" end
+      GetNumGroupMembers = function() return __members end
+      IsInRaid = function() return __inRaid end
+      PlaceRaidMarker = function() end
+      DoReadyCheck = function() __readyChecks = __readyChecks + 1 end
+      InitiateRolePoll = function() __rolePolls = __rolePolls + 1 end
+      C_PartyInfo = C_PartyInfo or {}
+      C_PartyInfo.DoCountdown = function(seconds) __countdown = seconds end
+      C_PartyInfo.LeaveParty = function() __left = true end
+    ` },
   { name: 'Boss alignment', addons: ['EverCore', 'EverFrames'], only: ['boss-align.lua'] },
   { name: 'Boss alignment full suite', addons, only: ['boss-align.lua'] },
   { name: 'Group fader', addons: ['EverCore', 'EverFrames'], only: ['group-fader.lua'] },
@@ -558,6 +588,7 @@ const scenarios = [
   { name: 'Density presets and clearance', addons, ui: true, only: ['density.lua'] },
   { name: 'Density standalone frames', addons: ['EverCore', 'EverFrames'], ui: true, only: ['density.lua'] },
   { name: 'Layout presets', addons, ui: true, only: ['layout-presets.lua'] },
+  { name: 'Preset refresh with unanchored native frames', addons, ui: true, only: ['preset-refresh.lua'] },
   { name: 'Layout preset footprints', addons, ui: true, only: ['layout-footprint.lua'],
     suiteScale: true, setup: `__footprintReport = ${process.env.FOOTPRINT_REPORT ? 'true' : 'false'}; __footprintStrict = ${process.env.FOOTPRINT_REPORT ? 'false' : 'true'}` },
   { name: 'EverSuit scale', addons, ui: true, only: ['suite-scale.lua'], suiteScale: true },

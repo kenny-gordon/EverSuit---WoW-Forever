@@ -111,7 +111,10 @@ UF.SetValueText(text, "currentPercent", "short", "player", true)
 check(text.text == "<secret>", "combined restricted power delegates both values to native formatting")
 __units.player.power = nil
 
-check(not CompactRaidFrameManager.EverKilled, "native raid management controls retained")
+-- Blizzard's raid manager stays unless EverFrames' raid tools replace it.
+local raidTools = EverFrames and EverFrames.db and EverFrames.db.raidTools
+check(not CompactRaidFrameManager.EverKilled or (raidTools and raidTools.enabled and raidTools.hideBlizzard),
+    "native raid management controls retained unless raid tools replace them")
 if EverFrames and EverFrames.db.castbar.enabled and EC.CastBar:IsSupported() then
     check(PlayerCastingBarFrame.EverKilled and EverFrames.castOwner:IsShown(), "Ever player cast bar replaces native casting")
 else

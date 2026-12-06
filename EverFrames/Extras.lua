@@ -342,6 +342,7 @@ function EF:ApplyExtras()
     end
     self:UpdatePetHappiness()
     self:ApplyCastBar()
+    self:ApplyRaidTools()
     self:ApplyClassResources()
     self:UpdateIndicators()
     self:LayoutIndicators()
@@ -570,4 +571,5 @@ function EF:SetExtrasUnlocked(state)
     self:UpdateIndicators()
     self:UpdateFader()
     self:UpdateClassPower()
+    self:ApplyRaidTools()
 end

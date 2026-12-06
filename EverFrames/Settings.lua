@@ -48,6 +48,8 @@ local defaults = {
     -- ElvUI-style standalone player cast bar above the action bar block, clear of the target's cast bar.
     castbar = { enabled = true, point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 520, width = 220, height = 18,
                 showIcon = true, showTime = true, fontSize = 0 },
+    -- Raid tools (RaidTools.lua): the drawer replacing Blizzard's raid manager.
+    raidTools = EC.DeepCopy(EF.raidToolsDefaults),
     indicators = { combat = true, resting = true, petHappiness = true },
     -- enabled: player and pet; groups: party, raid and main tank grids; focus: the focus frame.
     fader = { enabled = false, alpha = 30, groups = false, focus = false },
