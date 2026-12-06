@@ -558,6 +558,7 @@ const scenarios = [
   { name: 'Density presets and clearance', addons, ui: true, only: ['density.lua'] },
   { name: 'Density standalone frames', addons: ['EverCore', 'EverFrames'], ui: true, only: ['density.lua'] },
   { name: 'Layout presets', addons, ui: true, only: ['layout-presets.lua'] },
+  { name: 'Preset refresh with unanchored native frames', addons, ui: true, only: ['preset-refresh.lua'] },
   { name: 'Layout preset footprints', addons, ui: true, only: ['layout-footprint.lua'],
     suiteScale: true, setup: `__footprintReport = ${process.env.FOOTPRINT_REPORT ? 'true' : 'false'}; __footprintStrict = ${process.env.FOOTPRINT_REPORT ? 'false' : 'true'}` },
   { name: 'EverSuit scale', addons, ui: true, only: ['suite-scale.lua'], suiteScale: true },
