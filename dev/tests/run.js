@@ -291,6 +291,36 @@ const scenarios = [
   { name: 'Compact raid cells full suite', addons, only: ['compact-raid.lua'] },
   { name: 'Frame polish', addons: ['EverCore', 'EverFrames'], only: ['frame-polish.lua'] },
   { name: 'Frame polish full suite', addons, only: ['frame-polish.lua'] },
+  { name: 'Raid tools', addons: ['EverCore', 'EverFrames'], only: ['raid-tools.lua'], setup: `
+      CompactRaidFrameManager = CreateFrame("Frame", "CompactRaidFrameManager", UIParent)
+      CompactRaidFrameManager:RegisterEvent("UPDATE_TEST")
+      __inRaid, __readyChecks, __rolePolls = false, 0, 0
+      LE_PARTY_CATEGORY_INSTANCE, __members, __instanceGroup = 2, 0, false
+      IsInGroup = function(category) if category == 2 then return __instanceGroup end return __group ~= "solo" end
+      GetNumGroupMembers = function() return __members end
+      IsInRaid = function() return __inRaid end
+      PlaceRaidMarker = function() end
+      DoReadyCheck = function() __readyChecks = __readyChecks + 1 end
+      InitiateRolePoll = function() __rolePolls = __rolePolls + 1 end
+      C_PartyInfo = C_PartyInfo or {}
+      C_PartyInfo.DoCountdown = function(seconds) __countdown = seconds end
+      C_PartyInfo.LeaveParty = function() __left = true end
+    ` },
+  { name: 'Raid tools full suite', addons, only: ['raid-tools.lua'], setup: `
+      CompactRaidFrameManager = CreateFrame("Frame", "CompactRaidFrameManager", UIParent)
+      CompactRaidFrameManager:RegisterEvent("UPDATE_TEST")
+      __inRaid, __readyChecks, __rolePolls = false, 0, 0
+      LE_PARTY_CATEGORY_INSTANCE, __members, __instanceGroup = 2, 0, false
+      IsInGroup = function(category) if category == 2 then return __instanceGroup end return __group ~= "solo" end
+      GetNumGroupMembers = function() return __members end
+      IsInRaid = function() return __inRaid end
+      PlaceRaidMarker = function() end
+      DoReadyCheck = function() __readyChecks = __readyChecks + 1 end
+      InitiateRolePoll = function() __rolePolls = __rolePolls + 1 end
+      C_PartyInfo = C_PartyInfo or {}
+      C_PartyInfo.DoCountdown = function(seconds) __countdown = seconds end
+      C_PartyInfo.LeaveParty = function() __left = true end
+    ` },
   { name: 'Boss alignment', addons: ['EverCore', 'EverFrames'], only: ['boss-align.lua'] },
   { name: 'Boss alignment full suite', addons, only: ['boss-align.lua'] },
   { name: 'Group fader', addons: ['EverCore', 'EverFrames'], only: ['group-fader.lua'] },

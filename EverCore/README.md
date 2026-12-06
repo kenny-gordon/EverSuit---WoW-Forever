@@ -942,6 +942,30 @@ durations use native duration objects where available, never addon arithmetic.
 Missing aura APIs are reported and native nameplate auras are retained/restored
 when the replacement cannot query them.
 
+## EverFrames raid tools
+Blizzard's raid manager drawer, movable and in EverSuit's style (**Raid tools**, on by
+default). A small **Raid** tab opens a drawer toward the screen centre (down from a tab at
+the top middle):
+
+- **Header:** party or raid, and how many of 5 or 40 are in it.
+- **Unit / Ground:** two tabs over Blizzard's marker grid (skull, cross, square, moon;
+  triangle, diamond, circle, star, clear). Unit puts a marker on your target or takes it
+  off; Ground places a world marker (left-click, then click the ground; right-click clears
+  one). The tab, the Unit / Ground switch and every marker are secure, so they work in
+  combat.
+- **Ready, Roles, Pull:** ready check, role check and a pull countdown (left-click starts
+  it, 10 seconds by default; right-click cancels).
+- **Leave group** (and **Leave instance group** in an instance group): two clicks, the
+  first arms it.
+- **Permissions:** in a raid, markers and checks need leader or assistant; in a party
+  anyone may mark. Buttons you cannot use dim.
+- **Settings:** *Show when* (in a group, leader or assistant only, always), marker size,
+  the countdown length, the drawer's panel, fading the tab out of combat, and **Hide
+  Blizzard's raid manager**. Hidden, Blizzard's manager keeps its events, so it comes back
+  working when raid tools or that option are turned off (after combat). The tab previews
+  and moves with `/ef unlock`; the Ever preset puts it at the left edge under the meter.
+  With the manager hidden, the party and raid grids no longer leave room for its tab.
+
 ## EverFrames party and raid grids
 EverFrames' group grids follow the defaults of Grid2, Cell and ElvUI raid frames:
 

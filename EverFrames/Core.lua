@@ -165,6 +165,7 @@ local function ResetPositions(quiet)
     local docked = EF.groups.MainTank
     if docked then EF.PlaceGroup(docked, EF.GroupConfig("MainTank")) end
     reset(EF.db.castbar, defaults.castbar, EF.castOwner)
+    reset(EF.db.raidTools, defaults.raidTools, EF.raidTools)
     EF:ResetPlayerAuraPositions(defaults.playerAuras)
     if not quiet then EC:PrintAs("EverFrames", "Positions reset.") end
 end

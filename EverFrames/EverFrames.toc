@@ -8,6 +8,7 @@
 ## IconTexture: Interface\Icons\INV_Misc_Head_Human_01
 
 Indicators.lua
+RaidTools.lua
 Frame.lua
 Settings.lua
 Groups.lua

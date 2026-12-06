@@ -237,6 +237,13 @@ function EF.EverBossRowFits()
     return row / 2 <= math.min(width / 2 - left, right - width / 2)
 end
 
+-- Ever's raid tools: the left column, under the meter (its top is 24 down and it is 172 tall).
+EF.EVER_METER_HEIGHT = 172
+function EF.EverRaidToolsSpot()
+    return Spot("TOPLEFT", "TOPLEFT", EC.LayoutPresets:EverSideMargin(),
+        -EC.Layout.top - EC.Px(24 + EF.EVER_METER_HEIGHT + EF.EVER_LAYOUT.gap))
+end
+
 local function PresetGroupSpot(name, key)
     if name == "ever" then
         if key == "boss" then
@@ -269,6 +276,9 @@ function EF.RefreshPresetPositions()
     end
     if preset.frames.castbar and spots.castbar and not (EF.castOwner and EC.Layout.moving[EF.castOwner]) then
         SetSpot(EF.db.castbar, spots.castbar)
+    end
+    if preset.name == "ever" and preset.frames.raidTools and not (EF.raidTools and EC.Layout.moving[EF.raidTools]) then
+        SetSpot(EF.db.raidTools, EF.EverRaidToolsSpot())
     end
     for _, key in ipairs({"party", "raid", "boss"}) do
         local group = EF.groups[key == "party" and "Party" or key == "raid" and "Raid" or "Boss"]
@@ -325,6 +335,11 @@ function EF.ApplyLayoutPreset(name)
     for _, unit in ipairs(EF.singles) do SetSpot(db.frames[unit], spots[unit]) end
     SetSpot(db.castbar, spots.castbar)
     db.presetPositions = {name = name, frames = {castbar = true}}
+    -- Raid tools: under the meter in Ever; Blizzard's presets leave them where they are.
+    if name == "ever" then
+        SetSpot(db.raidTools, EF.EverRaidToolsSpot())
+        db.presetPositions.frames.raidTools = true
+    end
     for _, unit in ipairs(EF.singles) do db.presetPositions.frames[unit] = true end
     for _, key in ipairs({"party", "raid", "boss"}) do
         db.presetPositions.frames[key] = true
