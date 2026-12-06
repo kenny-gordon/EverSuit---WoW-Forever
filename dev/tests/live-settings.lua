@@ -303,6 +303,8 @@ if EverFrames and EverFrames.ready then
         local savedRaid = EC.DeepCopy(raidCfg)
         set("EverFrames", "raid.display", "ever")
         local group = EF.groups.Raid
+        -- Columns of two, so the third member starts the second column.
+        set("EverFrames", "raid.orientation", "vertical")
         set("EverFrames", "raid.perColumn", 2)
         set("EverFrames", "raid.width", 104)
         set("EverFrames", "raid.height", 40)

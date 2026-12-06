@@ -196,15 +196,51 @@ local function EverAuraTops()
 end
 EF.EverAuraTops = EverAuraTops
 
+-- Blizzard's raid manager keeps its collapsed tab at the left edge while in a group, which is
+-- when group frames show; frames at the side margin would sit over it. Expanded, its right
+-- edge is far out, so the collapsed tab's width stands in.
+local RAID_TAB = 22
+local function RaidTabClearance()
+    local manager = _G.CompactRaidFrameManager
+    if not manager or manager.EverKilled then return 0 end
+    local right = EC.SafeNumber(manager:GetRight())
+    if not right or right <= 0 or right > 2 * RAID_TAB then right = RAID_TAB end
+    return right + EC.Px(4)
+end
+EF.RaidTabClearance = RaidTabClearance
+
+-- Ever's boss row sits at the top centre, below Blizzard's top-centre widgets (capture and
+-- encounter bars).
+EF.EVER_BOSS = { top = 88, spacing = 20 }
+
+-- Whether five bosses fit in a centred row between the left column (meter) and the aura boxes.
+function EF.EverBossRowFits()
+    local cfg, gap = EF.db.boss, EF.EVER_LAYOUT.gap
+    local row = EC.Px(5 * cfg.width + 4 * EF.EVER_BOSS.spacing)
+    local width = EC.SafeNumber(UIParent:GetWidth())
+    if not width then return false end
+    local P = EC.LayoutPresets
+    local left = P:EverSideMargin() + EC.Px(P:EverSideWidth() + gap)
+    local auraWidth = EF.db.playerAuras.width or EF.defaults.playerAuras.width
+    local right = width + EverAuraRight() - EC.Px(auraWidth + gap)
+    return row / 2 <= math.min(width / 2 - left, right - width / 2)
+end
+
 local function PresetGroupSpot(name, key)
     if name == "ever" then
         if key == "boss" then
+            if EF.db.boss.orientation == "horizontal" then
+                return Spot("TOP", "TOP", 0, -EC.Layout.top - EC.Px(EF.EVER_BOSS.top))
+            end
+            -- The column: beside the aura boxes.
             local auraWidth = EF.db.playerAuras.width or EF.defaults.playerAuras.width
             return Spot("TOPRIGHT", "TOPRIGHT", EverAuraRight() - EC.Px(auraWidth + EF.EVER_LAYOUT.gap),
                 -EC.Layout.top - EC.Px(24))
         end
-        -- Party and raid: the left column's edge, centred between the meter and the chat.
-        return Spot("LEFT", "LEFT", EC.LayoutPresets:EverSideMargin(), (EC.Layout.bottom - EC.Layout.top) / 2)
+        -- Party and raid: the left column's edge, clear of Blizzard's raid tab, centred between
+        -- the meter and the chat.
+        local x = math.max(EC.LayoutPresets:EverSideMargin(), RaidTabClearance())
+        return Spot("LEFT", "LEFT", x, (EC.Layout.bottom - EC.Layout.top) / 2)
     end
     return key == "boss" and EC.LayoutPresets:NativeFrameSpot("BossTargetFrameContainer")
         or EC.LayoutPresets:NativeSpot(name, "UnitFrame", key == "party" and "Party" or "Raid")
@@ -244,6 +280,13 @@ function EF.ApplyLayoutPreset(name)
     db.classResources.position = classic and "below" or "above"
     for _, unit in ipairs({"target", "focus"}) do db.frames[unit].cast.above = false end
     db.boss.cast.side = name ~= "ever"
+    -- Ever: a centred row at the top when five fit between the meter and the auras, else the column.
+    local row = name == "ever" and EF.EverBossRowFits()
+    db.boss.orientation = row and "horizontal" or "vertical"
+    db.boss.align = "center"
+    db.boss.spacing = row and EF.EVER_BOSS.spacing or EF.defaults.boss.spacing
+    -- The main tank list docks to the raid grid again, above it.
+    db.maintank.dock = true
     for unit, frameName in pairs({player = "PlayerFrame", target = "TargetFrame", focus = "FocusFrame",
         pet = "PetFrame", targettarget = "TargetFrameToT", focustarget = "FocusFrameToT"}) do
         local native = _G[frameName]

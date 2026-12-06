@@ -127,9 +127,13 @@ end
 -- "Only my debuffs" queries the PLAYER filter.
 local targetFrame = EverFrames and EverFrames.frames.target
 -- Client-drawn rows hand the same filters to their AuraContainer groups.
+-- Compact cells split buffs into a right-hand partner container.
 local function GroupFilter(row, key)
     local c = row and row.container
     local group = c and c.groups and c.groups[key]
+    for _, partner in ipairs(not group and c and c.partners or {}) do
+        group = group or (partner.groups and partner.groups[key])
+    end
     return group and group.filter
 end
 if targetFrame and targetFrame.auras and targetFrame.auras.container then
@@ -142,9 +146,10 @@ end
 
 if EverFrames and EverFrames.ready and EverFrames.groups.Party then
     local EH = EverFrames
-    check(EH.defaults.raid.point == "TOPLEFT" and EH.defaults.raid.orientation == "vertical"
+    check(EH.defaults.raid.point == "TOPLEFT" and EH.defaults.raid.orientation == "horizontal"
+        and EH.defaults.party.orientation == "vertical"
         and EH.defaults.raid.growth == "down" and EH.defaults.party.growth == "down",
-        "grids default to top-left columns")
+        "grids default to top-left: raid groups as rows stacked down, party as a column")
     check(EH.db.raid.auras.playerBuffs and not EH.db.party.auras.playerBuffs,
         "raid cells show only your buffs, party cells everyone's, as Blizzard's frames do")
     local raidCell, cell = EH.groups.Raid.frames[1], EH.groups.Party.frames[1]

@@ -24,7 +24,7 @@ check(old.frames.player.width == 187 and old.frames.player.height == 60 and old.
     "a preset width is kept while the old stock height and power bar move")
 check(old.frames.target.width == 300, "a custom width is kept")
 check(old.frames.focustarget.height == 50 and old.frames.focustarget.width == 115, "each value migrates on its own")
-check(old.raid.width == 72 and old.raid.height == 36 and old.sizeVersion == 4, "old stock raid cells grow to Blizzard's size")
+check(old.raid.width == 72 and old.raid.height == 36 and old.sizeVersion == 5, "old stock raid cells grow to Blizzard's size")
 old.frames.player.height = 36
 EF.MigrateSizes(old)
 check(old.frames.player.height == 36, "returning to an old size later is respected")
@@ -170,10 +170,18 @@ local partyOld = {sizeVersion = 2, frames = {}, playerAuras = {},
     party = {powerHeight = 0, auras = {playerBuffs = true, buffCount = 3, iconSize = 10}}}
 EF.MigrateSizes(partyOld)
 check(partyOld.party.powerHeight == 4 and partyOld.party.auras.playerBuffs == false
-    and partyOld.party.auras.buffCount == 6 and partyOld.party.auras.iconSize == 14 and partyOld.sizeVersion == 4,
+    and partyOld.party.auras.buffCount == 6 and partyOld.party.auras.iconSize == 14 and partyOld.sizeVersion == 5,
     "old stock party settings take the mana bar and all buffs once")
 local partyCustom = {sizeVersion = 2, frames = {}, playerAuras = {},
     party = {powerHeight = 2, auras = {playerBuffs = true, buffCount = 5, iconSize = 12}}}
 EF.MigrateSizes(partyCustom)
 check(partyCustom.party.powerHeight == 2 and partyCustom.party.auras.buffCount == 5, "custom party settings are kept")
 check(#__errors == 0, table.concat(__errors, "; "))
+
+-- Version 5: raid groups become rows stacked downward once; a chosen column layout stays.
+local columns = {sizeVersion = 4, frames = {}, playerAuras = {}, raid = {orientation = "vertical"}}
+EF.MigrateSizes(columns)
+check(columns.raid.orientation == "horizontal" and columns.sizeVersion == 5, "old stock raid columns become rows once")
+columns.raid.orientation = "vertical"
+EF.MigrateSizes(columns)
+check(columns.raid.orientation == "vertical", "columns chosen again are kept")

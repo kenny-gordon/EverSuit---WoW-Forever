@@ -325,8 +325,14 @@ end
 
 if EverFrames and EverFrames.ready and EverFrames.groups and EverFrames.groups.Raid then
     local EF, g = EverFrames, EverFrames.groups.Raid
+    -- Columns, so the sixth member starts the next column away from the anchored edge.
+    local orientation = g.cfg.orientation
+    g.cfg.orientation = "vertical"
+    EF:ApplySettings("raid")
     CheckFill("EverFrames raid", g.container, g.frames, g.cfg,
         function() g.container:OnMoved() end, function() EF:ApplySettings("raid") end)
+    g.cfg.orientation = orientation
+    EF:ApplySettings("raid")
 end
 
 do

@@ -30,15 +30,26 @@ local GROUPS = {
 }
 EF.GROUPS = GROUPS
 
+-- The edge a grid fills from: chosen (fill = "left" or "right"), or automatically the screen
+-- edge it is anchored to, so small groups hug that edge.
+local function FillsRight(cfg)
+    if cfg.fill == "right" then return true end
+    if cfg.fill == "left" then return false end
+    return tostring(cfg.point or ""):find("RIGHT") ~= nil
+end
+EF.FillsRight = FillsRight
+
 local function BuildGroup(key, spec, cfg)
     local c = CreateFrame("Frame", "EverFrames" .. key .. "Container", UIParent)
     c.EverAuditChildren = true -- the layout audit measures its visible cells
     c:SetMovable(true)
     c:SetClampedToScreen(true)
     c.OnMoved = function(self)
-        local wasRight = tostring(cfg.point or ""):find("RIGHT") ~= nil
+        -- Dragging a docked list frees it, keeping the raid cell size it had while docked.
+        if spec.assigned and cfg.dock then EF.Undock(cfg) end
+        local wasRight = FillsRight(cfg)
         if not EF.SavePosition(self, cfg) then return false end
-        if (tostring(cfg.point or ""):find("RIGHT") ~= nil) ~= wasRight then EF:ApplySettings(spec.db) end
+        if FillsRight(cfg) ~= wasRight then EF:ApplySettings(spec.db) end
         for _, f in ipairs(EF.groups[key] and EF.groups[key].frames or {}) do EF:PlaceRaidTarget(f, cfg) end
         return true
     end
@@ -56,6 +67,85 @@ local function BuildGroup(key, spec, cfg)
     if spec.assigned then EF.BuildAssignedList(g) end
     return g
 end
+
+---------------------------------------------------------------------------
+-- Docking: the main tank list on the raid grid
+---------------------------------------------------------------------------
+-- Docked, the list takes the raid cell size: a row sits above the raid grid, a column beside it,
+-- tops aligned (bottoms
+-- when the raid grows up), on the side away from the raid's screen edge. It follows the grid
+-- as it moves or changes size, because it is anchored to it.
+local DOCK_SIZE = { "width", "height", "powerHeight", "fontSize", "spacing" }
+
+-- The settings a group lays out with: the main tank list docked takes the raid cell size.
+function EF.GroupConfig(key)
+    local cfg = EF.db[GROUPS[key].db]
+    if key ~= "MainTank" or not cfg.dock then return cfg end
+    local merged = EC.DeepCopy(cfg)
+    for _, field in ipairs(DOCK_SIZE) do merged[field] = EF.db.raid[field] end
+    -- Aura icons match the raid's too, so docked cells look like raid cells; the list fills from
+    -- the raid's edge, so a row lines up with the raid rows above it.
+    if merged.auras and EF.db.raid.auras then merged.auras.iconSize = EF.db.raid.auras.iconSize end
+    merged.fill = FillsRight(EF.db.raid) and "right" or "left"
+    return merged
+end
+
+function EF.Undock(cfg)
+    for _, field in ipairs(DOCK_SIZE) do cfg[field] = EF.db.raid[field] end
+    if cfg.auras and EF.db.raid.auras then cfg.auras.iconSize = EF.db.raid.auras.iconSize end
+    cfg.dock = false
+end
+
+local function Dock(g, cfg, raid)
+    local raidCfg = EF.db.raid
+    local right = FillsRight(raidCfg)
+    local up = raidCfg.growth == "up"
+    local gap = EC.Px(cfg.dockGap or 8)
+    local side = right and "RIGHT" or "LEFT"
+    g.container:ClearAllPoints()
+    if cfg.orientation == "horizontal" then
+        -- A row: above the raid grid, tanks first as in Blizzard's raid frames (below it when the
+        -- raid grows up, so it stays at the grid's anchored end), edges aligned.
+        if up then
+            g.container:SetPoint("TOP" .. side, raid.container, "BOTTOM" .. side, 0, -gap)
+        else
+            g.container:SetPoint("BOTTOM" .. side, raid.container, "TOP" .. side, 0, gap)
+        end
+    else
+        -- A column: beside the raid grid, away from its edge, tops (or bottoms) aligned.
+        local vertical = up and "BOTTOM" or "TOP"
+        if right then
+            g.container:SetPoint(vertical .. "RIGHT", raid.container, vertical .. "LEFT", -gap, 0)
+        else
+            g.container:SetPoint(vertical .. "LEFT", raid.container, vertical .. "RIGHT", gap, 0)
+        end
+    end
+end
+
+local function PlaceGroup(g, cfg)
+    local raid = g.key == "MainTank" and cfg.dock and EF.groups.Raid
+    if not raid then
+        EF.ApplyPosition(g.container, cfg)
+        return
+    end
+    -- The layout editor gives handles only to frames it places, so a docked list is registered
+    -- too, with the spot it docks to as its saved position: the editor re-anchoring it, or the
+    -- list undocking, leaves it where it is. It is then anchored to the raid grid again, so it
+    -- follows the grid live.
+    local saved = EF.db[g.spec.db]
+    local c = g.container
+    Dock(g, cfg, raid)
+    local left, top = EC.SafeNumber(c:GetLeft()), EC.SafeNumber(c:GetTop())
+    local parentTop = EC.SafeNumber(UIParent:GetTop())
+    local ownScale, parentScale = EC.SafeNumber(c:GetEffectiveScale()), EC.SafeNumber(UIParent:GetEffectiveScale())
+    if left and top and parentTop and ownScale and parentScale and ownScale > 0 then
+        saved.point, saved.relPoint = "TOPLEFT", "TOPLEFT"
+        saved.x, saved.y = left, top - parentTop * parentScale / ownScale
+    end
+    EF.ApplyPosition(c, saved)
+    Dock(g, cfg, raid)
+end
+EF.PlaceGroup = PlaceGroup
 
 ---------------------------------------------------------------------------
 -- Pets
@@ -82,7 +172,12 @@ function EF.PetConfig(cfg, block)
     return pc
 end
 
+-- The boss preview shows three, so the alignment of a partial line is visible.
+local BOSS_PREVIEW = 3
+EF.BOSS_PREVIEW = BOSS_PREVIEW
+
 local function InPreview(g, i)
+    if g.key == "Boss" then return i <= BOSS_PREVIEW end
     return g.key ~= "Raid" or i <= (EF.raidPreviewSize or 40)
 end
 
@@ -178,17 +273,26 @@ function EF.BuildAssignedList(g)
     g.header = header
 end
 
--- Matches the header's own stacking to the Ever layout: one column from the anchored corner.
+-- Matches the header's own stacking to the Ever layout: one column, or one row, from the
+-- anchored corner.
 local function PlaceAssignedList(g, cfg)
     local header = g.header
     if not header then return end
     local Px = EC.Px
     local up = cfg.growth == "up"
-    local right = tostring(cfg.point or ""):find("RIGHT") ~= nil
+    local right = FillsRight(cfg)
     local corner = (up and "BOTTOM" or "TOP") .. (right and "RIGHT" or "LEFT")
+    local spacing = Px(cfg.spacing or 2)
     header:SetAttribute("_ignore", "layout")
-    header:SetAttribute("point", up and "BOTTOM" or "TOP")
-    header:SetAttribute("yOffset", (up and 1 or -1) * Px(cfg.spacing or 2))
+    if cfg.orientation == "horizontal" then
+        header:SetAttribute("point", right and "RIGHT" or "LEFT")
+        header:SetAttribute("xOffset", (right and -1 or 1) * spacing)
+        header:SetAttribute("yOffset", 0)
+    else
+        header:SetAttribute("point", up and "BOTTOM" or "TOP")
+        header:SetAttribute("xOffset", 0)
+        header:SetAttribute("yOffset", (up and 1 or -1) * spacing)
+    end
     header:SetAttribute("_ignore", nil)
     header:ClearAllPoints()
     header:SetPoint(corner, g.container, corner, 0, 0)
@@ -319,6 +423,92 @@ end
 -- Layout
 ---------------------------------------------------------------------------
 -- Sizes the container and places every member from the current settings.
+---------------------------------------------------------------------------
+-- Boss alignment
+---------------------------------------------------------------------------
+-- The boss line keeps room for five; the bosses that are up sit at its start, centre or end,
+-- or spread along it. Bosses fill boss1, boss2 and so on, so the highest present index is the
+-- count. They appear in combat, so a secure state handler re-places them from offsets worked
+-- out here; without one, they are aligned out of combat only.
+local BOSS_COUNT = "[@boss5,exists]5;[@boss4,exists]4;[@boss3,exists]3;[@boss2,exists]2;[@boss1,exists]1;0"
+local BOSS_SNIPPET = [[
+    local n = tonumber(self:GetAttribute("forced") or newstate) or 0
+    local point, horizontal = self:GetAttribute("anchor"), self:GetAttribute("horizontal")
+    for i = 1, 5 do
+        local f = self:GetFrameRef("boss" .. i)
+        local offset = self:GetAttribute("pos-" .. n .. "-" .. i)
+        if f and point and offset then
+            f:ClearAllPoints()
+            if horizontal then
+                f:SetPoint(point, "$parent", point, offset, 0)
+            else
+                f:SetPoint(point, "$parent", point, 0, offset)
+            end
+        end
+    end
+]]
+
+-- How far boss i of n sits from the start of a line of `slots`, `step` apart.
+function EF.BossOffset(align, i, n, slots, step)
+    if n < 1 or i > n or align == "start" then return (i - 1) * step end
+    if align == "end" then return (slots - n + i - 1) * step end
+    if align == "spread" then
+        if n == 1 then return (slots - 1) * step / 2 end
+        return (i - 1) * (slots - 1) * step / (n - 1)
+    end
+    return ((slots - n) / 2 + i - 1) * step
+end
+
+local function PresentBosses(slots)
+    for i = slots, 1, -1 do
+        if Exists("boss" .. i) then return i end
+    end
+    return 0
+end
+
+local function BossHandler(g)
+    if g.alignHandler ~= nil then return g.alignHandler or nil end
+    local ok, handler = pcall(CreateFrame, "Frame", nil, g.container, "SecureHandlerStateTemplate")
+    if not ok or not handler or type(handler.SetFrameRef) ~= "function" or type(RegisterStateDriver) ~= "function" then
+        g.alignHandler = false
+        return nil
+    end
+    for i, f in ipairs(g.frames) do handler:SetFrameRef("boss" .. i, f) end
+    handler:SetAttribute("_onstate-bosscount", BOSS_SNIPPET)
+    RegisterStateDriver(handler, "bosscount", BOSS_COUNT)
+    g.alignHandler = handler
+    return handler
+end
+
+-- align is on screen (start: top or left); `far` is true when the line grows from its far end
+-- (a row filling from the right, a column growing up), where the screen start is the line's end.
+local function AlignBosses(g, cfg, horizontal, step, anchor, sign, far)
+    local align = cfg.align or "center"
+    if far and align == "start" then align = "end" elseif far and align == "end" then align = "start" end
+    local slots = #g.frames
+    local handler = not InCombatLockdown() and BossHandler(g)
+    if handler then
+        handler:SetAttribute("anchor", anchor)
+        handler:SetAttribute("horizontal", horizontal)
+        for n = 0, slots do
+            for i = 1, slots do
+                handler:SetAttribute("pos-" .. n .. "-" .. i, sign * EF.BossOffset(align, i, n, slots, step))
+            end
+        end
+        handler:SetAttribute("forced", EF.unlocked and BOSS_PREVIEW or nil)
+    end
+    local n = EF.unlocked and BOSS_PREVIEW or PresentBosses(slots)
+    for i, f in ipairs(g.frames) do
+        local offset = sign * EF.BossOffset(align, i, n, slots, step)
+        f:ClearAllPoints()
+        if horizontal then
+            f:SetPoint(anchor, g.container, anchor, offset, 0)
+        else
+            f:SetPoint(anchor, g.container, anchor, 0, offset)
+        end
+    end
+end
+
 local function LayoutGroup(g, cfg, configure)
     local Px = EC.Px
     SyncPets(g, cfg)
@@ -337,7 +527,11 @@ local function LayoutGroup(g, cfg, configure)
     if petCfg and not block then
         if horizontal then cellH = h + sp + petH else cellW = w + sp + Px(petCfg.width) end
     end
-    local gridW, gridH = cols * cellW + (cols - 1) * sp, rows * cellH + (rows - 1) * sp
+    -- Cells in a group are `spacing` apart; groups (the rows or columns of cells) are
+    -- `groupSpacing` apart, the cell gap when unset.
+    local gsp = Px(cfg.groupSpacing or cfg.spacing or 2)
+    local spX, spY = horizontal and sp or gsp, horizontal and gsp or sp
+    local gridW, gridH = cols * cellW + (cols - 1) * spX, rows * cellH + (rows - 1) * spY
     -- Raid pets: a band as wide as the grid, on the side away from the anchor.
     local petRows = petCfg and block and math.ceil(count / cols) or 0
     local bandH = petRows > 0 and (sp + petRows * petH + (petRows - 1) * sp) or 0
@@ -346,7 +540,7 @@ local function LayoutGroup(g, cfg, configure)
     g.order = order
     if g.header then PlaceAssignedList(g, cfg) end
     -- Fill from the anchored edge so small raids hug a right-anchored group's screen edge.
-    local right = tostring(cfg.point or ""):find("RIGHT") ~= nil
+    local right = FillsRight(cfg)
     local up = cfg.growth == "up"
     local edge = right and "RIGHT" or "LEFT"
     local anchor = (up and "BOTTOM" or "TOP") .. edge
@@ -358,7 +552,7 @@ local function LayoutGroup(g, cfg, configure)
         if horizontal then col, row = row, col end
         f.cell = cell
         f:ClearAllPoints()
-        f:SetPoint(anchor, g.container, anchor, xSign * col * (cellW + sp), ySign * row * (cellH + sp))
+        f:SetPoint(anchor, g.container, anchor, xSign * col * (cellW + spX), ySign * row * (cellH + spY))
         local pet = petCfg and not block and g.pets[f.index]
         if pet then
             if configure then EF:ConfigureUnitFrame(pet, petCfg) end
@@ -375,6 +569,10 @@ local function LayoutGroup(g, cfg, configure)
                 pet:SetPoint("TOPLEFT", f, "TOPRIGHT", sp, 0)
             end
         end
+    end
+    if g.key == "Boss" then
+        AlignBosses(g, cfg, horizontal, horizontal and cellW + spX or cellH + spY, anchor,
+            horizontal and xSign or ySign, horizontal and right or (not horizontal and up))
     end
     if petCfg and block then
         -- Growing down, the band sits below the grid; growing up, above it.
@@ -429,7 +627,10 @@ local function ShowGroup(g)
     if g.header and EF.unlocked then g.header:Hide() end
     for i, f in ipairs(g.frames) do
         EF.ShowFrame(f)
-        if EF.unlocked and not InPreview(g, i) then f:Hide() end
+        -- A group built during a preview starts shown, so OnShow never paints its sample member.
+        if EF.unlocked then
+            if InPreview(g, i) then EF.UpdateAll(f) else f:Hide() end
+        end
     end
     if g.driver then
         if EF.unlocked then
@@ -465,25 +666,26 @@ function EF.ApplyGroup(key)
     local owned = not spec.capability or EF.Owns(spec.capability)
     local g = EF.groups[key]
     local wanted = not spec.optional or cfg.enabled
+    local layoutCfg = EF.GroupConfig(key)
     if owned and wanted and UF.UsesEver(cfg) and not EC.Layout.editMode then
         if g then
-            LayoutGroup(g, cfg, true)
+            LayoutGroup(g, layoutCfg, true)
         else
             g = EF.groupPool[key]
             if g then
                 for _, f in ipairs(g.frames) do EF:RegisterFrameEvents(f) end
-                LayoutGroup(g, cfg, true)
+                LayoutGroup(g, layoutCfg, true)
             else
                 g = BuildGroup(key, spec, cfg)
                 EF.groupPool[key] = g
-                LayoutGroup(g, cfg, false)
+                LayoutGroup(g, layoutCfg, true)
             end
             EF.groups[key] = g
             ShowGroup(g)
         end
         g.driver = driver
         if not EF.unlocked and driver then RegisterStateDriver(g.container, "visibility", driver) end
-        EF.ApplyPosition(g.container, cfg)
+        PlaceGroup(g, layoutCfg)
     elseif g then
         HideGroup(g)
         EF.groups[key] = nil
@@ -516,11 +718,10 @@ function EF.SetGroupsUnlocked(state, previewGroup)
             end
             for i, f in ipairs(g.frames) do EF.SetPreview(f, state, InPreview(g, i)) end
             for i, f in ipairs(g.petsActive and g.pets or {}) do EF.SetPreview(f, state, InPreview(g, i)) end
-            if key ~= "Boss" then
-                local cfg = EF.db[g.spec.db]
-                LayoutGroup(g, cfg, false)
-                EF.ApplyPosition(g.container, cfg)
-            end
+            -- Boss frames re-align too: the preview shows three.
+            local cfg = EF.GroupConfig(key)
+            LayoutGroup(g, cfg, false)
+            PlaceGroup(g, cfg)
             if g.spec.assigned and not state then GoLive(g) end
         end
     end

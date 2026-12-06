@@ -89,11 +89,14 @@ end
 -- multi-column party layouts use the top edge (cells sit 2 px apart), and bosses
 -- keep markers on the right, clear of the tracker column and optional side cast bar.
 function EF:RaidTargetSide(f, cfg)
+    if EC.UnitFrame.IsCompact(cfg) then return "INSIDE" end
     local group = f.nativeGroup
     if group == "raid" or (group == "party" and (cfg.orientation == "horizontal" or (cfg.perColumn or 5) < 5)) then
         return "TOP"
     end
-    if group == "boss" or (cfg.cast and cfg.cast.enabled and cfg.cast.side) then return "RIGHT" end
+    -- A boss row keeps the marker above each frame, clear of the next boss.
+    if group == "boss" then return cfg.orientation == "horizontal" and "TOP" or "RIGHT" end
+    if cfg.cast and cfg.cast.enabled and cfg.cast.side then return "RIGHT" end
     return tostring(cfg.relPoint or cfg.point or ""):find("LEFT") and "RIGHT" or "LEFT"
 end
 

@@ -26,16 +26,25 @@ local defaults = {
         showPets = false, sortBy = "index", powerFilter = "all", rangeAlpha = 45 },
     -- Raid cells keep groups together, as Blizzard's raid frames, Grid2, Cell and ElvUI do.
     -- Raid cells show a thin power bar for healers only, as Blizzard's raid-frame option.
+    -- Raid groups are rows of five stacked downward (Arrange cells: In rows); the grid stays narrow.
     raid  = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 22, y = -145, width = 72, height = 36,
-        powerHeight = 3, powerFilter = "healers", rangeAlpha = 45, spacing = 2, perColumn = 5, fontSize = 11, orientation = "vertical", growth = "down",
-        showPets = false, sortBy = "group" },
+        powerHeight = 3, powerFilter = "healers", rangeAlpha = 45, spacing = 2, perColumn = 5, fontSize = 11, orientation = "horizontal", growth = "down",
+        showPets = false, sortBy = "group",
+        -- Compact cells, as Blizzard's raid frames: auras, private auras and status icons sit inside
+        -- the cell instead of in rows below it. Off restores the stacked rows.
+        compact = true },
     -- Bosses take Blizzard's spot and scale: small frames stacked in the right-hand column below the
     -- minimap, left of two native vertical action bars, with cast bars to their left.
-    boss  = { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -100, y = -275, width = 160, height = 26, powerHeight = 3, spacing = 4, fontSize = 11 },
+    boss  = { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -100, y = -275, width = 160, height = 26, powerHeight = 3, spacing = 4, fontSize = 11,
+              orientation = "vertical", align = "center" },
     -- Main tanks and main assists, as Blizzard's raid frames list them: raid-sized cells in a
     -- column below the raid grid, off until chosen. Shown only in a raid.
     maintank = { enabled = false, point = "TOPLEFT", relPoint = "TOPLEFT", x = 22, y = -360, width = 72, height = 36,
-        powerHeight = 3, powerFilter = "healers", rangeAlpha = 45, spacing = 2, fontSize = 11, growth = "down" },
+        powerHeight = 3, powerFilter = "healers", rangeAlpha = 45, spacing = 2, fontSize = 11, growth = "down", dockGap = 8,
+        -- Docked to the raid grid (a row above it) with the raid cell size; compact cells as the raid's.
+        dock = true, compact = true,
+        -- A row of up to five, docked under the raid rows.
+        orientation = "horizontal" },
     -- ElvUI-style standalone player cast bar above the action bar block, clear of the target's cast bar.
     castbar = { enabled = true, point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 520, width = 220, height = 18,
                 showIcon = true, showTime = true, fontSize = 0 },
@@ -204,6 +213,11 @@ function EF.MigrateSizes(db)
     if db.sizeVersion < 4 then
         changes[#changes + 1] = {"raid.powerHeight", 0, defaults.raid.powerHeight}
         db.sizeVersion = 4
+    end
+    -- Version 5: raid groups as rows stacked downward instead of columns spreading across.
+    if db.sizeVersion < 5 then
+        changes[#changes + 1] = {"raid.orientation", "vertical", defaults.raid.orientation}
+        db.sizeVersion = 5
     end
     EC.MigrateDefaults(db, changes)
 end

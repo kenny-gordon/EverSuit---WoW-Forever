@@ -159,10 +159,20 @@ function UF.DetailLineHeight(cfg)
     return math.ceil(size) + 2
 end
 
+-- Compact cells (Blizzard's raid-frame layout): everything sits inside the cell. Leader, ready
+-- check, summon and phase become icons, auras and private auras move onto the health bar.
+function UF.IsCompact(cfg)
+    return type(cfg) == "table" and cfg.compact == true
+end
+local iconFlags = { showLeader = true, showReadyCheck = true, showSummon = true, showPhase = true }
+
 function UF.DetailHeight(cfg)
     local d = cfg.details or UF.defaults
+    local compact = UF.IsCompact(cfg)
     local count = d.powerFormat and d.powerFormat ~= "none" and 1 or 0
-    for _, key in ipairs(detailFlags) do if d[key] then count = count + 1 end end
+    for _, key in ipairs(detailFlags) do
+        if d[key] and not (compact and iconFlags[key]) then count = count + 1 end
+    end
     if not d.stackDetails then count = math.min(1, count) end
     return count * UF.DetailLineHeight(cfg)
 end
@@ -905,7 +915,8 @@ function UF.UpdateInfo(self)
             end
         end
     end
-    if d.showLeader then
+    local compact = self.compactIcons
+    if d.showLeader and not compact then
         if preview or ReadUnit(self, "UnitIsGroupLeader") then add("Leader")
         elseif ReadUnit(self, "UnitIsGroupAssistant") then add("Assist") end
         if not preview and UF.IsMasterLooter(unit) then add("Looter") end
@@ -937,15 +948,15 @@ function UF.UpdateInfo(self)
             if type(threat) == "number" and THREAT_LABELS[threat] then add(THREAT_LABELS[threat]) end
         end
     end
-    if d.showReadyCheck and (preview or self.readyCheckActive) then
+    if d.showReadyCheck and not compact and (preview or self.readyCheckActive) then
         local ready = preview and "ready" or ReadUnit(self, "GetReadyCheckStatus")
         if READY_LABELS[ready] then add(READY_LABELS[ready]) end
     end
-    if d.showSummon then
+    if d.showSummon and not compact then
         local summon = preview and 1 or ReadUnit(self, "IncomingSummonStatus", C_IncomingSummon and C_IncomingSummon.IncomingSummonStatus)
         if SUMMON_LABELS[summon] then add(SUMMON_LABELS[summon]) end
     end
-    if d.showPhase then
+    if d.showPhase and not compact then
         local reason = preview and 0 or ReadUnit(self, "UnitPhaseReason")
         if reason ~= nil then add("Other phase") end
     end
@@ -999,6 +1010,51 @@ function UF.UpdateRaidTarget(self)
     icon:SetShown(shown)
 end
 
+-- Compact cells: Blizzard's own art for the states the detail row would spell out.
+local LEADER_TEXTURES = { leader = "Interface\\GroupFrame\\UI-Group-LeaderIcon",
+    assist = "Interface\\GroupFrame\\UI-Group-AssistantIcon" }
+local READY_TEXTURES = { ready = "Interface\\RaidFrame\\ReadyCheck-Ready",
+    notready = "Interface\\RaidFrame\\ReadyCheck-NotReady", waiting = "Interface\\RaidFrame\\ReadyCheck-Waiting" }
+local SUMMON_ATLASES = { [1] = "Raid-Icon-SummonPending", [2] = "Raid-Icon-SummonAccepted", [3] = "Raid-Icon-SummonDeclined" }
+local PHASE_TEXTURE = "Interface\\TargetingFrame\\UI-PhasingIcon"
+
+local function SetIconArt(icon, texture, atlas)
+    if atlas and icon.SetAtlas and pcall(icon.SetAtlas, icon, atlas) then return true end
+    if not texture then return false end
+    icon:SetTexture(texture)
+    icon:SetTexCoord(0, 1, 0, 1)
+    return true
+end
+
+function UF.UpdateStatusIcons(self)
+    local icons = self.statusIcons
+    if not icons then return end
+    local d, preview = self.details or UF.defaults, self.preview
+    -- Leader, or an assistant's smaller badge; the preview crowns the first member only.
+    local rank
+    if d.showLeader then
+        if preview then rank = self.index == 1 and "leader" or nil
+        elseif ReadUnit(self, "UnitIsGroupLeader") then rank = "leader"
+        elseif ReadUnit(self, "UnitIsGroupAssistant") then rank = "assist" end
+    end
+    if rank then SetIconArt(icons.leader, LEADER_TEXTURES[rank]) end
+    icons.leader:SetShown(rank ~= nil)
+    -- One state at a time, most urgent first: ready check, summon, other phase.
+    local shown = false
+    if d.showReadyCheck and (self.readyCheckActive or (preview and self.index == 2)) then
+        local ready = preview and "ready" or ReadUnit(self, "GetReadyCheckStatus")
+        if READY_TEXTURES[ready] then shown = SetIconArt(icons.state, READY_TEXTURES[ready]) end
+    end
+    if not shown and d.showSummon and not preview then
+        local summon = ReadUnit(self, "IncomingSummonStatus", C_IncomingSummon and C_IncomingSummon.IncomingSummonStatus)
+        if SUMMON_ATLASES[summon] then shown = SetIconArt(icons.state, READY_TEXTURES.waiting, SUMMON_ATLASES[summon]) end
+    end
+    if not shown and d.showPhase and not preview and ReadUnit(self, "UnitPhaseReason") ~= nil then
+        shown = SetIconArt(icons.state, PHASE_TEXTURE)
+    end
+    icons.state:SetShown(shown)
+end
+
 -- Every status surface. Events that touch only one of them call that part instead.
 function UF.UpdateStatus(self)
     UpdateStatusText(self, self.details or UF.defaults)
@@ -1007,6 +1063,7 @@ function UF.UpdateStatus(self)
     UF.UpdatePvP(self)
     UF.UpdateInfo(self)
     UF.UpdateRaidTarget(self)
+    UF.UpdateStatusIcons(self)
 end
 
 -- A health tick changes status only when the unit dies, releases, feigns or revives. Otherwise
@@ -1236,6 +1293,30 @@ local function ConfigureRoleIcon(frame, cfg, fontSize)
         return 0
     end
     local width, healthHeight = BarGeometry(frame, cfg)
+    -- Compact cells: before the name on the top line, as Blizzard's raid frames, clear of the
+    -- auras along the bottom; ConfigureText moves the name over by compactRoleInset.
+    frame.compactRoleInset = nil
+    if UF.IsCompact(cfg) and healthHeight >= 12 then
+        local icon = frame.roleIcon
+        if not icon then
+            frame.roleShadow = frame.textOverlay:CreateTexture(nil, "OVERLAY", nil, 0)
+            frame.roleShadow:SetVertexColor(0, 0, 0, 0.9)
+            icon = frame.textOverlay:CreateTexture(nil, "OVERLAY", nil, 1)
+            frame.roleIcon = icon
+            frame.optionTable = { displayRoleIcon = true }
+        end
+        icon:ClearAllPoints()
+        icon:SetSize(EC.Px(10), EC.Px(10))
+        icon:SetPoint("TOPLEFT", frame.textOverlay, "TOPLEFT", EC.Px(3), -EC.Px(2))
+        icon:Hide()
+        frame.roleShadow:ClearAllPoints()
+        frame.roleShadow:SetPoint("CENTER", icon, "CENTER", 0, 0)
+        frame.roleShadow:SetSize(EC.Px(12), EC.Px(12))
+        frame.roleShadow:Hide()
+        frame.roleIconActive = true
+        frame.compactRoleInset = 11
+        return 0
+    end
     local size = math.min(12, math.max(0, healthHeight - 2))
     local textHeight = fontSize
     if frame.stackedText and d.showName then
@@ -1305,6 +1386,9 @@ function UF.ConfigureText(frame, cfg)
                 .. metrics.minimum .. " px; it will not be shrunk below that size.")
         end
     end
+    -- Compact cells keep name and health on one top line; icons and auras use the rest.
+    local compact = UF.IsCompact(cfg)
+    if compact then frame.stackedText = false end
     EC.Media:SetNumberFont(missing, fontSize, cfg.fontFlags or "OUTLINE")
     EC.Media:SetFont(nameText, fontSize, cfg.fontFlags or "OUTLINE")
     missing:ClearAllPoints()
@@ -1319,10 +1403,18 @@ function UF.ConfigureText(frame, cfg)
     frame.missingInset = EC.Px(4 + roleInset)
     frame.predictionTextWidth = frame.inlineHealthText and 0 or EC.Px(missingWidth)
     missing:SetWidth(frame.predictionTextWidth)
+    frame.missingPoint = nil
     if frame.stackedText then
         nameText:SetPoint("TOPLEFT", overlay, "TOPLEFT", EC.Px(4), -EC.Px(1))
         nameText:SetPoint("TOPRIGHT", overlay, "TOPRIGHT", -EC.Px(4), -EC.Px(1))
         missing:SetPoint("BOTTOMRIGHT", overlay, "BOTTOMRIGHT", -EC.Px(4), EC.Px(1))
+    elseif compact then
+        local top = -EC.Px(1)
+        frame.missingPoint = "TOPRIGHT"
+        missing:SetPoint("TOPRIGHT", overlay, "TOPRIGHT", -frame.missingInset, top)
+        nameText:SetPoint("TOPLEFT", overlay, "TOPLEFT", EC.Px(4 + (frame.compactRoleInset or 0)), top)
+        nameText:SetPoint("TOPRIGHT", missingWidth > 0 and missing or overlay, missingWidth > 0 and "TOPLEFT" or "TOPRIGHT",
+            -EC.Px(missingWidth > 0 and 4 or 4 + roleInset), 0)
     else
         missing:SetPoint("RIGHT", overlay, "RIGHT", -frame.missingInset, 0)
         nameText:SetPoint("LEFT", overlay, "LEFT", EC.Px(4), 0)
@@ -1333,6 +1425,10 @@ function UF.ConfigureText(frame, cfg)
         frame.textContrast:ClearAllPoints()
         if frame.stackedText then
             frame.textContrast:SetAllPoints(overlay)
+        elseif compact then
+            frame.textContrast:SetPoint("TOPLEFT", overlay, "TOPLEFT")
+            frame.textContrast:SetPoint("TOPRIGHT", overlay, "TOPRIGHT")
+            frame.textContrast:SetHeight(math.min(EC.Px(healthHeight), EC.Px(fontSize + 2)))
         else
             frame.textContrast:SetPoint("LEFT", overlay, "LEFT")
             frame.textContrast:SetPoint("RIGHT", overlay, "RIGHT")
@@ -1419,6 +1515,33 @@ function UF.ConfigureDetails(frame, cfg)
         frame.powerText, frame.info = nil, nil
     end
 
+    -- Compact cells: leader and state icons on the middle of the health bar, left side.
+    frame.compactIcons = UF.IsCompact(cfg) or nil
+    if frame.compactIcons then
+        local icons = frame.statusIcons
+        if not icons then
+            local holder = CreateFrame("Frame", nil, frame)
+            holder:SetAllPoints(frame.health or frame)
+            icons = { holder = holder, leader = holder:CreateTexture(nil, "OVERLAY"),
+                state = holder:CreateTexture(nil, "OVERLAY") }
+            frame.statusIcons = icons
+        end
+        icons.holder:SetFrameLevel((frame.textOverlay or frame):GetFrameLevel() + 2)
+        icons.holder:Show()
+        -- The crown rides the top-left corner, as on Blizzard's party frames, so it takes no
+        -- room from the name; the state icon sits mid-left, between the name and the auras.
+        icons.leader:SetSize(EC.Px(9), EC.Px(9))
+        icons.leader:ClearAllPoints()
+        icons.leader:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", EC.Px(2), -EC.Px(4))
+        icons.state:SetSize(EC.Px(10), EC.Px(10))
+        icons.state:ClearAllPoints()
+        icons.state:SetPoint("LEFT", icons.holder, "LEFT", EC.Px(3), 0)
+        icons.leader:Hide()
+        icons.state:Hide()
+    elseif frame.statusIcons then
+        frame.statusIcons.holder:Hide()
+    end
+
     if d.showRaidTarget then
         local icon = frame.raidTargetIcon
         if not icon then
@@ -1447,7 +1570,11 @@ function UF.PlaceRaidTarget(frame)
     local side = frame.raidTargetSide
     icon:SetSize(EC.Px(12), EC.Px(12))
     icon:ClearAllPoints()
-    if side == "RIGHT" then
+    if side == "INSIDE" then
+        -- Compact cells: the centre of the health bar, between the name and the auras.
+        icon:SetSize(EC.Px(10), EC.Px(10))
+        icon:SetPoint("CENTER", frame.health or frame, "CENTER", 0, 0)
+    elseif side == "RIGHT" then
         icon:SetPoint("LEFT", frame, "RIGHT", EC.Px(2), 0)
     elseif side == "TOP" then
         icon:SetPoint("CENTER", frame, "TOP", 0, 0)
@@ -1554,9 +1681,10 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
         add({type = "select", key = "details.powerFormat", label = "Power text", values = powerFormats})
         add({type = "input", key = "details.powerTemplate", label = "Custom power text", advanced = true,
             placeholder = "[cur]", desc = "Used when Power text is Custom. Tags: " .. UF.TEMPLATE_TAGS .. "."})
-        add({type = "toggle", key = "details.stackText", label = "Names above health text", advanced = true})
+        add({type = "toggle", key = "details.stackText", label = "Names above health text", advanced = true,
+            desc = "Compact raid cells always keep the name and health on one top line, with auras along the bottom; turn Compact cells off to stack them."})
         add({type = "toggle", key = "details.autoStackText", label = "Fit text on compact frames",
-            desc = "Stack the name and health or status when they would otherwise be cramped. Turn off to keep the selected text layout."})
+            desc = "Stack the name and health or status when they would otherwise be cramped. Turn off to keep the selected text layout. Compact raid cells always use one line."})
         add({type = "range", key = "details.minTextPixels", label = "Minimum health text (px)",
             min = 6, max = 18, step = 1, default = UF.defaults.minTextPixels,
             desc = "Physical-pixel floor for names and health/status text. Fitting uses one line if two cannot fit. "

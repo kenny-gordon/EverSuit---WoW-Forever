@@ -95,15 +95,23 @@ for _, density in ipairs({"comfortable", "compact"}) do
             grid, container, cells = EverFrames.db.raid, group.container, group.frames
         end
         if grid then
-            local cols = math.ceil(40 / grid.perColumn)
-            check(near(container:GetWidth(), EC.Px(cols * grid.width + (cols - 1) * grid.spacing)),
+            -- Groups are rows (perColumn cells across) or columns (perColumn cells down).
+            local horizontal = grid.orientation == "horizontal"
+            local lines = math.ceil(40 / grid.perColumn)
+            local cols = horizontal and grid.perColumn or lines
+            local rows = horizontal and lines or grid.perColumn
+            local groupGap = grid.groupSpacing or grid.spacing
+            local gapX, gapY = horizontal and grid.spacing or groupGap, horizontal and groupGap or grid.spacing
+            local cellH = grid.height + UF.ExtraHeight(grid)
+            check(near(container:GetWidth(), EC.Px(cols * grid.width + (cols - 1) * gapX)),
                 "40-player grid width matches the selected density at every resolution")
-            check(near(container:GetHeight(), EC.Px(grid.perColumn * (grid.height + UF.ExtraHeight(grid))
-                + (grid.perColumn - 1) * grid.spacing)), "40-player grid height includes detail, cast and aura rows")
-            for i = 2, grid.perColumn do
-                local _, _, _, _, y = cells[i]:GetPoint()
-                local _, _, _, _, previous = cells[i - 1]:GetPoint()
-                check(math.abs(y - previous) + 0.00001 >= EC.Px(grid.height + UF.ExtraHeight(grid)),
+            check(near(container:GetHeight(), EC.Px(rows * cellH + (rows - 1) * gapY)),
+                "40-player grid height includes detail, cast and aura rows")
+            -- Each raid row starts below the last with room for every surface.
+            for i = 2, rows do
+                local _, _, _, _, y = EverFrames.groups.Raid.order[(i - 1) * (horizontal and grid.perColumn or 1) + 1]:GetPoint()
+                local _, _, _, _, previous = EverFrames.groups.Raid.order[(i - 2) * (horizontal and grid.perColumn or 1) + 1]:GetPoint()
+                check(math.abs(y - previous) + 0.00001 >= EC.Px(cellH),
                     "adjacent raid rows include all information surfaces without overlap")
             end
         end

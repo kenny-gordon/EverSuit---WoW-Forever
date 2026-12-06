@@ -69,7 +69,13 @@ for _, group in ipairs(groups) do
     local _, nameSize = frame.name:GetFont()
     local _, missingSize = frame.missing:GetFont()
     local iconSize = frame.roleIcon:GetHeight()
-    if frame.stackedText then
+    if UF.IsCompact(frame.cfg) then
+        -- Compact cells: the badge starts the top line, the name follows it, health keeps the right end.
+        check(frame.roleIcon.points.TOPLEFT and frame.name.points.TOPLEFT.x == EC.Px(4 + frame.compactRoleInset),
+            group.key .. " puts the badge before the name on the top line")
+        check(frame.missing.points.TOPRIGHT and not frame.stackedText,
+            group.key .. " keeps the health text at the right end of the same line")
+    elseif frame.stackedText then
         check(frame.name.points.TOPRIGHT.x == -EC.Px(4) and frame.roleIcon.points.BOTTOMLEFT,
             group.key .. " gives the name its full line and the role a lower corner")
         check(EC.Px(1) + nameSize + EC.Px(2) <= healthHeight - EC.Px(1) - iconSize + 0.000001,
