@@ -576,9 +576,18 @@ function P:Audit(name)
         end
     end
     local W, H = UIParent:GetWidth(), UIParent:GetHeight()
+    -- A native frame an EverSuit root has adopted (the vehicle exit button, the totem bar)
+    -- is already measured as part of that root.
+    local function Adopted(frame)
+        local parent = frame.GetParent and frame:GetParent()
+        while parent and parent ~= UIParent do
+            if L.owned[parent] then return true end
+            parent = parent.GetParent and parent:GetParent()
+        end
+    end
     for _, frameName in ipairs(self.auditNatives) do
         local frame = _G[frameName]
-        if frame and not L.owned[frame] and frameName ~= "GameTooltip" then
+        if frame and not L.owned[frame] and frameName ~= "GameTooltip" and not Adopted(frame) then
             local l, b, r, t = Extent(frame, false)
             -- Blizzard parks some of its frames partly off screen on purpose (the collapsed raid
             -- manager leaves only its tab showing), so a native frame is measured by the part on screen.
