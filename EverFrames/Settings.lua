@@ -79,7 +79,7 @@ end
 for unit, cfg in pairs(defaults.frames) do
     InformationDefaults(cfg, unit == "target" or unit == "focus")
     cfg.cast.above = true
-    cfg.healthColor = "class"
+    cfg.healthColor, cfg.healthBackground = "class", "auto"
     cfg.details.showPortrait = true
     cfg.highlights = EC.DeepCopy(EF.soloHighlightDefaults)
 end
@@ -99,7 +99,7 @@ defaults.frames.target.auras.playerDebuffs = true
 for _, key in ipairs(EF.groupOrder) do
     local cfg = defaults[key:lower()]
     InformationDefaults(cfg, key == "Boss")
-    cfg.healthColor = "class"
+    cfg.healthColor, cfg.healthBackground = "class", "auto"
     local details = cfg.details
     details.showRaidTarget, details.showReadyCheck, details.showSummon, details.showPhase = true, true, true, true
     details.showLeader = key ~= "Boss"

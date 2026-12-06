@@ -115,6 +115,8 @@ function EF:ConfigureUnitFrame(f, cfg)
 
     UF.ConfigureBars(f, cfg)
 
+    local h = cfg.highlights
+    f.compactBadgeInset = f.opts.roster and h and h.dispelIcon and h.dispel ~= false and EF.BadgeInset(cfg) or nil
     UF.Configure(f, cfg)
     if cfg.highlights and not f.highlightLayer then self:BuildGroupIndicators(f) end
     if f.highlightLayer then

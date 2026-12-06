@@ -12,6 +12,11 @@ local HEALTH_COLORS = {
     { value = "gradient", label = "Health gradient" },
 }
 
+local HEALTH_BACKGROUNDS = {
+    { value = "auto", label = "Darker bar color" }, { value = "black", label = "Black" },
+    { value = "class", label = "Dimmed class color" },
+}
+
 local function SizeOptions(list, label, path, d, extra)
     list[#list + 1] = { type = "header", label = label }
     local hidden = extra and extra.hidden
@@ -121,6 +126,7 @@ local function SizeOptions(list, label, path, d, extra)
         add({type = "subheader", label = "Healing highlights"})
         for _, spec in ipairs({{"dispel", "Dispellable debuffs"}, {"dispelOnlyMine", "Only debuffs I can dispel"},
             {"aggro", "Aggro border"}, {"target", "Target border"}, {"mouseover", "Mouseover highlight"},
+            {"dispelIcon", "Debuff type badge"},
             {"corners", "Own buff corners"}, {"bossDebuff", "Boss debuff in the centre"}}) do
             add({type = "toggle", key = path .. ".highlights." .. spec[1], label = spec[2]})
         end
@@ -143,6 +149,9 @@ local function SizeOptions(list, label, path, d, extra)
         desc = "Hide the unit tooltip so it does not cover frames while you heal with click-casting."})
     add({ type = "select", key = path .. ".healthColor", label = "Health color", default = "class",
           values = HEALTH_COLORS, desc = "Dark bars show the unit color as health is lost (ElvUI style)." })
+    add({ type = "select", key = path .. ".healthBackground", label = "Missing health", default = "auto",
+          values = HEALTH_BACKGROUNDS, advanced = true,
+          desc = "The colour behind the health bar. Dark bars always show the unit color here." })
     EC.UnitFrame.AppendOptions(list, path, hidden, nil, apply)
     EC.CastBar:AppendOptions(list, path .. ".cast", hidden, apply)
     EC.Auras:AppendOptions(list, path .. ".auras", hidden, apply)

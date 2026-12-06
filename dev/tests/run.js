@@ -289,6 +289,8 @@ const scenarios = [
   { name: 'Main tank frames full suite', addons, only: ['main-tank.lua'] },
   { name: 'Compact raid cells', addons: ['EverCore', 'EverFrames'], only: ['compact-raid.lua'] },
   { name: 'Compact raid cells full suite', addons, only: ['compact-raid.lua'] },
+  { name: 'Frame polish', addons: ['EverCore', 'EverFrames'], only: ['frame-polish.lua'] },
+  { name: 'Frame polish full suite', addons, only: ['frame-polish.lua'] },
   { name: 'Boss alignment', addons: ['EverCore', 'EverFrames'], only: ['boss-align.lua'] },
   { name: 'Boss alignment full suite', addons, only: ['boss-align.lua'] },
   { name: 'Group fader', addons: ['EverCore', 'EverFrames'], only: ['group-fader.lua'] },

@@ -808,6 +808,12 @@ UI scales, unusually large windows, and third-party layouts may need adjustment.
   where lost health reveals the unit colour) or a red-to-green *Health gradient*
   (restricted health is shaded by the client from the same colour curve; class
   colour on clients without colour curves).
+- **Missing health** (advanced, per frame): the colour behind the bar, as ElvUI's and
+  Cell's backdrop choices: a darker shade of the bar (default), black, or the class
+  colour dimmed. *Dark* bars keep the unit colour there.
+- **Name length** (advanced, 0 = whole name): cuts names to that many letters, as
+  ElvUI's short-name tags. Names the game hides from addons always show whole; every
+  name is still clipped with an ellipsis where the frame runs out of room.
 - **Unit portrait** (on by default for EverFrames' player, target, focus, pet,
   target-of and boss frames; off for party/raid grids): a
   square 2D portrait inside the
@@ -1005,6 +1011,11 @@ EverFrames' group grids follow the defaults of Grid2, Cell and ElvUI raid frames
   debuff (tinted by type) > aggro (red) > your target (white). Mouseover
   brightens the cell. By default only debuffs you can dispel are shown (the
   `HARMFUL|RAID` filter). Each highlight can be turned off per grid.
+- **Debuff type badge** (off by default, as Grid2's and Cell's dispel indicator): a
+  small square in the health bar's top-right corner, in the debuff type's colour and
+  outlined in black, so the type still reads while the border shows aggro. Compact cells
+  move the health number left to make room. It previews while unlocked. The client paints it
+  from the same aura as the dispel border, so it works in combat.
 - **Buffs:** "Only my buffs" is on by default for the grids (`HELPFUL|PLAYER`),
   so the cells show your HoTs and shields rather than every raid buff.
 - **Health colour:** class colour by default.

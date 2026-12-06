@@ -31,7 +31,7 @@ end
 UF.defaults = {
     showName = true, showPortrait = false, portraitSide = "LEFT", showCombatFeedback = true, healthFormat = "missing", powerFormat = "none",
     numberStyle = "short", stackText = false, autoStackText = false, stackDetails = false, showStatus = true,
-    minTextPixels = 10, healthTemplate = "[cur] / [max]", powerTemplate = "[cur]",
+    minTextPixels = 10, nameLength = 0, healthTemplate = "[cur] / [max]", powerTemplate = "[cur]",
     showLevel = false, showRole = false, showRoleIcon = false, roleIconStyle = "symbols",
     showLeader = false, showPvP = false, showGroup = false, showQuestBoss = false,
     showRaidTarget = false, showThreat = false, showAbsorbs = false,
@@ -533,6 +533,14 @@ function UF.RestrictedGradientColor()
     return UF.HealthGradient(0.5)
 end
 
+-- The missing-health colour behind a coloured bar, as ElvUI's and Cell's backdrop choices:
+-- a darker shade of the bar (default), near-black, or the class colour dimmed.
+function UF.HealthBackground(style, r, g, b)
+    if style == "black" then return 0.06, 0.06, 0.06 end
+    if style == "class" then return r * 0.4, g * 0.4, b * 0.4 end
+    return EC.Darken(r, g, b, 0.22)
+end
+
 function UF.UpdateColor(self)
     local r, g, b
     if self.preview then
@@ -559,7 +567,7 @@ function UF.UpdateColor(self)
         end
     end
     self.health:SetStatusBarColor(r, g, b)
-    local dr, dg, db = EC.Darken(r, g, b, 0.22)
+    local dr, dg, db = UF.HealthBackground(self.cfg and self.cfg.healthBackground, r, g, b)
     if self.health.bg then self.health.bg:SetColorTexture(dr, dg, db, 1) end
     SetContrastColors(self, r, g, b, dr, dg, db)
 end
@@ -679,13 +687,27 @@ function UF.DisplayName(unit)
     return UnitName(unit)
 end
 
+-- The first n characters of a name (0 = all), counting UTF-8 characters, as ElvUI's
+-- name:short tags. A restricted name cannot be cut by addons and shows whole; the cell
+-- still clips it with an ellipsis.
+function UF.ShortName(name, n)
+    if type(n) ~= "number" or n <= 0 or EC.IsSecret(name) or type(name) ~= "string" then return name end
+    local count, cut = 0, nil
+    for pos in name:gmatch("()[^\128-\191]") do
+        count = count + 1
+        if count > n then cut = pos; break end
+    end
+    return cut and name:sub(1, cut - 1) or name
+end
+
 function UF.UpdateName(self)
     if self.details and not self.details.showName then self.name:SetText(""); return end
+    local limit = self.details and self.details.nameLength
     if self.preview then
-        self.name:SetText(self.previewName or (self.unit == "player" and "Player" or self.unit))
+        self.name:SetText(UF.ShortName(self.previewName or (self.unit == "player" and "Player" or self.unit), limit))
         return
     end
-    if not UF.Try("unit name", self.name.SetText, self.name, UF.DisplayName(self.unit)) then
+    if not UF.Try("unit name", self.name.SetText, self.name, UF.ShortName(UF.DisplayName(self.unit), limit)) then
         self.name:SetText("?")
         UF.Unavailable(self, "Unit name")
     end
@@ -1400,7 +1422,9 @@ function UF.ConfigureText(frame, cfg)
     -- Inline readouts size to their own text so names keep the rest of the bar.
     frame.inlineHealthText = not frame.stackedText and missingWidth > 0
     frame.appliedTextLoss = nil
-    frame.missingInset = EC.Px(4 + roleInset)
+    -- compactBadgeInset: room an owner keeps at the right end of a compact cell's top line.
+    local badgeInset = compact and frame.compactBadgeInset or 0
+    frame.missingInset = EC.Px(4 + roleInset) + badgeInset
     frame.predictionTextWidth = frame.inlineHealthText and 0 or EC.Px(missingWidth)
     missing:SetWidth(frame.predictionTextWidth)
     frame.missingPoint = nil
@@ -1414,7 +1438,7 @@ function UF.ConfigureText(frame, cfg)
         missing:SetPoint("TOPRIGHT", overlay, "TOPRIGHT", -frame.missingInset, top)
         nameText:SetPoint("TOPLEFT", overlay, "TOPLEFT", EC.Px(4 + (frame.compactRoleInset or 0)), top)
         nameText:SetPoint("TOPRIGHT", missingWidth > 0 and missing or overlay, missingWidth > 0 and "TOPLEFT" or "TOPRIGHT",
-            -EC.Px(missingWidth > 0 and 4 or 4 + roleInset), 0)
+            missingWidth > 0 and -EC.Px(4) or -(EC.Px(4 + roleInset) + badgeInset), 0)
     else
         missing:SetPoint("RIGHT", overlay, "RIGHT", -frame.missingInset, 0)
         nameText:SetPoint("LEFT", overlay, "LEFT", EC.Px(4), 0)
@@ -1663,6 +1687,9 @@ function UF.AppendOptions(list, path, hidden, plate, apply)
             desc = "Protected native frames can only be restored after combat."})
     end
     add({type = "toggle", key = "details.showName", label = "Show unit name"})
+    add({type = "range", key = "details.nameLength", label = "Name length (0 = whole name)", min = 0, max = 20,
+        step = 1, default = 0, advanced = true,
+        desc = "Cut names to this many letters. Names the game keeps hidden from addons always show whole."})
     local formats = UF.numberFormats
     add({type = "select", key = "details.healthFormat", label = "Health text", values = formats})
     add({type = "input", key = "details.healthTemplate", label = "Custom health text", advanced = true,
