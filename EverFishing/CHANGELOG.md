@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- No EverFishing changes; the version follows the EverSuit 0.4.0 release.
+
 ## 0.3.0
 
 - Registered EverFishing with EverCore lifecycle, settings, and command handling; EverCore is now required.

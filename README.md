@@ -5,7 +5,7 @@ The same folders also load on Retail Midnight (120000 and 120105). It is a set o
 small addons that share one engine, EverCore. Install the whole suite, or only the
 modules you want. Each module needs only EverCore, never another module.
 
-Version **0.3.0**. Every addon in a release carries the same version.
+Version **0.4.0**. Every addon in a release carries the same version. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 ## Modules
 
