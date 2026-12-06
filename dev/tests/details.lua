@@ -4,7 +4,15 @@ local function check(value, message)
     assert(value, message)
 end
 local function near(a, b, message) check(math.abs(a - b) < 0.000001, message) end
-if __initialAuraFailure then
+local clientAuras = EverFrames and EverFrames.frames.target and EverFrames.frames.target.auras
+    and EverFrames.frames.target.auras.container
+if __initialAuraFailure and clientAuras then
+    -- Client-drawn rows never query auras, so a failing query cannot cost the Ever frames.
+    check(TargetFrame.EverKilled and not EverFrames.frames.target.informationUnavailable,
+        "client-drawn auras keep the Ever frames when aura queries fail during setup")
+    __auraError = nil
+    __fire("UNIT_AURA", "player")
+elseif __initialAuraFailure then
     check(not PartyFrame.EverKilled and not CompactRaidFrameContainer.EverKilled, "setup aura failures retain both native group surfaces")
     check(not TargetFrame.EverKilled, "setup aura failure retains the native single frame")
     __auraError = nil
@@ -288,7 +296,15 @@ EC.Cleaner:Hide("target")
 TargetFrame:Show()
 EC.Cleaner:Restore("target")
 check(TargetFrame:IsShown(), "native visibility changes while hidden survive restoration")
-if frame and frame.auras then
+if frame and frame.auras and frame.auras.container then
+    -- Client-drawn rows never query auras, so hidden or failing aura data cannot blank them.
+    __auraError, __inCombat = true, true
+    EC.Auras:Update(frame.auras)
+    check(not frame.informationUnavailable and frame.auras:IsShown() and frame.auras.container:IsShown(),
+        "a client-drawn aura row stays up when aura queries fail")
+    __auraError, __inCombat = nil, false
+    __fire("PLAYER_REGEN_ENABLED")
+elseif frame and frame.auras then
     EC.Cleaner:Hide(frame.nativeGroup)
     __auraError, __inCombat = true, true
     EC.Auras:Update(frame.auras)

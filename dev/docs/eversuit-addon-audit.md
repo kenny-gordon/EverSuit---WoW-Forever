@@ -1,18 +1,17 @@
 # EverSuit addon audit
 
-> **Update, 5 December 2026:** EverAlts is now a packaged suite addon (13 in
-> all), and EverAlts, EverFishing, EverGuild, EverMoo and LibEverComm are tracked
-> in git. The findings below are unchanged from the review.
+> **Update:** EverAlts and EverFishing are now packaged suite addons (14 addons
+> including EverCore); EverMoo has been removed. The review below is historical;
+> its release-boundary observations describe the workspace at review time.
 
 Review date: 2 December 2026. Target: WoW Forever (Interface 16001), with
-other declared clients assessed where evidence is available. EverMoo is an
-optional work in progress and is not a priority of this review. The reviewed
+other declared clients assessed where evidence is available. The reviewed
 workspace contains extensive uncommitted work. This is a risk-focused source,
 documentation and mock-test review, not an exhaustive proof of correctness or
 an in-game release certification. Previous addon audits are historical
 evidence, not proof that every current behavior was retested.
 
-The 12 packaged addons are EverCore, EverBags, EverBars, EverChat, EverClick,
+At review time the 12 packaged addons were EverCore, EverBags, EverBars, EverChat, EverClick,
 EverFrames, EverGuild, EverMaps, EverMeter, EverPanel, EverPlates and EverTips.
 EverAlts, EverFishing and EverMoo are separately maintained; their installed
 folders are not part of the suite archive. Separate EverAlts and EverFishing
@@ -173,11 +172,9 @@ and loot behavior remains untested in the live client.
 
 ### EverMoo
 
-[Gate](../../EverMoo/Core.lua#L108) requires opt-in and applies environment,
-range and cooldown restrictions; normal greetings are not an automatic scan
-message. Its installed-only source and uncommitted state must not be mistaken
-for an authoritative release. Live greeting tests could contact other players
-and require explicit approval; no messages were sent during this audit.
+The reviewed gate required opt-in and applied environment,
+range and cooldown restrictions; normal greetings were not an automatic scan
+message. No messages were sent during this audit. EverMoo has since been removed.
 
 ## In-game UI and UX review
 

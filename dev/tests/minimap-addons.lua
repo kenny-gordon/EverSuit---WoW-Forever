@@ -164,8 +164,10 @@ if EP then
     check(spec and EP.db.addons == false and not EP.widgets.addons:IsShown(), "the Addons readout is off by default")
 
     -- A LibDataBroker launcher joins the list; duplicate names are listed once.
-    local ldb = LibStub:NewLibrary("LibDataBroker-1.1", 1)
-    if ldb then
+    -- EverCore bundles LibDataBroker for its launcher; a stand-in covers a build without it.
+    local ldb = LibStub("LibDataBroker-1.1", true)
+    if not ldb then
+        ldb = LibStub:NewLibrary("LibDataBroker-1.1", 1)
         ldb.callbacks = LibStub("CallbackHandler-1.0"):New(ldb)
         local objects = {}
         function ldb:NewDataObject(name, data)
@@ -174,6 +176,8 @@ if EP then
             return data
         end
         function ldb:DataObjectIterator() return pairs(objects) end
+    end
+    do
         EP:HookBroker()
         ldb:NewDataObject("Launcher", { type = "launcher", icon = "Interface\\Icons\\Spell_Nature_Polymorph",
             OnClick = function(_, button) __launcherClicked = button end,

@@ -155,6 +155,7 @@ local function CreateChatWindow(i)
     cf.isDocked = 1
     local edit = CreateFrame("EditBox", name .. "EditBox", cf)
     edit:SetFont("Fonts\\ARIALN.TTF", 14, "")
+    edit:SetHeight(32) -- ChatFrameEditBoxTemplate's height
     edit:SetAlpha(0.35)
     texture(edit, nil, name .. "EditBoxLeft")
     edit:SetPoint("TOPLEFT", cf, "BOTTOMLEFT", -5, -8)

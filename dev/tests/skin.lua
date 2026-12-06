@@ -239,3 +239,39 @@ check(#__errors == errorsBefore + 1 and tostring(__errors[#__errors]):find("list
     "listener errors are reported, not hidden")
 for i = #__errors, errorsBefore + 1, -1 do table.remove(__errors, i) end
 check(#__errors == 0, table.concat(__errors, "\n"))
+
+-- A painted region whose parent turns forbidden (a nameplate inside an instance)
+-- is skipped and dropped instead of raising an error on every repaint.
+local host = CreateFrame("Frame", nil, UIParent)
+local edge = host:CreateTexture()
+Skin.ColorTexture(edge, Skin.colors.border)
+local painted = 0
+edge.SetColorTexture = function() painted = painted + 1 end
+Skin:Apply()
+check(painted == 1, "registered regions repaint on skin changes")
+edge.forbidden = true
+edge.SetColorTexture = function() error("Attempt to access forbidden object from code tainted by an AddOn") end
+local before = #__errors
+check(Skin:Apply(), "a forbidden region does not fail the skin update")
+check(#__errors == before, "forbidden regions are skipped without reporting errors")
+edge.forbidden = false
+painted = 0
+edge.SetColorTexture = function() painted = painted + 1 end
+Skin:Apply()
+check(painted == 0, "a forbidden region leaves the repaint registry")
+Skin.ColorTexture(edge, Skin.colors.border)
+check(painted == 1, "the region can be bound again once it is accessible")
+
+-- A client-owned region that refuses addon access while IsForbidden still says
+-- false (aura buttons) is dropped after one reported failure, not every repaint.
+local locked = {}
+for i = 1, 3 do
+    locked[i] = host:CreateTexture()
+    Skin.ColorTexture(locked[i], Skin.colors.border)
+    locked[i].SetColorTexture = function() error("Attempt to access forbidden object from code tainted by an AddOn") end
+end
+before = #__errors
+check(Skin:Apply() == false, "an unpaintable region marks the skin update incomplete")
+check(#__errors == before + 1, "several unpaintable regions report one error per update")
+check(Skin:Apply() ~= false and #__errors == before + 1, "unpaintable regions leave the registry after one failure")
+for i = #__errors, before + 1, -1 do table.remove(__errors, i) end

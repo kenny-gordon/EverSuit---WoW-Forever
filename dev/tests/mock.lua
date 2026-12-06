@@ -44,6 +44,15 @@ __sounds = {}
 function PlaySound(id) __sounds[#__sounds + 1] = id end
 function PlaySoundFile(file) __sounds[#__sounds + 1] = file end
 function InCombatLockdown() return __inCombat end
+-- Override bindings, recorded per owner as key -> "button:mouse"; equipped items are
+-- empty. Tests that check them replace these.
+__overrideBindings = __overrideBindings or {}
+function ClearOverrideBindings(owner) __overrideBindings[owner] = nil end
+function SetOverrideBindingClick(owner, _, key, button, mouse)
+    __overrideBindings[owner] = __overrideBindings[owner] or {}
+    __overrideBindings[owner][key] = button .. ":" .. (mouse or "LeftButton")
+end
+GetInventoryItemID = GetInventoryItemID or function() return nil end
 function GetPhysicalScreenSize() return 2560, 1440 end
 function GetScreenHeight() return 1440 end
 function GetBuildInfo() return "1.60.1", "70450", "test", 16001 end
@@ -336,7 +345,7 @@ C_AddOns = {
     GetAddOnMetadata = function(name, field)
         local meta = __tocMeta and __tocMeta[name]
         if meta and meta[field] ~= nil then return meta[field] end
-        return field == "Version" and "0.3.0" or nil
+        return field == "Version" and __tocMeta and __tocMeta.EverCore and __tocMeta.EverCore.Version or nil
     end,
     IsAddOnLoaded = function(name) return __loadedAddons[name] == true end,
 }
@@ -462,6 +471,7 @@ local function auraButton(button)
         displayAura(self, self.nativeAura)
     end
     function button:ClearDurationText() self.displayTime = nil end
+    function button:SetDurationCooldown(cooldown) self.durationCooldown = cooldown end
     function button:AddDispelTypeTexture(texture, options)
         assert(options.style == Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
             "flat dispel edges must preserve their solid texture")
@@ -502,7 +512,7 @@ local function updateContainer(container)
             if data then active[#active + 1] = button end
         end
         for _, group in pairs(container.groups) do
-            local auras = __auras[group.filter] or {}
+            local auras = __auras[group.filter] or __auras[group.filter:match("^(%u+)")] or {}
             local count = math.min(#auras, group.maxFrameCount)
             while #group.buttons < count do
                 for i = 1, 10 do group.buttons[#group.buttons + 1] = newAuraButton(container, group.initialize) end
@@ -564,6 +574,9 @@ local function auraContainer(container)
 end
 function CreateFrame(kind, name, parent, template)
     assert(template ~= "SecureAuraHeaderTemplate", "Couldn't find inherited node SecureAuraHeaderTemplate")
+    -- The group header exists only when a test supplies one through __templates.
+    assert(template ~= "SecureGroupHeaderTemplate" or (__templates and __templates[template]),
+        "Couldn't find inherited node SecureGroupHeaderTemplate")
     if template and template:find("Secure") then
         assert(not __inCombat, "secure template created in combat")
         __secureTemplates = __secureTemplates + 1
@@ -637,6 +650,14 @@ end
 function M:GetWidth() return dimension(self, "width", "LEFT", "RIGHT", "x") end
 function M:GetHeight() return dimension(self, "height", "TOP", "BOTTOM", "y") end
 function M:GetLeft() return 100 end
+function M:GetRight() return self:GetLeft() + self:GetWidth() end
+-- Animation groups (LibDBIcon fades its buttons): every call is a no-op that chains.
+local function Animation()
+    return setmetatable({}, {__index = function(t, k)
+        return function() if k == "CreateAnimation" then return Animation() end; if k == "IsPlaying" then return false end end
+    end})
+end
+function M:CreateAnimationGroup() return Animation() end
 function M:GetTop() return 600 end
 function M:GetBottom() return self:GetTop() - self:GetHeight() end
 function M:GetBottom() return 100 end
@@ -910,6 +931,8 @@ MonkStaggerBar:SetSize(120, 10)
 MonkStaggerBar:Hide()
 TargetFrame:RegisterEvent("UNIT_HEALTH")
 CreateFrame("Frame", "MinimapCluster", UIParent):SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -10, 0)
+-- The client always has a Minimap; libraries such as LibDBIcon hook it when they load.
+Minimap = CreateFrame("Frame", "Minimap", MinimapCluster)
 BuffFrame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -180, -8)
 CreateFrame("Frame", "MainActionBar", UIParent):SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 0)
 MainActionBar.template = "SecureHandlerStateTemplate"

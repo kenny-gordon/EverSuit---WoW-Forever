@@ -51,6 +51,8 @@ if EP and EP.frame then
     local list = FeedList()
     check(list and list.empty and list.empty:IsShown(), "options explain where data feeds come from")
 
+    -- EverCore bundles LibDataBroker for its launcher, so the library is usually there already.
+    local bundled = LibStub("LibDataBroker-1.1", true) ~= nil
     local ldb = FakeBroker()
     local clicks = {}
     local feed = ldb:NewDataObject("TestFeed", {
@@ -59,7 +61,7 @@ if EP and EP.frame then
         OnTooltipShow = function(tip) tip:AddLine("Quest log details") end,
     })
     ldb:NewDataObject("TestConfig", { type = "config panel" })
-    check(EP.feeds.TestFeed == nil, "the library is picked up when its addon finishes loading")
+    check(bundled or EP.feeds.TestFeed == nil, "the library is picked up when its addon finishes loading")
     __fire("ADDON_LOADED", "SomeBrokerAddon")
     check(EP.broker == ldb and EP.feeds.TestFeed, "existing feeds are found once the library appears")
     check(EP.feeds.TestConfig == nil, "only data sources and launchers become readouts")

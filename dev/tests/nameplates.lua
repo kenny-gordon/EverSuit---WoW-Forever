@@ -157,6 +157,30 @@ if EC.CastBar:IsSupported() then
     __casts.target = {name = "Fireball", icon = 135812, start = 10000, finish = 13000}
     __fire("UNIT_SPELLCAST_START", "target")
     check(bar:IsShown() and bar.label.text == "Fireball", "plate casts use the shared suite cast bar")
+    -- Cast target name follows the caster's target.
+    local castIsUnit, castIsPlayer = UnitIsUnit, UnitIsPlayer
+    __units.targettarget = {name = "Healbot"}
+    UnitIsPlayer = function(unit) return unit == "player" or unit == "targettarget" end
+    __fire("UNIT_TARGET", "target")
+    check(bar.label.text:find("^Fireball ") and bar.label.text:find("> Healbot"),
+        "plate casts name the caster's target")
+    UnitIsUnit = function(a, b) return a == b or (a == "targettarget" and b == "player") end
+    __fire("UNIT_TARGET", "target")
+    check(bar.label.text:find("> You"), "casts aimed at the player read You")
+    UnitIsUnit = castIsUnit
+    __units.targettarget = {name = __secret}
+    __fire("UNIT_TARGET", "target")
+    check(bar.label.text == "<secret>", "restricted target names are formatted by the client, not read")
+    __units.targettarget = nil
+    __fire("UNIT_TARGET", "target")
+    check(bar.label.text == "Fireball", "casts without a target show only the spell")
+    __units.targettarget = {name = "Healbot"}
+    settings("castTarget", false)
+    __fire("UNIT_SPELLCAST_START", "target")
+    check(bar.label.text == "Fireball", "cast target names can be turned off")
+    settings("castTarget", true)
+    bar = owner.castBar
+    __units.targettarget, UnitIsPlayer = nil, castIsPlayer
     __casts.target = nil
     __fire("UNIT_SPELLCAST_INTERRUPTED", "target")
     __fire("UNIT_SPELLCAST_STOP", "target")
@@ -398,6 +422,93 @@ unitRelation = "friendly"
 __fire("UNIT_FACTION", "target")
 check(g.health:GetAlpha() == 0 and not g.EverEdges[1]:IsShown(),
     "friendly name-only presentation follows faction changes")
+
+-- Targeting-you outline, idle-enemy name-only plates and custom threat colors.
+do
+    local isUnitAPI, combatAPI, rolesBefore = UnitIsUnit, UnitAffectingCombat, UnitGroupRolesAssigned
+    local targetsPlayer, inCombat = false, true
+    UnitIsUnit = function(a, b)
+        if a == "targettarget" and b == "player" then return targetsPlayer end
+        return a == b
+    end
+    UnitAffectingCombat = function() return inCombat end
+    unitRelation, unitClass = "enemy", "normal"
+    EP.db.threatRole, EP.db.targetingMe = "damage", true
+    EP:ApplySettings()
+    __fire("UNIT_TARGET", "target")
+    check(not g.aggroGlow:IsShown(), "no outline while the enemy targets someone else")
+    targetsPlayer = true
+    __fire("UNIT_TARGET", "target")
+    check(g.aggroGlow:IsShown() and g.aggroGlow.edges[1].color[1] == EP.colors.targetingMe[1],
+        "enemies targeting you get an outline")
+    check(g.aggroGlow.edges[1].points.BOTTOMLEFT.relativePoint == "TOPLEFT"
+        and g.aggroGlow.edges[3].points.TOPRIGHT.relativePoint == "TOPLEFT",
+        "the outline sits outside the plate border")
+    targetsPlayer = __secret
+    __fire("UNIT_TARGET", "target")
+    check(not g.aggroGlow:IsShown(), "restricted target comparisons draw no outline")
+    targetsPlayer = true
+    settings("threatRole", "tank")
+    check(not g.aggroGlow:IsShown(), "tanks do not get the outline")
+    settings("threatRole", "damage")
+    settings("targetingMe", false)
+    check(not g.aggroGlow:IsShown(), "the outline can be turned off")
+    settings("targetingMe", true)
+
+    EP.db.threatColors = {targetingMe = {0, 0, 1}, aggro = {0, 1, 1}}
+    EP:ApplySettings()
+    check(g.aggroGlow.edges[1].color[3] == 1 and g.aggroGlow.edges[1].color[1] == 0,
+        "the outline uses the saved color")
+    UnitDetailedThreatSituation = function() return true, 3 end
+    __fire("UNIT_THREAT_LIST_UPDATE", "target")
+    check(g.colorState == "aggro" and g.health.barColor[1] == 0 and g.health.barColor[2] == 1,
+        "threat states use saved colors")
+    EP.db.threatColors = {aggro = "bogus"}
+    EP:ApplySettings()
+    __fire("UNIT_THREAT_LIST_UPDATE", "target")
+    check(g.health.barColor[1] == EP.colors.aggro[1], "malformed saved colors fall back to the built-in ones")
+    EP.db.threatColors = nil
+    EP:ApplySettings()
+    check(type(EP.db.threatColors) == "table", "missing color tables are restored")
+    UnitDetailedThreatSituation = function() return false, 0 end
+    local swatches = 0
+    for _, option in ipairs(EC:GetModule("EverPlates").options) do
+        if option.type == "color" and option.key:find("^threatColors%.") then swatches = swatches + 1 end
+    end
+    check(swatches == #EP.customColors, "every custom color has a swatch")
+
+    inCombat = false
+    EP.db.idleEnemyNameOnly = true
+    EP:ApplySettings()
+    check(g.isTarget and not g.nameOnly, "your target keeps its bar")
+    UnitIsUnit = function(a, b)
+        if b == "target" then return false end
+        if a == "targettarget" and b == "player" then return targetsPlayer end
+        return a == b
+    end
+    EP:ApplySettings()
+    check(g.nameOnly and g.idleNameOnly and g.health:GetAlpha() == 0 and not g.aggroGlow:IsShown(),
+        "idle enemies show only their name")
+    check(g.name.textColor and g.name.textColor[2] < 1, "idle enemy names use their reaction color")
+    inCombat = true
+    __fire("UNIT_FLAGS", "target")
+    check(not g.nameOnly and g.health:GetAlpha() == 1, "the bar returns when the enemy enters combat")
+    inCombat = __secret
+    __fire("UNIT_FLAGS", "target")
+    check(not g.nameOnly, "restricted combat state keeps the bar")
+    inCombat = false
+    UnitIsPlayer = function(unit) return unit == "player" or unit == "target" end
+    __fire("UNIT_FLAGS", "target")
+    check(not g.nameOnly, "enemy players are never name-only")
+    UnitIsPlayer = function(unit) return unit == "player" end
+    UnitIsUnit = function(a, b) return a == b end
+    EP:UpdateTargets()
+    check(not g.nameOnly and g.isTarget, "targeting an idle enemy restores its bar")
+    EP.db.idleEnemyNameOnly, EP.db.threatRole = false, "auto"
+    UnitIsUnit, UnitAffectingCombat, UnitGroupRolesAssigned = isUnitAPI, combatAPI, rolesBefore
+    unitRelation = "friendly"
+    EP:ApplySettings()
+end
 unitRelation = "enemy"
 unitClass = "worldboss"
 EP:ApplySettings()
@@ -552,6 +663,21 @@ do
     cvars.nameplateMotion = nil
     check(stack.hidden(), "settings the client lacks are hidden")
     check(EC.DeepCopy(EP.db) and next(before) and EP.db.nameplateMotion == nil, "client settings never enter the profile")
+    local onScreen, spacing, minions = byLabel["Keep plates on screen"], byLabel["Stacked plate spacing"],
+        byLabel["Show enemy minions"]
+    check(onScreen and spacing and minions and onScreen.hidden() and spacing.hidden() and minions.hidden(),
+        "newer client settings are hidden when the client lacks them")
+    cvars.nameplateOtherTopInset, cvars.nameplateLargeTopInset = "-1", "-1"
+    cvars.nameplateOverlapV, cvars.nameplateShowEnemyMinions = "1.1", "0"
+    check(not onScreen.hidden() and onScreen.get() == false and spacing.get() == 1.1 and minions.get() == false,
+        "newer client settings read the game's values")
+    onScreen.set(true); spacing.set(1.5); minions.set(true)
+    check(cvars.nameplateOtherTopInset == "0.08" and cvars.nameplateLargeTopInset == "0.1"
+        and cvars.nameplateOverlapV == "1.5" and cvars.nameplateShowEnemyMinions == "1" and onScreen.get(),
+        "keeping plates on screen sets both of Blizzard's insets")
+    onScreen.set(false)
+    check(cvars.nameplateOtherTopInset == "-1" and cvars.nameplateLargeTopInset == "-1",
+        "plates can leave the screen again")
     GetCVar, SetCVar = oldGet, oldSet
 end
 check(#__errors == 0, table.concat(__errors, "\n"))

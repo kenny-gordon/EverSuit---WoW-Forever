@@ -717,6 +717,45 @@ do
     check(not hasLine(GameTooltip, "Item level") and not hasLine(GameTooltip, " %d+$"),
         "a partial average with uncached items is never shown")
 
+    -- Single gear items in bags and links get their own item level line.
+    local instant = C_Item.GetItemInfoInstant
+    C_Item.GetItemInfoInstant = function(item)
+        local loc = item:find("shirt") and "INVTYPE_BODY" or item:find("junk") and "" or "INVTYPE_HEAD"
+        return 1, "Armor", "Cloth", loc
+    end
+    function GameTooltip:GetItem() return "Helm", "item:1:63", 1 end
+    cleared(GameTooltip)
+    posts[0](GameTooltip, {})
+    check(count(GameTooltip, "Item level:.* 63$") == 1, "gear tooltips show the item level")
+    posts[0](GameTooltip, {})
+    check(count(GameTooltip, " 63$") == 1, "the item level line is added once")
+    function GameTooltip:GetItem() return "Shirt", "item:shirt:20", 2 end
+    cleared(GameTooltip)
+    posts[0](GameTooltip, {})
+    check(not hasLine(GameTooltip, "Item level"), "shirts and tabards show no item level")
+    function GameTooltip:GetItem() return "Junk", "item:junk:5", 3 end
+    cleared(GameTooltip)
+    posts[0](GameTooltip, {})
+    check(not hasLine(GameTooltip, "Item level"), "non-equippable items show no item level")
+    function GameTooltip:GetItem() return "Helm", "item:1:63", 1 end
+    ITEM_LEVEL = "Item Level %d"
+    local nameText = nameLine:GetText()
+    function GameTooltip:NumLines() return 1 end
+    nameLine:SetText("Item Level 63")
+    cleared(GameTooltip)
+    posts[0](GameTooltip, {})
+    check(count(GameTooltip, "Item level:") == 0, "no second line when the game already shows the item level")
+    GameTooltip.NumLines = nil
+    nameLine:SetText(nameText)
+    ITEM_LEVEL = nil
+    set("showItemItemLevel", false)
+    cleared(GameTooltip)
+    posts[0](GameTooltip, {})
+    check(not hasLine(GameTooltip, "Item level"), "gear item level can be turned off")
+    set("showItemItemLevel", true)
+    C_Item.GetItemInfoInstant = instant
+    cleared(GameTooltip)
+
     set("showGuildRank", false)
     set("showItemLevel", false)
     GameTooltip.tooltipUnit = "player"

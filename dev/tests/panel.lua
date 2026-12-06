@@ -204,6 +204,15 @@ __fire("GUILD_MOTD")
 check(table.concat(GameTooltip.lines, "\n"):find("Updated message", 1, true),
     "hovered guild details refresh when the message of the day changes")
 leave("guild")
+-- The client blocks the message-of-the-day read in combat: the last value shows instead.
+local motdReads = 0
+GetGuildRosterMOTD = function() motdReads = motdReads + 1; return motd end
+__inCombat = true
+tip = enter("guild")
+__inCombat = false
+check(motdReads == 0, "the message of the day is never read in combat")
+check(tip:find("Updated message", 1, true), "combat guild tooltips keep the last message of the day")
+leave("guild")
 __guild, GetNumGuildMembers, GetGuildRosterInfo, __now, GetGuildRosterMOTD =
     oldGuild, oldCount, oldRoster, oldNow, oldMOTD
 GuildRoster, motd = oldRequestGuild, nil

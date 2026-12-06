@@ -24,7 +24,7 @@ if __firstRunConflict then
     check(EC.LayoutPresets:Apply("ever"), "the active layout can be changed while a module is paused")
     check(EC:AllowConflict("EverMeter"), "the paused meter can resume")
     __advance()
-    check(EverMeter.db.nativePresetPosition and EverMeter.db.point == "BOTTOMLEFT"
+    check(EverMeter.db.nativePresetPosition and EverMeter.db.point == "TOPLEFT"
         and DB.ace.profile._layoutDefaults.modules.EverMeter,
         "the resumed module receives the user's selected layout")
     check(#__errors == 0, table.concat(__errors, "\n"))

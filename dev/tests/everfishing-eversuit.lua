@@ -138,7 +138,9 @@ do
     LootSlot, CloseLoot = function() end, function() end
     local fishing = true
     IsFishingLoot = function() return fishing end
-    EF.ResetCatches()
+    EF.db.catches = nil
+    check(EF.CatchSummary()[2] == "No catches recorded." and EF.db.catches == nil,
+        "viewing an empty catch summary does not create saved data")
     __now = 1000
     loot = {{link = "|Hitem:6303::|h[Raw Slitherskin Mackerel]|h", name = "Raw Slitherskin Mackerel", count = 2},
         {link = nil, name = "Copper", count = 5}}

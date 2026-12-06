@@ -37,6 +37,9 @@ check(report:find("tooltip via C_TooltipInfo: 2 lines", 1, true), "the readable 
 check(report:find("parsed: 32 every 3s, 3 ticks left = 96", 1, true), "the remaining HoT healing is estimated")
 check(report:find("UnitGetIncomingHeals: all", 1, true), "incoming heals are sampled")
 
+check(report:find("== Aura route by instance ID ==", 1, true) and report:find("-- UNIT_AURA events on player since login --", 1, true),
+    "the probe reports the instance-ID aura route and aura events")
+
 -- Saved for reading after /reload.
 local last = EverSuitDB.probe.last
 check(type(last) == "table" and type(last.stamp) == "number" and #last.lines > 20, "the report is saved")
@@ -49,6 +52,24 @@ EC.Probe:Run()
 report = EC.Probe.window.edit:GetText()
 check(report:find("ends secret, left unknown", 1, true), "restricted timing is reported, not used")
 check(report:find("tooltip via", 1, true) and #__errors == 0, "a missing tooltip API does not break the probe")
+
+-- In combat most auras are hidden; a readable one past a hidden one is still reported.
+__auras.HELPFUL[1].expirationTime = 107
+__auras.HELPFUL[2] = {name = "Renew", spellId = 139, duration = 15, expirationTime = 109, auraInstanceID = 10}
+local savedSecrets = C_Secrets
+C_Secrets = {ShouldUnitAuraIndexBeSecret = function(_, index) return index == 1 end}
+EC.Probe:Run()
+report = EC.Probe.window.edit:GetText()
+check(report:find("#1 HELPFUL|PLAYER: hidden", 1, true), "a hidden aura index is reported")
+check(report:find("#2 Renew (spell 139)", 1, true), "a readable aura after a hidden one is still read")
+check(report:find("HELPFUL|PLAYER: 1 readable, 1 hidden", 1, true), "the section counts readable and hidden auras")
+C_Secrets = {ShouldUnitAuraIndexBeSecret = function() return true end}
+EC.Probe:Run()
+report = EC.Probe.window.edit:GetText()
+check(report:find("#10 HELPFUL|PLAYER: hidden", 1, true) and not report:find("#11 HELPFUL", 1, true),
+    "a fully hidden list stops after ten indices")
+C_Secrets = savedSecrets
+__auras.HELPFUL[2] = nil
 
 -- HoT watch: the client predicts a cast heal but not the HoT.
 __auras.HELPFUL[1].expirationTime = 107
@@ -86,4 +107,26 @@ check(EC.Probe.watching, "/ever probe heals starts the watch")
 for _ = 1, 80 do step(w, 0.25) end
 
 __auras, C_TooltipInfo, UnitGetIncomingHeals, UnitCastingInfo = savedAuras, savedTooltip, savedIncoming, savedCasting
+
+-- A readable UNIT_AURA payload can still carry secret lists (Forever in combat):
+-- the aura watch reports them as restricted instead of counting them.
+EC.Probe.WatchAuraEvents()
+local watcher = EC.Probe.auraEvents
+local onAura = watcher and watcher:GetScript("OnEvent")
+check(onAura, "the probe listens for player aura events")
+local hidden = {}
+local savedAccess = canaccesstable
+canaccesstable = function(t)
+    if hidden[t] then return false end
+    return true
+end
+local secretIDs, readableAdded = {}, {}
+hidden[secretIDs] = true
+local lengthBlocked = setmetatable(secretIDs, {__len = function() error("attempt to get length of a secret table value") end})
+EC.Probe.auraEventsSeen = {}
+onAura(watcher, "UNIT_AURA", "player", {isFullUpdate = false, addedAuras = readableAdded, updatedAuraInstanceIDs = lengthBlocked})
+canaccesstable = savedAccess
+local seen = EC.Probe.auraEventsSeen.idle or EC.Probe.auraEventsSeen.combat
+check(seen and seen.text == "full update false, added 0, updated ids restricted",
+    "secret aura lists are reported as restricted: " .. tostring(seen and seen.text))
 check(#__errors == 0, table.concat(__errors, "; "))

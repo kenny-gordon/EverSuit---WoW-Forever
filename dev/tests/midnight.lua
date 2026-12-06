@@ -17,6 +17,11 @@ canaccesstable, issecrettable = access, secretTable
 if EverFrames then
     local EF = EverFrames
     check(EF.ready and EF.groups.Raid.frames[40], "Retail retains all forty secure raid slots")
+    -- Client-drawn rows (aura-containers.lua) never query; this block covers Ever's own
+    -- slots, which nameplates and clients without AuraContainer still use.
+    local clientDrawn = EF.groups.Party.frames[1].auras and EF.groups.Party.frames[1].auras.container ~= nil
+    EC.Auras.useContainers = false
+    EF:ApplySettings("party")
     local cell = EF.groups.Party.frames[1]
     cell:Show()
     local row = cell.auras
@@ -74,6 +79,9 @@ if EverFrames then
     C_UnitAuras.GetAuraDataByIndex = query
     __stackDisplayText = nil
     EC.Auras:Update(row)
+    EC.Auras.useContainers = nil
+    EF:ApplySettings("party")
+    check(not clientDrawn or EF.groups.Party.frames[1].auras.container, "party cells return to client-drawn rows")
 end
 
 if EverBars then

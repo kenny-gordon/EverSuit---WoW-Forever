@@ -125,13 +125,20 @@ for _, spec in ipairs({{1920,1080,1}, {1920,1080,0.971}, {1920,1080,0.8},
         "Ever leaves room below the bars and shows its own XP and reputation bars")
     -- The chat's skinned panel adds its padding on both sides and the scroll bar on the right.
     local pad = EverChat.db.padding or 4
-    check(near(ever.chat.x - EC.Px(pad), EC.Px(24)) and near(ever.chat.y - EC.Px(pad), EC.Px(52))
-        and near(ever.meter.x, EC.Px(24)) and near(ever.meter.y, EC.Px(228)),
-        "Ever's chat panel and meter share an independent left edge")
+    local margin = P:EverSideMargin()
+    local area = EverChat.EditArea(ChatFrame1)
+    check(near(ever.chat.x - EC.Px(pad), margin)
+        and near(ever.chat.y, area > 0 and EC.Px(24 + pad) + area or EC.Px(52 + pad))
+        and near(ever.meter.x, margin) and near(ever.meter.y, -EC.Layout.top - EC.Px(24))
+        and EverMeter.db.point == "TOPLEFT",
+        "Ever's chat panel and top-left meter share the side margin")
     check(ever.chat.width + 2 * pad + 10 == EverMeter.db.width,
         "Ever's chat panel and meter share the column's right edge")
-    check(P.settled["EverFrames - Party"] or near(ever.groups.party.x, EC.Px(24)) and near(ever.groups.party.y, -EC.Layout.top - EC.Px(24)),
-        "Ever's group column shares the screen-edge margin")
+    check(P.settled["EverFrames - Party"] or EF.db.party.point == "LEFT" and near(ever.groups.party.x, P:EverSideMargin())
+        and near(ever.groups.party.y, (EC.Layout.bottom - EC.Layout.top) / 2),
+        "Ever's group column centres on the left screen-edge margin")
+    check(near(ever.auras.buffs.x, EF.EverAuraRight()),
+        "Ever's aura column follows the minimap's width")
     check(near(ever.auras.buffs.y, -EC.Layout.top - EC.Px(24)) and not EF.db.playerAuras.matchMinimap,
         "Ever's aura boxes use independent edge alignment")
     local boss = EF.db.boss
@@ -347,4 +354,27 @@ if EverFrames and EverFrames.PresetSpots and EverFrames.db then
         local bottom = spot.point:find("TOP") and spot.y - height or spot.y
         check(bottom >= EC.Layout.bottom, "Ever " .. unit .. " stays on screen beside the " .. owner)
     end
+end
+
+-- Blizzard collapses its raid manager by sliding it off the left edge so only the tab shows:
+-- the live audit measures a native frame by its on-screen part and does not call that offscreen.
+do
+    local m = CompactRaidFrameManager
+    local saved = {m.GetLeft, m.GetBottom, m.GetWidth, m.GetHeight, m.IsVisible, m.GetEffectiveScale}
+    local left = -200
+    m.GetLeft = function() return left end
+    m.GetBottom = function() return 664 end
+    m.GetWidth = function() return 222 end
+    m.GetHeight = function() return 276 end
+    m.IsVisible = function() return true end
+    m.GetEffectiveScale = function() return UIParent:GetEffectiveScale() end
+    local function flagged()
+        for _, issue in ipairs(P:Audit("raid manager test")) do
+            if issue:find("CompactRaidFrameManager", 1, true) then return issue end
+        end
+    end
+    check(not flagged(), "collapsed native raid manager is not reported offscreen")
+    left = -400
+    check(not flagged(), "a native frame entirely off screen is left out of the audit")
+    m.GetLeft, m.GetBottom, m.GetWidth, m.GetHeight, m.IsVisible, m.GetEffectiveScale = unpack(saved, 1, 6)
 end

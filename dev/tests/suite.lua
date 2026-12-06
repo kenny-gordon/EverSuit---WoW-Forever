@@ -43,6 +43,7 @@ local saved = snapshot(EverSuitDB)
 for _, info in ipairs(EC:GetModules()) do
     check(EC:IsModuleReady(info), info.name .. " initializes")
     EC.Options:Open(info.name)
+    check(saved == snapshot(EverSuitDB), info.name .. " options open does not rewrite saved settings")
 end
 EC.Options:Refresh()
 check(saved == snapshot(EverSuitDB), "options refresh does not rewrite saved settings")
@@ -260,8 +261,17 @@ if EverPanel then
     local store = EverSuitDB.global.EverPanelGold
     check(store and store[EC.Database.charKey or "default"] == 20000, "gold is remembered per character")
     local toggles = __bagToggles or 0
+    local bagWindow = EverBags and EverBags.active and EverBags.window
+    local wasShown = bagWindow and bagWindow:IsShown()
     panel.widgets.bags.scripts.OnClick()
-    check(__bagToggles == toggles + 1, "panel bag click works independently")
+    if bagWindow then
+        -- EverBags' own window toggles without calling Blizzard's bag functions (taint).
+        check(bagWindow:IsShown() ~= wasShown and (__bagToggles or 0) == toggles, "panel bag click opens the EverBags window directly")
+        panel.widgets.bags.scripts.OnClick()
+        check(bagWindow:IsShown() == wasShown, "a second panel bag click closes it again")
+    else
+        check(__bagToggles == toggles + 1, "panel bag click works independently")
+    end
     local chatBefore = select(5, ChatFrame1:GetPoint())
     local meterBefore = EverMeterWindow and select(5, EverMeterWindow:GetPoint())
     local previousBottom = EC.Layout.bottom

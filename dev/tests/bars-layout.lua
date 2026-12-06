@@ -231,6 +231,14 @@ do
     db.progressEnabled = false
     apply()
     check(not repStrip:IsShown() and not EverBarsProgressHonor:IsShown(), "the bars hide when turned off")
+    if StatusTrackingBarManager then
+        -- Blizzard's bars stay hidden with EverBars' own off: their main bar is gone.
+        StatusTrackingBarManager:SetParent(UIParent)
+        EB.blizzardStatusHidden = nil
+        apply()
+        check(StatusTrackingBarManager:GetParent() == EC.Cleaner.hiddenParent,
+            "Blizzard's tracking bars stay hidden while EverBars runs the action bars")
+    end
     check(EC:GetModule("EverBars").options, "options load")
 
     -- Fading: the holder is faded as one group with every bar counting for hover.
@@ -246,7 +254,84 @@ do
     EB:UpdateFade()
     check(holder:GetAlpha() == 1, "always shown restores them")
 
+    -- How the bars read: text formats, rested XP, tooltips and honor at max level.
+    UnitLevel = function() return 20 end
+    db.progressText = "always"
+    for format, want in pairs({ percent = "25.0%", values = "250 / 1,000", remaining = "750 to go" }) do
+        db.progressTextFormat = format
+        apply()
+        check(xpStrip.text:GetText() == want, "the " .. format .. " text format reads " .. want)
+    end
+    db.progressTextFormat = "remaining"
+    apply()
+    check(repStrip.text:GetText():find("Orgrimmar - ", 1, true) and repStrip.text:GetText():find("4,500 to go", 1, true),
+        "reputation keeps its faction name with any format")
+    db.progressTextFormat = "full"
+    db.progressRested = false
+    apply()
+    check(not xpStrip.rested:IsShown() and not xpStrip.text:GetText():find("R ", 1, true), "rested XP can be hidden")
+    db.progressRested = true
+    apply()
+    check(xpStrip.rested:IsShown(), "rested XP comes back")
+    db.progressTooltip = false
+    GameTooltip:Hide()
+    xpStrip:GetScript("OnEnter")(xpStrip)
+    check(not GameTooltip:IsShown(), "tooltips can be turned off")
+    xpStrip:GetScript("OnLeave")(xpStrip)
+    db.progressTooltip = true
+    db.honorMaxLevelOnly = true
+    apply()
+    check(not EverBarsProgressHonor:IsShown(), "honor can wait for max level")
+    UnitLevel = function() return 60 end
+    apply()
+    check(EverBarsProgressHonor:IsShown(), "honor shows at max level")
+    db.honorMaxLevelOnly, db.progressText = false, "hover"
+
+    -- Auto-watch reads the faction from Blizzard's localized chat message.
+    local factions = { { name = "Guardians", isHeader = true }, { name = "Darnassus", factionID = 69 } }
+    local watchedID
+    C_Reputation.GetNumFactions = function() return #factions end
+    C_Reputation.GetFactionDataByIndex = function(i) return factions[i] end
+    C_Reputation.SetWatchedFactionByID = function(id) watchedID = id end
+    local oldGain = FACTION_STANDING_INCREASED
+    FACTION_STANDING_INCREASED = "Reputation with %s increased by %d."
+    check(EC.Progress:FactionFromMessage("Reputation with Darnassus increased by 25.") == "Darnassus",
+        "the faction name is read from the reputation message")
+    check(EC.Progress:FactionFromMessage("You have 3 new messages.") == nil, "other messages are ignored")
+    db.repAutoWatch = true
+    apply()
+    __fire("CHAT_MSG_COMBAT_FACTION_CHANGE", "Reputation with Darnassus increased by 25.")
+    check(watchedID == 69, "gaining reputation watches that faction")
+    watchedID = nil
+    __fire("CHAT_MSG_COMBAT_FACTION_CHANGE", "Reputation with Orgrimmar increased by 25.")
+    check(watchedID == nil, "the watched faction is left alone")
+    db.repAutoWatch = false
+    apply()
+    __fire("CHAT_MSG_COMBAT_FACTION_CHANGE", "Reputation with Darnassus increased by 25.")
+    check(watchedID == nil, "auto-watch is off by default")
+    FACTION_STANDING_INCREASED = oldGain
+
     for key, value in pairs(api) do _G[key] = value end
+end
+
+-- Buttons whose picture is their normal texture (the vehicle exit and the flight path's
+-- "Request Stop") keep that picture under the flat skin.
+do
+    local exit = CreateFrame("Button", nil, UIParent)
+    exit:SetNormalTexture("Interface\\Vehicles\\UI-Vehicles-Button-Exit-Up")
+    exit:SetDisabledTexture("Interface\\Vehicles\\UI-Vehicles-Button-Exit-Down")
+    exit:Enable()
+    EB:SkinButton(exit)
+    check(exit.icon and exit.icon.texture == "Interface\\Vehicles\\UI-Vehicles-Button-Exit-Up",
+        "an icon-less button shows its normal art as the icon")
+    check(exit:GetNormalTexture().alpha == 0 and exit:GetDisabledTexture().alpha == 0,
+        "the ornate normal and disabled art are hidden")
+    local desaturated
+    exit.icon.SetDesaturated = function(_, value) desaturated = value end
+    exit:Disable()
+    check(desaturated == true, "a disabled stop button greys its icon")
+    exit:Enable()
+    check(desaturated == false, "it returns to color when enabled")
 end
 
 for key, value in pairs(saved) do db[key] = value end

@@ -446,8 +446,12 @@ option("padding", 9)
 check(edit.points.BOTTOMLEFT.x ~= old and edit.points.BOTTOMLEFT.x == -EC.UI.Size(9),
     "padding updates moved edit boxes immediately")
 option("editBoxTop", false)
+check(edit:GetNumPoints() == 2 and edit.points.TOPLEFT.x == -EC.UI.Size(9) and edit.points.TOPLEFT.relative == cf,
+    "turning off top placement opens the box in the panel's reserved area")
+option("editBoxArea", false)
 check(edit:GetNumPoints() == 2 and edit.points.TOPLEFT.x == -7 and edit.points.TOPRIGHT.x == 7,
-    "turning off top placement restores every native anchor")
+    "without the reserved area every native anchor returns")
+option("editBoxArea", true)
 option("flatTabs", false)
 local font, size, flags = tab:GetFont()
 local sx, sy = tab:GetShadowOffset()

@@ -97,8 +97,14 @@ for _, f in pairs(EF.frames) do if f.auras and f:IsShown() then EC.Auras:Update(
 if cell then EF.FindDispel(cell.unit, true) end
 check(queried > 0 and not restrictedQueried, "restricted aura indexes are never queried")
 local playerAuras = EF.frames.player.auras
-check(not playerAuras or (playerAuras.slots[1]:IsShown() and playerAuras.slots[1].icon.texture == 135940),
-    "readable auras still display while restricted ones are skipped")
+if playerAuras and playerAuras.container then
+    -- The client draws these rows, restricted auras included; Ever's slots stay hidden.
+    check(playerAuras.container:IsShown() and not playerAuras.slots[1]:IsShown(),
+        "client-drawn rows keep showing auras while they are restricted")
+else
+    check(not playerAuras or (playerAuras.slots[1]:IsShown() and playerAuras.slots[1].icon.texture == 135940),
+        "readable auras still display while restricted ones are skipped")
+end
 
 -- Secret interruptibility is drawn through the client's boolean-aware widget APIs.
 local castOwner = CreateFrame("Frame", nil, UIParent)

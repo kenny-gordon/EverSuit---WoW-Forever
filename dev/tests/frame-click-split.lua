@@ -39,11 +39,12 @@ if EF then
     check(EC.modules.EverFrames.provides.partyFrames == 100
         and EC.modules.EverFrames.provides.raidFrames == 100, "group capability priority is preserved")
     check(not EF.ClickCast and not EF.db.bindings, "EverFrames does not own click-casting settings or machinery")
-    check(EF.defaults.party.width == 136 and EF.defaults.party.height == 40
-        and EF.defaults.party.powerHeight == 0 and EF.defaults.party.fontSize == 12
-        and not EF.defaults.party.details.showPortrait, "compact party defaults preserve the former healing layout")
-    check(EF.defaults.raid.width == 104 and EF.defaults.raid.height == 40
-        and EF.defaults.raid.fontSize == 12, "raid defaults preserve the former healing layout")
+    local compact = EC.Density:Config("EverFrames", "compact")
+    check(EF.defaults.party.width == compact.party.width and EF.defaults.party.height == compact.party.height
+        and EF.defaults.party.powerHeight == 4 and not EF.defaults.party.details.showPortrait,
+        "party defaults use the compact footprint without adding portraits")
+    check(EF.defaults.raid.width == compact.raid.width and EF.defaults.raid.height == compact.raid.height,
+        "raid defaults use the compact footprint")
     local all = members()
     local expectedRegistrations = 0
     for unit, frame in pairs(EF.frames) do
@@ -72,18 +73,18 @@ if EF then
     check(player.indicators.combat and player.indicators.resting and not player.indicators.hover,
         "solo hover preserves independent combat and resting indicators")
     party[1]:GetScript("OnEnter")(party[1])
-    check(party[1].indicators.hover:IsShown(), "group hover uses its healing indicator layer")
+    check(party[1].highlightLayer.hover:IsShown(), "group hover uses its healing indicator layer")
     party[1]:GetScript("OnLeave")(party[1])
-    check(not party[1].indicators.hover:IsShown(), "group hover clears without touching solo extras")
+    check(not party[1].highlightLayer.hover:IsShown(), "group hover clears without touching solo extras")
     local cell, savedGroup = party[1], __group
     local savedDispel = __auras.HARMFUL[1].dispelName
     __setGroup("party")
     __auras.HARMFUL[1].dispelName = "Magic"
     __fire("PLAYER_ENTERING_WORLD")
-    check(cell.indicators.dispel == "Magic", "entering the world refreshes group healing highlights")
+    check(cell.highlightLayer.dispel == "Magic", "entering the world refreshes group healing highlights")
     __auras.HARMFUL[1].dispelName = nil
     __fire("GROUP_ROSTER_UPDATE")
-    check(not cell.indicators.dispel, "roster changes cannot retain another member's dispel highlight")
+    check(not cell.highlightLayer.dispel, "roster changes cannot retain another member's dispel highlight")
     __auras.HARMFUL[1].dispelName = savedDispel
     __setGroup(savedGroup or "solo")
     if not Click then
@@ -111,7 +112,9 @@ if Click then
         check(EF.groups.Party.frames[1] == old and members()[old]
             and old:GetAttribute("ctrl-spell1") == "Split heal", "reactivation reuses and registers the same button")
     else
-        check(__secureTemplates == __nativeSecureCount + 2, "standalone EverClick creates no secure unit buttons")
+        -- The extra secure frame is ClickCastHeader, a handler frame rather than a unit button.
+        check(__secureTemplates == __nativeSecureCount + 3 and ClickCastHeader
+            and ClickCastHeader:GetObjectType() == "Frame", "standalone EverClick creates no secure unit buttons")
         check(not EC:GetProvider("partyFrames") and not EC:GetProvider("raidFrames"),
             "standalone EverClick leaves all frame providers native")
         check(Click.frames[PlayerFrame] and PlayerFrame:GetAttribute("ctrl-spell1") == "Split heal",

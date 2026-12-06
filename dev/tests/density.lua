@@ -163,7 +163,7 @@ if EverFrames and EverMeter then
     local party, player = EverFrames.db.party, EverFrames.db.frames.player
     local savedParty, savedPlayer = EC.DeepCopy(party), EC.DeepCopy(player)
     for _, cfg in ipairs({party, player}) do
-        cfg.point, cfg.relPoint, cfg.x, cfg.y = "BOTTOMLEFT", "BOTTOMLEFT", EverMeter.db.x, EverMeter.db.y
+        cfg.point, cfg.relPoint, cfg.x, cfg.y = EverMeter.db.point, EverMeter.db.relPoint, EverMeter.db.x, EverMeter.db.y
     end
     local summary = D:Summary("comfortable")
     check(summary:find("Party frames may overlap the meter", 1, true), "density preview warns about the party collision")

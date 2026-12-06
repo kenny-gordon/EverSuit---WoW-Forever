@@ -41,7 +41,7 @@ const throttle = fs.readFileSync(path.join(root, 'EverCore', 'Libs', 'ChatThrott
 if (!/local CTL_VERSION = (?:3[2-9]|[4-9]\d|\d{3,})\b/.test(throttle)) {
   fail('EverCore must bundle ChatThrottleLib v32 or newer');
 }
-const suiteAddons = ['EverCore', 'EverAlts', 'EverBags', 'EverBars', 'EverChat', 'EverClick',
+const suiteAddons = ['EverCore', 'EverAlts', 'EverBags', 'EverBars', 'EverChat', 'EverClick', 'EverFishing',
   'EverFrames', 'EverGuild', 'EverMaps', 'EverMeter', 'EverPanel', 'EverPlates', 'EverTips'];
 const addons = suiteAddons.filter(name => trackedSet.has(`${name}/${name}.toc`)).sort();
 if (!addons.includes('EverCore')) fail('EverCore is missing');
@@ -49,34 +49,44 @@ for (const addon of suiteAddons) {
   if (!addons.includes(addon)) fail(`${addon}/${addon}.toc is missing from the tracked suite`);
 }
 
-const meta = {};
+const meta = {}, manifestVersions = [];
 for (const addon of addons) {
-  const toc = fs.readFileSync(path.join(root, addon, addon + '.toc'), 'utf8');
-  meta[addon] = {};
-  for (const match of toc.matchAll(/^## ([^:]+):\s*(.*?)\s*$/gm)) meta[addon][match[1]] = match[2];
-  const interfaces = (meta[addon].Interface || '').split(',').map(value => Number(value.trim()));
-  if (meta[addon].Category !== 'EverSuit' || !(meta[addon].Notes || '').includes('EverSuit')) {
-    fail(`${addon}.toc must identify its category and notes as EverSuit`);
-  }
-  if (addon === 'EverCore' && meta[addon].SavedVariables !== 'EverSuitDB, EverCoreLogDB') {
-    fail('EverCore.toc must declare independent settings and diagnostics saved variables');
-  }
-  for (const version of [16001, 120000, 120105]) {
-    if (!interfaces.includes(version)) fail(`${addon}.toc must declare interface ${version}`);
-  }
-  for (const line of toc.split(/\r?\n/).map(s => s.trim())) {
-    if (!line || line.startsWith('#')) continue;
-    const file = `${addon}/${line.replace(/\\/g, '/')}`;
-    if (!trackedSet.has(file)) fail(`${addon}.toc lists ${line}, which is not a tracked file`);
-  }
-  if (addon !== 'EverCore' && !/(^|,)\s*EverCore\s*(,|$)/.test(meta[addon].Dependencies || '')) {
-    fail(`${addon}.toc must declare "## Dependencies: EverCore"`);
+  const manifests = addon === 'EverFishing'
+    ? [['EverFishing.toc', [20504, 30403, 40402, 50500]],
+      ['EverFishing_Forever.toc', [16001]], ['EverFishing_Mainline.toc', [120105]],
+      ['EverFishing_Vanilla.toc', [11509]]]
+    : [[`${addon}.toc`, [16001, 120000, 120105]]];
+  for (const [filename, requiredInterfaces] of manifests) {
+    if (!trackedSet.has(`${addon}/${filename}`)) fail(`${addon}/${filename} is missing from the tracked suite`);
+    const toc = fs.readFileSync(path.join(root, addon, filename), 'utf8');
+    const fields = {};
+    for (const match of toc.matchAll(/^## ([^:]+):\s*(.*?)\s*$/gm)) fields[match[1]] = match[2];
+    if (filename === `${addon}.toc`) meta[addon] = fields;
+    const interfaces = (fields.Interface || '').split(',').map(value => Number(value.trim()));
+    if (fields.Category !== 'EverSuit' || !(fields.Notes || '').includes('EverSuit')) {
+      fail(`${filename} must identify its category and notes as EverSuit`);
+    }
+    if (addon === 'EverCore' && fields.SavedVariables !== 'EverSuitDB, EverCoreLogDB') {
+      fail('EverCore.toc must declare independent settings and diagnostics saved variables');
+    }
+    for (const version of requiredInterfaces) {
+      if (!interfaces.includes(version)) fail(`${filename} must declare interface ${version}`);
+    }
+    for (const line of toc.split(/\r?\n/).map(s => s.trim())) {
+      if (!line || line.startsWith('#')) continue;
+      const file = `${addon}/${line.replace(/\\/g, '/')}`;
+      if (!trackedSet.has(file)) fail(`${filename} lists ${line}, which is not a tracked file`);
+    }
+    if (addon !== 'EverCore' && !/(^|,)\s*EverCore\s*(,|$)/.test(fields.Dependencies || '')) {
+      fail(`${filename} must declare "## Dependencies: EverCore"`);
+    }
+    manifestVersions.push({filename, version: fields.Version});
   }
 }
 const version = meta.EverCore.Version;
 if (!version) fail('EverCore.toc has no ## Version');
-for (const addon of addons) {
-  if (meta[addon].Version !== version) fail(`${addon} is ${meta[addon].Version}, EverCore is ${version}`);
+for (const manifest of manifestVersions) {
+  if (manifest.version !== version) fail(`${manifest.filename} is ${manifest.version}, EverCore is ${version}`);
 }
 
 // Development material lives in dev/, outside the addon folders, so it never ships.
