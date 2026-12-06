@@ -585,6 +585,12 @@ function CreateFrame(kind, name, parent, template)
     __frames[#__frames + 1] = f
     if kind == "AuraContainer" then auraContainer(f) end
     if kind == "AuraButton" then auraButton(f) end
+    -- Secure handlers hold frame references for their restricted snippets (which never run here).
+    if template and template:find("SecureHandler") then
+        f.frameRefs = {}
+        function f:SetFrameRef(label, ref) self.frameRefs[label] = ref end
+        function f:GetFrameRef(label) return self.frameRefs[label] end
+    end
     if template and __templates and __templates[template] then __templates[template](f) end
     return f
 end

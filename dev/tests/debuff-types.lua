@@ -132,7 +132,7 @@ if party then
 end
 local raidOld = {sizeVersion = 3, frames = {}, playerAuras = {}, raid = {powerHeight = 0}}
 EF.MigrateSizes(raidOld)
-check(raidOld.raid.powerHeight == 3 and raidOld.sizeVersion == 4, "existing raid profiles take the thin healer power bar once")
+check(raidOld.raid.powerHeight == 3 and raidOld.sizeVersion == 5, "existing raid profiles take the thin healer power bar once")
 check(#__errors == 0, table.concat(__errors, "; "))
 
 EC.Auras.useContainers = nil

@@ -1,12 +1,19 @@
 local ADDON, EC = ...
 local UF = EC.UnitFrame
 
-function UF.PrivateAuraHeight(cfg)
+-- Height of the private aura row: its icon size plus a 1px gap, 0 without one.
+local function PrivateAuraBand(cfg)
     local details = cfg.details or {}
     if not details.showPrivateAuras or not C_UnitAuras
         or type(C_UnitAuras.AddPrivateAuraAnchor) ~= "function"
         or type(C_UnitAuras.RemovePrivateAuraAnchor) ~= "function" then return 0 end
     return math.min(24, math.max(8, tonumber(details.privateAuraSize) or 14)) + 1
+end
+
+-- Space the row takes below the frame; compact cells draw it inside instead.
+function UF.PrivateAuraHeight(cfg)
+    if UF.IsCompact(cfg) then return 0 end
+    return PrivateAuraBand(cfg)
 end
 
 function UF.ClearPrivateAuras(frame)
@@ -53,7 +60,8 @@ end
 function UF.ConfigurePrivateAuras(frame, cfg)
     if not UF.ClearPrivateAuras(frame) then UF.Unavailable(frame, "Private aura cleanup"); return end
     frame.privateAuraSettings = nil
-    local height = UF.PrivateAuraHeight(cfg)
+    local height = PrivateAuraBand(cfg)
+    local inside = UF.IsCompact(cfg)
     if height == 0 then
         if frame.privateAuraRow then frame.privateAuraRow:Hide() end
         return
@@ -69,9 +77,16 @@ function UF.ConfigurePrivateAuras(frame, cfg)
     local count = math.min(4, math.max(1, math.floor(tonumber(cfg.details.privateAuraCount) or 2)))
     count = math.min(count, math.max(1, math.floor((cfg.width - 2) / (size + 1))))
     row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0,
-        -EC.Px(UF.DetailHeight(cfg) + (cfg.cast and cfg.cast.above and 0 or EC.CastBar:GetHeight(cfg))))
-    row:SetSize(EC.Px(cfg.width), EC.Px(height))
+    if inside then
+        -- Compact cells: centred on the health bar, above its text and icons.
+        row:SetPoint("CENTER", frame.health or frame, "CENTER", 0, 0)
+        row:SetSize(EC.Px(count * (size + 1) - 1), EC.Px(size))
+        row:SetFrameLevel((frame.textOverlay or frame):GetFrameLevel() + 3)
+    else
+        row:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0,
+            -EC.Px(UF.DetailHeight(cfg) + (cfg.cast and cfg.cast.above and 0 or EC.CastBar:GetHeight(cfg))))
+        row:SetSize(EC.Px(cfg.width), EC.Px(height))
+    end
     for i = 1, count do
         local slot = frame.privateAuraSlots[i] or CreateFrame("Frame", nil, row)
         frame.privateAuraSlots[i] = slot

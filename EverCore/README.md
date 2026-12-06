@@ -781,7 +781,10 @@ with pet directly below player and target-of-target directly below target.
 Focus forms the lower central vertex, with focus-target below it. Party/raid
 grids start at Blizzard's top-left spot beside the raid manager; boss frames sit in
 Blizzard's right-hand column below the minimap, inset to clear two native vertical
-action bars. Pet, target-of-target and focus-target sit clear of their owner's aura
+action bars. The Ever layout preset instead puts the party and raid grids on the left
+edge, just clear of Blizzard's raid manager tab, docks the main tank list above the raid
+grid, and centres the boss frames in a row at the top middle when five fit between the
+meter and the buff boxes (otherwise a column beside the buffs). Pet, target-of-target and focus-target sit clear of their owner's aura
 rows. EverMeter stays above
 chat on the left, lined up with the chat panel's left edge (and its width while
 the meter width is stock). The player cast bar sits clear of the target's own cast
@@ -805,6 +808,12 @@ UI scales, unusually large windows, and third-party layouts may need adjustment.
   where lost health reveals the unit colour) or a red-to-green *Health gradient*
   (restricted health is shaded by the client from the same colour curve; class
   colour on clients without colour curves).
+- **Missing health** (advanced, per frame): the colour behind the bar, as ElvUI's and
+  Cell's backdrop choices: a darker shade of the bar (default), black, or the class
+  colour dimmed. *Dark* bars keep the unit colour there.
+- **Name length** (advanced, 0 = whole name): cuts names to that many letters, as
+  ElvUI's short-name tags. Names the game hides from addons always show whole; every
+  name is still clipped with an ellipsis where the frame runs out of room.
 - **Unit portrait** (on by default for EverFrames' player, target, focus, pet,
   target-of and boss frames; off for party/raid grids): a
   square 2D portrait inside the
@@ -938,7 +947,15 @@ EverFrames' group grids follow the defaults of Grid2, Cell and ElvUI raid frames
 
 - **Placement:** both grids start at the top left and grow down. Party cells are
   as wide as Blizzard's party frames (120 x 36) and stack vertically; the stock raid
-  arrangement uses columns of five 72 x 36 cells, Blizzard's raid-frame size.
+  arrangement uses rows of five 72 x 36 cells (one row per group, stacked down),
+  Blizzard's raid-frame size. Profiles still on the old raid columns move to rows once.
+- **Compact raid cells:** on by default (**Compact cells**), as Blizzard's raid frames.
+  Debuffs sit inside the cell along the bottom from the left and your buffs from the
+  right; private auras and the raid marker sit in the middle; the role icon starts the
+  top line, then the name, with health at the right end. Leader, ready check, summon and
+  phase show as small icons instead of a text row, so each cell is only its bars and
+  the grid is about half as tall. Compact cells always keep the name and health on one
+  line; turn **Compact cells** off for the stacked rows below each cell.
 - **Sorting:** **Sort members** matches Blizzard's raid-frame sorting. Raids keep
   groups together by default (each group fills its own column of five, as Blizzard,
   Grid2, Cell and ElvUI do); both grids can also sort by role (tanks, healers,
@@ -946,8 +963,20 @@ EverFrames' group grids follow the defaults of Grid2, Cell and ElvUI raid frames
   combat keeps the current places, so every member still shows, and the grid
   re-sorts when combat ends. Unreadable groups or roles fall back to roster order.
   Move mode previews in roster order.
-- **Layout options:** *Arrange cells* (vertical or horizontal), *Grow* (up or
-  down) and *Cells per column / row*.
+- **Layout options:** *Arrange cells* (in columns or in rows), *Fill from*
+  (automatically the screen edge the grid is anchored to, or left or right), *Grow*
+  (up or down), *Cells per column / row*, *Gap between cells* and *Gap between groups*
+  (the group gap follows the cell gap until set).
+- **Main tank and assist:** **Show main tank and assist frames** (off by default) lists
+  up to five members the raid leader marked, in compact raid-sized cells. Blizzard's
+  `SecureGroupHeaderTemplate` picks them, also in combat. Docked (the default), the list
+  takes the raid cell size and sits above the raid grid as a row, or beside it as a
+  column (*Arrange cells*), **Gap to raid** apart, following the grid as it moves or
+  grows; dragging the list undocks it where you drop it. It previews with the raid grid.
+- **Boss frames:** *Arrange frames* (in a column or in a row) and *Align* (top or left,
+  centre, bottom or right, or spread out). The boss area keeps room for five; the bosses
+  that are up are centred in it by default. A secure handler re-aligns them in combat as
+  bosses appear. In a row, raid markers sit above each frame. The preview shows three.
 - **10-, 20- and 40-player raids:** the live raid container follows the current
   roster instead of always reserving a 40-player footprint. All 40 secure unit
   slots remain preallocated and unit-watched, including during combat roster
@@ -982,6 +1011,11 @@ EverFrames' group grids follow the defaults of Grid2, Cell and ElvUI raid frames
   debuff (tinted by type) > aggro (red) > your target (white). Mouseover
   brightens the cell. By default only debuffs you can dispel are shown (the
   `HARMFUL|RAID` filter). Each highlight can be turned off per grid.
+- **Debuff type badge** (off by default, as Grid2's and Cell's dispel indicator): a
+  small square in the health bar's top-right corner, in the debuff type's colour and
+  outlined in black, so the type still reads while the border shows aggro. Compact cells
+  move the health number left to make room. It previews while unlocked. The client paints it
+  from the same aura as the dispel border, so it works in combat.
 - **Buffs:** "Only my buffs" is on by default for the grids (`HELPFUL|PLAYER`),
   so the cells show your HoTs and shields rather than every raid buff.
 - **Health colour:** class colour by default.

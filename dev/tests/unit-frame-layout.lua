@@ -21,7 +21,9 @@ check(#groups == 2, "both party and raid layouts exist")
 if __savedTextLayout then
     check(not groups[1].frame.details.autoStackText and not groups[1].frame.stackedText,
         "a saved side-by-side preference is retained")
-    check(not groups[2].frame.details.autoStackText and groups[2].frame.stackedText,
+    -- Compact raid cells keep one top line whatever is saved; the choice returns with compact off.
+    check(not groups[2].frame.details.autoStackText and groups[2].frame.details.stackText
+        and groups[2].frame.stackedText == not UF.IsCompact(groups[2].frame.cfg),
         "an explicitly stacked layout is retained")
     for _, group in ipairs(groups) do
         check(O:SetOption(group.module, group.key .. ".details.autoStackText", true),
@@ -38,7 +40,8 @@ for _, group in ipairs(groups) do
     local healthHeight = cfg.height - 2 - (power > 0 and power + 1 or 0)
     local inlineName = math.max(0, (textWidth(cfg) - 8) * 0.5 - 6)
     -- Text and frame widths share the EverSuit unit.
-    local expected = healthHeight >= 20 and inlineName < (cfg.fontSize or 12) * 4
+    -- Compact cells always share one top line; auras sit along the bottom.
+    local expected = not UF.IsCompact(cfg) and healthHeight >= 20 and inlineName < (cfg.fontSize or 12) * 4
     check(frame.stackedText == expected, group.key .. " selects a layout based on available space")
     local unit, saved = frame.unit, __units[frame.unit]
     __units[unit] = {name = "Moivessa", health = 461, maximum = 1000}
@@ -77,7 +80,8 @@ end
 local group, frame = groups[2], groups[2].frame
 local original = frame.cfg
 local cfg = EC.DeepCopy(original)
-cfg.width, cfg.powerHeight = 80, 0
+-- Text fitting is a stacked-layout feature; compact cells always keep one line, so it is tested without them.
+cfg.width, cfg.powerHeight, cfg.compact = 80, 0, false
 cfg.details.stackText, cfg.details.autoStackText, cfg.details.showRoleIcon = true, false, true
 local scale = UIParent:GetScale()
 for _, value in ipairs({0.6, 1, 1.5}) do
@@ -138,6 +142,8 @@ check(frame.name:IsShown() and frame.missing:IsShown() and frame.textContrast:Is
     "text and contrast return when the frame has enough height")
 
 local option = group.key .. ".details.autoStackText"
+-- Automatic fitting stacks text only outside compact cells, which always keep one line.
+check(not UF.IsCompact(frame.cfg) or O:SetOption(group.module, group.key .. ".compact", false), "compact cells can be turned off")
 check(frame.stackedText, "the default raid cell uses the compact layout")
 __inCombat = true
 check(O:SetOption(group.module, option, false), "compact fitting is configurable in combat")
@@ -148,6 +154,7 @@ check(not frame.details.autoStackText and not frame.stackedText and frame.name.p
     "disabling compact fitting restores side-by-side text")
 check(O:SetOption(group.module, option, true) and frame.stackedText,
     "re-enabling compact fitting restores separate lines")
+if group.key == "raid" then check(O:SetOption(group.module, "raid.compact", true) and not frame.stackedText, "compact cells return to one line") end
 
 if EverFrames then
     local player = EverFrames.frames.player
