@@ -82,7 +82,7 @@ local surfaces = {
             {EverMaps.drawer.EverBG, "window"}},
         fonts = {EverMaps.zone.text, EverMaps.coords.text}},
     EverMeter = {roots = {EverMeter.frame},
-        colors = {{EverMeter.frame.EverBG, "window"}},
+        colors = {{EverMeter.frame.EverBG, "window", EverMeter.db.backgroundAlpha}},
         fonts = {EverMeter.title, EverMeter.segment.text, EverMeter.rows[1].left, EverMeter.rows[1].right},
         bars = {EverMeter.rows[1]}},
     EverPanel = {roots = {EverPanel.frame},
