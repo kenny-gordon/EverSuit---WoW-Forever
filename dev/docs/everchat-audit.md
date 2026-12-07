@@ -166,6 +166,31 @@ and from the chat commit. No in-game testing was possible here.
    secure link dispatch, combat taint and third-party script replacement cannot
    be proven by mocks. Do not claim compatibility solely from an interface tag.
 
+### Progress on the sign-off (0.4.1 beta, 2026-12-07)
+
+Forever client 1.60.1 / 71309, English locale. EverCoreLogDB showed no addon
+errors or blocked actions from EverChat in the sessions after these fixes.
+
+- **Item 2, link dispatch:** EverChat used to replace each chat window's
+  `OnHyperlinkClick`, which tainted every link click; *Copy name* in a player's
+  menu was blocked (`CopyToClipboard`). URL links now use Blizzard's addon link
+  type and EventRegistry's `SetItemRef`, and the native click handler is kept.
+  Confirmed live: *Copy name* works and a URL link opens the copy box. Older
+  history links are rewritten on replay (mock coverage in `chat-links.lua`).
+  Still open: Ctrl+C, popup search, resize and Escape; long lines and
+  1000-line copies; item, achievement and channel links.
+- **Item 5, Edit Mode:** the dock now re-docks after `EDIT_MODE_LAYOUTS_UPDATED`,
+  and EverCore watches the `SetPointBase` re-anchors Edit Mode makes after
+  loading screens. Confirmed live: the chat window stays put after a reload, a
+  hearthstone and leaving Edit Mode at the current UI scale. Still open: other
+  UI scales, with and without EverPanel, and dragging or resizing the dock.
+- **Item 6, history:** replay is confirmed live after reloads with history on.
+  Still open: history off and reduced, relog, and Battle.net or restricted text.
+- **Items 1, 3, 4, 7 and 8** are untested in game.
+
+The P2 backlog entry on Edit Mode anchor changes is partly addressed by the
+re-dock above; preserving anchors that other addons change is still open.
+
 ### Follow-up refactor backlog
 
 | Priority | Next step | Acceptance criterion |
