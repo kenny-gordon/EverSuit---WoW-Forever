@@ -19,8 +19,10 @@ Beta: not yet signed off in game. The in-game checks in
   - Class accent colour, the Ever Smooth bar texture, a meter with ten slim rows, the XP
     bar on EverPanel with its text always shown, spell and item IDs in tooltips, and
     other addons' minimap buttons collected into the drawer.
-- Settings already saved in a profile are kept. The density preview starts on
-  Comfortable, which matches the new sizes.
+- Settings already saved in a profile are kept. An existing profile also picks up the new
+  comfortable sizes for any size it never changed: bag slots and action buttons grow from
+  32 to 36, for example. Apply the Compact density preset to go back. The density preview
+  starts on Comfortable, which matches the new sizes.
 
 ### EverBars
 - **Micro menu look:** *Game icons* (new default) draws each micro button as a square

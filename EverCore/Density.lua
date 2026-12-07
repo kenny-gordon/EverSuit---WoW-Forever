@@ -111,7 +111,7 @@ function D:Summary(name)
         local text = info.density.summary and info.density.summary[name]
         if text then parts[#parts + 1] = text end
     end
-    local text = (name == "comfortable" and "Comfortable" or "Compact (default)")
+    local text = (name == "comfortable" and "Comfortable (default)" or "Compact")
         .. (#parts > 0 and (": " .. table.concat(parts, "; ") .. ".") or ": no ready module uses density presets.")
     text = text .. " Only installed, ready modules are affected. "
         .. "Positions, enabled features, filters, colors, profiles and Blizzard scale are not changed."
