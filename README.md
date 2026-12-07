@@ -26,8 +26,9 @@ Version **0.4.1**. Every addon in a release carries the same version. See [CHANG
 | **EverGuild** | Guild-bank dashboard: observed activity, contributions and advisory budgets |
 | **EverFishing** | Fishing click-to-cast and automatic lures |
 
-`LibEverComm` is the shared addon-communication library EverCore bundles. Its
-folder here holds the source and its tests.
+`LibEverComm` is the shared addon-communication library EverCore bundles in
+`EverCore/Libs/LibEverComm`. It is a separate project with its own repository,
+not part of EverSuit.
 
 ## Install
 
@@ -47,7 +48,7 @@ starts with fresh settings and does not import data saved under earlier names.
 - [EverCore README](EverCore/README.md): the suite manual, covering commands,
   settings, layout, every module's behaviour and the API for module authors.
 - Module READMEs: [EverAlts](EverAlts/README.md), [EverGuild](EverGuild/README.md),
-  [EverFishing](EverFishing/README.md), [LibEverComm](LibEverComm/README.md).
+  [EverFishing](EverFishing/README.md).
 - [Developer docs](dev/docs/README.md): charter, release process, design notes and audits.
 
 ## Development

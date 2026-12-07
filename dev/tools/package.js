@@ -25,14 +25,17 @@ if (!fs.readFileSync(path.join(root, 'LICENSE.txt')).equals(fs.readFileSync(path
   fail('EverCore/LICENSE.txt must match LICENSE.txt');
 }
 for (const file of [
-  'LibEverComm/LibEverComm.lua', 'LibEverComm/LICENSE.txt',
   'EverCore/Libs/LibEverComm/LibEverComm.lua', 'EverCore/Libs/LibEverComm/LICENSE.txt',
   'EverCore/Libs/ChatThrottleLib/ChatThrottleLib.lua', 'EverCore/Libs/ChatThrottleLib/LICENSE.txt',
 ]) {
   if (!trackedSet.has(file)) fail(`${file} is required for the bundled communication library`);
 }
+// LibEverComm lives in its own repository. When a checkout of it sits beside the suite,
+// EverCore's bundled copy must match it.
 for (const file of ['LibEverComm.lua', 'LICENSE.txt']) {
-  if (!fs.readFileSync(path.join(root, 'LibEverComm', file))
+  const standalone = path.join(root, 'LibEverComm', file);
+  if (!fs.existsSync(standalone)) continue;
+  if (!fs.readFileSync(standalone)
     .equals(fs.readFileSync(path.join(root, 'EverCore', 'Libs', 'LibEverComm', file)))) {
     fail(`EverCore's bundled LibEverComm/${file} differs from its standalone source`);
   }
