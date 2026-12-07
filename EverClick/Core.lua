@@ -268,13 +268,18 @@ EC:RegisterModule(ADDON, {
                     EC:PrintAs(ADDON, message)
                 end },
         } },
-        { type = "text", text = "New empty healing-class bindings get learned-spell starter presets automatically. "
-            .. "Shift-left: quick heal; Ctrl-left: direct heal; Shift-right: HoT/support; Ctrl-right: cleanse; "
-            .. "Middle: shield/cooldown; Alt-left: class heal; Alt-right: resurrection when available. "
+        { type = "text", text = "New empty binding sets get learned-spell starter presets automatically. "
+            .. "Healers: Shift-left quick heal; Ctrl-left direct heal; Shift-right HoT/support; Ctrl-right cleanse; "
+            .. "Ctrl-middle second cleanse; Middle shield/cooldown; Alt-left class heal; Alt-right resurrection when available. "
+            .. "Out of combat, Shift-middle and Alt-middle cast group buffs (Shift-Alt-middle Kings for paladins). "
+            .. "Ctrl-right on an enemy removes its buffs where the class can (Dispel Magic, Purge, Spellsteal, Tranquilizing Shot). "
+            .. "Other classes get their friendly utility (Mage curse removal and Arcane Intellect, Warlock Unending Breath, "
+            .. "Misdirection, Tricks of the Trade, Intervene, Raise Ally) where the client has it. "
             .. "Only learned spells are added. Target and Unit menu stay on plain left/right. "
-            .. "Review Friendly units and Out of combat in the editor. Add missing class heals fills only unused slots; it never replaces your actions." },
+            .. "As you learn spells, they fill preset slots that have never been used; a binding you clear stays cleared. "
+            .. "Add missing class spells fills every free slot now; it never replaces your actions." },
         { type = "buttons", buttons = {
-            { label = "Add missing class heals", desc = "Add learned class starter heals to free slots in the active shared/specialization set. Existing actions are never replaced.",
+            { label = "Add missing class spells", desc = "Add learned class starter spells to free slots in the active shared/specialization set. Existing actions are never replaced.",
                 func = function()
                     local _, message = ECli:ApplyClassPreset(true)
                     EC:PrintAs(ADDON, message)

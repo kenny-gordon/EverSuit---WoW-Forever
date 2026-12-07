@@ -59,6 +59,11 @@ local defaults = {
     fadeOut = 0.3,
     fadeDelay = 0.4,
     styleMicroMenu = true,
+    microStyle = "icons",
+    menuButtonSize = 28,
+    menuButtonSpacing = 2,
+    menuBackdrop = true,
+    bagFreeSlots = true,
     manageMicroMenuPosition = false,
     styleBagBar = true,
     manageBagBarPosition = false,
@@ -302,6 +307,11 @@ local PROGRESS_PLACEMENT = {
     { value = "panel", label = "Along EverPanel" },
 }
 local function ProgressOff() return not EB.db.progressEnabled end
+local MICRO_STYLES = {
+    { value = "icons", label = "Game icons" },
+    { value = "native", label = "Blizzard's art" },
+}
+local function MenusUnstyled() return not EB.db.styleBagBar and not EB.db.styleMicroMenu end
 local function HasPanel() return EC:GetModule("EverPanel") ~= nil end
 local function OnPanel() return EB.db.progressPlacement == "panel" and HasPanel() end
 local function PanelReason()
@@ -538,12 +548,26 @@ for _, opt in ipairs({
     MenuFadeSelect("microMenu", "Micro menu fading",
         "Hidden fully hides Blizzard's menu; visibility changes wait until combat ends."),
     { type = "toggle", key = "styleMicroMenu", label = "Skin Blizzard's micro buttons", apply = Apply },
+    { type = "select", key = "microStyle", label = "Micro button look", apply = Apply, values = MICRO_STYLES,
+      disabled = function() return not EB.db.styleMicroMenu end,
+      desc = "Game icons draws each button as a square icon (your portrait for the character sheet) in an even row. Blizzard's art keeps Blizzard's pictures and spacing inside the flat frame." },
+    { type = "text", hidden = function() return EB:GetMasqueMenuGroup() == nil end,
+      text = "Masque skins the bag buttons and the game-icon micro buttons. Choose a skin under EverSuit > Menu Buttons." },
     { type = "toggle", key = "manageMicroMenuPosition", label = "Position micro menu with EverSuit", apply = Apply,
       desc = "Adds Blizzard's micro menu to /ever unlock. It returns to Blizzard's position when disabled." },
     MenuFadeSelect("bagBar", "Bag buttons fading",
         "Hidden fully hides Blizzard's bag buttons; visibility changes wait until combat ends."),
     { type = "toggle", key = "styleBagBar", label = "Skin Blizzard's bag buttons", apply = Apply },
     { type = "toggle", key = "manageBagBarPosition", label = "Position bag bar with EverSuit", apply = Apply },
+    { type = "toggle", key = "bagFreeSlots", label = "Free bag slots on the backpack", apply = Apply,
+      disabled = function() return not EB.db.styleBagBar end },
+    { type = "range", key = "menuButtonSize", label = "Menu and bag button size", min = 16, max = 40, step = 1,
+      default = defaults.menuButtonSize, apply = Apply, disabled = MenusUnstyled,
+      desc = "Skinned bag buttons, and micro buttons drawn as game icons, line up as equal squares." },
+    { type = "range", key = "menuButtonSpacing", label = "Menu and bag button spacing", min = 0, max = 8, step = 1,
+      default = defaults.menuButtonSpacing, apply = Apply, disabled = MenusUnstyled },
+    { type = "toggle", key = "menuBackdrop", label = "Panel behind the menu and bag rows", apply = Apply,
+      disabled = MenusUnstyled },
 }) do options[#options + 1] = opt end
 
 -- Blizzard's cooldown numbers are an account game option; EverBars only offers a

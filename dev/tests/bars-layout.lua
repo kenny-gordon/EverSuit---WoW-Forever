@@ -124,6 +124,32 @@ if StanceButton1 then
     check(StanceButton1:GetParent() == bars["stance"].frame, "stance buttons move onto the EverBars stance bar")
 end
 
+-- Blizzard's emptied button containers (StanceBarButtonContainerN) stop taking clicks meant
+-- for the moved buttons, as does the native bar, which Blizzard shows again on form changes.
+do
+    local native = CreateFrame("Frame", "EverTestStanceBar", UIParent)
+    local stray = CreateFrame("Frame", "EverTestStanceBarCombat", UIParent)
+    local named = CreateFrame("Frame", "EverTestStanceBarButtonContainer1", native)
+    local origin = CreateFrame("Frame", nil, native)
+    local button = CreateFrame("CheckButton", nil, UIParent)
+    button.EverBarsOrigin = origin
+    local mouse = {}
+    for _, frame in ipairs({native, named, origin}) do
+        function frame:EnableMouse(on) mouse[self] = on end
+    end
+    EB.SilenceNativeBar(native, {button})
+    check(mouse[named] == false and mouse[origin] == false and mouse[native] == false,
+        "emptied native button containers and their bar no longer take clicks")
+    check(native:GetParent() == EC.Cleaner.hiddenParent and not native:IsVisible(),
+        "the native bar moves under the hidden parent, so Blizzard cannot show it over the buttons")
+    mouse = {}
+    function stray:EnableMouse(on) mouse[self] = on end
+    __inCombat = true
+    EB.SilenceNativeBar(stray, {button})
+    __inCombat = false
+    check(next(mouse) == nil and stray:GetParent() == UIParent, "the protected native bar is left alone in combat")
+end
+
 -- Keybindings: only enabled bars take their Blizzard commands, re-applied on change.
 SetBinding("F", "MULTIACTIONBAR1BUTTON2")
 db.bars["2"].enabled = false
@@ -235,9 +261,19 @@ do
         -- Blizzard's bars stay hidden with EverBars' own off: their main bar is gone.
         StatusTrackingBarManager:SetParent(UIParent)
         EB.blizzardStatusHidden = nil
+        local containers = StatusTrackingBarManager.barContainers or {}
+        local savedMain, savedSecondary = MainStatusTrackingBarContainer, SecondaryStatusTrackingBarContainer
+        MainStatusTrackingBarContainer, SecondaryStatusTrackingBarContainer = containers[1], containers[2]
         apply()
         check(StatusTrackingBarManager:GetParent() == EC.Cleaner.hiddenParent,
             "Blizzard's tracking bars stay hidden while EverBars runs the action bars")
+        -- Edit Mode makes each container call GetParent():CheckForLayoutChange().
+        local kept = #containers > 0
+        for _, container in ipairs(containers) do
+            if container:GetParent() ~= StatusTrackingBarManager then kept = false end
+        end
+        check(kept, "the tracking-bar containers stay under their manager, so Edit Mode can reach it")
+        MainStatusTrackingBarContainer, SecondaryStatusTrackingBarContainer = savedMain, savedSecondary
     end
     check(EC:GetModule("EverBars").options, "options load")
 

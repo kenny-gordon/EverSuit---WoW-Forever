@@ -34,10 +34,40 @@ local function WatchNative(frame)
     end
 end
 
+-- Newer clients hold each native button in a container frame (StanceBarButtonContainer1)
+-- that stays behind, empty, when the button moves. Blizzard shows its bar again on form and
+-- pet changes, and those containers then sit over the moved buttons and take their clicks.
+-- Once its buttons are moved, the native bar goes under the hidden parent (as Blizzard.lua
+-- does for the action bars, after Bartender4), so it can never show; hidden frames still get
+-- events, so Blizzard keeps updating the buttons. Out of combat only: the bar is protected.
+local function Silence(native, buttons)
+    if InCombatLockdown() or not native then return end
+    local name = native.GetName and native:GetName()
+    for i, button in ipairs(buttons) do
+        local containers = { button.EverBarsOrigin, name and _G[name .. "ButtonContainer" .. i] or nil }
+        for k = 1, 2 do
+            local frame = containers[k]
+            if frame and frame ~= native and frame.EnableMouse then frame:EnableMouse(false) end
+        end
+    end
+    if native.EnableMouse then native:EnableMouse(false) end
+    local hidden = EC.Cleaner and EC.Cleaner.hiddenParent
+    if hidden and native:GetParent() ~= hidden then
+        -- Edit Mode replaces Hide; the base method avoids tainting its shown state.
+        if native.HideBase then native:HideBase() else native:Hide() end
+        native:SetParent(hidden)
+    end
+end
+EB.SilenceNativeBar = Silence
+
 local adopted = {}
 local function Adopt(bar, buttons)
     for i, button in ipairs(buttons) do
-        if button:GetParent() ~= bar.frame then button:SetParent(bar.frame) end
+        local parent = button:GetParent()
+        if parent ~= bar.frame then
+            if parent and parent ~= UIParent and not button.EverBarsOrigin then button.EverBarsOrigin = parent end
+            button:SetParent(bar.frame)
+        end
         bar.buttons[i] = button
         if not adopted[button] then
             adopted[button] = true
@@ -116,6 +146,7 @@ function EB:CreateUtilityBars()
                 WatchNative(native)
             end
             Adopt(bar, spec.buttons())
+            if native then Silence(native, bar.buttons) end
         end
         if not spec.count then
             barSpec.count = function(bar) return #bar.buttons end

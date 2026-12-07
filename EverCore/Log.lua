@@ -98,8 +98,11 @@ function L:Capture(errorValue, stack)
     if EC.IsSecret(errorValue) then return end
     if errorValue == self.forwarding or self.capturing then return end
     local message = Text(errorValue, 768)
+    -- An error in an Ever file, or one Blizzard code raised while running on an Ever
+    -- module's taint (for example a secret value compared in BuffFrame).
     local module = message:match("[Aa]dd[Oo]ns[\\/](Ever[%w]+)[\\/]")
         or message:match("^(Ever[%w]+):")
+        or message:match("tainted by '(Ever[%w]+)'")
     if not module then return end
     self.capturing = true
     local trace = EC.IsSecret(stack) and "[restricted]" or type(stack) == "string" and stack or self:Trace()

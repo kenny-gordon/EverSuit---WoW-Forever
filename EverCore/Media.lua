@@ -42,6 +42,12 @@ M.defaultIconZoom = 8
 M.defaultCooldownSwipe = 80
 -- "same" draws numbers in the main font.
 M.defaultNumberFont = "same"
+-- What fills the empty part of a bar: a flat colour (the classic look) or the bar texture, darkened.
+M.defaultBarBackground = "flat"
+M.barBackgroundChoices = {
+    { value = "flat", label = "Flat color (default)" },
+    { value = "texture", label = "Bar texture, darkened" },
+}
 
 M.outlineChoices = {
     { value = "auto", label = "Module default" },
@@ -63,9 +69,10 @@ M.contrastChoices = {
 local OUTLINE_FLAGS = { none = "", outline = "OUTLINE", thick = "THICKOUTLINE", mono = "OUTLINE,MONOCHROME" }
 
 function M:IsChoice(key, value)
-    if key == "fontOutline" or key == "fontShadow" or key == "fontContrast" then
+    if key == "fontOutline" or key == "fontShadow" or key == "fontContrast" or key == "barBackground" then
         local choices = key == "fontOutline" and self.outlineChoices
-            or key == "fontShadow" and self.shadowChoices or self.contrastChoices
+            or key == "fontShadow" and self.shadowChoices
+            or key == "barBackground" and self.barBackgroundChoices or self.contrastChoices
         for _, choice in ipairs(choices) do
             if choice.value == value then return true end
         end
@@ -97,7 +104,7 @@ function M:GetSettings()
             fontOutline = self.defaultFontOutline, fontShadow = self.defaultFontShadow,
             fontContrast = self.defaultFontContrast,
             iconZoom = self.defaultIconZoom, cooldownSwipe = self.defaultCooldownSwipe,
-            numberFont = self.defaultNumberFont}
+            numberFont = self.defaultNumberFont, barBackground = self.defaultBarBackground}
     end
     return EC:GetModuleDB("EverCore", {
         media = {
@@ -110,6 +117,7 @@ function M:GetSettings()
             iconZoom = self.defaultIconZoom,
             cooldownSwipe = self.defaultCooldownSwipe,
             numberFont = self.defaultNumberFont,
+            barBackground = self.defaultBarBackground,
         },
     }).media
 end
@@ -279,7 +287,19 @@ function M:GetOptions()
             values = function() return M:GetChoices("statusbar") end,
             get = function() return settings.texture end,
             set = function(value) settings.texture = value end,
-            apply = function() M:Refresh() end,
+            apply = function() M:Refresh(); EC.Skin:Apply() end,
+        },
+        {
+            type = "select",
+            key = "media.barBackground",
+            label = "Bar background",
+            desc = "What shows in the empty part of a bar, such as missing health. Flat color keeps the "
+                .. "classic EverSuit look. Bar texture, darkened draws the status bar texture there too, so "
+                .. "shaded textures such as Gloss or Bevel run the full width of the bar.",
+            values = M.barBackgroundChoices,
+            get = function() return settings.barBackground or M.defaultBarBackground end,
+            set = function(value) settings.barBackground = value end,
+            apply = function() M:Refresh(); EC.Skin:Apply() end,
         },
     }
 end
@@ -318,6 +338,7 @@ local nativeFontsActive = false
 local nativeOverrides = setmetatable({}, { __mode = "k" })
 local nativeBars = setmetatable({}, { __mode = "k" })
 local barText = setmetatable({}, { __mode = "k" })
+local barBackgrounds = setmetatable({}, { __mode = "k" })
 
 function M:RelativeLuminance(r, g, b)
     local function linear(channel)
@@ -799,6 +820,7 @@ end
 -- Stops live media updates, for font objects returned to Blizzard control.
 function M:Untrack(object)
     fonts[object], bars[object], icons[object], cooldowns[object] = nil, nil, nil, nil
+    barBackgrounds[object] = nil
     barText[object] = nil
     fontFallbacks[object] = nil
 end
@@ -857,6 +879,40 @@ function M:CreateStatusBar(parent)
     return bar
 end
 
+-- True when the owner's bars draw their texture in the empty part as well.
+function M:TexturedBarBackground(owner)
+    local mode = owner and EC:GetModuleVisual(owner, "barBackground") or self:GetSettings().barBackground
+    return mode == "texture"
+end
+
+-- Paints a bar's background region in r, g, b, a: flat, or the bar texture tinted to that color.
+-- Callers keep passing the same dark colors they always used, so both styles stay readable.
+function M:PaintBarTexture(texture, r, g, b, a, owner)
+    owner = owner or EC.Appearance:GetOwner(texture)
+    if self:TexturedBarBackground(owner) then
+        texture:SetTexture(self:GetTexture(nil, owner))
+        texture:SetTexCoord(0, 1, 0, 1)
+        texture:SetVertexColor(r, g, b, a or 1)
+    else
+        texture:SetColorTexture(r, g, b, a or 1)
+        texture:SetVertexColor(1, 1, 1, 1)
+    end
+    if texture.SetSnapToPixelGrid then texture:SetSnapToPixelGrid(false) end
+    if texture.SetTexelSnappingBias then texture:SetTexelSnappingBias(0) end
+end
+
+-- For a bar's own background texture (bar.bg). The color is remembered so a change of
+-- texture or background style repaints it without waiting for the next health update.
+function M:SetBarBackground(texture, r, g, b, a)
+    local entry = barBackgrounds[texture]
+    if not entry then
+        entry = {}
+        barBackgrounds[texture] = entry
+    end
+    entry[1], entry[2], entry[3], entry[4] = r, g, b, a or 1
+    self:PaintBarTexture(texture, r, g, b, a)
+end
+
 function M:Refresh(owner, reflow)
     if not EC.Database:Init() then return false end
     for fontString, entry in pairs(fonts) do
@@ -869,6 +925,12 @@ function M:Refresh(owner, reflow)
         if not owner or EC.Appearance:GetOwner(bar) == owner then
             local ok, err = pcall(ApplyTexture, bar)
             if not ok then geterrorhandler()(err) end
+        end
+    end
+    for texture, c in pairs(barBackgrounds) do
+        if not owner or EC.Appearance:GetOwner(texture) == owner then
+            local ok, err = pcall(M.PaintBarTexture, M, texture, c[1], c[2], c[3], c[4])
+            if not ok then barBackgrounds[texture] = nil; geterrorhandler()(err) end
         end
     end
     for texture in pairs(icons) do

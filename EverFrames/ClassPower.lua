@@ -183,7 +183,7 @@ function EF:UpdateClassPower()
             segment.fill:SetPoint("TOPLEFT", segment, "TOPLEFT", Px(1), -Px(1))
             segment.fill:SetPoint("BOTTOMRIGHT", segment, "BOTTOMRIGHT", -Px(1), Px(1))
             segment.fill:SetStatusBarColor(r, g, b)
-            segment.fill.bg:SetColorTexture(r * 0.15, g * 0.15, b * 0.15, 1)
+            EC.Media:SetBarBackground(segment.fill.bg, r * 0.15, g * 0.15, b * 0.15, 1)
             -- A secret value is handed to the bar as is; the client fills the segment.
             if not EC.UnitFrame.Try("class power", segment.fill.SetValue, segment.fill, value or 0) then
                 segment.fill:SetValue(0)

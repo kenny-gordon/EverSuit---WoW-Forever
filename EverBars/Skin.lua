@@ -53,6 +53,17 @@ function EB:GetMasqueGroup()
     return self.masqueGroup or nil
 end
 
+-- The micro menu and bag buttons get their own group, so they can wear another skin.
+function EB:GetMasqueMenuGroup()
+    if self.masqueMenuGroup == nil then
+        local masque = LibStub and LibStub("Masque", true)
+        local ok, group = false, nil
+        if masque then ok, group = pcall(masque.Group, masque, "EverSuit", "Menu Buttons") end
+        self.masqueMenuGroup = ok and group or false
+    end
+    return self.masqueMenuGroup or nil
+end
+
 local function HookButton(button, hotkey)
     button.EverBarsSkinned = true
     EB.buttons[#EB.buttons + 1] = button
@@ -111,9 +122,17 @@ function EB:SkinButton(button)
     if masque and not button.EverBarsSkinned then
         HookButton(button, hotkey)
         button.EverBarsMasque = true
+        -- The vehicle exit and flight-path "Request Stop" draw their arrow as the normal
+        -- texture, which Masque replaces with its skin's frame; the arrow becomes the icon.
+        local regions
+        local normal = not icon and button.GetNormalTexture and button:GetNormalTexture()
+        if normal then
+            icon = EB.IconFromNormal(button, normal)
+            regions = { Icon = icon }
+        end
         local ok, err
         if type(button.AddToMasque) == "function" then ok, err = pcall(button.AddToMasque, button, masque)
-        else ok, err = pcall(masque.AddButton, masque, button) end
+        else ok, err = pcall(masque.AddButton, masque, button, regions, regions and "Action" or nil) end
         if not ok then geterrorhandler()(err) end
     elseif flat and not button.EverBarsSkinned then
         HookButton(button, hotkey)

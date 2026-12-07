@@ -53,7 +53,8 @@ local function ApplyNow(scope)
         if not scope or scope == "frames." .. unit then ApplySingle(unit) end
     end
     for _, key in ipairs(EF.groupOrder) do
-        if not scope or scope == EF.GROUPS[key].db then EF.ApplyGroup(key) end
+        -- The docked main tank list takes the raid cell size, so raid changes reach it too.
+        if not scope or scope == EF.GROUPS[key].db or (key == "MainTank" and scope == "raid") then EF.ApplyGroup(key) end
     end
     if scope == "frames.player" then
         EF:UpdateIndicators()
@@ -161,7 +162,10 @@ local function ResetPositions(quiet)
         local g = EF.groups[key]
         reset(EF.db[k], defaults[k], g and g.container)
     end
+    local docked = EF.groups.MainTank
+    if docked then EF.PlaceGroup(docked, EF.GroupConfig("MainTank")) end
     reset(EF.db.castbar, defaults.castbar, EF.castOwner)
+    reset(EF.db.raidTools, defaults.raidTools, EF.raidTools)
     EF:ResetPlayerAuraPositions(defaults.playerAuras)
     if not quiet then EC:PrintAs("EverFrames", "Positions reset.") end
 end

@@ -5,7 +5,7 @@ local ADDON, EF = ...
 local EC = _G.EverCore
 
 EF.highlightDefaults = { target = true, aggro = true, dispel = true, dispelOnlyMine = true, mouseover = true,
-    corners = true, bossDebuff = true }
+    corners = true, bossDebuff = true, dispelIcon = false }
 
 -- Player, target, focus, pet and their targets: only the debuff-type highlight, on any type,
 -- and only on units you can help (your own curses on an enemy never tint its frame).
@@ -67,6 +67,14 @@ function EF:BuildGroupIndicators(f)
     if boss.cooldown.SetHideCountdownNumbers then boss.cooldown:SetHideCountdownNumbers(true) end
     boss:Hide()
     layer.boss = boss
+    -- The debuff type badge's stand-in while unlocked: preview cells carry no real aura
+    -- for the client to paint the badge from.
+    layer.badgeOutline = layer:CreateTexture(nil, "OVERLAY", nil, 6)
+    layer.badgeOutline:SetColorTexture(0, 0, 0, 1)
+    layer.badgeOutline:Hide()
+    layer.badge = layer:CreateTexture(nil, "OVERLAY", nil, 7)
+    layer.badge:SetPoint("CENTER", layer.badgeOutline, "CENTER", 0, 0)
+    layer.badge:Hide()
     self:LayoutGroupIndicators(f)
 end
 
@@ -76,6 +84,13 @@ function EF:LayoutGroupIndicators(f)
     e[3]:SetWidth(size); e[4]:SetWidth(size)
     local corner = EC.Px(6)
     for _, t in ipairs(f.highlightLayer.corners or {}) do t:SetSize(corner, corner) end
+    local outline = f.highlightLayer.badgeOutline
+    if outline then
+        local size = EF.BadgeSize(f.cfg)
+        outline:SetSize(size + EC.Px(2), size + EC.Px(2))
+        EF.PlaceBadge(outline, f)
+        f.highlightLayer.badge:SetSize(size, size)
+    end
     local boss = f.highlightLayer.boss
     if boss then
         local height = f.cfg and f.cfg.height or 34
@@ -284,7 +299,51 @@ local function BorderEdges(button, f)
     return edges
 end
 
-local function BuildTint(f, layer, filter)
+-- Debuff type badge (Grid2's and Cell's dispel indicator): a square at the right of the
+-- health bar in the debuff type's colour, outlined in black, so the type reads even when
+-- the border colour is busy with aggro. The client paints both from the same aura, so it
+-- works in combat; untyped debuffs leave it hidden.
+-- Line-sized, in the health bar's top-right corner, just left of the own-buff corner square
+-- (6 px), on the top text line; compact cells move their health number left to make room.
+local BADGE_CORNER = 8
+function EF.BadgeSize(cfg)
+    local height = cfg and cfg.height or 34
+    return EC.Px(math.max(6, math.min(10, math.floor(height * 0.25 + 0.5))))
+end
+
+function EF.PlaceBadge(outline, f)
+    outline:ClearAllPoints()
+    outline:SetPoint("TOPRIGHT", f.health, "TOPRIGHT", -EC.Px(BADGE_CORNER), -EC.Px(1))
+end
+
+-- The room the badge takes from the right end of a compact cell's top line.
+function EF.BadgeInset(cfg)
+    return EC.Px(BADGE_CORNER + 2 + 2) + EF.BadgeSize(cfg)
+end
+
+local function BadgeTextures(button, f, colors)
+    local size = EF.BadgeSize(f.cfg)
+    local outline = button:CreateTexture(nil, "OVERLAY", nil, 6)
+    outline:SetColorTexture(1, 1, 1, 1)
+    outline:SetSize(size + EC.Px(2), size + EC.Px(2))
+    EF.PlaceBadge(outline, f)
+    local badge = button:CreateTexture(nil, "OVERLAY", nil, 7)
+    badge:SetColorTexture(1, 1, 1, 1)
+    badge:SetSize(size, size)
+    badge:SetPoint("CENTER", outline, "CENTER", 0, 0)
+    local black = { None = CreateColor(0, 0, 0, 0) }
+    for kind in pairs(colors) do if kind ~= "None" then black[kind] = CreateColor(0, 0, 0, 1) end end
+    for texture, map in pairs({ [outline] = black, [badge] = colors }) do
+        pcall(button.AddDispelTypeTexture, button, texture, {
+            style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
+            showWithoutDispelType = false,
+            customDispelColorMap = map,
+        })
+    end
+    return badge, outline
+end
+
+local function BuildTint(f, layer, filter, icon)
     local c = CreateFrame("AuraContainer", nil, layer, "CustomAuraContainerTemplate")
     c:SetPoint("TOPLEFT", f.health, "TOPLEFT", 0, 0)
     local options = {
@@ -302,6 +361,7 @@ local function BuildTint(f, layer, filter)
                     customDispelColorMap = TintColors(),
                 })
             end
+            if icon then button.everBadge, button.everBadgeOutline = BadgeTextures(button, f, TintColors()) end
         end,
     }
     -- A refused filter falls back to every debuff.
@@ -319,12 +379,15 @@ function EF.DispelTint(f)
     if not (layer and EC.Auras:ContainersSupported() and EC.Auras.useContainers ~= false) then return nil end
     local h = f.highlights or EF.highlightDefaults
     local filter = TintFilter(h)
+    -- Group cells only: the badge is a raid-frame indicator.
+    local icon = h.dispelIcon and f.opts and f.opts.roster and true or false
+    local key = icon and filter .. "+icon" or filter
     layer.tints = layer.tints or {}
-    if layer.tints[filter] == nil then layer.tints[filter] = BuildTint(f, layer, filter) or false end
-    for key, c in pairs(layer.tints) do
-        if c and key ~= filter then c:Hide() end
+    if layer.tints[key] == nil then layer.tints[key] = BuildTint(f, layer, filter, icon) or false end
+    for other, c in pairs(layer.tints) do
+        if c and other ~= key then c:Hide() end
     end
-    return layer.tints[filter] or nil
+    return layer.tints[key] or nil
 end
 
 local function ShowTint(f, c, on)
@@ -366,6 +429,12 @@ function EF:UpdateGroupIndicators(f)
     end
     ShowTint(f, tint, tintOn)
     local color = dispel and DispelColor(dispel)
+    local badge = f.preview and color and h.dispelIcon and f.opts and f.opts.roster and true or false
+    if layer.badge then
+        if badge then layer.badge:SetColorTexture(color[1], color[2], color[3], 1) end
+        layer.badge:SetShown(badge)
+        layer.badgeOutline:SetShown(badge)
+    end
     layer.dispel = dispel
     -- Ever's own see-through wash paints whenever the debuff is readable (out of combat).
     if color then

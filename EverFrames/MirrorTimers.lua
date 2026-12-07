@@ -83,3 +83,9 @@ if container and type(container.SetupTimer) == "function" then hooksecurefunc(co
 if type(_G.MirrorTimer_Show) == "function" then hooksecurefunc("MirrorTimer_Show", Refresh) end
 EC:On("MIRROR_TIMER_START", function() C_Timer.After(0, Refresh) end)
 EC:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(0, Refresh) end)
+-- Blizzard's bars are not EverSuit status bars, so the suite's live repaint passes them by:
+-- restyle them when the texture changes rather than on the next timer.
+local listener = {}
+EC.RegisterCallback(listener, "EverCore_MediaChanged", function(_, _, _, _, _, owner)
+    if owner == nil or owner == "EverFrames" then Refresh() end
+end)

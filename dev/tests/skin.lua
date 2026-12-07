@@ -275,3 +275,28 @@ check(Skin:Apply() == false, "an unpaintable region marks the skin update incomp
 check(#__errors == before + 1, "several unpaintable regions report one error per update")
 check(Skin:Apply() ~= false and #__errors == before + 1, "unpaintable regions leave the registry after one failure")
 for i = #__errors, before + 1, -1 do table.remove(__errors, i) end
+
+-- Every palette and accent in the menus is complete and applies.
+do
+    local settings = Skin:GetSettings()
+    local savedPalette, savedAccent = settings.palette, settings.accent
+    local palettes, accents = Skin:GetChoices("palette"), Skin:GetChoices("accent")
+    check(#palettes >= 9 and palettes[1].value == "charcoal", "nine palettes offered, Charcoal first")
+    check(#accents >= 13, "thirteen accents offered, counting class, role and custom")
+    for _, choice in ipairs(palettes) do
+        check(Skin:IsChoice("palette", choice.value) and choice.label ~= "", choice.value .. " is a valid palette")
+        settings.palette = choice.value
+        check(Skin:Apply() ~= false, choice.value .. " applies")
+        for _, role in ipairs({"window", "surface", "panel", "control", "hover", "line"}) do
+            local c = Skin.colors[role]
+            check(c[1] < 0.35 and c[2] < 0.35 and c[3] < 0.35, choice.value .. " " .. role .. " stays dark for white text")
+        end
+    end
+    for _, choice in ipairs(accents) do
+        check(Skin:IsChoice("accent", choice.value) and choice.label, choice.value .. " is a valid accent")
+        settings.accent = choice.value
+        check(Skin:Apply() ~= false, choice.value .. " accent applies")
+    end
+    settings.palette, settings.accent = savedPalette, savedAccent
+    Skin:Apply()
+end

@@ -132,8 +132,25 @@ local function Geometry(settings, width)
     return size, columns, math.ceil(count / columns) * (size + 1)
 end
 
+-- Compact unit-frame cells draw their auras on the health bar, Blizzard raid-frame style.
+local function CompactGeometry(settings, cfg)
+    local size = math.min(settings.iconSize, math.max(1, cfg.height - 2))
+    local columns = math.max(1, math.floor(((cfg.width - 2) / 2) / (size + 1)))
+    return size, columns
+end
+
+function A:CanFitCompact(cfg)
+    local settings = cfg.auras or self.defaults
+    local _, columns = CompactGeometry(settings, cfg)
+    return settings.buffCount <= columns and settings.debuffCount <= columns
+end
+
+local function Inside(cfg)
+    return EC.UnitFrame ~= nil and EC.UnitFrame.IsCompact ~= nil and EC.UnitFrame.IsCompact(cfg)
+end
+
 function A:GetHeight(cfg)
-    if not self:IsSupported() then return 0 end
+    if not self:IsSupported() or Inside(cfg) then return 0 end
     local _, _, height = Geometry(cfg.auras or self.defaults, cfg.width)
     return height
 end
@@ -312,8 +329,43 @@ function A:Deactivate(row)
     if row.onAvailability then row.onAvailability(false) end
 end
 
+-- Inside a compact cell: one line along the bottom of the health bar, debuffs from the left
+-- and buffs from the right, as Blizzard's raid frames; each side keeps half the width.
+local function LayoutInside(row, cfg)
+    local owner = row.owner
+    local bar = owner.health or owner
+    local px = EC.Px(1)
+    local size, half = CompactGeometry(row.settings, cfg)
+    row:ClearAllPoints()
+    row:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", px, px)
+    row:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -px, px)
+    row:SetHeight(EC.Px(size))
+    row:SetFrameLevel((owner.textOverlay or bar):GetFrameLevel() + 1)
+    for _, slot in ipairs(row.slots) do
+        local harmful = slot.filter == "HARMFUL"
+        local i = slot.index - 1
+        local col, line = i % half, math.floor(i / half)
+        slot:SetSize(EC.Px(size), EC.Px(size))
+        EC.Media:SetNumberFont(slot.stack,
+            EC.Media:FitFontSize(row.settings.stackFontSize, math.max(8, size - 3), size), "OUTLINE")
+        if row.settings.showDurationText then
+            EC.Media:SizeCooldownText(slot.cooldown, row.settings.durationFontSize, math.max(8, size - 3), size)
+        end
+        slot:ClearAllPoints()
+        if harmful then
+            slot:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", EC.Px(col * (size + 1)), EC.Px(line * (size + 1)))
+        else
+            slot:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -EC.Px(col * (size + 1)), EC.Px(line * (size + 1)))
+        end
+        EC.Skin.Flat(slot, nil, harmful and UNTYPED or nil)
+        if harmful and slot.debuffType then PaintDebuffBorder(slot, slot.debuffType) end
+    end
+    LayoutContainer(row, EC.Px(size), half)
+end
+
 function A:Layout(row, cfg)
     if not row then return end
+    if row.settings.inside then return LayoutInside(row, cfg) end
     local size, columns, height = Geometry(row.settings, cfg.width)
     local px = EC.Px(1)
     -- Icons start at the frame's left edge, in line with its border.
@@ -468,17 +520,12 @@ end
 -- set builds a fresh container and the old one is retired.
 local function ContainerSignature(settings)
     return table.concat({ settings.buffCount, settings.debuffCount,
-        tostring(settings.playerBuffs), tostring(settings.playerDebuffs) }, ":")
+        tostring(settings.playerBuffs), tostring(settings.playerDebuffs), tostring(settings.inside) }, ":")
 end
 
-local function BuildContainer(row)
-    local settings = row.settings
+local function NewContainer(row, groups)
     local c = CreateFrame("AuraContainer", nil, row, "CustomAuraContainerTemplate")
-    c.signature = ContainerSignature(settings)
-    for _, group in ipairs({
-        { "buffs", settings.playerBuffs and "HELPFUL|PLAYER" or "HELPFUL", settings.buffCount, false },
-        { "debuffs", settings.playerDebuffs and "HARMFUL|PLAYER" or "HARMFUL", settings.debuffCount, true },
-    }) do
+    for _, group in ipairs(groups) do
         if group[3] > 0 then
             local harmful = group[4]
             local ok = Try("aura container", c.AddAuraGroup, c, group[1], group[2], {
@@ -493,34 +540,66 @@ local function BuildContainer(row)
     return c
 end
 
-function LayoutContainer(row, size, columns)
+-- Below the frame: one container flowing buffs then debuffs. Inside a compact cell: debuffs
+-- in a left-anchored container and buffs in a right-anchored partner.
+local function BuildContainer(row)
+    local settings = row.settings
+    local buffs = { "buffs", settings.playerBuffs and "HELPFUL|PLAYER" or "HELPFUL", settings.buffCount, false }
+    local debuffs = { "debuffs", settings.playerDebuffs and "HARMFUL|PLAYER" or "HARMFUL", settings.debuffCount, true }
+    local c
+    if settings.inside then
+        c = NewContainer(row, { debuffs })
+        local partner = c and settings.buffCount > 0 and NewContainer(row, { buffs })
+        if not c or (settings.buffCount > 0 and not partner) then return nil end
+        c.everSide = "LEFT"
+        if partner then partner.everSide = "RIGHT"; c.partners = { partner } end
+    else
+        c = NewContainer(row, { buffs, debuffs })
+        if not c then return nil end
+    end
+    c.signature = ContainerSignature(settings)
+    return c
+end
+
+local function EachContainer(row, fn)
     local c = row.container
     if not c then return end
+    fn(c)
+    for _, partner in ipairs(c.partners or {}) do fn(partner) end
+end
+
+function LayoutContainer(row, size, columns)
+    if not row.container then return end
     local gap = EC.Px(1)
     row.iconSize = size
-    c:ClearAllPoints()
-    c:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
-    c:SetFlowLayoutAnchorPoint("TOPLEFT")
-    c:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Down)
-    c:SetFlowLayoutMaximumLineSize(columns * (size + gap) - gap)
-    for _, key in ipairs(c.everGroups or {}) do
-        Try("aura layout", c.SetAuraGroupLayout, c, key,
-            { elementSpacing = gap, lineSpacing = gap, elementWidth = size, elementHeight = size })
-    end
+    EachContainer(row, function(c)
+        -- everSide: a compact cell's left (debuffs) or right (buffs) container.
+        local corner = c.everSide == "RIGHT" and "TOPRIGHT" or "TOPLEFT"
+        c:ClearAllPoints()
+        c:SetPoint(corner, row, corner, 0, 0)
+        c:SetFlowLayoutAnchorPoint(corner)
+        c:SetFlowLayoutGrowthDirection(c.everSide == "RIGHT" and AnchorUtil.FlowDirection.Left
+            or AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Down)
+        c:SetFlowLayoutMaximumLineSize(columns * (size + gap) - gap)
+        for _, key in ipairs(c.everGroups or {}) do
+            Try("aura layout", c.SetAuraGroupLayout, c, key,
+                { elementSpacing = gap, lineSpacing = gap, elementWidth = size, elementHeight = size })
+        end
+    end)
     for _, button in ipairs(row.buttons) do
         if not button:IsForbidden() then SizeButton(row, button) end
     end
 end
 
 function ShowContainer(row, shown)
-    local c = row.container
-    if not c then return end
-    if shown and row.unit then
-        if c.unit ~= row.unit and Try("container unit", c.SetUnit, c, row.unit) then c.unit = row.unit end
-        c:Show()
-    else
-        c:Hide()
-    end
+    EachContainer(row, function(c)
+        if shown and row.unit then
+            if c.unit ~= row.unit and Try("container unit", c.SetUnit, c, row.unit) then c.unit = row.unit end
+            c:Show()
+        else
+            c:Hide()
+        end
+    end)
 end
 
 -- Hides an owner's aura row without reporting it unavailable (the user turned it off).
@@ -538,6 +617,7 @@ end
 -- Reuses one row per owner and a slot pool per filter, so density changes apply live.
 function A:Configure(owner, unit, cfg, above)
     local settings = EC.DeepCopy(cfg.auras or self.defaults)
+    settings.inside = Inside(cfg) and not above
     if settings.buffCount + settings.debuffCount == 0 then
         self:Disable(owner)
         return nil

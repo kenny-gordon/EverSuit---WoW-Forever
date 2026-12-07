@@ -322,7 +322,9 @@ Ever also uses the shared libraries other addons already provide, without
 bundling them:
 - **LibDataBroker feeds.** Data feeds and launchers that other addons publish,
   including most minimap-button addons, can be shown as EverPanel readouts.
-- **Masque.** When Masque is installed, it draws the EverBars button skin.
+- **Masque.** When Masque is installed, it draws the EverBars button skin
+  (EverSuit > Action Bars, including the vehicle exit / flight-path stop button)
+  and skins the bag buttons and game-icon micro buttons (EverSuit > Menu Buttons).
 - **Addon list button.** On clients with an addon list button on the minimap,
   EverCore adds an entry that opens `/ever`.
 
@@ -500,7 +502,13 @@ with no gloss or bevel by default. Depth comes from small cues only. **Soft shad
 bags, the meter and tooltips (`EverCore.Skin.Shadow`); docked bars and frames stay
 flush. Buttons lighten with an accent outline on hover and sink to the panel color
 while pressed, and resize grips are flat dots that light up in the accent. Solid
-is the default bar texture; Gloss, Bevel and Silk are opt-in.
+is the default bar texture; Gloss, Bevel and Silk are opt-in. **Bar background**
+chooses what fills the empty part of a bar, such as missing health: *Flat color*
+(the default) or *Bar texture, darkened*, which draws the bar texture there too
+so shaded textures run the full width. Each module can override it from its own
+Appearance section. Modules paint a bar's background with
+`EverCore.Media:SetBarBackground(texture, r, g, b, a)` so it follows the choice;
+a `StatusBar` skinned with `Skin.Flat` follows it automatically.
 
 ### Layout page (global positioning)
 EverCore owns positioning for every Ever addon, whether the whole suite or a
@@ -781,7 +789,10 @@ with pet directly below player and target-of-target directly below target.
 Focus forms the lower central vertex, with focus-target below it. Party/raid
 grids start at Blizzard's top-left spot beside the raid manager; boss frames sit in
 Blizzard's right-hand column below the minimap, inset to clear two native vertical
-action bars. Pet, target-of-target and focus-target sit clear of their owner's aura
+action bars. The Ever layout preset instead puts the party and raid grids on the left
+edge, just clear of Blizzard's raid manager tab, docks the main tank list above the raid
+grid, and centres the boss frames in a row at the top middle when five fit between the
+meter and the buff boxes (otherwise a column beside the buffs). Pet, target-of-target and focus-target sit clear of their owner's aura
 rows. EverMeter stays above
 chat on the left, lined up with the chat panel's left edge (and its width while
 the meter width is stock). The player cast bar sits clear of the target's own cast
@@ -805,6 +816,12 @@ UI scales, unusually large windows, and third-party layouts may need adjustment.
   where lost health reveals the unit colour) or a red-to-green *Health gradient*
   (restricted health is shaded by the client from the same colour curve; class
   colour on clients without colour curves).
+- **Missing health** (advanced, per frame): the colour behind the bar, as ElvUI's and
+  Cell's backdrop choices: a darker shade of the bar (default), black, or the class
+  colour dimmed. *Dark* bars keep the unit colour there.
+- **Name length** (advanced, 0 = whole name): cuts names to that many letters, as
+  ElvUI's short-name tags. Names the game hides from addons always show whole; every
+  name is still clipped with an ellipsis where the frame runs out of room.
 - **Unit portrait** (on by default for EverFrames' player, target, focus, pet,
   target-of and boss frames; off for party/raid grids): a
   square 2D portrait inside the
@@ -933,12 +950,47 @@ durations use native duration objects where available, never addon arithmetic.
 Missing aura APIs are reported and native nameplate auras are retained/restored
 when the replacement cannot query them.
 
+## EverFrames raid tools
+Blizzard's raid manager drawer, movable and in EverSuit's style (**Raid tools**, on by
+default). A small **Raid** tab opens a drawer toward the screen centre (down from a tab at
+the top middle):
+
+- **Header:** party or raid, and how many of 5 or 40 are in it.
+- **Unit / Ground:** two tabs over Blizzard's marker grid (skull, cross, square, moon;
+  triangle, diamond, circle, star, clear). Unit puts a marker on your target or takes it
+  off; Ground places a world marker (left-click, then click the ground; right-click clears
+  one). The tab, the Unit / Ground switch and every marker are secure, so they work in
+  combat.
+- **Ready, Roles, Pull:** ready check, role check and a pull countdown (left-click starts
+  it, 10 seconds by default; right-click cancels).
+- **Leave group** (and **Leave instance group** in an instance group): two clicks, the
+  first arms it.
+- **Permissions:** in a raid, markers and checks need leader or assistant; in a party
+  anyone may mark. Buttons you cannot use dim.
+- **Settings:** *Show when* (in a group, leader or assistant only, always), marker size,
+  the countdown length, the drawer's panel, fading the tab out of combat, and **Hide
+  Blizzard's raid manager**. Hidden, Blizzard's manager keeps its events, so it comes back
+  working when raid tools or that option are turned off (after combat). The tab previews
+  and moves with `/ef unlock`; the Ever preset puts it at the left edge under the meter.
+  With the manager hidden, the party and raid grids no longer leave room for its tab.
+
 ## EverFrames party and raid grids
 EverFrames' group grids follow the defaults of Grid2, Cell and ElvUI raid frames:
 
 - **Placement:** both grids start at the top left and grow down. Party cells are
   as wide as Blizzard's party frames (120 x 36) and stack vertically; the stock raid
-  arrangement uses columns of five 72 x 36 cells, Blizzard's raid-frame size.
+  arrangement uses rows of five 72 x 36 cells (one row per group, stacked down),
+  Blizzard's raid-frame size. Profiles still on the old raid columns move to rows once.
+- **Compact raid cells:** on by default (**Compact cells**), as Blizzard's raid frames.
+  Debuffs sit inside the cell along the bottom from the left and your buffs from the
+  right; private auras and the raid marker sit in the middle; the role icon starts the
+  top line, then the name, with health at the right end. Leader, ready check, summon and
+  phase show as small icons instead of a text row, so each cell is only its bars and
+  the grid is about half as tall. Compact cells always keep the name and health on one
+  line; turn **Compact cells** off for the stacked rows below each cell. If either
+  configured aura count exceeds its half-width row, cells automatically use the
+  non-compact layout and retain every configured aura slot. Compact layout returns
+  when the counts fit again, including after increasing the cell width.
 - **Sorting:** **Sort members** matches Blizzard's raid-frame sorting. Raids keep
   groups together by default (each group fills its own column of five, as Blizzard,
   Grid2, Cell and ElvUI do); both grids can also sort by role (tanks, healers,
@@ -946,8 +998,20 @@ EverFrames' group grids follow the defaults of Grid2, Cell and ElvUI raid frames
   combat keeps the current places, so every member still shows, and the grid
   re-sorts when combat ends. Unreadable groups or roles fall back to roster order.
   Move mode previews in roster order.
-- **Layout options:** *Arrange cells* (vertical or horizontal), *Grow* (up or
-  down) and *Cells per column / row*.
+- **Layout options:** *Arrange cells* (in columns or in rows), *Fill from*
+  (automatically the screen edge the grid is anchored to, or left or right), *Grow*
+  (up or down), *Cells per column / row*, *Gap between cells* and *Gap between groups*
+  (the group gap follows the cell gap until set).
+- **Main tank and assist:** **Show main tank and assist frames** (off by default) lists
+  up to five members the raid leader marked, in compact raid-sized cells. Blizzard's
+  `SecureGroupHeaderTemplate` picks them, also in combat. Docked (the default), the list
+  takes the raid cell size and sits above the raid grid as a row, or beside it as a
+  column (*Arrange cells*), **Gap to raid** apart, following the grid as it moves or
+  grows; dragging the list undocks it where you drop it. It previews with the raid grid.
+- **Boss frames:** *Arrange frames* (in a column or in a row) and *Align* (top or left,
+  centre, bottom or right, or spread out). The boss area keeps room for five; the bosses
+  that are up are centred in it by default. A secure handler re-aligns them in combat as
+  bosses appear. In a row, raid markers sit above each frame. The preview shows three.
 - **10-, 20- and 40-player raids:** the live raid container follows the current
   roster instead of always reserving a 40-player footprint. All 40 secure unit
   slots remain preallocated and unit-watched, including during combat roster
@@ -982,6 +1046,11 @@ EverFrames' group grids follow the defaults of Grid2, Cell and ElvUI raid frames
   debuff (tinted by type) > aggro (red) > your target (white). Mouseover
   brightens the cell. By default only debuffs you can dispel are shown (the
   `HARMFUL|RAID` filter). Each highlight can be turned off per grid.
+- **Debuff type badge** (off by default, as Grid2's and Cell's dispel indicator): a
+  small square in the health bar's top-right corner, in the debuff type's colour and
+  outlined in black, so the type still reads while the border shows aggro. Compact cells
+  move the health number left to make room. It previews while unlocked. The client paints it
+  from the same aura as the dispel border, so it works in combat.
 - **Buffs:** "Only my buffs" is on by default for the grids (`HELPFUL|PLAYER`),
   so the cells show your HoTs and shields rather than every raid buff.
 - **Health colour:** class colour by default.
@@ -1549,6 +1618,16 @@ bars in and out; bars appear instantly when combat starts or a spell is picked
 up. Hover is polled every 0.05 seconds only while a group fades, and the alpha
 step only runs while a bar is easing.
 **Skin Blizzard's micro buttons** applies the flat EverBars button treatment.
+**Micro button look** is **Game icons** by default: each button becomes a
+square game icon (your portrait for the character sheet, your faction's banner
+for PvP) in an even row; **Blizzard's art** keeps Blizzard's pictures and
+spacing. Unavailable buttons grey out, alerts still flash, and buttons Blizzard
+hides leave no gap. Skinned bag buttons line up the same way. **Menu and bag
+button size** and **spacing** set the squares, **Panel behind the menu and bag
+rows** adds a backdrop, and **Free bag slots on the backpack** counts empty
+general bag slots. The rows sit inside Blizzard's own menu and bag frames, so
+positioning and fading work as before; turning a skin off restores Blizzard's
+size and placement.
 **Position micro menu with EverSuit** adds the native menu to `/ever unlock`;
 disabling it restores Blizzard's position. Position changes wait until combat
 ends. EverBars' **Micro menu** visibility control can fully hide Blizzard's
@@ -1740,8 +1819,11 @@ installation remain unchanged.
 
 ### Shared skins
 Under `/ever` > **Appearance > Colors and surfaces**, choose a
-**Charcoal**, **Slate** or
-**Midnight** palette and a **Gold**, **Cyan**, **Teal** or **Violet** accent.
+palette: the neutral **Charcoal**, **Graphite** (lighter) or **Obsidian**
+(near-black), or the tinted **Slate**, **Midnight**, **Forest**, **Crimson**,
+**Mocha** or **Plum**. Every palette stays dark enough for white text. Accents
+are **Gold**, **Orange**, **Red**, **Rose**, **Violet**, **Blue**, **Cyan**,
+**Teal**, **Green** or **Silver**.
 The accent can also be **Class color** (this character's class), **Role color**
 (follows your specialization or group role: tank blue, healer green, damage red)
 or **Custom color**, picked with **Custom accent color**. **Border color** sets the

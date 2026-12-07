@@ -12,6 +12,11 @@ local HEALTH_COLORS = {
     { value = "gradient", label = "Health gradient" },
 }
 
+local HEALTH_BACKGROUNDS = {
+    { value = "auto", label = "Darker bar color" }, { value = "black", label = "Black" },
+    { value = "class", label = "Dimmed class color" },
+}
+
 local function SizeOptions(list, label, path, d, extra)
     list[#list + 1] = { type = "header", label = label }
     local hidden = extra and extra.hidden
@@ -43,16 +48,49 @@ local function SizeOptions(list, label, path, d, extra)
         for key in path:gmatch("[^%.]+") do cfg = cfg and cfg[key] end
         return EC.UnitFrame.TextSizeSummary(cfg, "EverFrames")
     end}
-    if extra and extra.spacing then
-        add({ type = "range", key = path .. ".spacing", label = "Spacing", min = 0, max = 20,
-              default = d.spacing })
-    end
     local grid = path == "party" or path == "raid"
+    if path == "boss" then
+        add({type = "select", key = "boss.orientation", label = "Arrange frames",
+            values = {{value = "vertical", label = "In a column"}, {value = "horizontal", label = "In a row"}}})
+        add({type = "select", key = "boss.align", label = "Align", values = {
+                {value = "start", label = "Top or left"}, {value = "center", label = "Centre"},
+                {value = "end", label = "Bottom or right"}, {value = "spread", label = "Spread out"}},
+            desc = "Where the bosses that are up sit in the space five would take. Spread out spaces them evenly along it. Also applies in combat; the preview shows three."})
+    end
+    if extra and extra.spacing then
+        add({ type = "range", key = path .. ".spacing", label = grid and "Gap between cells" or "Spacing",
+              min = 0, max = 20, default = d.spacing,
+              desc = grid and "Between the cells of a group." or
+                  (path == "maintank" and "Docked, the list uses the raid's gap." or nil) })
+    end
+    if grid then
+        add({ type = "range", key = path .. ".groupSpacing", label = "Gap between groups", min = 0, max = 40,
+              default = d.spacing, get = function() return EF.db[path].groupSpacing or EF.db[path].spacing end,
+              desc = "Between the rows or columns of groups." })
+    elseif path == "maintank" then
+        add({ type = "range", key = "maintank.dockGap", label = "Gap to raid", min = 0, max = 30, default = 8,
+              desc = "Between the docked list and the raid grid." })
+    end
     if grid or path == "maintank" then
+        if path == "maintank" then
+            add({type = "toggle", key = "maintank.dock", label = "Dock to the raid grid",
+                desc = "Sits above the raid grid as a row, or beside it as a column, with the raid cell size, and follows it when it moves or grows. Dragging the list undocks it where you drop it."})
+            add({type = "toggle", key = "maintank.compact", label = "Compact cells",
+                desc = "As the raid's compact cells: auras and status icons inside each cell. If either aura count exceeds one row, cells use the non-compact layout without hiding auras."})
+        end
         if grid then
             add({type = "select", key = path .. ".orientation", label = "Arrange cells",
                 values = {{value = "vertical", label = "In columns"}, {value = "horizontal", label = "In rows"}}})
+        else
+            add({type = "select", key = path .. ".orientation", label = "Arrange cells",
+                values = {{value = "vertical", label = "In a column"}, {value = "horizontal", label = "In a row"}},
+                desc = "Docked, a row sits above the raid grid and a column beside it."})
         end
+        add({type = "select", key = path .. ".fill", label = "Fill from", values = {
+                {value = "auto", label = "Automatic (the screen edge it is anchored to)"},
+                {value = "left", label = "Left"}, {value = "right", label = "Right"}},
+            get = function() return EF.db[path].fill or "auto" end,
+            desc = path == "maintank" and "Docked, the list fills from the raid grid's side." or nil})
         add({type = "select", key = path .. ".growth", label = "Grow",
             values = {{value = "up", label = "Up from the anchor"}, {value = "down", label = "Down from the anchor"}}})
         if path == "party" then
@@ -61,6 +99,8 @@ local function SizeOptions(list, label, path, d, extra)
             add({type = "toggle", key = "party.showPets", label = "Show party pets",
                 desc = "As Blizzard's Display pets option: each pet gets a small frame beside its owner."})
         elseif path == "raid" then
+            add({type = "toggle", key = "raid.compact", label = "Compact cells",
+                desc = "As Blizzard's raid frames: buffs, debuffs and private auras sit inside each cell, and leader, ready check, summon and phase show as icons instead of a text row. Off puts them in rows below each cell. If either aura count exceeds one row, cells use the non-compact layout without hiding auras."})
             add({type = "toggle", key = "raid.showPets", label = "Show raid pets",
                 desc = "As Blizzard's Display pets option: pets fill a band of small frames after the raid grid, without gaps."})
         end
@@ -86,6 +126,7 @@ local function SizeOptions(list, label, path, d, extra)
         add({type = "subheader", label = "Healing highlights"})
         for _, spec in ipairs({{"dispel", "Dispellable debuffs"}, {"dispelOnlyMine", "Only debuffs I can dispel"},
             {"aggro", "Aggro border"}, {"target", "Target border"}, {"mouseover", "Mouseover highlight"},
+            {"dispelIcon", "Debuff type badge"},
             {"corners", "Own buff corners"}, {"bossDebuff", "Boss debuff in the centre"}}) do
             add({type = "toggle", key = path .. ".highlights." .. spec[1], label = spec[2]})
         end
@@ -108,6 +149,9 @@ local function SizeOptions(list, label, path, d, extra)
         desc = "Hide the unit tooltip so it does not cover frames while you heal with click-casting."})
     add({ type = "select", key = path .. ".healthColor", label = "Health color", default = "class",
           values = HEALTH_COLORS, desc = "Dark bars show the unit color as health is lost (ElvUI style)." })
+    add({ type = "select", key = path .. ".healthBackground", label = "Missing health", default = "auto",
+          values = HEALTH_BACKGROUNDS, advanced = true,
+          desc = "The colour behind the health bar. Dark bars always show the unit color here." })
     EC.UnitFrame.AppendOptions(list, path, hidden, nil, apply)
     EC.CastBar:AppendOptions(list, path .. ".cast", hidden, apply)
     EC.Auras:AppendOptions(list, path .. ".auras", hidden, apply)
@@ -199,6 +243,22 @@ function EF.BuildOptions()
           default = 0, desc = "UI-unit size, fitted within the cast bar's physical height." },
         { type = "toggle", key = "castbar.showIcon", label = "Cast bar spell icon" },
         { type = "toggle", key = "castbar.showTime", label = "Cast bar remaining time" },
+        { type = "header", label = "Raid tools" },
+        { type = "toggle", key = "raidTools.enabled", label = "Show raid tools",
+          desc = "A small tab that opens a drawer, as Blizzard's raid manager: target and world markers, ready check, role check, a pull countdown and leave group. Move the tab with /ef unlock." },
+        { type = "select", key = "raidTools.show", label = "Show when", values = {
+            { value = "group", label = "In a group" }, { value = "lead", label = "Leader or assistant only" },
+            { value = "always", label = "Always" } } },
+        { type = "range", key = "raidTools.size", label = "Raid tools marker size", min = 16, max = 36,
+          default = defaults.raidTools.size },
+        { type = "range", key = "raidTools.pull", label = "Pull countdown (seconds)", min = 3, max = 30,
+          default = defaults.raidTools.pull },
+        { type = "toggle", key = "raidTools.panel", label = "Panel behind the raid tools drawer",
+          desc = "Off: the drawer's buttons float without a backdrop." },
+        { type = "toggle", key = "raidTools.fade", label = "Fade the raid tools tab out of combat",
+          desc = "Hovering it or opening the drawer brings it back." },
+        { type = "toggle", key = "raidTools.hideBlizzard", label = "Hide Blizzard's raid manager",
+          desc = "Removes the tab at the left edge while raid tools are on. It comes back when either is turned off (after combat)." },
         { type = "header", label = "Indicators and fading" },
         { type = "toggle", key = "indicators.combat", label = "Combat icon on player frame" },
         { type = "toggle", key = "indicators.resting", label = "Resting icon on player frame" },

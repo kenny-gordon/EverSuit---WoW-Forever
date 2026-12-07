@@ -156,13 +156,59 @@ function execute(L, text, name) {
   }
 }
 const masqueSetup = `
-  __masque = {buttons = {}}
+  __masque = {buttons = {}, groups = {}}
   local masque = LibStub:NewLibrary("Masque", 1)
   function masque:Group(addon, group)
-      __masque.addon, __masque.group = addon, group
-      return {AddButton = function(_, button) __masque.buttons[#__masque.buttons + 1] = button end}
+      if group == "Action Bars" then __masque.addon, __masque.group = addon, group end
+      local g = {addon = addon, buttons = {}, regions = {}, types = {}, reskins = {}}
+      __masque.groups[group] = g
+      local list = group == "Action Bars" and __masque.buttons or g.buttons
+      function g:AddButton(button, regions, kind)
+          list[#list + 1] = button
+          g.regions[button], g.types[button] = regions, kind
+      end
+      function g:RemoveButton(button)
+          for i = #list, 1, -1 do if list[i] == button then table.remove(list, i) end end
+          g.regions[button] = nil
+      end
+      function g:ReSkin(button) g.reskins[button] = (g.reskins[button] or 0) + 1 end
+      return g
   end
 `;
+const microSetup = `
+      MicroMenu = CreateFrame("Frame", "MicroMenu", UIParent)
+      MicroMenu:SetSize(240, 24)
+      MicroMenu:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -20, 20)
+      for _, name in ipairs({"CharacterMicroButton", "SpellbookMicroButton"}) do
+          local button = CreateFrame("Button", name, MicroMenu)
+          button:SetSize(24, 24)
+          button.Icon = button:CreateTexture()
+          button.Icon:SetTexture("test-icon")
+          button:SetNormalTexture("ornate")
+          button.Click = function(self) self.activated = true end
+      end
+      -- Modern micro button: a bevel behind an icon drawn as the normal texture.
+      local talent = CreateFrame("Button", "TalentMicroButton", MicroMenu)
+      talent:SetSize(24, 32)
+      talent.Background = talent:CreateTexture()
+      talent.PushedBackground = talent:CreateTexture()
+      talent:SetNormalTexture("talent-icon")
+      talent:SetHighlightTexture("bevel-glow")
+      BagsBar = CreateFrame("Frame", "BagsBar", UIParent, "SecureHandlerStateTemplate")
+      BagsBar:SetSize(180, 32)
+      BagsBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 12, 20)
+      for _, name in ipairs({"MainMenuBarBackpackButton", "CharacterBag0Slot", "KeyRingButton"}) do
+          local button = CreateFrame("Button", name, BagsBar)
+          button:SetNormalTexture("bag-border")
+          button.icon = button:CreateTexture()
+          button.icon:SetTexture("bag-icon")
+          button.SlotHighlightTexture = button:CreateTexture()
+          button.SlotHighlightTexture:Hide()
+          button:SetScript("OnClick", function(self) self.activated = true end)
+          button:SetScript("OnReceiveDrag", function(self) self.swapped = true end)
+          button:SetScript("OnEnter", function(self) self.tooltipShown = true end)
+      end
+    `;
 const altsSetup = '__everaltsSetup = true\ndo local function setup()\n' +
   fs.readFileSync(path.join(__dirname, 'everalts-eversuit.lua'), 'utf8') +
   '\nend setup() end\n__everaltsSetup = false';
@@ -287,6 +333,42 @@ const scenarios = [
   { name: 'Client-drawn auras full suite', addons, only: ['aura-containers.lua'] },
   { name: 'Main tank frames', addons: ['EverCore', 'EverFrames'], only: ['main-tank.lua'] },
   { name: 'Main tank frames full suite', addons, only: ['main-tank.lua'] },
+  { name: 'Compact raid cells', addons: ['EverCore', 'EverFrames'], only: ['compact-raid.lua'] },
+  { name: 'Compact raid cells full suite', addons, only: ['compact-raid.lua'] },
+  { name: 'Frame polish', addons: ['EverCore', 'EverFrames'], only: ['frame-polish.lua'] },
+  { name: 'Frame polish full suite', addons, only: ['frame-polish.lua'] },
+  { name: 'Raid tools', addons: ['EverCore', 'EverFrames'], only: ['raid-tools.lua'], setup: `
+      CompactRaidFrameManager = CreateFrame("Frame", "CompactRaidFrameManager", UIParent)
+      CompactRaidFrameManager:RegisterEvent("UPDATE_TEST")
+      __inRaid, __readyChecks, __rolePolls = false, 0, 0
+      LE_PARTY_CATEGORY_INSTANCE, __members, __instanceGroup = 2, 0, false
+      IsInGroup = function(category) if category == 2 then return __instanceGroup end return __group ~= "solo" end
+      GetNumGroupMembers = function() return __members end
+      IsInRaid = function() return __inRaid end
+      PlaceRaidMarker = function() end
+      DoReadyCheck = function() __readyChecks = __readyChecks + 1 end
+      InitiateRolePoll = function() __rolePolls = __rolePolls + 1 end
+      C_PartyInfo = C_PartyInfo or {}
+      C_PartyInfo.DoCountdown = function(seconds) __countdown = seconds end
+      C_PartyInfo.LeaveParty = function() __left = true end
+    ` },
+  { name: 'Raid tools full suite', addons, only: ['raid-tools.lua'], setup: `
+      CompactRaidFrameManager = CreateFrame("Frame", "CompactRaidFrameManager", UIParent)
+      CompactRaidFrameManager:RegisterEvent("UPDATE_TEST")
+      __inRaid, __readyChecks, __rolePolls = false, 0, 0
+      LE_PARTY_CATEGORY_INSTANCE, __members, __instanceGroup = 2, 0, false
+      IsInGroup = function(category) if category == 2 then return __instanceGroup end return __group ~= "solo" end
+      GetNumGroupMembers = function() return __members end
+      IsInRaid = function() return __inRaid end
+      PlaceRaidMarker = function() end
+      DoReadyCheck = function() __readyChecks = __readyChecks + 1 end
+      InitiateRolePoll = function() __rolePolls = __rolePolls + 1 end
+      C_PartyInfo = C_PartyInfo or {}
+      C_PartyInfo.DoCountdown = function(seconds) __countdown = seconds end
+      C_PartyInfo.LeaveParty = function() __left = true end
+    ` },
+  { name: 'Boss alignment', addons: ['EverCore', 'EverFrames'], only: ['boss-align.lua'] },
+  { name: 'Boss alignment full suite', addons, only: ['boss-align.lua'] },
   { name: 'Group fader', addons: ['EverCore', 'EverFrames'], only: ['group-fader.lua'] },
   { name: 'Group fader full suite', addons, only: ['group-fader.lua'] },
   { name: 'Probe heal prediction', addons: ['EverCore'], ui: true, only: ['probe-overtime.lua'] },
@@ -552,6 +634,7 @@ const scenarios = [
   { name: 'Density presets and clearance', addons, ui: true, only: ['density.lua'] },
   { name: 'Density standalone frames', addons: ['EverCore', 'EverFrames'], ui: true, only: ['density.lua'] },
   { name: 'Layout presets', addons, ui: true, only: ['layout-presets.lua'] },
+  { name: 'Preset refresh with unanchored native frames', addons, ui: true, only: ['preset-refresh.lua'] },
   { name: 'Layout preset footprints', addons, ui: true, only: ['layout-footprint.lua'],
     suiteScale: true, setup: `__footprintReport = ${process.env.FOOTPRINT_REPORT ? 'true' : 'false'}; __footprintStrict = ${process.env.FOOTPRINT_REPORT ? 'false' : 'true'}` },
   { name: 'EverSuit scale', addons, ui: true, only: ['suite-scale.lua'], suiteScale: true },
@@ -670,40 +753,9 @@ const scenarios = [
       }}}}
     ` },
   { name: 'EverPanel micro menu', addons: ['EverCore', 'EverPanel', 'EverBars'], ui: true,
-    only: ['micro-menu.lua'], setup: `
-      MicroMenu = CreateFrame("Frame", "MicroMenu", UIParent)
-      MicroMenu:SetSize(240, 24)
-      MicroMenu:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -20, 20)
-      for _, name in ipairs({"CharacterMicroButton", "SpellbookMicroButton"}) do
-          local button = CreateFrame("Button", name, MicroMenu)
-          button:SetSize(24, 24)
-          button.Icon = button:CreateTexture()
-          button.Icon:SetTexture("test-icon")
-          button:SetNormalTexture("ornate")
-          button.Click = function(self) self.activated = true end
-      end
-      -- Modern micro button: a bevel behind an icon drawn as the normal texture.
-      local talent = CreateFrame("Button", "TalentMicroButton", MicroMenu)
-      talent:SetSize(24, 32)
-      talent.Background = talent:CreateTexture()
-      talent.PushedBackground = talent:CreateTexture()
-      talent:SetNormalTexture("talent-icon")
-      talent:SetHighlightTexture("bevel-glow")
-      BagsBar = CreateFrame("Frame", "BagsBar", UIParent, "SecureHandlerStateTemplate")
-      BagsBar:SetSize(180, 32)
-      BagsBar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 12, 20)
-      for _, name in ipairs({"MainMenuBarBackpackButton", "CharacterBag0Slot", "KeyRingButton"}) do
-          local button = CreateFrame("Button", name, BagsBar)
-          button:SetNormalTexture("bag-border")
-          button.icon = button:CreateTexture()
-          button.icon:SetTexture("bag-icon")
-          button.SlotHighlightTexture = button:CreateTexture()
-          button.SlotHighlightTexture:Hide()
-          button:SetScript("OnClick", function(self) self.activated = true end)
-          button:SetScript("OnReceiveDrag", function(self) self.swapped = true end)
-          button:SetScript("OnEnter", function(self) self.tooltipShown = true end)
-      end
-    ` },
+    only: ['micro-menu.lua'], setup: microSetup },
+  { name: 'EverBars Masque menu buttons', addons: ['EverCore', 'EverBars'], ui: true,
+    only: ['masque-menu.lua'], setup: microSetup, beforeLogin: masqueSetup },
   { name: 'EverBars XP bars on EverPanel', addons: ['EverCore', 'EverBars', 'EverPanel'], ui: true, only: ['bars-panel.lua'] },
   { name: 'EverBars all bars', addons: ['EverCore', 'EverBars'], ui: true, only: ['bars-layout.lua'], setup: `
       __barsAll = true

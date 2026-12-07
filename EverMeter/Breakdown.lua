@@ -99,7 +99,7 @@ function EM:RefreshBreakdown()
             row:SetPoint("TOPRIGHT", f, "TOPRIGHT", -px, -(top + (i - 1) * step))
             row:SetHeight(height)
             row:SetStatusBarColor(r, g, b, 0.75)
-            row.bg:SetColorTexture(r * 0.2, g * 0.2, b * 0.2, 0.6)
+            EC.Media:SetBarBackground(row.bg, r * 0.2, g * 0.2, b * 0.2, 0.6)
             row:SetValue(maximum > 0 and spell.amount / maximum or 0)
             row.left:SetText(spell.creature and (spell.name .. " (" .. spell.creature .. ")") or spell.name)
             local share = base > 0 and string.format(" (%.1f%%)", spell.amount / base * 100) or ""

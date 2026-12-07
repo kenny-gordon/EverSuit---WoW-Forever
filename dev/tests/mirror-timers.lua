@@ -17,3 +17,13 @@ local r, g, b = timer.StatusBar:GetStatusBarColor()
 check(math.abs(r - 0.25) < 0.001 and math.abs(b - 1) < 0.001, "breath keeps a blue fill")
 local point, relative, _, x, y = timer:GetPoint()
 check(point == "TOP" and relative == UIParent and x == 0 and y == -96, "the breath bar stays where Blizzard put it")
+
+-- A texture change repaints the timer straight away, not on the next timer.
+local media = EC.Media:GetSettings()
+local before = media.texture
+media.texture = "Ever Gloss"
+EC.Media:Refresh()
+check(timer.StatusBar.barTexture.texture == EC.Media.texture["Ever Gloss"], "a new suite texture repaints the breath bar")
+media.texture = before
+EC.Media:Refresh()
+check(timer.StatusBar.barTexture.texture == EC.Media:GetTexture(nil, "EverFrames"), "the breath bar follows the texture back")

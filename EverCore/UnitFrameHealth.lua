@@ -23,7 +23,10 @@ local function HealthLoss(frame, loss)
     if frame.inlineHealthText then
         -- Self-sized inline text moves left of the lost-maximum region instead of shrinking.
         if frame.appliedTextLoss ~= loss or frame.appliedTextLossWidth ~= width then
-            frame.missing:SetPoint("RIGHT", frame.textOverlay, "RIGHT", -(frame.missingInset or 0) - width * loss, 0)
+            -- Compact cells keep the text on their top line.
+            local point = frame.missingPoint or "RIGHT"
+            frame.missing:SetPoint(point, frame.textOverlay, point, -(frame.missingInset or 0) - width * loss,
+                point == "TOPRIGHT" and -EC.Px(1) or 0)
             frame.appliedTextLoss, frame.appliedTextLossWidth = loss, width
         end
         textWidth = nil
@@ -163,7 +166,8 @@ function UF.UpdatePrediction(frame)
     if not layer or not settings or not settings.enabled then return end
     local loss = 0
     if settings.maxHealthLoss and (frame.preview or type(GetUnitTotalModifiedMaxHealthPercent) == "function") then
-        local ok, value = true, 0.08
+        -- Compact previews skip the sample loss, so they show the name room a live cell has.
+        local ok, value = true, UF.IsCompact(frame.cfg or frame.layoutCfg) and 0 or 0.08
         if not frame.preview then ok, value = UF.Try("GetUnitTotalModifiedMaxHealthPercent", GetUnitTotalModifiedMaxHealthPercent, frame.unit) end
         if not ok or not EC.SafeNumber(value) then
             UF.ClearPrediction(frame)

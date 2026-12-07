@@ -43,6 +43,7 @@ EM.defaults = {
     addonButton = "show",  -- show / hide / panel (EverPanel's Addons readout)
     flatMail = true,
     showPings = true,
+    questAreas = true,     -- false hides quest and bonus objective area shading
     autoZoom = 10,
 }
 EM.DEFAULT_SIZE = 180

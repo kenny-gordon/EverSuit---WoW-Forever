@@ -219,7 +219,7 @@ function EM:UpdateRow(row, entry, mode, info, maximum)
     local r, g, b = 0.6, 0.6, 0.6
     if entry.class then r, g, b = EC.ClassColor(entry.class) end
     row:SetStatusBarColor(r, g, b, 1)
-    row.bg:SetColorTexture(EC.Darken(r, g, b, 0.2))
+    EC.Media:SetBarBackground(row.bg, EC.Darken(r, g, b, 0.2))
     pcall(row.SetMinMaxValues, row, 0, maximum)
     if not pcall(row.SetValue, row, entry.value) then row:SetValue(0) end
     SetIcon(row, entry, self.db.showIcons and not mode.threat)

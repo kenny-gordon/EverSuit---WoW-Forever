@@ -11,7 +11,7 @@ local suitePaths = {
     fontOutline = {"media", "fontOutline"}, fontShadow = {"media", "fontShadow"},
     fontContrast = {"media", "fontContrast"},
     iconZoom = {"media", "iconZoom"}, cooldownSwipe = {"media", "cooldownSwipe"},
-    numberFont = {"media", "numberFont"},
+    numberFont = {"media", "numberFont"}, barBackground = {"media", "barBackground"},
     accentColor = {"skin", "accentColor"}, borderColor = {"skin", "borderColor"},
 }
 
@@ -150,6 +150,7 @@ function A:GetOptions(moduleName)
         {"fontOutline", "Text outline", EC.Media.outlineChoices},
         {"fontShadow", "Text shadow", EC.Media.shadowChoices},
         {"texture", "Bar texture", function() return EC.Media:GetChoices("statusbar") end},
+        {"barBackground", "Bar background", EC.Media.barBackgroundChoices},
         {"surfaceOpacity", "Surface opacity", nil, 0.35, 1, 0.05},
         {"iconZoom", "Icon zoom", nil, 0, 20, 1},
         {"cooldownSwipe", "Cooldown sweep darkness", nil, 0, 100, 5},
@@ -177,7 +178,11 @@ function A:GetOptions(moduleName)
                 if inherited() then return locked() end
                 return "Set Accent to Custom color to use it."
             end or locked,
-            get = function() return EC:GetModuleVisual(moduleName, key) end,
+            get = function()
+                local value = EC:GetModuleVisual(moduleName, key)
+                if value == nil and key == "barBackground" then value = EC.Media.defaultBarBackground end
+                return value
+            end,
             set = function(value) A:Set(moduleName, key, value) end,
         }
     end

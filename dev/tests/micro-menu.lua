@@ -5,6 +5,12 @@ local function check(value, message)
 end
 
 check(EP and EB and EP.widgets.microMenu, "the panel and bars expose micro-menu controls")
+check(EB.db.microStyle == "icons" and CharacterMicroButton.EverBarsMicroIcon
+    and CharacterMicroButton.EverBarsMicroIcon:IsShown(), "micro buttons are drawn as game icons by default")
+-- The checks below cover the flat skin with Blizzard's own art; the icon style follows.
+EC.Options:SetOption("EverBars", "microStyle", "native")
+__advance()
+check(not CharacterMicroButton.EverBarsMicroIcon:IsShown(), "Blizzard's art replaces the game icon")
 check(not EP.db.microMenu, "the panel micro-menu launcher is opt-in")
 check(CharacterMicroButton.EverBG and CharacterMicroButton.EverBG:IsShown(),
     "EverBars skins the native micro buttons")
@@ -192,6 +198,70 @@ EC.Layout:SetEditMode(false)
 __advance()
 check(EC.Layout.owned[BagsBar] and EC.Layout.owned[MicroMenu],
     "independent utility placement resumes when the bars separate")
+-- Icon style: game icons in an even row of squares inside Blizzard's menu frame.
+do
+    local nativeW, nativeH = CharacterMicroButton:GetWidth(), CharacterMicroButton:GetHeight()
+    EC.Options:SetOption("EverBars", "microStyle", "icons")
+    __advance()
+    local char, spell, talentButton = CharacterMicroButton, SpellbookMicroButton, TalentMicroButton
+    local size, gap = EC.Px(EB.db.menuButtonSize), EC.Px(EB.db.menuButtonSpacing)
+    check(char.EverBarsMicroIcon:IsShown() and char.EverBarsMicroIcon.portraitUnit == "player",
+        "the character button shows the player's portrait")
+    check(talentButton.EverBarsMicroIcon.texture == EB.MICRO_ICONS.TalentMicroButton
+        and talentButton:GetNormalTexture():GetAlpha() == 0 and char.Icon:GetAlpha() == 0,
+        "other buttons show their game icon over muted Blizzard art")
+    check(math.abs(char:GetWidth() - size) < 0.01 and math.abs(talentButton:GetHeight() - size) < 0.01,
+        "every micro button is an equal square")
+    local _, _, _, x1 = char:GetPoint()
+    local _, _, _, x2 = spell:GetPoint()
+    local _, _, _, x3 = talentButton:GetPoint()
+    check(math.abs(x1) < 0.01 and math.abs(x2 - (size + gap)) < 0.01 and math.abs(x3 - 2 * (size + gap)) < 0.01,
+        "micro buttons line up in Blizzard's order with even spacing")
+    check(math.abs(MicroMenu:GetWidth() - (3 * size + 2 * gap)) < 0.01, "Blizzard's menu frame fits the row")
+    check(MicroMenu.EverBarsBackdrop and MicroMenu.EverBarsBackdrop:IsShown(), "a panel sits behind the row")
+    -- A micro button the client defines but never parents takes no slot, and Blizzard's
+    -- decoration frames (the bag dividers) are hidden under the rows.
+    local orphan = CreateFrame("Button", "ProfessionMicroButton")
+    orphan:SetParent(nil)
+    local divider = CreateFrame("Frame", nil, BagsBar)
+    divider:CreateTexture()
+    EB:Apply()
+    __advance()
+    local _, _, _, sx = spell:GetPoint()
+    check(math.abs(sx - (size + gap)) < 0.01, "an unparented micro button leaves no gap")
+    check(divider:GetAlpha() == 0, "Blizzard's bag dividers are hidden under the row")
+    local desaturated
+    talentButton.EverBarsMicroIcon.SetDesaturated = function(_, value) desaturated = value end
+    talentButton:Disable()
+    check(desaturated == true, "an unavailable micro button greys its icon")
+    talentButton:Enable()
+    check(desaturated == false, "it regains color when available")
+    spell:Hide()
+    __advance()
+    local _, _, _, moved = talentButton:GetPoint()
+    check(math.abs(moved - (size + gap)) < 0.01, "a button Blizzard hides leaves no gap")
+    spell:Show()
+    __advance()
+    EC.Options:SetOption("EverBars", "menuBackdrop", false)
+    __advance()
+    check(not MicroMenu.EverBarsBackdrop:IsShown(), "the panel behind the row is optional")
+    EC.Options:SetOption("EverBars", "menuBackdrop", true)
+    local backpack = MainMenuBarBackpackButton
+    check(backpack.EverBarsFreeSlots and backpack.EverBarsFreeSlots:IsShown()
+        and backpack.EverBarsFreeSlots:GetText() == "5", "the backpack shows free bag slots")
+    check(math.abs(backpack:GetWidth() - size) < 0.01, "bag buttons share the square size")
+    EC.Options:SetOption("EverBars", "bagFreeSlots", false)
+    __advance()
+    check(not backpack.EverBarsFreeSlots:IsShown(), "free slots can be turned off")
+    EC.Options:SetOption("EverBars", "bagFreeSlots", true)
+    EC.Options:SetOption("EverBars", "styleMicroMenu", false)
+    __advance()
+    check(not char.EverBarsMicroIcon:IsShown() and math.abs(char:GetWidth() - nativeW) < 0.01
+        and math.abs(char:GetHeight() - nativeH) < 0.01 and char:GetNormalTexture():GetAlpha() == 1,
+        "turning the skin off restores Blizzard's art, size and place")
+    EC.Options:SetOption("EverBars", "styleMicroMenu", true)
+    __advance()
+end
 EC.Options:SetOption("EverBars", "enabled", false)
 __advance()
 check(not EC.Layout.owned[BagsBar] and not bagButton.EverBG:IsShown(),

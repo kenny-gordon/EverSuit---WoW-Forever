@@ -31,46 +31,64 @@ function EM.RefreshRender()
     EM.refreshing = nil
 end
 
--- Square maps draw quest/archaeology blob rings past the corners; the native
--- values are captured once so a round map gets them back.
+-- Blob overrides. Square maps draw quest/archaeology blob rings past the
+-- corners, so the rings go to 0 while the map is square. Quest and bonus
+-- objective areas (the shaded circles and their darkened surroundings) go to
+-- 0 when "Shade quest areas" is off. Native values are captured first, so
+-- whatever EverMaps zeroed is given back when it no longer wants it zeroed.
 local RINGS = { "ArchBlobRingScalar", "ArchBlobRingAlpha", "QuestBlobRingScalar", "QuestBlobRingAlpha",
     "TaskBlobRingScalar", "TaskBlobRingAlpha" }
-local function ApplyRings(square)
+local AREAS = { "QuestBlobInsideAlpha", "QuestBlobOutsideAlpha", "TaskBlobInsideAlpha", "TaskBlobOutsideAlpha" }
+
+local function SetBlob(name, value)
+    EM.settingRing = true
+    Try(Minimap, "Set" .. name, value)
+    EM.settingRing = nil
+end
+
+local function ApplyBlobGroup(names, zero)
     EM.nativeRings = EM.nativeRings or {}
-    for _, name in ipairs(RINGS) do
-        if type(Minimap["Set" .. name]) == "function" and type(Minimap["Get" .. name]) == "function" then
-            if square then
-                if EM.nativeRings[name] == nil then
+    EM.zeroedBlobs = EM.zeroedBlobs or {}
+    for _, name in ipairs(names) do
+        if type(Minimap["Set" .. name]) == "function" then
+            if zero then
+                if EM.nativeRings[name] == nil and type(Minimap["Get" .. name]) == "function" then
                     local ok, value = Try(Minimap, "Get" .. name)
                     if ok and type(value) == "number" then EM.nativeRings[name] = value end
                 end
-                EM.settingRing = true
-                Try(Minimap, "Set" .. name, 0)
-                EM.settingRing = nil
-            elseif EM.nativeRings[name] ~= nil then
-                EM.settingRing = true
-                Try(Minimap, "Set" .. name, EM.nativeRings[name])
-                EM.settingRing = nil
+                EM.zeroedBlobs[name] = true
+                SetBlob(name, 0)
+            elseif EM.zeroedBlobs[name] then
+                EM.zeroedBlobs[name] = nil
+                -- An alpha with no known native value goes back to full strength, the client default.
+                local native = EM.nativeRings[name]
+                if native == nil and name:find("Alpha$") then native = 1 end
+                if native ~= nil then SetBlob(name, native) end
                 EM.nativeRings[name] = nil
             end
         end
     end
 end
 
--- Blizzard sets the rings again on its own (zone changes, map updates), which brought the
--- round glow back on a square map. While square, its values become the ones restored later
--- and the ring stays at 0.
+function EM:ApplyBlobs(db)
+    ApplyBlobGroup(RINGS, self.squared and true or false)
+    ApplyBlobGroup(AREAS, self.active and db.questAreas == false)
+end
+
+-- Blizzard sets these again on its own (zone changes, map updates), which brought the
+-- round glow back on a square map. While zeroed, its values become the ones restored
+-- later and the blob stays at 0.
 if type(Minimap) == "table" then
-    for _, name in ipairs(RINGS) do
-        if type(Minimap["Set" .. name]) == "function" then
-            pcall(hooksecurefunc, Minimap, "Set" .. name, function(_, value)
-                if EM.settingRing or not EM.squared or value == 0 then return end
-                EM.nativeRings = EM.nativeRings or {}
-                if type(value) == "number" then EM.nativeRings[name] = value end
-                EM.settingRing = true
-                Try(Minimap, "Set" .. name, 0)
-                EM.settingRing = nil
-            end)
+    for _, list in ipairs({ RINGS, AREAS }) do
+        for _, name in ipairs(list) do
+            if type(Minimap["Set" .. name]) == "function" then
+                pcall(hooksecurefunc, Minimap, "Set" .. name, function(_, value)
+                    if EM.settingRing or not (EM.zeroedBlobs and EM.zeroedBlobs[name]) or value == 0 then return end
+                    EM.nativeRings = EM.nativeRings or {}
+                    if type(value) == "number" then EM.nativeRings[name] = value end
+                    SetBlob(name, 0)
+                end)
+            end
         end
     end
 end
@@ -116,8 +134,8 @@ function EM:ApplyShape(db)
         SetMask(square and SQUARE_MASK or self.nativeMask or ROUND_MASK)
         changed = square ~= (self.squared or false)
         self.squared = square or nil
-        ApplyRings(square)
     end
+    self:ApplyBlobs(db)
     ApplyHybrid(square)
     -- LibDBIcon and similar libraries read this global to place buttons.
     if square then

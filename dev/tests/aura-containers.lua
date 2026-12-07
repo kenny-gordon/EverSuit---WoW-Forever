@@ -5,8 +5,11 @@ local function check(value, message) __checks = __checks + 1; assert(value, mess
 check(#__errors == 0, table.concat(__errors, "; "))
 check(EC.Auras:ContainersSupported(), "the client offers aura containers")
 
+-- Compact cells split a row into a debuff container and a buff partner; either may hold the group.
 local function filter(row, key)
-    local group = row.container and row.container.groups[key]
+    local c = row.container
+    local group = c and c.groups[key]
+    for _, partner in ipairs(not group and c and c.partners or {}) do group = group or partner.groups[key] end
     return group and group.filter
 end
 

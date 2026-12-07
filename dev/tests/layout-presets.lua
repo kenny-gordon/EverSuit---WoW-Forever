@@ -134,25 +134,42 @@ for _, spec in ipairs({{1920,1080,1}, {1920,1080,0.971}, {1920,1080,0.8},
         "Ever's chat panel and top-left meter share the side margin")
     check(ever.chat.width + 2 * pad + 10 == EverMeter.db.width,
         "Ever's chat panel and meter share the column's right edge")
-    check(P.settled["EverFrames - Party"] or EF.db.party.point == "LEFT" and near(ever.groups.party.x, P:EverSideMargin())
+    check(P.settled["EverFrames - Party"] or EF.db.party.point == "LEFT" and near(ever.groups.party.x, math.max(P:EverSideMargin(), EF.RaidTabClearance()))
         and near(ever.groups.party.y, (EC.Layout.bottom - EC.Layout.top) / 2),
-        "Ever's group column centres on the left screen-edge margin")
+        "Ever's group column centres on the left screen-edge margin, clear of Blizzard's raid tab")
+    if CompactRaidFrameManager and CompactRaidFrameManager.EverKilled then
+        check(EF.RaidTabClearance() == 0, "with raid tools replacing the raid manager there is no tab to clear")
+    else
+        check(EF.RaidTabClearance() >= EC.Px(22), "the group column clears the raid manager's collapsed tab")
+    end
     check(near(ever.auras.buffs.x, EF.EverAuraRight()),
         "Ever's aura column follows the minimap's width")
     check(near(ever.auras.buffs.y, -EC.Layout.top - EC.Px(24)) and not EF.db.playerAuras.matchMinimap,
         "Ever's aura boxes use independent edge alignment")
     local boss = EF.db.boss
-    local bossRight = UIParent:GetWidth() + boss.x
     local auraLeft = UIParent:GetWidth() + ever.auras.buffs.x - EC.Px(EF.db.playerAuras.width)
-    check(bossRight + EC.Px(10) <= auraLeft + 0.001
-        and near(boss.y, -EC.Layout.top - EC.Px(24)),
-        "Ever's boss lane clears the aura and stock right-side tracker/bar columns")
+    local row = boss.orientation == "horizontal"
+    check(row == EF.EverBossRowFits() and boss.align == "center", "Ever centres a boss row when five fit, else a column")
+    if row then
+        local half = EC.Px(5 * boss.width + 4 * boss.spacing) / 2
+        local meterRight = margin + EC.Px(EverMeter.db.width)
+        check(boss.point == "TOP" and near(boss.x, 0) and near(boss.y, -EC.Layout.top - EC.Px(EF.EVER_BOSS.top))
+            and boss.spacing == EF.EVER_BOSS.spacing, "Ever's boss row sits at the top centre")
+        check(UIParent:GetWidth() / 2 + half <= auraLeft + 0.001 and UIParent:GetWidth() / 2 - half >= meterRight - 0.001,
+            "Ever's boss row clears the meter and the aura boxes")
+    else
+        local bossRight = UIParent:GetWidth() + boss.x
+        check(bossRight + EC.Px(10) <= auraLeft + 0.001
+            and near(boss.y, -EC.Layout.top - EC.Px(24)),
+            "Ever's boss lane clears the aura and stock right-side tracker/bar columns")
+    end
     local focusBottom = ever.frames.focus.y - EC.Px(EC.UnitFrame.ExtraHeight(EF.db.frames.focus))
     check(ever.groups.castbar.y + EC.Px(EF.db.castbar.height + 12) <= focusBottom + 0.001,
         "the player cast bar clears the full focus detail, cast and aura footprint")
     if spec[2] >= 1080 then
+        local lines = boss.orientation == "horizontal" and 1 or 5
         local bossBottom = UIParent:GetHeight() + boss.y
-            - EC.Px(5 * (boss.height + EC.UnitFrame.ExtraHeight(boss)) + 4 * (boss.spacing or 2))
+            - EC.Px(lines * (boss.height + EC.UnitFrame.ExtraHeight(boss)) + (lines - 1) * (boss.spacing or 2))
         check(ever.frames.target.y + EC.Px(EF.db.frames.target.height + 24) <= bossBottom + 0.001,
             "the full five-boss preview clears the primary frame row")
     end

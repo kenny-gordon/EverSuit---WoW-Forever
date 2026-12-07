@@ -119,12 +119,17 @@ local BLIZZARD_STATUS = { "StatusTrackingBarManager", "MainStatusTrackingBarCont
 
 function EB:HideBlizzardStatus()
     if self.blizzardStatusHidden or not self.active or InCombatLockdown() then return self.blizzardStatusHidden end
+    -- A bar container reaches its manager through GetParent (CheckForLayoutChange, called
+    -- whenever Edit Mode opens or closes), so containers stay under the manager, which
+    -- hides them by being hidden itself.
+    local manager = _G.StatusTrackingBarManager
     for _, name in ipairs(BLIZZARD_STATUS) do
         local frame = _G[name]
         if type(frame) == "table" and frame.GetParent and not (frame.IsForbidden and frame:IsForbidden()) then
+            local container = manager and frame ~= manager and frame:GetParent() == manager
             if frame.UnregisterAllEvents then frame:UnregisterAllEvents() end
             if frame.HideBase then frame:HideBase() else frame:Hide() end
-            frame:SetParent(EC.Cleaner.hiddenParent)
+            if not container then frame:SetParent(EC.Cleaner.hiddenParent) end
         end
     end
     self.blizzardStatusHidden = true

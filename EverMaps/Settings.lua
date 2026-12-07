@@ -142,6 +142,9 @@ EC:RegisterModule("EverMaps", {
         { type = "toggle", key = "clickActions", label = "Right-click tracking, middle-click calendar", apply = Apply,
           desc = "Clicks on the map open the tracking menu or the calendar. Ignored in combat. Left-click still pings." },
         { type = "toggle", key = "showPings", label = "Show who pinged the map", apply = Apply },
+        { type = "toggle", key = "questAreas", label = "Shade quest areas", apply = Apply,
+          desc = "Blizzard's shaded circles where tracked quest and bonus objective targets are, and the "
+              .. "darkening around them. Off leaves only the objective markers." },
         { type = "range", key = "autoZoom", label = "Zoom out after (seconds, 0 = never)", min = 0, max = 60,
           default = defaults.autoZoom, apply = Apply },
         -- Blizzard's own setting (a character CVar), shown here beside the other map options.
