@@ -459,10 +459,15 @@ local function InitButton(row, button, harmful)
     row.buttons[#row.buttons + 1] = button
     local owner = EC.Appearance:GetOwner(row.owner)
     if owner then EC.Appearance:SetOwner(button, owner) end
+    -- Painted once, never registered with Skin: the client can make AuraContainer buttons
+    -- forbidden without IsForbidden saying so, and a skin repaint (class and role accents
+    -- repaint on group, role and spec changes) then errors on them. A new border color
+    -- reaches buttons created after it, and all of them after a reload.
+    local color = harmful and UNTYPED or EC.Skin.colors.border
     button.EverEdges = {}
     for i = 1, 4 do
         local edge = button:CreateTexture(nil, "BORDER")
-        EC.Skin.ColorTexture(edge, harmful and UNTYPED or EC.Skin.colors.border)
+        edge:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
         button.EverEdges[i] = edge
     end
     local e = button.EverEdges

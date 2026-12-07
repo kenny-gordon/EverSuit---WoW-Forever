@@ -37,6 +37,17 @@ check(math.abs(row.container.groups.buffs.layout.elementWidth - size) < 1e-6, "t
 local debuff = row.container.groups.debuffs.buttons[1]
 check(debuff.dispelTextures and #debuff.dispelTextures == 4, "debuff edges take the debuff type colour")
 check(debuff.dispelTextures[1].options.showWithoutDispelType == true, "untyped debuffs keep a red edge")
+do
+    -- The client can forbid these buttons without IsForbidden saying so; a skin repaint
+    -- (the class accent repaints on group changes) must not touch their borders.
+    local edge, painted = buff.EverEdges[1], false
+    local original = edge.SetColorTexture
+    edge.SetColorTexture = function() painted = true; error("Attempt to access forbidden object") end
+    local errors = #__errors
+    EC.Skin:Apply()
+    edge.SetColorTexture = original
+    check(not painted and #__errors == errors, "skin repaints leave client-owned aura row borders alone")
+end
 
 -- Settings that change no filter apply to the existing buttons.
 EF.db.frames.player.auras.showDurationText = true
