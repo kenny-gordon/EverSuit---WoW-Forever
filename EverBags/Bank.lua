@@ -218,6 +218,7 @@ local function CreateBankWindow()
     f:SetScript("OnHide", function(self)
         if self.dragging then self:GetScript("OnDragStop")(self) end
         if EB.bankFocusBag then FocusBankBag(nil) end
+        self.activeTab = "all"
         -- Closing the window closes the bank unless the bank itself closed it.
         if EB.bankOpen and not EB.bankClosing then CloseBank() end
     end)
@@ -262,6 +263,14 @@ local function CreateBankWindow()
     end)
 
     f.bagBar = CreateBankBagBar(f)
+    EB:CreateTabBar(f, function()
+        if f:IsShown() then EB:RebuildBank() end
+        if EB.UpdateTransferButtons then EB:UpdateTransferButtons() end
+    end)
+    EB:CreateMoveButton(f, false)
+    f.restock = UI.Button(f, "Restock", 56, 18, function() EB:ShowRestockPanel() end)
+    UI.Tooltip(f.restock, "Restock", "Opens the restock list: drop items on it and set how many to carry. "
+        .. "When the bank opens, they are topped up from it.")
     f.grid, f.slots, f.pool = grid, {}, {}
     f.title, f.close, f.sort, f.search, f.free, f.buy = title, close, sort, search, free, buy
     return f
@@ -307,6 +316,21 @@ end
 
 local function LayoutBank(f)
     local cfg = EB.layoutCfg
+    -- Right to left: close, sort, move to bags, restock, then the search fills the rest.
+    local anchor = f.sort
+    if f.move and f.move:IsShown() then
+        f.move:ClearAllPoints()
+        f.move:SetPoint("RIGHT", f.sort, "LEFT", -Px(4), 0)
+        anchor = f.move
+    end
+    if f.restock then
+        f.restock:ClearAllPoints()
+        f.restock:SetPoint("RIGHT", anchor, "LEFT", -Px(4), 0)
+        anchor = f.restock
+    end
+    f.search:ClearAllPoints()
+    f.search:SetPoint("LEFT", f.title, "RIGHT", Px(8), 0)
+    f.search:SetPoint("RIGHT", anchor, "LEFT", -Px(6), 0)
     local header = math.max(Px(HEADER), f.close:GetHeight() + Px(4), f.search:GetHeight() + Px(8))
     local footer = math.max(Px(FOOTER), f.bagBar:GetHeight() + Px(8), f.buy:GetHeight() + Px(8))
     f.bagBar:ClearAllPoints()
@@ -315,23 +339,7 @@ local function LayoutBank(f)
     f.free:SetPoint("LEFT", f.bagBar, "RIGHT", Px(6), 0)
     local minWidth = math.max(Px(MIN_WIDTH), f.bagBar:GetWidth() + f.free:GetStringWidth()
         + (f.buy:IsShown() and f.buy:GetWidth() or 0) + Px(PAD * 2 + 16))
-    f.grid:ClearAllPoints()
-    f.grid:SetPoint("TOPLEFT", f, "TOPLEFT", Px(PAD), -header)
-    local perRow = cfg.bankPerRow or cfg.perRow or 10
-    local size, sp = Px(cfg.slotSize or 36), Px(cfg.spacing or 2)
-    local n = #f.slots
-    if n == 0 then
-        f:SetSize(minWidth, header + footer + Px(PAD))
-        return
-    end
-    for i, s in ipairs(f.slots) do
-        s:ClearAllPoints()
-        s:SetPoint("TOPLEFT", f.grid, "TOPLEFT", ((i - 1) % perRow) * (size + sp), -math.floor((i - 1) / perRow) * (size + sp))
-    end
-    local rows = math.ceil(n / perRow)
-    local gridW, gridH = perRow * size + (perRow - 1) * sp, rows * size + (rows - 1) * sp
-    f.grid:SetSize(gridW, gridH)
-    f:SetSize(math.max(gridW + Px(PAD * 2), minWidth), gridH + header + footer + Px(PAD))
+    EB:SizeWindow(f, #f.slots, cfg.bankPerRow or cfg.perRow or 10, header, footer, minWidth)
 end
 
 function EB:RebuildBank()
@@ -345,7 +353,7 @@ function EB:RebuildBank()
         r.button.everCollapsed = nil
         EB:SetSlotKind(r.button, r.kind)
     end
-    local visual = EB.VisualOrder(scan.records, cfg)
+    local visual = EB.VisualOrder(EB:FilterRecords(f, scan.records), cfg)
     local shown = {}
     for i = #f.slots, 1, -1 do f.slots[i] = nil end
     for i, r in ipairs(visual) do
@@ -361,6 +369,10 @@ function EB:RebuildBank()
     UpdateBankFooter(f)
     f.sort:SetEnabled(EB:CanSortBank())
     LayoutBank(f)
+end
+
+function EB:LayoutBankWindow()
+    if EB.bankWindow then LayoutBank(EB.bankWindow) end
 end
 
 function EB:UpdateBankSlots()
@@ -426,6 +438,12 @@ EC:On("BANKFRAME_OPENED", function()
     -- The bags open beside the bank, as with Blizzard's bank frame.
     -- Shown directly: calling OpenAllBags from addon code would taint Blizzard's bag state.
     if EB.window and not EB.window:IsShown() and EB.SetWindowShown then EB:SetWindowShown(true) end
+    EB:UpdateTransferButtons()
+    EB:FollowBank()
+    -- Restock listed items once the bank's contents have settled.
+    if EB.db.restockOnOpen ~= false and next(EB:RestockEntries()) then
+        C_Timer.After(0.5, function() if EB:CanTransfer() then EB:Restock(true) end end)
+    end
 end)
 
 EC:On("BANKFRAME_CLOSED", function()
@@ -436,7 +454,12 @@ EC:On("BANKFRAME_CLOSED", function()
         f:Hide()
         EB.bankClosing = nil
     end
+    EB:UpdateTransferButtons()
+    EB:FollowBank()
 end)
+for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
+    EC:On(event, function() EB:UpdateTransferButtons() end)
+end
 
 for _, event in ipairs({ "PLAYERBANKSLOTS_CHANGED", "PLAYERBANKBAGSLOTS_CHANGED", "BAG_UPDATE_DELAYED" }) do
     EC:On(event, RefreshBank)

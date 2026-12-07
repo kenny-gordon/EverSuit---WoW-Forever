@@ -66,6 +66,26 @@ new observations or explicitly opted-in sharing among compatible peers.
   message; a web link opens the copy box; links in replayed chat history still do.
 - Bags: open with the bag key, close with the close button, then one press of the bag
   key opens the window again. Vendor, bank and mailbox still open and close it.
+  Hovering the free count with a special bag equipped shows the general-purpose and
+  all-bags totals. The bank window lays out like before (main bank, bank bags, buy
+  slot). Selling junk at a merchant reports the right count and value, with no
+  "could not confirm" message on an ordinary sale. With bags open in a boss encounter, the bag
+  window does not cover the boss frames. *Item order: By type* groups gear,
+  consumables, trade goods and quest items with junk last, the order holds still
+  while looting in combat, and right-clicking an ordered slot uses that item.
+  At the bank: with the Trade tab, the bag window's arrow moves trade goods into the
+  bank and stops cleanly when the bank is full; a bank search plus the bank's arrow
+  moves those items back; walking away mid-move stops it. The bank's *Restock* button
+  opens the list beside it; dropping potions on it lists them, − / + and typing change
+  the count, and reopening the bank tops them up.
+  Filter tabs: each built-in tab shows the right items, the window keeps its width,
+  and clicking an item in a tab uses that item. Searching `rare+` then **+** saves a
+  tab; right-click removes it. Keywords such as `gear`, `boe` and `ilvl>50` light
+  the right items on Forever.
+  Picking up a bag item shows the junk button; dropping the item there returns it to
+  its slot, marks it (coin shown) and a merchant then sells it; dropping it again
+  unmarks it. Dropping an item from the bank window or a character slot also works
+  and puts the item back.
 - Taint: after the first combat following login, and after joining or leaving a group
   or changing spec with the class accent, EverCoreLogDB has no BuffFrame
   "secret number" error and no "forbidden object" error from Skin.

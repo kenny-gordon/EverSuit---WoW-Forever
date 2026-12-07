@@ -34,6 +34,33 @@ Beta: not yet signed off in game. The in-game checks in
 - Blizzard's tracking-bar containers stay under their manager, so Edit Mode no longer
   trips over them.
 
+### EverBags
+- New *Item order* setting: *By type* shows gear first, then consumables, trade goods,
+  quest items and the rest, best quality first, with junk last. Only the window's order
+  changes; items stay where they are in your bags. Needs one-bag compression.
+- **Mark junk:** drag any item onto the junk button (it appears while you hold an item) to
+  mark it as junk; it goes straight back to its slot and is sold with your poor-quality
+  items. Drop a marked item to unmark it, or a poor-quality item to keep it. Also
+  `/eb junk <item>`.
+- **Filter tabs:** All, Gear, Consumables, Trade, Quest and Junk tabs under the header show
+  only those items, in the bags and the bank. **+** keeps the current search as your own
+  tab; right-click a saved tab to remove it. A tab lasts until the window closes. Turn
+  the row off with *Filter tabs*.
+- **Move to bank / to bags:** at the bank, an arrow button in each window moves the items
+  it shows lit (its tab and search) to the other side, one at a time. It needs a tab or a
+  search, so everything never moves in one click, and it stops if the bank closes, combat
+  starts or there is no room left.
+- **Restock:** a list of items to keep in your bags. Open it with the bank window's
+  *Restock* button or `/eb restock`, drop items on it and set each count with − / + or by
+  typing. When the bank opens, whole stacks are moved in until you carry at least that
+  many. *Restock from the bank* turns it off.
+- **Search keywords:** `gear`, `weapon`, `armor`, `consumable`, `trade`, `reagent`,
+  `recipe`, `quest`, `junk`, `bound`, `boe`, quality words (`rare`, or `rare+` for rare and
+  better) and item levels (`ilvl>50`, `ilvl30-45`). Mix them with name words:
+  `gear rare+ leather`.
+- Hovering the free-slot count now says it covers general-purpose bags only and, with a
+  quiver, soul or profession bag equipped, also gives the all-bags total.
+
 ### EverClick
 - Presets cover more spells across modern and classic clients, matched by name so any
   rank counts. Group buffs sit on out-of-combat clicks only.

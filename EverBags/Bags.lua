@@ -79,6 +79,35 @@ function EB:GetItemInfo(bag, slot)
     return info, EC.SafeNumber(info.itemID) ~= nil
 end
 
+-- What kind of item a slot holds: item class, subclass and equip slot, read once
+-- per item ID with the instant (no server query) item API and kept for the
+-- session. Nil when the client has no such API or cannot read the item.
+local classCache = {}
+
+function EB:ItemClass(info)
+    local itemID = info and EC.SafeNumber(info.itemID)
+    local ItemInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+    if not itemID or not ItemInfoInstant then return nil end
+    local cached = classCache[itemID]
+    if cached ~= nil then return cached or nil end
+    local ok, _, _, _, equipLoc, _, classID, subclassID = pcall(ItemInfoInstant, itemID)
+    classID, subclassID = ok and tonumber(classID), ok and tonumber(subclassID)
+    if not classID then return nil end -- not cached: the item may load later
+    cached = { class = classID, subclass = subclassID or 0, equipLoc = type(equipLoc) == "string" and equipLoc or "" }
+    classCache[itemID] = cached
+    return cached
+end
+
+-- The item's name without a server query: the slot info carries it on most
+-- clients, otherwise it is read from the link text.
+function EB:ItemName(info)
+    if not info then return "" end
+    if type(info.itemName) == "string" and not EC.IsSecret(info.itemName) then return info.itemName end
+    local link = info.hyperlink
+    if type(link) == "string" and not EC.IsSecret(link) then return link:match("|h%[(.-)%]|h") or "" end
+    return ""
+end
+
 -- One read of every slot. Returns records { bag, slot, info, kind } in bag
 -- order, plus free/total counts for general bags and per-bag summaries.
 function EB:Scan(cfg)

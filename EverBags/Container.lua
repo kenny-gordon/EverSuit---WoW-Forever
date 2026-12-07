@@ -4,7 +4,7 @@
 -- empty slots trail; collapseEmpty folds the empties into one slot per bag
 -- type with a free count. Slots are pooled per (bag, slot) so each button
 -- keeps its bag parent and ID; only its position changes.
--- Header: title, item search, junk (at merchants), sort and close.
+-- Header: title, item search, junk (at merchants and while dragging), sort and close.
 -- Footer: bag bar (hover highlights a bag), free general slots and money.
 local ADDON, EB = ...
 local EC = _G.EverCore
@@ -73,6 +73,7 @@ end
 local function MinWidth(f)
     local header = f.title:GetStringWidth() + UI.Size(70) + f.sort:GetWidth() + f.close:GetWidth() + Px(36)
     if f.junk:IsShown() then header = header + f.junk:GetWidth() + Px(4) end
+    if f.move and f.move:IsShown() then header = header + f.move:GetWidth() + Px(4) end
     local footer = f.free:GetStringWidth() + f.items:GetStringWidth() + f.money:GetStringWidth() + Px(42)
     if f.bagBar:IsShown() then footer = footer + f.bagBar:GetWidth() + Px(6) end
     return math.max(Px(MIN_WIDTH), header, footer)
@@ -104,36 +105,58 @@ function EB:UpdateMoney()
     if f:GetWidth() < MinWidth(f) then EB:Layout() end
 end
 
+-- The footer counts general-purpose bags only; the tooltip says so and, when
+-- special bags are equipped, also gives the all-bags total other readouts
+-- (such as EverPanel's bags) show.
 local function FooterTooltip(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_TOP")
     GameTooltip:SetText("Bag space", 1, 1, 1)
+    local rows, allFree, allTotal, special = {}, 0, 0, false
     for _, bag in ipairs(EB:Containers(EB.layoutCfg)) do
         local n = EB.SlotCount(bag)
         if n > 0 then
             local ok, nf = pcall(C_Container.GetContainerNumFreeSlots, bag)
+            nf = ok and tonumber(nf) or 0
             local kind = EB:BagKind(bag)
-            local name = EB:BagName(bag) .. (kind and (" (" .. kind.label .. ")") or "")
-            GameTooltip:AddDoubleLine(name, string.format("%d/%d free", ok and tonumber(nf) or 0, n),
-                0.8, 0.8, 0.8, 1, 1, 1)
+            if kind then special = true end
+            if bag ~= EB.KEYRING then allFree, allTotal = allFree + nf, allTotal + n end
+            rows[#rows + 1] = { EB:BagName(bag) .. (kind and (" (" .. kind.label .. ")") or ""),
+                string.format("%d/%d free", nf, n) }
         end
     end
+    local free, total = EB:FreeSlots()
+    GameTooltip:AddDoubleLine("General-purpose", string.format("%d/%d free", free, total), 1, 1, 1, 1, 1, 1)
+    if special then
+        GameTooltip:AddDoubleLine("All bags", string.format("%d/%d free", allFree, allTotal), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddLine("The footer counts general-purpose bags only.", 0.6, 0.6, 0.6, true)
+    end
+    GameTooltip:AddLine(" ")
+    for _, row in ipairs(rows) do GameTooltip:AddDoubleLine(row[1], row[2], 0.8, 0.8, 0.8, 1, 1, 1) end
     GameTooltip:Show()
 end
 
--- The junk button appears only at a merchant while there is something to sell.
+-- The junk button appears at a merchant while there is something to sell, and
+-- whenever an item is on the cursor, as the place to drop it to mark it as junk.
 function EB:UpdateHeader()
     local f = EB.window
     if not f then return end
-    local junk
-    if EB.atMerchant then
+    local junk = EB:CursorHasItem()
+    if not junk and EB.atMerchant then
         local count, unknown = EB:CountJunk()
         junk = count > 0 or unknown
     end
     f.junk:SetShown(junk and true or false)
     f.sort:SetEnabled(EB:CanSort())
+    -- Right to left: close, sort, junk, move to bank, then the search fills the rest.
+    local anchor = junk and f.junk or f.sort
+    if f.move and f.move:IsShown() then
+        f.move:ClearAllPoints()
+        f.move:SetPoint("RIGHT", anchor, "LEFT", -Px(4), 0)
+        anchor = f.move
+    end
     f.search:ClearAllPoints()
     f.search:SetPoint("LEFT", f.title, "RIGHT", Px(8), 0)
-    f.search:SetPoint("RIGHT", junk and f.junk or f.sort, "LEFT", -Px(6), 0)
+    f.search:SetPoint("RIGHT", anchor, "LEFT", -Px(6), 0)
 end
 
 ---------------------------------------------------------------------------
@@ -143,8 +166,19 @@ function EB:SetSearch(text)
     text = text or ""
     EB.searchText = text
     local native = C_Container and C_Container.SetItemSearch
-    -- A failing native search falls back to Ever's own name filter.
-    EB.nativeSearch = native ~= nil and pcall(native, text)
+    -- Keywords ("gear", "rare+", "ilvl>50") use EverBags' own matcher, and
+    -- Blizzard's search is cleared. Other text goes to Blizzard's search, which
+    -- understands item types and slots; if that fails, names are matched.
+    local query = EB.ParseQuery and EB:ParseQuery(text)
+    if query and query.keywords then
+        EB.searchQuery = query
+        if native then pcall(native, "") end
+        EB.nativeSearch = false
+    else
+        EB.searchQuery = nil
+        EB.nativeSearch = native ~= nil and pcall(native, text)
+    end
+    if EB.UpdateTransferButtons then EB:UpdateTransferButtons() end
     if EB.window and EB.window:IsShown() then EB:UpdateSlots() end
     if EB.UpdateBankSlots then EB:UpdateBankSlots() end
 end
@@ -288,6 +322,8 @@ function EB:CreateWindow()
         if self.dragging then self:GetScript("OnDragStop")(self) end
         if self.search:GetText() ~= "" then self.search:SetText("") end
         self.search:ClearFocus()
+        -- Like the search, a tab lasts until the window closes.
+        self.activeTab = "all"
         if EB.focusBag then EB:FocusBag(nil) end
         if EB.OnWindowHidden then EB:OnWindowHidden() end
     end)
@@ -313,16 +349,27 @@ function EB:CreateWindow()
         return "This client has no bag sorting."
     end)
 
-    local junk = UI.IconButton(f, "sell", 18, function() EB:SellJunk() end, 14)
+    -- Sells junk at a merchant. While an item is on the cursor it is a drop
+    -- target instead: dropping the item there marks or unmarks it as junk.
+    local junk = UI.IconButton(f, "sell", 18, function()
+        if not EB:DropJunk() then EB:SellJunk() end
+    end, 14)
     junk:SetPoint("RIGHT", sort, "LEFT", -Px(4), 0)
+    junk:SetScript("OnReceiveDrag", function() EB:DropJunk() end)
     junk:Hide()
-    UI.Tooltip(junk, "Sell junk", function()
+    UI.Tooltip(junk, function()
+        return EB:CursorHasItem() and "Mark as junk" or "Sell junk"
+    end, function()
+        if EB:CursorHasItem() then
+            return "Drop the item here to mark it as junk, or to stop treating it as junk. "
+                .. "It goes back to its slot. Junk is sold at merchants with the rest."
+        end
         local count, unknown = EB:CountJunk()
         if unknown then
-            return string.format("Sells %d eligible poor-quality item%s. Items with unknown quest status are kept.",
+            return string.format("Sells %d eligible junk item%s. Items with unknown quest status are kept.",
                 count, count == 1 and "" or "s")
         end
-        return string.format("Sells %d poor-quality item%s to this merchant.",
+        return string.format("Sells %d junk item%s to this merchant. Drag an item here to mark or unmark it as junk.",
             count, count == 1 and "" or "s")
     end)
 
@@ -337,6 +384,11 @@ function EB:CreateWindow()
     grid:SetPoint("TOPLEFT", f, "TOPLEFT", Px(PAD), -Px(HEADER))
 
     f.bagBar = CreateBagBar(f)
+    EB:CreateTabBar(f, function()
+        if f:IsShown() then EB:Rebuild() else EB:Layout() end
+        if EB.UpdateTransferButtons then EB:UpdateTransferButtons() end
+    end)
+    EB:CreateMoveButton(f, true)
 
     local free = UI.Text(f, "", 11, UI.colors.muted)
     local items = UI.Text(f, "", 11, UI.colors.muted)
@@ -398,31 +450,40 @@ function EB:Layout()
     f.items:ClearAllPoints()
     f.items:SetPoint("LEFT", f.free, "RIGHT", Px(6), 0)
 
+    EB:SizeWindow(f, f.grid.slotCount or 0, db.perRow or 10, header, footer, minWidth)
+end
+
+-- Places the first n of f.slots in rows of perRow under the header and sizes the
+-- window around them. Shared by the bag and bank windows.
+function EB:SizeWindow(f, n, perRow, header, footer, minWidth)
+    local cfg = EB.layoutCfg
+    local size, sp = Px(cfg.slotSize or 36), Px(cfg.spacing or 2)
+    local gridW = perRow * size + (perRow - 1) * sp
+    -- A tab showing few or no items keeps the window's full width, so switching
+    -- tabs only changes its height.
+    local filtered = f.activeTab ~= nil and f.activeTab ~= "all"
+    local width = (n > 0 or filtered) and math.max(gridW + Px(PAD * 2), minWidth) or minWidth
+    local tabs = 0
+    if f.tabBar then
+        tabs = EB:LayoutTabBar(f, width - Px(PAD * 2))
+        f.tabBar:ClearAllPoints()
+        f.tabBar:SetPoint("TOPLEFT", f, "TOPLEFT", Px(PAD), -header)
+    end
     f.grid:ClearAllPoints()
-    f.grid:SetPoint("TOPLEFT", f, "TOPLEFT", Px(PAD), -header)
-    local perRow = db.perRow or 10
-    local size = Px(db.slotSize or 36)
-    local sp = Px(db.spacing or 2)
-    local slots = f.slots
-    local n = f.grid.slotCount or 0
+    f.grid:SetPoint("TOPLEFT", f, "TOPLEFT", Px(PAD), -(header + tabs))
     if n == 0 then
-        f:SetSize(minWidth, header + footer + Px(PAD))
+        f:SetSize(width, header + tabs + footer + Px(PAD))
         return
     end
-    local rows = math.ceil(n / perRow)
-
     for i = 1, n do
-        local s = slots[i]
-        local col = (i - 1) % perRow
-        local row = math.floor((i - 1) / perRow)
+        local s = f.slots[i]
         s:ClearAllPoints()
-        s:SetPoint("TOPLEFT", f.grid, "TOPLEFT", col * (size + sp), -row * (size + sp))
+        s:SetPoint("TOPLEFT", f.grid, "TOPLEFT", ((i - 1) % perRow) * (size + sp), -math.floor((i - 1) / perRow) * (size + sp))
     end
-
-    local gridW = perRow * size + (perRow - 1) * sp
+    local rows = math.ceil(n / perRow)
     local gridH = rows * size + (rows - 1) * sp
     f.grid:SetSize(gridW, gridH)
-    f:SetSize(math.max(gridW + Px(PAD * 2), minWidth), gridH + header + footer + Px(PAD))
+    f:SetSize(width, gridH + header + tabs + footer + Px(PAD))
 end
 
 function EB:Slot(bag, slot)
@@ -436,13 +497,72 @@ function EB:Slot(bag, slot)
     return s
 end
 
--- Places records in display order: bag order, or items first when compact.
+-- "By type" order: gear, consumables, trade goods and so on by item class, then
+-- subclass and equip slot, best quality first, then name. Junk goes last.
+-- Items the client cannot classify yet sit with miscellaneous items.
+local CLASS_RANK = {
+    [2] = 1,   -- weapon
+    [4] = 2,   -- armor
+    [0] = 3,   -- consumable
+    [7] = 4,   -- trade goods
+    [5] = 5,   -- reagent
+    [9] = 6,   -- recipe
+    [6] = 7,   -- projectile
+    [1] = 8,   -- container
+    [11] = 9,  -- quiver
+    [12] = 10, -- quest
+    [13] = 11, -- key
+    [15] = 12, -- miscellaneous
+}
+local OTHER_RANK, JUNK_RANK = 13, 99
+
+local function SortKey(r, index)
+    local info = r.info
+    local class = EB:ItemClass(info)
+    local quality = EC.SafeNumber(info.quality) or 1
+    local rank = EB:IsJunk(info) and JUNK_RANK or (class and CLASS_RANK[class.class]) or OTHER_RANK
+    return {
+        rank = rank,
+        subclass = class and class.subclass or 0,
+        equipLoc = class and class.equipLoc or "",
+        quality = quality,
+        name = EB:ItemName(info),
+        itemID = EC.SafeNumber(info.itemID) or 0,
+        index = index,
+    }
+end
+
+local function ByType(a, b)
+    if a.rank ~= b.rank then return a.rank < b.rank end
+    if a.subclass ~= b.subclass then return a.subclass < b.subclass end
+    if a.equipLoc ~= b.equipLoc then return a.equipLoc < b.equipLoc end
+    if a.quality ~= b.quality then return a.quality > b.quality end
+    if a.name ~= b.name then return a.name < b.name end
+    if a.itemID ~= b.itemID then return a.itemID < b.itemID end
+    return a.index < b.index -- table.sort is unstable; bag order breaks ties
+end
+
+local function SortByType(items)
+    local keys = {}
+    for i, r in ipairs(items) do
+        local key = SortKey(r, i)
+        key.record = r
+        keys[i] = key
+    end
+    table.sort(keys, ByType)
+    for i, key in ipairs(keys) do items[i] = key.record end
+end
+EB.SortByType = SortByType
+
+-- Places records in display order: bag order, or items first when compact,
+-- optionally ordered by type. Only the display changes; no item moves.
 local function VisualOrder(records, cfg)
     if not cfg.compact then return records end
     local visual, empties = {}, {}
     for _, r in ipairs(records) do
         if r.info then visual[#visual + 1] = r else empties[#empties + 1] = r end
     end
+    if cfg.order == "type" then SortByType(visual) end
     if cfg.collapseEmpty then
         -- One empty slot per bag type; dropping an item on it fills that slot.
         local first = {}
@@ -475,7 +595,7 @@ function EB:Rebuild()
         r.button.everCollapsed = nil
         EB:SetSlotKind(r.button, r.kind)
     end
-    local visual = VisualOrder(scan.records, cfg)
+    local visual = VisualOrder(EB:FilterRecords(f, scan.records), cfg)
 
     local slots, shown = f.slots, {}
     for i = #slots, 1, -1 do slots[i] = nil end

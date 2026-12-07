@@ -52,7 +52,8 @@ Mocks do not verify live taint, actual persistence or every client API.
 ### EverBags
 
 Native bag interactions, search/sort and guarded junk sales remain the core
-scope; the bank window stays Blizzard-owned. The unconfirmed-sale fix above is
+scope. On Forever (classic bank), EverBags also owns the bank window; Midnight's
+tabbed bank stays Blizzard-owned. The unconfirmed-sale fix above is
 mock-tested but not live-verified. [Baganator](https://github.com/doneykoo/Baganator) documents categories,
 bank and cross-character browsing; these are comparator capabilities, not
 claims about its Forever release or requirements to replace Blizzard controls.
@@ -238,7 +239,7 @@ scale; these previews are not a substitute for live combat and encounter tests.
 | P2 candidate | Other 1.0-scale preset collisions remain possible. | Mock probes report raid/meter and Ever raid/player/pet/focus/castbar candidates. The mock includes frames that may not be simultaneously visible and does not model all action bars. Validate raid sizes, actual visibility, UI scales and smaller screens; existing saved positions are not automatically replaced. |
 | P2, fixed locally and observed in preview | The Modern focus and its companion occupied the bag/tracker column at several scales. | A focused regression reproduced this at 0.971 scale. Modern now reserves enough vertical room for both frames above the three stock extra rows before moving them into the tracker-free column; the complete footprint must remain below the top screen margin. The full preset footprint matrix passes, and the clean Modern preview cleared the observed tracker and bag window. Actual focus, encounter and custom-size combinations remain unverified. |
 | P2 candidate | The open bag preview overlaps the lower boss previews at 100% scale. | The taller boss column now includes cast bars below each boss. The bag window is temporary and independently movable, but check an actual encounter with bags open before choosing a different stock position. |
-| P3 | Bag and panel capacity totals have different scopes. | The live bag footer showed 0/58 free while the panel showed 0 free / 62. [The bag footer](../../EverBags/Container.lua#L34) counts general-purpose bags; [the panel](../../EverPanel/Data.lua#L79) counts all bags and breaks out general-purpose capacity in its tooltip. Clarify the different scopes in visible wording or accessible help; do not change counting semantics. |
+| P3, fixed locally | Bag and panel capacity totals have different scopes. | The live bag footer showed 0/58 free while the panel showed 0 free / 62. [The bag footer](../../EverBags/Container.lua#L34) counts general-purpose bags; [the panel](../../EverPanel/Data.lua#L79) counts all bags and breaks out general-purpose capacity in its tooltip. Counting is unchanged: the bag footer's tooltip now leads with the general-purpose total and, when special bags are equipped, adds the all-bags total and says the footer counts general-purpose bags only. Mock tests cover both cases; check the tooltip in game. |
 | P3 candidate | The Guild Bank settings page showed appearance and reset controls but no visible dashboard-opening action. | Verify discovery from the addon menu, slash command and bank launcher; consider a clearly labeled local “Open dashboard” action without triggering scans or synchronization. The dashboard itself was not opened. |
 
 Ever, Blizzard Modern and Blizzard Classic were applied and inspected in a

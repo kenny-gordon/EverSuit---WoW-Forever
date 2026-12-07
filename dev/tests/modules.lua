@@ -405,6 +405,16 @@ if EverBags and EverBags.ready and EverBags.window then
     check(Bags:BagKind(4).kind == "herb" and herb.EverTint:IsShown(), "profession bags are recognized and tinted")
     check(not window.pool[3][1].EverTint:IsShown(), "general bags are not tinted")
     check(window.free:GetText() == "4/8 free", "special bags are excluded from free slots: " .. window.free:GetText())
+    -- The footer tooltip names that scope and gives the all-bags total other readouts use.
+    window.freeHit.scripts.OnEnter(window.freeHit)
+    local spaceTip = table.concat(GameTooltip.lines, "\n")
+    check(spaceTip:find("General-purpose\t4/8 free", 1, true) and spaceTip:find("All bags\t5/10 free", 1, true)
+        and spaceTip:find("general-purpose bags only", 1, true), "the free-slot tooltip explains its scope: " .. spaceTip)
+    C_Container.GetContainerNumFreeSlots = freeSlots
+    window.freeHit.scripts.OnEnter(window.freeHit)
+    check(not table.concat(GameTooltip.lines, "\n"):find("All bags", 1, true),
+        "without special bags the tooltip has a single total")
+    C_Container.GetContainerNumFreeSlots = function(bag) return 1, bag == 4 and 0x0020 or 0 end
 
     -- Ammo and soul bag tooltips include their item totals.
     local bagInfo = C_Container.GetContainerItemInfo
@@ -433,6 +443,51 @@ if EverBags and EverBags.ready and EverBags.window then
     Bags:ApplySettings()
     check(#window.slots == 10, "turning collapse off restores every slot")
 
+    -- "By type" changes only the display order: gear, then consumables, unclassified
+    -- items, and junk last; best quality first within a group, then name.
+    local orderInfo, orderInstant = C_Container.GetContainerItemInfo, GetItemInfoInstant
+    local typed = {
+        [0] = {{id = 900, q = 0, name = "Rag", class = 15},
+               {id = 100, q = 1, name = "Potion", class = 0}},
+        [1] = {{id = 200, q = 3, name = "Vest", class = 4, sub = 2, loc = "INVTYPE_CHEST"},
+               {id = 201, q = 2, name = "Boots", class = 4, sub = 2, loc = "INVTYPE_FEET"}},
+        [2] = {{id = 300, q = 1, name = "Sword", class = 2, sub = 7, loc = "INVTYPE_WEAPON"},
+               {id = 400, q = 1, name = "Thing"}},
+    }
+    local byID = {}
+    for _, bagItems in pairs(typed) do for _, it in ipairs(bagItems) do byID[it.id] = it end end
+    C_Container.GetContainerItemInfo = function(bag, s)
+        local it = typed[bag] and typed[bag][s]
+        if it then return {iconFileID = 1, itemID = it.id, quality = it.q, stackCount = 1, itemName = it.name} end
+    end
+    GetItemInfoInstant = function(id)
+        local it = byID[id]
+        if it and it.class then return id, nil, nil, it.loc or "", 1, it.class, it.sub or 0 end
+    end
+    local function shownOrder(count)
+        local names = {}
+        for i = 1, count do
+            local it = typed[window.slots[i].everBag] and typed[window.slots[i].everBag][window.slots[i].everSlot]
+            names[i] = it and it.name or "empty"
+        end
+        return table.concat(names, ",")
+    end
+    Bags.db.compact, Bags.db.order = true, "bag"
+    Bags:ApplySettings()
+    check(shownOrder(6) == "Rag,Potion,Vest,Boots,Sword,Thing", "bag order keeps items in bag order: " .. shownOrder(6))
+    Bags.db.order = "type"
+    Bags:ApplySettings()
+    check(shownOrder(10) == "Sword,Vest,Boots,Potion,Thing,Rag,empty,empty,empty,empty",
+        "by type groups gear first, junk last and empties after: " .. shownOrder(10))
+    check(window.slots[1].everBag == 2 and window.slots[1].everSlot == 1,
+        "ordered slots keep their own bag and slot, so clicks act on the right item")
+    Bags.db.compact = false
+    Bags:ApplySettings()
+    check(shownOrder(6) == "Rag,Potion,Vest,Boots,Sword,Thing", "without compression the order option has no effect")
+    Bags.db.order = "bag"
+    C_Container.GetContainerItemInfo, GetItemInfoInstant = orderInfo, orderInstant
+    Bags:ApplySettings()
+
     -- Junk selling: the button appears at merchants and sells one item per step.
     C_Container.GetContainerItemInfo = function(bag, s)
         if bag == 0 then return {iconFileID = 1, itemID = 2770 + s, quality = 0, stackCount = 1} end
@@ -451,6 +506,51 @@ if EverBags and EverBags.ready and EverBags.window then
         "protected item IDs are excluded from junk selling")
     check(not Bags:ToggleJunkProtection(2771) and Bags:CountJunk() == 2,
         "junk protection toggles off")
+
+    -- Dragging an item onto the junk button marks or unmarks it; the item goes back.
+    local greysOnly, cursorInfo, clearCursor = C_Container.GetContainerItemInfo, GetCursorInfo, ClearCursor
+    C_Container.GetContainerItemInfo = function(bag, s)
+        if bag == 1 and s == 1 then return {iconFileID = 1, itemID = 5000, quality = 1, stackCount = 1} end
+        return greysOnly(bag, s)
+    end
+    local cursor, cleared
+    GetCursorInfo = function() if cursor then return "item", cursor, "[Item " .. cursor .. "]" end end
+    ClearCursor = function() cursor, cleared = nil, true end
+    local function hold(itemID) cursor, cleared = itemID, nil; __fire("CURSOR_CHANGED") end
+    local function putDown() cursor = nil; __fire("CURSOR_CHANGED") end
+    __fire("MERCHANT_CLOSED")
+    Bags:Rebuild()
+    check(not window.junk:IsShown(), "away from merchants the junk button waits for a dragged item")
+    hold(5000)
+    check(window.junk:IsShown(), "picking up an item shows the junk button as a drop target")
+    window.junk.scripts.OnReceiveDrag(window.junk)
+    check(cleared and Bags:IsJunkMarked(5000) and Bags:CountJunk() == 3,
+        "dropping an item marks it as junk and returns it to its slot")
+    check(window.pool[1][1].EverJunk:IsShown(), "a marked item shows the junk coin")
+    putDown()
+    check(not window.junk:IsShown(), "putting the item down hides the drop target again")
+    hold(5000)
+    window.junk:GetScript("OnClick")(window.junk, "LeftButton")
+    check(cleared and not Bags:IsJunkMarked(5000) and Bags:CountJunk() == 2
+        and not window.pool[1][1].EverJunk:IsShown(), "clicking with the item unmarks it")
+    hold(2771)
+    window.junk.scripts.OnReceiveDrag(window.junk)
+    check(Bags:IsJunkProtected(2771) and Bags:CountJunk() == 1 and not window.pool[0][1].EverJunk:IsShown(),
+        "dropping a poor-quality item stops treating it as junk")
+    hold(2771)
+    window.junk.scripts.OnReceiveDrag(window.junk)
+    check(not Bags:IsJunkProtected(2771) and Bags:CountJunk() == 2, "dropping it again makes it junk again")
+    putDown()
+    if not EC.Database.pendingReload then
+        EC:RunModuleCommand("EverBags", "junk 5000")
+        check(Bags:IsJunkMarked(5000), "/eb junk marks an item by ID")
+        EC:RunModuleCommand("EverBags", "junk |cffffffff|Hitem:5000::::::::60:::::|h[Bread]|h|r")
+        check(not Bags:IsJunkMarked(5000), "/eb junk takes an item link and toggles it back")
+    end
+    Bags.db.markedJunk, Bags.db.protectedJunk = {}, {}
+    C_Container.GetContainerItemInfo, GetCursorInfo, ClearCursor = greysOnly, cursorInfo, clearCursor
+    __fire("MERCHANT_SHOW")
+    Bags:Rebuild()
     local questInfo = C_Container.GetContainerItemQuestInfo
     C_Container.GetContainerItemQuestInfo = function(bag, s)
         if bag == 0 and s == 1 then return {isQuestItem = true} end

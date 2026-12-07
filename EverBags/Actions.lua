@@ -28,6 +28,84 @@ function EB:IsJunkProtected(itemID)
     return type(protected) == "table" and protected[itemID] == true
 end
 
+function EB:IsJunkMarked(itemID)
+    local marked = EB.db and EB.db.markedJunk
+    return type(marked) == "table" and marked[itemID] == true
+end
+
+-- Junk is every poor-quality item that is not protected, plus items marked as junk.
+function EB:IsJunk(info)
+    if not info then return false end
+    if info.itemID and EB:IsJunkMarked(info.itemID) then return true end
+    return info.quality == 0 and not (info.itemID and EB:IsJunkProtected(info.itemID))
+end
+
+-- The item's quality: read from a bag slot holding it (always loaded), else
+-- from the item API.
+local function ItemQuality(itemID)
+    for _, bag in ipairs(EB.BAGS) do
+        for slot = 1, EB.SlotCount(bag) do
+            local info = EB:GetItemInfo(bag, slot)
+            if info and info.itemID == itemID then return tonumber(info.quality) end
+        end
+    end
+    local getInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+    if not getInfo then return nil end
+    local ok, _, _, quality = pcall(getInfo, itemID)
+    return ok and tonumber(quality) or nil
+end
+
+-- Redraws after junk changes. The "By type" order puts junk last, so the bags
+-- reorder too, except in combat, where the order holds still.
+local function JunkChanged()
+    local window = EB.window
+    if window and window:IsShown() then
+        if not InCombatLockdown() and EB.layoutCfg and EB.layoutCfg.order == "type" then EB:Rebuild()
+        else EB:UpdateHeader(); EB:UpdateSlots() end
+    end
+    if EB.RefreshBank then EB.RefreshBank() end
+end
+
+-- Flips whether an item counts as junk: a marked item is unmarked, a poor-quality
+-- item is protected, and anything else is marked (dropping any protection).
+-- Returns whether the item is junk now.
+function EB:ToggleJunk(itemID, link)
+    itemID = tonumber(itemID)
+    if not itemID or not EB.db then return nil end
+    EB.db.markedJunk = type(EB.db.markedJunk) == "table" and EB.db.markedJunk or {}
+    EB.db.protectedJunk = type(EB.db.protectedJunk) == "table" and EB.db.protectedJunk or {}
+    local marked, protected = EB.db.markedJunk, EB.db.protectedJunk
+    local grey = ItemQuality(itemID) == 0
+    local junk
+    if EB:IsJunk({ itemID = itemID, quality = grey and 0 or nil }) then
+        if marked[itemID] then marked[itemID] = nil end
+        if grey then protected[itemID] = true end
+        junk = false
+    else
+        protected[itemID] = nil
+        if not grey then marked[itemID] = true end
+        junk = true
+    end
+    local name = type(link) == "string" and link or ("Item " .. itemID)
+    EC:PrintAs("EverBags", junk and (name .. " marked as junk.") or (name .. " is no longer junk."))
+    JunkChanged()
+    return junk
+end
+
+-- Dropping an item on the junk button: the item goes back where it came from.
+function EB:DropJunk()
+    if type(GetCursorInfo) ~= "function" then return false end
+    local kind, itemID, link = GetCursorInfo()
+    if kind ~= "item" or not itemID then return false end
+    if ClearCursor then ClearCursor() end
+    EB:ToggleJunk(itemID, link)
+    return true
+end
+
+function EB:CursorHasItem()
+    return type(GetCursorInfo) == "function" and GetCursorInfo() == "item"
+end
+
 function EB:ToggleJunkProtection(itemID)
     itemID = tonumber(itemID)
     if not itemID or itemID < 1 or itemID % 1 ~= 0 then
@@ -39,10 +117,7 @@ function EB:ToggleJunkProtection(itemID)
     protected[itemID] = not protected[itemID] and true or nil
     local state = protected[itemID] == true
     EC:PrintAs("EverBags", string.format("Item %d junk protection %s.", itemID, state and "enabled" or "disabled"))
-    if EB.window and EB.window:IsShown() then
-        EB:UpdateHeader()
-        EB:UpdateSlots()
-    end
+    JunkChanged()
     return state
 end
 
@@ -75,14 +150,13 @@ local function SellPrice(info)
     return ok and (tonumber(price) or 0) * (info.stackCount or 1) or 0
 end
 
--- Poor-quality items with a vendor value, in bag order.
+-- Junk items with a vendor value, in bag order.
 function EB:JunkList()
     local list, unknownQuest = {}, false
     for _, bag in ipairs(EB.BAGS) do
         for slot = 1, EB.SlotCount(bag) do
             local info = EB:GetItemInfo(bag, slot)
-            if info and info.quality == 0 and not info.hasNoValue and not info.isLocked
-                and not EB:IsJunkProtected(info.itemID) then
+            if info and EB:IsJunk(info) and not info.hasNoValue and not info.isLocked then
                 local mayBeQuest, unknown = EB:MayBeQuestItem(bag, slot)
                 if unknown then unknownQuest = true end
                 if not mayBeQuest then
@@ -181,8 +255,7 @@ function EB:SellJunk(auto)
         end
         -- The bag may have changed since the list was made; sell only the same item.
         local info = EB:GetItemInfo(entry.bag, entry.slot)
-        if info and info.itemID == entry.itemID and info.quality == 0 and not info.isLocked
-            and not EB:IsJunkProtected(info.itemID) then
+        if info and info.itemID == entry.itemID and EB:IsJunk(info) and not info.isLocked then
             local mayBeQuest, unknown = EB:MayBeQuestItem(entry.bag, entry.slot)
             if unknown then WarnQuestUnavailable(EB.selling) end
             if not mayBeQuest and pcall(C_Container.UseContainerItem, entry.bag, entry.slot) then

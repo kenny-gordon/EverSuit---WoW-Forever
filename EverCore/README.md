@@ -1246,8 +1246,9 @@ required before a production compatibility claim.
 ## EverBags
 EverBags is a one-window bag view in the style of
 [Bagnon](https://github.com/Jaliborc/BagBrother) and
-[AdiBags](https://github.com/AdiAddons/AdiBags). It opens near the bottom-right of
-the screen by default, above the information panel. A flat header holds the title, item search, a Sort button and Close.
+[AdiBags](https://github.com/AdiAddons/AdiBags). In the Ever layout (the default
+for a new profile) it opens right of centre; Blizzard's presets open it near the
+bottom-right of the screen, above the information panel. A flat header holds the title, item search, a Sort button and Close.
 A footer shows the bag bar, free/total slots and your money.
 
 - **Always movable outside combat:** drag the title or window background;
@@ -1270,16 +1271,31 @@ A footer shows the bag bar, free/total slots and your money.
   tainted and blocks the free bank-tab purchase. Close, Escape and `/everbags`
   show or hide only the window, and the next bag key opens it again. Other
   modules' bag buttons open it through `EC:ToggleBags`.
-- **Ever preset position:** right-aligned with the micro menu and bag bar on
-  the side margin, 12 units above them, so the open window never covers them.
-  The bank opens under the top-left meter. Blizzard's presets keep the stock
+- **Ever preset position:** right of centre, clear of the right-edge bars and
+  the quest tracker, its middle a little above the screen's. The bank opens
+  under the top-left meter. Blizzard's presets keep the stock
   spot.
-- **Search:** uses Blizzard's item search when the client has it (so
-  item-type words work), otherwise matches item names. Non-matching slots are
-  dimmed; the search clears when the window closes.
+- **Search:** keywords use EverBags' own matching: `gear`, `weapon`, `armor`,
+  `consumable`, `trade`, `reagent`, `recipe`, `ammo`, `container`, `quest`, `key`,
+  `misc`, `junk`, `bound`, `boe`, quality words (`poor` to `legendary`; `rare+` means
+  rare and better) and item levels (`ilvl>50`, `ilvl<=40`, `ilvl55`, `ilvl30-45`).
+  Every keyword must match, and other words must appear in the item's name.
+  Text without keywords uses Blizzard's item search when the client has it,
+  otherwise item names. Non-matching slots are dimmed; the search clears when
+  the window closes.
+- **Filter tabs:** a row under the header, in the bag and bank windows. All,
+  Gear, Consumables, Trade, Quest and Junk show only those items (empty slots
+  are hidden); the window keeps its width and changes height. **+** keeps the
+  current search as a tab, named after it; right-click a saved tab to remove
+  it. Saved tabs belong to the profile. A tab lasts until the window closes.
+  *Filter tabs* turns the row off.
 - **Compression:** filled slots come first and empty slots last, frozen during
   combat so items never move under the cursor. *Collapse empty slots* shrinks
-  the empties to one slot per bag type that shows the free count.
+  the empties to one slot per bag type that shows the free count. *Item order*
+  can be *Bag order* or *By type*: weapons, armor, consumables, trade goods,
+  reagents, recipes, ammo, containers, quest items, keys and the rest, best
+  quality first and then by name, with junk last. It orders the bank window
+  too. Only the display changes; no item is moved.
 - **Classic bag model:** only the backpack and equipped bags (0–4) are shown;
   on classic-era clients ID 5 is the first bank bag. Quivers, ammo pouches, soul
   bags and profession bags get a faint tint and are left out of the free count,
@@ -1290,19 +1306,56 @@ A footer shows the bag bar, free/total slots and your money.
   swap bags outside combat. It can be hidden. Quiver/ammo and soul-bag tooltips
   include the corresponding item totals.
 - **Inventory totals:** the footer shows total individual items and occupied
-  stacks across the bags currently shown.
-- **Junk selling:** a Junk button appears at merchants when you carry
-  poor-quality items. Quest items and item IDs protected with `/eb protect`
-  are skipped. Items whose quest status cannot be checked are kept, and a
+  stacks across the bags currently shown. Its free count covers general-purpose
+  bags only; hovering it lists every bag and, when special bags are equipped,
+  the all-bags total that EverPanel's bags readout shows.
+- **Junk selling:** junk is every poor-quality item plus any item you marked
+  as junk. A Junk button appears at merchants when you carry junk. Quest items
+  and item IDs protected with `/eb protect` are skipped. Items whose quest status cannot be checked are kept, and a
   sale attempt reports the unavailable information. It sells one item at a
   time and stops if the merchant closes or combat starts. If the client cannot
   confirm an attempted sale after retries, it reports it as unconfirmed rather
   than counting it as sold. *Sell junk
   automatically* is off by default.
+- **Marking junk:** while you hold an item, the Junk button shows in the header
+  as a drop target. Drop (or click with) the item there and it goes back to its
+  slot, marked as junk. Dropping a marked item unmarks it; dropping a
+  poor-quality item protects it. `/eb junk <item ID or link>` does the same and,
+  with no item, lists the marked items. Marking never touches Blizzard's item
+  click handlers, so it works the same in and out of combat.
 - **Sorting:** uses Blizzard's cleanup, is blocked in combat, and can fill
   bags right to left on clients that support it.
-- **Only the bag windows are replaced.** The native bag bar and micro menu stay;
-  EverBars can fade them. The bank still uses Blizzard's window.
+- **Bank window (classic bank clients, such as Forever):** the main bank slots
+  and every bank bag in one grid, with the same slots, search, quality borders,
+  item levels and compression as the bag window. Its footer has a bank bag bar
+  (hover to highlight, click or drag to swap bags outside combat), free slots and
+  a *Buy bank slot* button. Sort runs Blizzard's bank cleanup outside combat.
+  Closing the window closes the bank, and your bags open beside it. Blizzard's
+  bank frame keeps its logic but stays hidden; it is shown instead if the bank
+  does not report its slots. *Use the EverBags bank window* turns it off.
+  Midnight's tabbed bank keeps Blizzard's window.
+- **Moving between bags and bank (classic bank window):** while the bank is
+  open, an arrow button in the bag window moves the items it shows lit to the
+  bank, and one in the bank window moves them to your bags. "Shown lit" means
+  the active tab's items that the search does not dim, so pick a tab or type a
+  search first; with All and no search the button stays disabled. Items move
+  one per step with the bag's own right-click, each slot re-checked first, and
+  the move stops when the bank closes, combat starts or the other side is full.
+  The chat line reports how many moved.
+- **Restocking:** the restock list keeps a number of chosen items in your
+  bags. Open it with the bank window's *Restock* button, `/eb restock` or
+  *Restock list* in the settings; it sits beside the bank window (or the bag
+  window when the bank is closed). Drag an item onto it: the item goes back to
+  its slot and is listed with one full stack as its count. Each row shows how
+  many you carry; change the count with − and + (shift for 10) or by typing,
+  and × removes the item. When the bank opens, EverBags moves whole bank stacks
+  into your bags, smallest first, until each count is met (so it can end a
+  little above); *Restock now* does it again at the open bank. *Restock from
+  the bank* turns the automatic top-up off. For macros, `/eb restock <item>
+  <count>` sets a count (0 removes it), `/eb restock now` runs it and
+  `/eb restock list` prints the list.
+- **Only the bag and classic bank windows are replaced.** The native bag bar and
+  micro menu stay; EverBars can fade them.
 
 See the [EverBags audit](https://github.com/kenny-gordon/EverSuit---WoW-Forever/blob/main/dev/docs/everbags-audit.md) for the review and research
 behind these features.

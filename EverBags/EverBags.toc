@@ -11,5 +11,7 @@ Bags.lua
 Slot.lua
 Container.lua
 Actions.lua
+Filters.lua
+Transfer.lua
 Bank.lua
 Core.lua

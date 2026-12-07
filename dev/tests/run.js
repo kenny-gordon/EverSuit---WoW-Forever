@@ -631,6 +631,16 @@ const scenarios = [
     BANK_CONTAINER = -1
     BankFrame = CreateFrame("Frame", "BankFrame", UIParent)
   ` },
+  { name: 'EverBags search keywords and tabs', addons: ['EverCore', 'EverBags'], ui: true, only: ['bags-filters.lua'],
+    setup: 'GetDetailedItemLevelInfo = function(link) return __itemLevels and __itemLevels[link] end' },
+  { name: 'EverBags bank transfers', addons: ['EverCore', 'EverBags'], ui: true, only: ['bags-transfer.lua'], setup: `
+    BANK_CONTAINER = -1
+    BankFrame = CreateFrame("Frame", "BankFrame", UIParent)
+  ` },
+  { name: 'EverBags restock panel', addons: ['EverCore', 'EverBags'], ui: true, only: ['bags-restock.lua'], setup: `
+    BANK_CONTAINER = -1
+    BankFrame = CreateFrame("Frame", "BankFrame", UIParent)
+  ` },
   { name: 'Scale standalone plates', addons: ['EverCore', 'EverPlates'], ui: true, only: ['scale-controls.lua'] },
   { name: 'Density presets and clearance', addons, ui: true, only: ['density.lua'] },
   { name: 'Density standalone frames', addons: ['EverCore', 'EverFrames'], ui: true, only: ['density.lua'] },

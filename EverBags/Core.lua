@@ -14,12 +14,18 @@ local defaults = {
     hideBlizzard  = true,
     compact       = true,
     collapseEmpty = false,
+    order         = "bag",
+    tabs          = true,
+    customTabs    = {},
+    restock       = {},
+    restockOnOpen = true,
     showKeyring   = false,
     itemLevel     = true,
     qualityBorders = true,
     bagBar        = true,
     autoSellJunk  = false,
     protectedJunk = {},
+    markedJunk    = {},
     reverseSort   = false,
     slotSize      = 36,
     spacing       = 2,
@@ -148,6 +154,15 @@ EC:On("MERCHANT_SHOW", function()
     if Visible() then EB:UpdateHeader(); EB:Layout() end
     if EB.db.autoSellJunk then EB:SellJunk(true) end
 end)
+-- An item picked up shows the junk button as a drop target; putting it down hides it.
+local function CursorChanged()
+    if not EB.active or not Visible() then return end
+    local shown = EB.window.junk:IsShown()
+    EB:UpdateHeader()
+    if EB.window.junk:IsShown() ~= shown then EB:Layout() end
+end
+if not EC:On("CURSOR_CHANGED", CursorChanged) then EC:On("CURSOR_UPDATE", CursorChanged) end
+
 EC:On("MERCHANT_CLOSED", function()
     EB.atMerchant = nil
     if Visible() then EB:UpdateHeader(); EB:Layout() end
@@ -314,6 +329,62 @@ local function ProtectJunk(rest)
     EB:ToggleJunkProtection(itemID)
 end
 
+-- /eb restock opens the restock panel. /eb restock <item> <count> sets how many
+-- to keep in the bags (0 removes it); /eb restock now tops up at the open bank;
+-- /eb restock list prints the items.
+local function RestockCmd(rest)
+    rest = type(rest) == "string" and rest or ""
+    if rest:match("^%s*$") then EB:ShowRestockPanel(true); return end
+    if rest:match("^%s*now%s*$") then EB:Restock(); return end
+    local itemID = rest:match("item:(%d+)") or rest:match("^%s*(%d+)")
+    local count = rest:match("(%d+)%s*$")
+    if itemID and count and (rest:match("item:%d+") or rest:match("^%s*%d+%s+%d+%s*$")) then
+        EB:SetRestock(itemID, count)
+        local n, label = tonumber(count), EB:ItemLabel(tonumber(itemID))
+        EC:PrintAs("EverBags", n > 0 and string.format("Restocking %s: keep %d in your bags.", label, n)
+            or string.format("%s is no longer restocked.", label))
+        EB:UpdateRestockPanel()
+        return
+    end
+    if not rest:match("^%s*list%s*$") then
+        EC:PrintAs("EverBags", "Use /eb restock to open the restock list, or /eb restock <item> <count>.")
+        return
+    end
+    local lines = {}
+    for id, n in pairs(type(EB.db and EB.db.restock) == "table" and EB.db.restock or {}) do
+        lines[#lines + 1] = { tonumber(id) or 0, tonumber(n) or 0 }
+    end
+    table.sort(lines, function(a, b) return a[1] < b[1] end)
+    if #lines == 0 then
+        EC:PrintAs("EverBags", "Nothing is restocked. Type /eb restock and drop items on the list.")
+        return
+    end
+    local parts = {}
+    for _, line in ipairs(lines) do parts[#parts + 1] = EB:ItemLabel(line[1]) .. " x" .. line[2] end
+    EC:PrintAs("EverBags", "Restocked from the bank: " .. table.concat(parts, ", ")
+        .. ". Type /eb restock to change them.")
+end
+
+-- /eb junk <itemID or item link>: marks or unmarks an item as junk; with no
+-- argument, lists the marked items.
+local function MarkJunk(rest)
+    rest = type(rest) == "string" and rest or ""
+    local itemID = rest:match("item:(%d+)") or rest:match("^%s*(%d+)%s*$")
+    if itemID then
+        local link = rest:match("|c%x+|Hitem:.-|h.-|h|r") or rest:match("|Hitem:.-|h.-|h")
+        EB:ToggleJunk(itemID, link)
+        return
+    end
+    local ids = {}
+    for id, state in pairs(type(EB.db and EB.db.markedJunk) == "table" and EB.db.markedJunk or {}) do
+        if state and tonumber(id) then ids[#ids + 1] = tonumber(id) end
+    end
+    table.sort(ids)
+    EC:PrintAs("EverBags", #ids > 0
+        and ("Marked junk item IDs: " .. table.concat(ids, ", ") .. ". Use /eb junk <item> to toggle one.")
+        or "No items marked as junk. Drag an item onto the junk button, or use /eb junk <item>.")
+end
+
 -- Toggles the window itself: calling Blizzard's ToggleAllBags from addon code
 -- would taint its bag state (see Sync).
 local function ToggleWindow()
@@ -419,7 +490,9 @@ EC:RegisterModule("EverBags", {
         { name = "lock",         desc = "end the move preview", run = function() SetUnlocked(false) end },
         { name = "reset",        desc = "reset position to default", run = function() ResetPosition() end },
         { name = "sort",         desc = "sort all bags", run = SortBags },
-        { name = "selljunk",     desc = "sell poor-quality items at the open merchant", run = SellJunk },
+        { name = "selljunk",     desc = "sell junk at the open merchant", run = SellJunk },
+        { name = "junk",         usage = "<item>", desc = "mark or unmark an item (ID or link) as junk", run = MarkJunk },
+        { name = "restock",      usage = "[item count | now | list]", desc = "open the restock list (items topped up from the bank)", run = RestockCmd },
         { name = "protect",      usage = "<itemID>", desc = "toggle junk-selling protection for an item ID", run = ProtectJunk },
         { name = "compact",      desc = "toggle one-bag compression", run = ToggleCompact },
         { name = "hideblizzard", desc = "toggle hiding Blizzard bags", run = ToggleHideBlizzard },
@@ -437,6 +510,18 @@ EC:RegisterModule("EverBags", {
         { type = "toggle", key = "collapseEmpty", label = "Collapse empty slots",
           desc = "Shows one empty slot per bag type with a free count. Dropping an item on it fills that slot.",
           disabled = CompactOff, disabledReason = "Needs one-bag compression.", apply = ApplySettings },
+        { type = "select", key = "order", label = "Item order",
+          desc = "By type groups gear, consumables, trade goods, quest items and junk, best quality first. "
+              .. "Only the window's order changes: items stay where they are in your bags, and the order holds still in combat.",
+          values = {
+            { value = "bag", label = "Bag order" },
+            { value = "type", label = "By type" },
+          },
+          disabled = CompactOff, disabledReason = "Needs one-bag compression.", apply = ApplySettings },
+        { type = "toggle", key = "tabs", label = "Filter tabs",
+          desc = "A row of tabs under the header: All, Gear, Consumables, Trade, Quest and Junk show only those items. "
+              .. "+ keeps the current search as a tab, and right-clicking a saved tab removes it.",
+          apply = ApplySettings },
         { type = "toggle", key = "showKeyring", label = "Show keyring",
           desc = "Adds the keyring's slots after your bags.",
           hidden = NoKeyring, apply = ApplySettings },
@@ -444,8 +529,16 @@ EC:RegisterModule("EverBags", {
           desc = "Shows the bank in the same flat style as your bags, with search, sorting and bank bag slots. "
               .. "Off shows Blizzard's bank frame.",
           hidden = function() return not EB:ClassicBank() end, apply = ApplySettings },
+        { type = "toggle", key = "restockOnOpen", label = "Restock from the bank",
+          desc = "When the bank opens, moves whole stacks of the items on your restock list into your bags "
+              .. "until you carry at least that many.",
+          hidden = function() return not EB:ClassicBank() end,
+          disabled = function() return EB.db and EB.db.bankWindow == false end,
+          disabledReason = "Needs the EverBags bank window." },
         { type = "buttons", buttons = {
             { label = "Open bags", func = ToggleWindow },
+            { label = "Restock list", func = function() EB:ShowRestockPanel(true) end,
+              desc = "Drop items on it and set how many to carry; the bank tops them up when it opens." },
             { label = "Sort", func = SortBags },
         } },
         { type = "header", label = "Items" },
@@ -460,13 +553,14 @@ EC:RegisterModule("EverBags", {
           apply = ApplySettings },
         { type = "subheader", label = "Merchants and sorting" },
         { type = "toggle", key = "autoSellJunk", label = "Sell junk automatically",
-          desc = "Sells every poor-quality item when you open a merchant. A Junk button is always shown at merchants." },
+          desc = "Sells your junk when you open a merchant: poor-quality items, plus items you marked as junk. "
+              .. "Drag an item onto the bag window's junk button to mark or unmark it." },
         { type = "toggle", key = "reverseSort", label = "Sort right to left",
           desc = "Sorting fills the last bag first, leaving the backpack for new loot.",
           hidden = NoReverseSort },
         { type = "buttons", buttons = {
             { label = "Sell junk", func = SellJunk,
-              desc = "Sells poor-quality items to the open merchant.",
+              desc = "Sells your junk to the open merchant.",
               disabled = function() return not EB.atMerchant end,
               disabledReason = "Open a merchant first." },
         } },

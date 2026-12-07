@@ -68,7 +68,6 @@ end
 -- Item level for equippable gear. Cached per link; a miss means the client
 -- has not loaded the item yet and GET_ITEM_INFO_RECEIVED will follow.
 ---------------------------------------------------------------------------
-local ItemInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
 local DetailedLevel = (C_Item and C_Item.GetDetailedItemLevelInfo) or _G.GetDetailedItemLevelInfo
 local ItemInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
 local GEAR_CLASSES = { [2] = true, [4] = true } -- weapon, armor
@@ -77,11 +76,11 @@ local levelCache = {}
 
 function EB:ItemLevel(info)
     local link = info.hyperlink
-    if not link or not ItemInfoInstant then return nil end
+    if not link then return nil end
     local cached = levelCache[link]
     if cached ~= nil then return cached or nil end
-    local ok, _, _, _, equipLoc, _, classID = pcall(ItemInfoInstant, info.itemID or link)
-    if not ok or not GEAR_CLASSES[classID] or not equipLoc or equipLoc == "" or NO_LEVEL_SLOTS[equipLoc] then
+    local class = EB:ItemClass(info)
+    if not class or not GEAR_CLASSES[class.class] or class.equipLoc == "" or NO_LEVEL_SLOTS[class.equipLoc] then
         levelCache[link] = false
         return nil
     end
@@ -271,8 +270,9 @@ local function Searching()
     return EB.searchText ~= nil and EB.searchText ~= ""
 end
 
-local function MatchesSearch(info)
+local function MatchesSearch(info, s)
     if not Searching() then return true end
+    if EB.searchQuery then return EB:MatchesQuery(EB.searchQuery, info, s.everBag, s.everSlot) end
     -- Blizzard's own search (SetItemSearch) understands item types and slots.
     if EB.nativeSearch then return not info.isFiltered end
     local text = EB.searchText
@@ -287,7 +287,7 @@ function EB:UpdateDim(s)
     local focus = s.everBank and EB.bankFocusBag or (not s.everBank and EB.focusBag) or nil
     local dim = focus ~= nil and s.everBag ~= focus
     if not dim then
-        if info then dim = not MatchesSearch(info) else dim = Searching() end
+        if info then dim = not MatchesSearch(info, s) else dim = Searching() end
     end
     s.EverDim:SetShown(dim)
 end
@@ -380,7 +380,7 @@ function EB:UpdateSlot(s, info, known)
         if ok then isNew = value end
     end
     s.EverNew:SetShown(isNew and true or false)
-    s.EverJunk:SetShown(quality == 0 and not info.hasNoValue)
+    s.EverJunk:SetShown(EB:IsJunk(info) and not info.hasNoValue)
 
     local quest = UpdateQuest(s, bag, bagSlot)
     if quest then
