@@ -489,6 +489,32 @@ C_CurrencyInfo = {
 Data.CollectCurrencies(char)
 check(char.currencies[8].quantity == 9 and char.currencies[9] and char.currencies[9].quantity == 3,
     "currencies under a collapsed header keep their last amount")
+-- The list reads as empty while the client is still loading it at login.
+C_CurrencyInfo = {GetCurrencyListSize = function() return 0 end, GetCurrencyListInfo = function() end}
+check(Data.CollectCurrencies(char) == false and char.currencies[8].quantity == 9 and char.currencies[9].quantity == 3,
+    "an empty currency list removes nothing")
+C_CurrencyInfo = {GetCurrencyListSize = function() error("not ready") end}
+Data.CollectCurrencies(char)
+check(char.currencies[8] and char.currencies[9], "a failing currency list removes nothing")
+-- Unreadable entries keep their last amount; one read at zero is removed.
+C_CurrencyInfo = {
+    GetCurrencyListSize = function() return 3 end,
+    GetCurrencyListInfo = function(i)
+        if i == 1 then return nil end
+        if i == 2 then return {currencyID = 8, name = "Tokens", quantity = __secret} end
+        return {currencyID = 9, name = "Marks", quantity = 0}
+    end,
+}
+Data.CollectCurrencies(char)
+check(char.currencies[8] and char.currencies[8].quantity == 9 and char.currencies[9] == nil,
+    "unreadable currencies keep their last amount and spent ones are removed")
+-- A complete read replaces the list.
+C_CurrencyInfo = {
+    GetCurrencyListSize = function() return 1 end,
+    GetCurrencyListInfo = function() return {currencyID = 10, name = "Badges", quantity = 2} end,
+}
+check(Data.CollectCurrencies(char) and char.currencies[10].quantity == 2 and char.currencies[8] == nil,
+    "a complete currency list replaces the saved one")
 C_CurrencyInfo = savedList
 
 -- A bank that reports no slots at all is a failed read.

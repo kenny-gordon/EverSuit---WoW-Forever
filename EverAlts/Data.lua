@@ -429,29 +429,42 @@ function Data.AddMail(db, key, items, money)
     return true
 end
 
+-- Only what is actually read replaces saved currencies. The list reads as empty while the
+-- client is still loading it at login, entries can be unreadable, and currencies under a
+-- header the player collapsed are left out: those keep their last amount, and an empty
+-- list changes nothing. A currency read at zero is removed. Returns true when it read.
 function Data.CollectCurrencies(char)
-    if not C_CurrencyInfo or not C_CurrencyInfo.GetCurrencyListSize then return end
-    local currencies, collapsed = {}, false
-    for i = 1, EC.SafeNumber(SafeCall(C_CurrencyInfo.GetCurrencyListSize), 0) do
+    if not C_CurrencyInfo or not C_CurrencyInfo.GetCurrencyListSize then return false end
+    local size = EC.SafeNumber(SafeCall(C_CurrencyInfo.GetCurrencyListSize), 0)
+    if size <= 0 then return false end
+    local currencies, seen, partial = {}, {}, false
+    for i = 1, size do
         local info = SafeCall(C_CurrencyInfo.GetCurrencyListInfo, i)
-        if type(info) == "table" and EC.CanAccessTable(info) and info.isHeader then
-            collapsed = collapsed or info.isHeaderExpanded == false
-        elseif type(info) == "table" and EC.CanAccessTable(info) then
+        if type(info) ~= "table" or not EC.CanAccessTable(info) then
+            partial = true
+        elseif info.isHeader then
+            partial = partial or info.isHeaderExpanded == false
+        else
             local qty = EC.SafeNumber(info.quantity, nil)
             local name = Text(info.name)
-            if qty and qty > 0 and name then
-                local id = EC.SafeNumber(info.currencyTypesID, nil) or EC.SafeNumber(info.currencyID, nil) or name
-                currencies[id] = {name = name, quantity = qty, icon = EC.SafeNumber(info.iconFileID, 134400)}
+            local id = EC.SafeNumber(info.currencyTypesID, nil) or EC.SafeNumber(info.currencyID, nil) or name
+            if id and qty and (qty <= 0 or name) then
+                seen[id] = true
+                if qty > 0 then
+                    currencies[id] = {name = name, quantity = qty, icon = EC.SafeNumber(info.iconFileID, 134400)}
+                end
+            else
+                partial = true
             end
         end
     end
-    -- The list leaves out currencies under headers the player collapsed; keep those as last seen.
-    if collapsed and type(char.currencies) == "table" then
+    if partial and type(char.currencies) == "table" then
         for id, cur in pairs(char.currencies) do
-            if currencies[id] == nil then currencies[id] = cur end
+            if not seen[id] then currencies[id] = cur end
         end
     end
     char.currencies = currencies
+    return true
 end
 
 -- Skill levels from the spellbook's profession list; recipes come from Scan.

@@ -76,6 +76,9 @@ Beta: not yet signed off in game. The in-game checks in
 - **First login:** the Ever layout is applied in the right order on a new profile (bars
   and panel first, so auras and the minimap line up with them), also when logging in
   during combat.
+- **EverAlts currencies:** a character's saved currencies are no longer wiped when the
+  currency list has not loaded yet at login or some entries cannot be read. Only what is
+  read replaces them; a currency read at zero is removed.
 - Hovering a list setting whose choice is empty no longer raises an error.
 - The layout audit skips Blizzard frames that EverBars has taken over (vehicle exit
   button, totem bar).
