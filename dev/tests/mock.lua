@@ -52,6 +52,11 @@ function SetOverrideBindingClick(owner, _, key, button, mouse)
     __overrideBindings[owner] = __overrideBindings[owner] or {}
     __overrideBindings[owner][key] = button .. ":" .. (mouse or "LeftButton")
 end
+-- A key bound to a command records it as "command:NAME".
+function SetOverrideBinding(owner, _, key, command)
+    __overrideBindings[owner] = __overrideBindings[owner] or {}
+    __overrideBindings[owner][key] = command and ("command:" .. command) or nil
+end
 GetInventoryItemID = GetInventoryItemID or function() return nil end
 function GetPhysicalScreenSize() return 2560, 1440 end
 function GetScreenHeight() return 1440 end

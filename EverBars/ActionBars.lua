@@ -97,6 +97,21 @@ local PAGE_SNIPPET = [[
     end
     self:SetAttribute("state", page)
     control:ChildUpdate("state", page)
+    -- Press and hold casting: Blizzard's own keys work while the bar shows Blizzard's page;
+    -- vehicle, override and possess pages (with EverBars' leave button) take the keys back.
+    local special = newstate == "possess" and page ~= self:GetAttribute("everbars-page")
+    if self:GetAttribute("everbars-native") and special ~= self:GetAttribute("everbars-special") then
+        self:ClearBindings()
+        for i = 1, self:GetAttribute("everbars-keycount") or 0 do
+            local key = self:GetAttribute("everbars-key-" .. i)
+            if special then
+                self:SetBindingClick(false, key, self:GetAttribute("everbars-button-" .. i), "Keybind")
+            else
+                self:SetBinding(false, key, self:GetAttribute("everbars-command-" .. i))
+            end
+        end
+    end
+    self:SetAttribute("everbars-special", special)
 ]]
 
 local function ApplyPaging(bar)
@@ -252,6 +267,50 @@ end
 -- Keybindings: each Blizzard binding name is redirected to the EverBars button that now
 -- holds that slot. Override bindings are protected, so this waits for combat to end.
 ---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+-- Press and hold casting (Blizzard's ActionButtonUseKeyHeldSpell, Game Menu > Options >
+-- Combat) repeats a spell while its key is held, but the client only does that for keys
+-- that reach Blizzard's own action buttons, not for clicks on addon buttons. With it on,
+-- a bar whose buttons show the same actions as Blizzard's bar leaves the keys on
+-- Blizzard's commands: the hidden native button casts and EverBars' button shows it.
+-- Bars 2-8 hold fixed pages, as Blizzard's do. Bar 1 matches only with Blizzard's paging
+-- rules (vehicle, forms, page arrows, no modifier or custom pages); vehicle, override and
+-- possess pages switch back to EverBars' buttons in the page handler, in combat too.
+---------------------------------------------------------------------------
+EB.HOLD_CAST_CVAR = "ActionButtonUseKeyHeldSpell"
+
+local function ReadHoldCast()
+    local get = C_CVar and C_CVar.GetCVar or _G.GetCVar
+    if type(get) ~= "function" then return nil end
+    local ok, value = pcall(get, EB.HOLD_CAST_CVAR)
+    if ok and not EC.IsSecret(value) then return value end
+end
+function EB:HasHoldCastOption() return ReadHoldCast() ~= nil end
+function EB:GetHoldCast()
+    local value = ReadHoldCast()
+    return value == "1" or value == true
+end
+function EB:SetHoldCast(on)
+    local set = C_CVar and C_CVar.SetCVar or _G.SetCVar
+    if type(set) ~= "function" or not self:HasHoldCastOption() then return false end
+    local ok = pcall(set, self.HOLD_CAST_CVAR, on and "1" or "0")
+    -- Clients that do not announce the change still get their keys moved.
+    self:ReassignBindings()
+    return ok
+end
+
+-- Whether the bar's keys can stay on Blizzard's commands.
+function EB:NativeKeys(bar)
+    if not (self:GetHoldCast() and bar:Enabled() and bar.spec.binding) then return false end
+    if not bar.spec.paging then return true end
+    local paging = bar:Config().paging or {}
+    if paging.custom then return false end
+    for _, mod in ipairs(MODIFIERS) do
+        if (tonumber(paging[mod]) or 0) > 0 then return false end
+    end
+    return (paging.possess and paging.actionbar and paging.stance) and true or false
+end
+
 local reassigning = false
 function EB:ReassignBindings()
     if not self.ready or reassigning then return end
@@ -260,7 +319,11 @@ function EB:ReassignBindings()
     for _, spec in ipairs(self.ACTION_BARS) do
         local bar = self.bars[spec.key]
         if bar and spec.binding then
-            ClearOverrideBindings(bar.frame)
+            local frame = bar.frame
+            ClearOverrideBindings(frame)
+            local native = self:NativeKeys(bar)
+            local special = native and frame:GetAttribute("everbars-special")
+            local count = 0
             if bar:Enabled() then
                 for i = 1, bar:ButtonCount() do
                     local button = bar.buttons[i]
@@ -268,11 +331,21 @@ function EB:ReassignBindings()
                     local keys = { GetBindingKey(command) }
                     for _, key in ipairs(keys) do
                         if key and key ~= "" then
-                            SetOverrideBindingClick(bar.frame, false, key, button:GetName(), "Keybind")
+                            count = count + 1
+                            frame:SetAttribute("everbars-key-" .. count, key)
+                            frame:SetAttribute("everbars-command-" .. count, command)
+                            frame:SetAttribute("everbars-button-" .. count, button:GetName())
+                            if native and not special then
+                                SetOverrideBinding(frame, false, key, command)
+                            else
+                                SetOverrideBindingClick(frame, false, key, button:GetName(), "Keybind")
+                            end
                         end
                     end
                 end
             end
+            frame:SetAttribute("everbars-keycount", count)
+            frame:SetAttribute("everbars-native", native)
         end
     end
     reassigning = false
@@ -285,7 +358,9 @@ end)
 EC:On("CVAR_UPDATE", function(_, name)
     if not EB.ready or type(name) ~= "string" then return end
     local lower = name:lower()
-    if lower == "lockactionbars" or lower == "lock_actionbar_text" then
+    if lower == EB.HOLD_CAST_CVAR:lower() then
+        EB:ReassignBindings()
+    elseif lower == "lockactionbars" or lower == "lock_actionbar_text" then
         EC:ApplyWhenSafe("EverBars:lock", function()
             local lock = ButtonLock()
             EB:ForEachActionButton(function(button) button:SetAttribute("buttonlock", lock) end)

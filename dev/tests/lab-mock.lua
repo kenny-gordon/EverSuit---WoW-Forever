@@ -67,3 +67,9 @@ if not SetOverrideBindingClick then
         __overrideBindings[owner][key] = button .. ":" .. (mouse or "LeftButton")
     end
 end
+if not SetOverrideBinding then
+    function SetOverrideBinding(owner, _, key, command)
+        __overrideBindings[owner] = __overrideBindings[owner] or {}
+        __overrideBindings[owner][key] = command and ("command:" .. command) or nil
+    end
+end

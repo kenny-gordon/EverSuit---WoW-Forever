@@ -1411,6 +1411,10 @@ replacing it, and each one depends only on EverCore. Settings live under
   Layout and skin changes wait until combat ends. With Masque installed, Masque
   draws the button skin (group **EverSuit > Action Bars**); EverBars keeps
   the hotkeys, fonts, tints, layout and fading.
+  **Press and hold casting** (Blizzard's `ActionButtonUseKeyHeldSpell`, also
+  in EverBars' options) only repeats keys that reach Blizzard's own buttons, so
+  with it on, bars 2-8 and bar 1 with default paging leave their keys on
+  Blizzard's commands; vehicle, override and possess pages take them back.
 - **EverMeter** (Details! style) is a flat window over Blizzard's
   `C_DamageMeter`: damage, healing, absorbs, damage taken, avoidable damage,
   interrupts, dispels and threat, for the current fight, overall, or any

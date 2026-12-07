@@ -425,6 +425,13 @@ local options = {
         { label = "Keybind mode", func = function() EB:ToggleKeybindMode() end,
           desc = "Hover an EverBars button and press a key to bind it. Escape leaves the mode." },
     } },
+    { type = "toggle", key = "holdToCast", label = "Press and hold casting",
+      get = function() return EB:GetHoldCast() end,
+      set = function(value) EB:SetHoldCast(value) end,
+      hidden = function() return not EB:HasHoldCastOption() end,
+      desc = "Keeps casting while you hold a spell's key (Blizzard's game option). The keys stay on Blizzard's "
+          .. "own bindings so the game can repeat them. Bar 1 needs its default paging: with modifier or "
+          .. "custom pages, its keys press EverBars' buttons and do not repeat." },
     { type = "header", label = "General" },
     { type = "toggle", key = "enabled", label = "Enable EverBars", reload = true,
       -- Turning EverBars off hands Blizzard's micro menu and bag bar back at once; the

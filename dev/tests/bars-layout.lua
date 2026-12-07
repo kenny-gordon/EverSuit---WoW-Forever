@@ -168,6 +168,67 @@ __inCombat = false
 __fire("PLAYER_REGEN_ENABLED")
 check(__overrideBindings[bars["2"].frame]["G"] == "EverBarsActionButton62:Keybind", "pending bindings apply after combat")
 
+-- Press and hold casting: keys stay on Blizzard's commands, which the client repeats.
+do
+    local cvars, oldGet, oldSet, oldC = {}, GetCVar, SetCVar, C_CVar
+    C_CVar = nil
+    GetCVar = function(name) return cvars[name] end
+    SetCVar = function(name, value) cvars[name] = value end
+    check(not EB:HasHoldCastOption(), "the option hides on clients without press and hold casting")
+    cvars.ActionButtonUseKeyHeldSpell = "0"
+    check(EB:HasHoldCastOption() and not EB:GetHoldCast(), "the option reads Blizzard's setting")
+    SetBinding("1", "ACTIONBUTTON1")
+    local bar1, bar2 = bars["1"], bars["2"]
+    local saved1 = { enabled = db.bars["1"].enabled, paging = db.bars["1"].paging }
+    db.bars["1"].enabled = true
+    db.bars["1"].paging = { possess = true, actionbar = true, stance = true, alt = 0, ctrl = 0, shift = 0 }
+    apply()
+    EB:SetHoldCast(true)
+    check(cvars.ActionButtonUseKeyHeldSpell == "1" and EB:GetHoldCast(), "the option turns on Blizzard's setting")
+    check(__overrideBindings[bar2.frame]["F"] == "command:MULTIACTIONBAR1BUTTON2",
+        "a fixed-page bar leaves its keys on Blizzard's command")
+    check(__overrideBindings[bar1.frame]["1"] == "command:ACTIONBUTTON1",
+        "bar 1 with Blizzard's paging leaves its keys on Blizzard's command")
+    check(bar1.frame:GetAttribute("everbars-native") and bar1.frame:GetAttribute("everbars-keycount") >= 1,
+        "bar 1 records its keys for the page handler")
+
+    -- The page handler, run here as the restricted environment would.
+    local frame, attrs, bound = bar1.frame, {}, {}
+    local proxy = {}
+    function proxy:GetAttribute(name) if attrs[name] ~= nil then return attrs[name] end return frame:GetAttribute(name) end
+    function proxy:SetAttribute(name, value) attrs[name] = value end
+    function proxy:ClearBindings() bound = {} end
+    function proxy:SetBinding(_, key, command) bound[key] = "command:" .. command end
+    function proxy:SetBindingClick(_, key, button, mouse) bound[key] = button .. ":" .. mouse end
+    local env = setmetatable({ self = proxy, control = { ChildUpdate = function() end },
+        HasVehicleActionBar = function() return true end, GetVehicleBarIndex = function() return 12 end },
+        { __index = _G })
+    local function run(state)
+        env.newstate = state
+        local fn = assert(load(frame:GetAttribute("_onstate-page"), "page", "t", env))
+        fn()
+    end
+    run("possess")
+    check(bound["1"] == "EverBarsActionButton1:Keybind", "a vehicle page hands the keys back to EverBars' buttons")
+    run("1")
+    check(bound["1"] == "command:ACTIONBUTTON1", "leaving the vehicle returns the keys to Blizzard's command")
+
+    db.bars["1"].paging.shift = 2
+    apply()
+    EB:ReassignBindings()
+    check(__overrideBindings[bar1.frame]["1"] == "EverBarsActionButton1:Keybind"
+        and not bar1.frame:GetAttribute("everbars-native"), "bar 1 with a modifier page keeps EverBars' buttons")
+
+    cvars.ActionButtonUseKeyHeldSpell = "0"
+    __fire("CVAR_UPDATE", "ActionButtonUseKeyHeldSpell")
+    check(__overrideBindings[bar2.frame]["F"] == "EverBarsActionButton62:Keybind",
+        "turning it off in Blizzard's options moves the keys back to EverBars")
+    db.bars["1"].enabled, db.bars["1"].paging = saved1.enabled, saved1.paging
+    apply()
+    GetCVar, SetCVar, C_CVar = oldGet, oldSet, oldC
+    EB:ReassignBindings()
+end
+
 -- Reset positions clears every dragged bar.
 db.bars["4"].position = { point = "CENTER", relPoint = "CENTER", x = 0, y = 0 }
 check(EC:GetModule("EverBars").resetPositions() and db.bars["4"].position == nil, "reset positions clears dragged bars")
