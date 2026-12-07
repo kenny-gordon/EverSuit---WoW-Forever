@@ -23,12 +23,12 @@ require those optional folders to be present.
 
 | Priority | Status | Finding and impact | Next action |
 |---|---|---|---|
-| P1 | Open | **EverAlts currency and recipe snapshots can be replaced by incomplete results.** [Currency collection](../../EverAlts/Core.lua#L165) treats a failed list-size call as zero and skips failed item reads, then [overwrites saved currencies](../../EverAlts/Core.lua#L369). [Profession scanning](../../EverAlts/Core.lua#L217) clears the existing recipe/index before all recipe reads succeed. A transient failure can therefore remove previously observed data. This is a source-level failure path, not a confirmed live-client incident. | Design atomic, validated collection for currencies and each profession API, with explicit failure reporting and recovery tests. Preserve the previous snapshot until a complete scan succeeds. |
+| P1 | Fixed in 0.4.1 | **EverAlts currency and recipe snapshots could be replaced by incomplete results.** [Currency collection](../../EverAlts/Data.lua) now returns without saving when the list is empty or unread, keeps the last amount for entries it cannot read, and removes only currencies read at zero. A [profession scan](../../EverAlts/Data.lua) that fails, or returns an empty list while the window loads, keeps the recipes already recorded. | Mock tests in `dev/tests/everalts-eversuit.lua` cover unread, partial and failed reads. Live currency and profession observations remain unverified. |
 | P2 | Fixed locally | **EverBags could report a sale without a readable confirmation.** A targeted mock reproduced a reported sale after the confirmation read threw an error; it did not establish whether a live sale occurred. [Pending](../../EverBags/Actions.lua#L113) now distinguishes an empty slot from an unavailable or incomplete read, retries and reports unconfirmed attempts. | Mock tests cover failed, delayed, incomplete and restricted reads. Verify ordinary sales at a merchant in the live client when appropriate. |
 | P2 | Fixed locally | **EverMeter's report parser could not accept a Forever name containing spaces.** [Parse](../../EverMeter/Report.lua#L55) now accepts a quoted player name after `whisper`, preserving the existing single-word form and count placement. | Mock tests cover full names and malformed quotes. No live whispers were sent; live delivery remains unverified. |
 | P2 | Open | **EverFrames aura layout follows minimap geometry.** [DockSpot](../../EverFrames/PlayerAuras.lua#L194) and [FollowMinimap](../../EverFrames/PlayerAuras.lua#L223) use Blizzard minimap position and size, which EverMaps can alter. This is an indirect cross-module geometry dependency against the suite's independent-layout goal, even though it does not anchor directly to an EverMaps frame. | Design an independent saved-position alternative without silently removing the existing docking and match-size options or changing saved layouts. |
 | P2 | Open | **Release boundary is not yet a tracked release.** The actual-index package check fails because standalone and bundled communication files are untracked. EverMoo source ownership and live validation are unresolved. | Track intended files through the normal release workflow, establish EverMoo source ownership, and perform consented live checks before publishing. Do not stage the current worktree merely for this audit. |
-| P1 | Fixed in local sources | **EverAlts bag/bank scan errors could replace saved inventory with partial or empty results.** Container counts and item reads now fail the complete scan, preserve the previous snapshot and report the failure once until recovery. | Validate the change in the live client and carry the uncommitted separate source changes into its eventual release. The currency and profession issues above remain open. |
+| P1 | Fixed in local sources | **EverAlts bag/bank scan errors could replace saved inventory with partial or empty results.** Container counts and item reads now fail the complete scan, preserve the previous snapshot and report the failure once until recovery. | Validate the change in the live client and carry the uncommitted separate source changes into its eventual release. The currency and profession fixes are in the row above. |
 | P2 | Fixed in local sources | **EverFishing silently swallowed auto-loot exceptions.** It now reports a failure once and allows another warning after a successful recovery; it does not claim that a non-throwing client call necessarily completed a loot action. | Verify actual protected-loot behavior in the live client; carry the uncommitted separate source changes into its eventual release. |
 | P1 | Fixed locally | **Forever's character-profile shortcut used only the first name.** Characters with the same first name could select the same profile; the same character's regional and old short-name keys also inflated the displayed user count. EverCore now uses AceDB's full regional identity for new character profiles and avoids counting a matched legacy short alias twice. Old profiles and keys are retained. | The full-name identity and corrected count were observed in the live client; mock tests also cover two characters sharing a first name. Existing short-name profiles are not automatically renamed or deleted. |
 | P2, live configuration | **EverClick reported that Blizzard click bindings conflict, so it paused rather than changing them.** | The conflict warning appeared after reload; the specific native bindings were not inspected. Review Blizzard Click Casting and the desired bindings with the user before changing either system; do not clear their existing bindings automatically. |
@@ -155,7 +155,7 @@ see [earlier audit](evertips-audit.md).
 
 The tracker collects account-wide character, bag, bank, currency and profession
 snapshots; opening a bank or profession refreshes its observations. The
-bag/bank failure fix and the remaining currency/recipe risks are above.
+bag/bank, currency and recipe failure fixes are above.
 [AltBank](https://www.curseforge.com/wow/addons/altbank) documents additional
 mail, auctions and cross-character search; the listing does not establish
 Forever compatibility. Separately maintained source and installed copies
@@ -334,8 +334,8 @@ sync also requires consent from every participant.
 
 ## Recommended work order
 
-1. **Protect saved observations:** make EverAlts currency and profession scans
-   transactional and test partial, restricted and failed reads and recovery.
+1. **Protect saved observations:** done in 0.4.1 for bags, bank, currencies and
+   professions; check them in the live client.
 2. **Verify misleading-confirmation fix:** test EverBags unconfirmed-sale
    reporting at a merchant only with appropriate authorization and safe fixtures.
 3. **Complete the live UI pass:** work through the table above, recording

@@ -54,7 +54,7 @@ new observations or explicitly opted-in sharing among compatible peers.
 
 ### 0.4.1 defaults and fixes
 
-- Run `node dev	estsun.js 'Screenshot layout defaults' 'First-run saved settings' 'First-run combat layout' 'Layout presets' 'EverChat addon links' 'EverFrames player auras' 'Styled client UI'`,
+- Run `node dev/tests/run.js 'Screenshot layout defaults' 'First-run saved settings' 'First-run combat layout' 'Layout presets' 'EverChat addon links' 'EverFrames player auras' 'Styled client UI'`,
   then the complete suite.
 - New profile: create one, reload, and check it starts in the Ever layout with
   Comfortable sizes, bars 2 to 5 on, main tank frames docked above the raid and the
@@ -64,6 +64,12 @@ new observations or explicitly opted-in sharing among compatible peers.
   chat window and player buffs stay put. Also after leaving Edit Mode.
 - Chat: *Copy name* in a player's right-click menu copies without a blocked-action
   message; a web link opens the copy box; links in replayed chat history still do.
+- Chat without errors: say, whisper and guild lines show web links, your name
+  highlighted and Blizzard's timestamps, with no EverChat error in combat, in a group or
+  after loading screens. EverChat's *Timestamps* setting and Blizzard's Social option
+  show the same choice. *Short channel names* starts off on an existing profile; turned
+  on, [2. Trade] reads [2] and messages still reach the right tabs. Repeat a line in say
+  twice: the second copy is hidden.
 - Bags: open with the bag key, close with the close button, then one press of the bag
   key opens the window again. Vendor, bank and mailbox still open and close it.
   Hovering the free count with a special bag equipped shows the general-purpose and

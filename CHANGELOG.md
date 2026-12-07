@@ -24,6 +24,11 @@ Beta: not yet signed off in game. The in-game checks in
   The density preview starts on Comfortable, which matches them.
 
 ### EverBars
+- **Press and hold casting:** with Blizzard's *Press and hold casting* on (also a toggle in
+  EverBars' options), holding a spell's key keeps casting it. Bars 2 to 8, and bar 1 with
+  its default paging, leave their keys on Blizzard's bindings so the game can repeat them.
+  Vehicle, override and possess pages still use EverBars' buttons, in combat too. With
+  modifier or custom pages on bar 1, its keys do not repeat.
 - **Micro menu look:** *Game icons* (new default) draws each micro button as a square
   game icon (your portrait for the character sheet) in an even row; *Blizzard's art* keeps
   the old look. Alerts and the latency bar stay visible over the icons.
@@ -61,6 +66,15 @@ Beta: not yet signed off in game. The in-game checks in
 - Hovering the free-slot count now says it covers general-purpose bags only and, with a
   quiver, soul or profession bag equipped, also gives the all-bags total.
 
+### EverChat
+- **Timestamps are Blizzard's own.** EverChat's *Timestamps* setting now changes Blizzard's
+  chat timestamp setting (the one in Blizzard's Social options), so EverChat no longer adds
+  its own. A profile that had EverChat timestamps on turns Blizzard's on once, in the same
+  format, if Blizzard's were off.
+- **Short channel names are off by default** and are now marked *can cause chat errors*:
+  Blizzard has no safe way to shorten them, so the option still rewrites each chat line.
+  Profiles that had them on start with them off; turn them back on in EverChat's options.
+
 ### EverClick
 - Presets cover more spells across modern and classic clients, matched by name so any
   rank counts. Group buffs sit on out-of-combat clicks only.
@@ -91,6 +105,12 @@ Beta: not yet signed off in game. The in-game checks in
   EverChat's web links now use Blizzard's addon link type instead of replacing the chat
   windows' click handler, which had tainted every link click. Links in saved chat
   history still open the copy box.
+- **Chat errors:** EverChat no longer runs inside Blizzard's own chat calls. Web links,
+  name and keyword highlights and the keyword sound now come from Blizzard's message
+  filters, and chat history is recorded without replacing anything. Before, a restricted
+  chat line could raise Blizzard errors blamed on EverChat.
+- **Repeated messages:** *Hide repeated public messages* registers through Blizzard's
+  current message-filter function, so it works on clients without the old one.
 - **Bag key:** after closing the bag window with its close button or Escape, one press
   of the bag key opens it again (it took two).
 - **Buff frame taint:** Blizzard's hidden buff and debuff frames no longer run their own
