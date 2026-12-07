@@ -3,7 +3,7 @@
 ## Notes: EverSuit fishing click-to-cast and automatic lures.
 ## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.4.0
+## Version: 0.4.1
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\Ui_profession_fishing
 

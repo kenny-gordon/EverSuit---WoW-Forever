@@ -3,7 +3,7 @@
 ## Notes: Flat one-window inventory for EverSuit: search, sort, protected junk selling, item levels and a bag bar.
 ## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.4.0
+## Version: 0.4.1
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_Bag_08
 

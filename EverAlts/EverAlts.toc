@@ -3,7 +3,7 @@
 ## Notes: EverSuit alt tracker for gold, currencies, inventory, professions and recipes
 ## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.4.0
+## Version: 0.4.1
 ## Dependencies: EverCore
 ## X-Category: Inventory
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10

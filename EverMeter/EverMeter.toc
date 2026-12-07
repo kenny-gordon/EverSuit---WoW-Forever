@@ -3,7 +3,7 @@
 ## Notes: Flat meter for EverSuit: damage, healing and threat, built on the client damage meter.
 ## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.4.0
+## Version: 0.4.1
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\Ability_Rogue_Eviscerate
 

@@ -3,7 +3,7 @@
 ## Notes: Bartender-style action bars for EverSuit: per-bar layout, paging, visibility and fading, XP and reputation bars, short hotkeys and range/power tint.
 ## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.4.0
+## Version: 0.4.1
 ## Dependencies: EverCore
 ## OptionalDeps: Masque
 ## IconTexture: Interface\Icons\Ability_DualWield

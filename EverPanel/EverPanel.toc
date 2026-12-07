@@ -3,7 +3,7 @@
 ## Notes: Flat information bar for EverSuit: zone, friends, guild, gold, bags, durability, performance, time, an addon menu and data feeds.
 ## Category: EverSuit
 ## Author: Ken Gordon
-## Version: 0.4.0
+## Version: 0.4.1
 ## Dependencies: EverCore
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 

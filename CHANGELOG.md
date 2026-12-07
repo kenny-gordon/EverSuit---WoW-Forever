@@ -3,6 +3,48 @@
 Every addon in a release carries the same version. Versions are not tagged until the
 in-game checks in [dev/docs/release.md](dev/docs/release.md) are signed off.
 
+## 0.4.1 (beta)
+
+Beta: not yet signed off in game. The in-game checks in
+[dev/docs/release.md](dev/docs/release.md) come before it is tagged.
+
+### EverBars
+- **Micro menu look:** *Game icons* (new default) draws each micro button as a square
+  game icon (your portrait for the character sheet) in an even row; *Blizzard's art* keeps
+  the old look. Alerts and the latency bar stay visible over the icons.
+- **Menu and bag rows:** new *button size*, *button spacing*, *panel behind the rows* and
+  *free bag slots on the backpack* settings.
+- **Masque:** the bag buttons and game-icon micro buttons join an EverSuit > Menu Buttons
+  group.
+- Blizzard's tracking-bar containers stay under their manager, so Edit Mode no longer
+  trips over them.
+
+### EverClick
+- Presets cover more spells across modern and classic clients, matched by name so any
+  rank counts. Group buffs sit on out-of-combat clicks only.
+- New *Add missing class spells* action, and sets that started from a preset pick up newly
+  learned spells as you level, without refilling bindings you cleared.
+
+### EverCore
+- **Bar background:** choose a flat colour (default) or the bar texture, darkened, for
+  the empty part of every bar. Blizzard's bars follow along.
+- New **Graphite** colour theme: neutral, but lighter than Charcoal.
+
+### EverFrames
+- Compact raid cells fall back to the stacked layout when the buff or debuff count does
+  not fit in one row, so no aura slot is hidden. Compact returns when they fit again.
+
+### EverMaps
+- New *Shade quest areas* setting. On a square map, the round glow no longer comes back
+  after zone changes.
+
+### Fixes
+- The layout audit skips Blizzard frames that EverBars has taken over (vehicle exit
+  button, totem bar).
+
+### Known issues
+- Same as 0.4.0: the EverCore Cleaner can still cause the buff frame and bank tab taint.
+
 ## 0.4.0
 
 ### EverFrames

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- No EverFishing changes; the version follows the EverSuit 0.4.1 beta.
+
 ## 0.4.0
 
 - No EverFishing changes; the version follows the EverSuit 0.4.0 release.
