@@ -18,12 +18,16 @@ local defaults = {
     tabFontSize = 11,
     -- Chat menu, channel, social and voice buttons: "shown", "mouseover" or "hidden".
     buttons = "mouseover",
-    shortChannels = true,
+    -- Off by default: shortening needs a replaced AddMessage (see HookMessages).
+    shortChannels = false,
+    shortChannelsOptIn = false,
     urls = true,
     sticky = true,
     shiftScroll = true,
     -- Prat / ElvUI-style additions.
+    -- Earlier versions' own timestamp format; Blizzard's setting replaces it (Messages.lua).
     timestamps = "%H:%M",
+    timestampsNative = false,
     highlightName = true,
     keywords = "",
     keywordSound = false,
@@ -107,30 +111,42 @@ local function Each(owner, keys, fn)
     end
 end
 
+-- Default chat leaves Blizzard's AddMessage in place: a secure post-hook records history,
+-- and message text changes come from message filters (Messages.lua). Replacing AddMessage
+-- made every chat line run through addon code, and a restricted line then raised Blizzard
+-- errors. Only the opt-in short channel names still replace it, on a window's first skin
+-- with them on; turning them off stops the shortening, and a reload hands AddMessage back.
 local function HookMessages(cf)
-    if cf.EverChatAddMessage or type(cf.AddMessage) ~= "function" then return end
+    if type(cf.AddMessage) ~= "function" then return end
+    if not cf.EverChatAddMessage then
+        cf.EverChatAddMessage = cf.AddMessage
+        hooksecurefunc(cf, "AddMessage", function(self, text, ...)
+            if not ECh.Record or not ECh.active or not IsString(text) then return end
+            local ok, err = pcall(ECh.Record, self, text, ...)
+            if not ok then geterrorhandler()(err) end
+        end)
+        -- Only for clients without addon links (see Messages.lua): this replaces the handler.
+        if not ECh.addonLinks then
+            local click = cf:GetScript("OnHyperlinkClick")
+            cf:SetScript("OnHyperlinkClick", function(self, link, ...)
+                if IsString(link) and link:sub(1, #ECh.URL_LINK) == ECh.URL_LINK then
+                    ECh:ShowCopy("Copy link (Ctrl+C)", link:sub(#ECh.URL_LINK + 1), false)
+                    return
+                end
+                if click then return click(self, link, ...) end
+            end)
+        end
+    end
+    if cf.EverChatShortChannels or not (ECh.active and ECh.db and ECh.db.shortChannels) then return end
+    cf.EverChatShortChannels = true
     local original = cf.AddMessage
-    cf.EverChatAddMessage = original
     cf.AddMessage = function(self, text, ...)
-        if not ECh.active or not IsString(text) then return original(self, text, ...) end
-        local ok, result = pcall(ECh.Transform, text, self)
-        if ok then text = result else geterrorhandler()(result) end
-        if ECh.Record then
-            local recorded, err = pcall(ECh.Record, self, text, ...)
-            if not recorded then geterrorhandler()(err) end
+        if ECh.active and ECh.db.shortChannels and IsString(text) then
+            local ok, result = pcall(ECh.ShortenChannels, text)
+            if ok then text = result else geterrorhandler()(result) end
         end
         return original(self, text, ...)
     end
-    -- Only for clients without addon links (see Messages.lua): this replaces the handler.
-    if ECh.addonLinks then return end
-    local click = cf:GetScript("OnHyperlinkClick")
-    cf:SetScript("OnHyperlinkClick", function(self, link, ...)
-        if IsString(link) and link:sub(1, #ECh.URL_LINK) == ECh.URL_LINK then
-            ECh:ShowCopy("Copy link (Ctrl+C)", link:sub(#ECh.URL_LINK + 1), false)
-            return
-        end
-        if click then return click(self, link, ...) end
-    end)
 end
 
 -- Shared with the later EverChat files through ECh.internal; not a public API.

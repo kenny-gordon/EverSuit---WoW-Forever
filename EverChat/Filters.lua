@@ -65,6 +65,4 @@ function Filter.Reset()
     pruneAt = 0
 end
 
-if type(ChatFrame_AddMessageEventFilter) == "function" then
-    for _, event in ipairs(EVENTS) do ChatFrame_AddMessageEventFilter(event, Filter.Check) end
-end
+for _, event in ipairs(EVENTS) do ECh.AddMessageFilter(event, Filter.Check) end

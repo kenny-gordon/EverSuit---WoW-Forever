@@ -96,6 +96,7 @@ local DEFAULT_FONT_SIZE = 14
 
 local function Setup()
     ECh.db = EC:GetModuleDB("EverChat", defaults)
+    ECh.MigrateMessages()
     ECh:Apply()
     ECh:SetupMenus()
     if ECh.ReplayHistory then ECh:ReplayHistory() end
@@ -341,8 +342,10 @@ EC:RegisterModule("EverChat", {
               { value = "THICKOUTLINE", label = "Thick outline" },
           },
           apply = Apply },
-        { type = "toggle", key = "shortChannels", label = "Short channel names",
-          desc = "[2. Trade] becomes [2], [Guild] becomes [G]. Restricted messages are left untouched.", apply = Apply },
+        { type = "toggle", key = "shortChannels", label = "Short channel names (can cause chat errors)",
+          desc = "[2. Trade] becomes [2], [Guild] becomes [G]. Blizzard offers no safe way to do this, so EverChat "
+              .. "rewrites every chat line, and Blizzard can then report errors when you use chat links or menus. "
+              .. "Turning it off stops the shortening at once; the errors stop after a reload.", apply = Apply },
         { type = "toggle", key = "urls", label = "Clickable links",
           desc = "Web addresses become links that open a copy box.", apply = Apply },
         { type = "toggle", key = "sticky", label = "Remember last channel",
@@ -357,14 +360,12 @@ EC:RegisterModule("EverChat", {
           set = function(value) SetCVar("whisperMode", value) end,
           desc = "Blizzard's whisper mode for your account. New tabs per person get EverChat's flat style." },
         { type = "custom", label = "Whispers tab", build = function(parent, width) return BuildWhisperTab(parent, width) end },
-        { type = "select", key = "timestamps", label = "Timestamps", default = defaults.timestamps,
-          desc = "Not added when Blizzard's own chat timestamps are on. Combat-log text is never transformed.",
-          values = {
-              { value = "", label = "Off" },
-              { value = "%H:%M", label = "15:04" },
-              { value = "%H:%M:%S", label = "15:04:05" },
-              { value = "%I:%M %p", label = "03:04 PM" },
-          }, apply = Apply },
+        { type = "select", label = "Timestamps", values = ECh.TIMESTAMP_FORMATS,
+          get = function() return ECh.GetTimestamps() end,
+          set = function(value) ECh.SetTimestamps(value) end,
+          disabled = function() return not ECh.TimestampsAvailable() end,
+          disabledReason = "Blizzard's chat timestamp setting is unavailable.",
+          desc = "Blizzard's own chat timestamps, the same setting as in Blizzard's Social options." },
         { type = "toggle", key = "classColors", label = "Class-colored names", apply = Apply,
           desc = "Colours player names by class in every chat type, as ElvUI does." },
     },

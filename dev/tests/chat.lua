@@ -378,11 +378,23 @@ local protected = {
 for _, text in ipairs(protected) do check(T(text) == text, "opaque or incomplete markup remains intact: " .. text) end
 check(chat.Plain("||cffff0000literal||r") == "|cffff0000literal|r", "copy preserves escaped literal formatting codes")
 check(chat.Plain("|Hitem:1|h[|cff123456Item|r]|h") == "[Item]", "copy strips colours inside hyperlink labels")
-check(T("|Hchannel:GUILD|h[Localized Guild]|h hello") == "|Hchannel:GUILD|h[G]|h hello",
+-- Short channel names are opt-in and come from their own pass over the finished line.
+local S = chat.ShortenChannels
+check(db.shortChannels == false and S("|Hchannel:GUILD|h[Guild]|h hi") == "|Hchannel:GUILD|h[Guild]|h hi",
+    "short channel names are off by default")
+check(T("|Hchannel:GUILD|h[Localized Guild]|h hello") == "|Hchannel:GUILD|h[Localized Guild]|h hello",
+    "the message transform never shortens channels")
+db.shortChannels = true
+check(S("|Hchannel:GUILD|h[Localized Guild]|h hello") == "|Hchannel:GUILD|h[G]|h hello",
     "channel identifiers work independently of localized labels")
-check(T("|Hchannel:channel:12|h[12. General]|h hi") == "|Hchannel:channel:12|h[12]|h hi",
+check(S("|Hchannel:channel:12|h[12. General]|h hi") == "|Hchannel:channel:12|h[12]|h hi",
     "multi-digit channels retain their number")
-check(T("|Hchannel:CUSTOM|h[Custom]|h") == "|Hchannel:CUSTOM|h[Custom]|h", "unknown channels remain unchanged")
+check(S("|Hchannel:CUSTOM|h[Custom]|h") == "|Hchannel:CUSTOM|h[Custom]|h", "unknown channels remain unchanged")
+check(S("|Hchannel:GUILD|h[Guild]|h Player https://example.invalid") == "|Hchannel:GUILD|h[G]|h Player https://example.invalid",
+    "the channel pass leaves names and web addresses to the message filters")
+check(S(__secret) == __secret and S("|Kq1|k |Hchannel:GUILD|h[Guild]|h") == "|Kq1|k |Hchannel:GUILD|h[Guild]|h",
+    "restricted lines keep their channel names")
+db.shortChannels = false
 check(T(__secret) == __secret, "secret text is never inspected")
 check(T(nil) == nil and T(123) == 123, "non-string text is passed through")
 
@@ -393,11 +405,7 @@ check(T(combat, ChatFrame2) == combat and #__sounds == count, "native combat log
 COMBATLOG = cf
 check(T(combat, cf) == combat, "client combat-log reference also prevents all transforms")
 COMBATLOG = nil
-CHAT_TIMESTAMP_FORMAT = ""
-check(contains(T("plain", cf), "15:04|r plain"), "empty Blizzard timestamp format does not disable custom stamps")
-CHAT_TIMESTAMP_FORMAT = "%H:%M "
-check(T("plain", cf) == "plain", "native timestamps prevent duplicates")
-CHAT_TIMESTAMP_FORMAT = nil
+check(T("plain", cf) == "plain", "EverChat never adds its own timestamps")
 T("Player", cf)
 T("Player", cf)
 check(#__sounds == count + 1, "alerts throttle duplicate deliveries")
@@ -409,7 +417,7 @@ db.keywordSound, db.timestamps = false, ""
 local originalTransform, originalRecord = chat.Transform, chat.Record
 local before = #__errors
 chat.Transform = function() error("synthetic transform failure") end
-cf:AddMessage("must remain visible")
+__chatEvent(cf, "CHAT_MSG_SAY", "must remain visible", "Talker")
 check(cf.lines[#cf.lines] == "must remain visible" and #__errors == before + 1
     and contains(__errors[#__errors], "synthetic transform failure"), "transform failures are reported without losing messages")
 chat.Transform = originalTransform
@@ -419,6 +427,69 @@ check(cf.lines[#cf.lines] == "record failure remains visible" and #__errors == b
     "history failures are reported without losing messages")
 chat.Record = originalRecord
 for i = #__errors, before + 1, -1 do __errors[i] = nil end
+
+-- Default chat is taint-free: text changes come from Blizzard's message filters and
+-- history from a secure post-hook, so EverChat never replaces a window's AddMessage.
+check(not cf.EverChatShortChannels and cf.EverChatAddMessage, "default chat keeps Blizzard's AddMessage")
+local registered = 0
+for _, event in ipairs(chat.MESSAGE_EVENTS) do
+    for _, callback in ipairs(__chatFilters[event] or {}) do
+        if callback == chat.MessageFilter then registered = registered + 1 end
+    end
+end
+check(registered == #chat.MESSAGE_EVENTS, "the message filter is registered for every player chat event")
+check(select("#", chat.MessageFilter(cf, "CHAT_MSG_SAY", "plain", "Talker")) == 1
+    and chat.MessageFilter(cf, "CHAT_MSG_SAY", "plain", "Talker") == false, "unchanged messages leave the arguments alone")
+local discard, message, author, language = chat.MessageFilter(cf, "CHAT_MSG_SAY", "see https://example.invalid", "Talker", "Common")
+check(discard == false and contains(message, prefix .. "https://example.invalid") and author == "Talker" and language == "Common",
+    "a changed message keeps every other argument")
+check(chat.MessageFilter(cf, "CHAT_MSG_SAY", __secret, "Talker") == false, "secret messages are never changed")
+check(chat.MessageFilter(ChatFrame2, "CHAT_MSG_SAY", "https://example.invalid", "Talker") == false,
+    "the combat log is never changed")
+__chatEvent(cf, "CHAT_MSG_GUILD", "Player said https://example.invalid", "Talker")
+check(contains(cf.lines[#cf.lines], prefix) and contains(cf.lines[#cf.lines], "|r said"),
+    "delivered messages carry links and highlights")
+option("enabled", false)
+__chatEvent(cf, "CHAT_MSG_GUILD", "https://example.invalid", "Talker")
+check(cf.lines[#cf.lines] == "https://example.invalid", "disabled chat leaves messages alone")
+option("enabled", true)
+
+-- Opting in to short channel names replaces AddMessage, which only shortens channels.
+option("shortChannels", true)
+check(cf.EverChatShortChannels, "short channel names replace AddMessage once turned on")
+cf:AddMessage("|Hchannel:GUILD|h[Guild]|h Player: https://example.invalid")
+check(cf.lines[#cf.lines] == "|Hchannel:GUILD|h[G]|h Player: https://example.invalid",
+    "the replacement shortens channels and nothing else")
+local stored = EC:GetModuleDB("EverChatHistory", nil, "global")[EC.Database.charKey]
+check(stored and stored[#stored][1] == "|Hchannel:GUILD|h[G]|h Player: https://example.invalid",
+    "history records the shortened line")
+option("shortChannels", false)
+cf:AddMessage("|Hchannel:GUILD|h[Guild]|h after")
+check(cf.lines[#cf.lines] == "|Hchannel:GUILD|h[Guild]|h after", "turning them off stops shortening at once")
+
+-- Profiles from earlier versions: short channel names start off once, timestamps move to Blizzard's.
+db.shortChannels, db.shortChannelsOptIn, db.timestampsNative, db.timestamps = true, false, false, "%H:%M:%S"
+local cvars, oldGet, oldSet = {showTimestamps = "none"}, GetCVar, SetCVar
+GetCVar = function(name) return cvars[name] end
+SetCVar = function(name, value) cvars[name] = value end
+chat.MigrateMessages()
+check(db.shortChannels == false and db.shortChannelsOptIn, "saved short channel names are switched off once")
+check(cvars.showTimestamps == "%H:%M:%S " and db.timestampsNative, "saved timestamps turn on Blizzard's")
+db.shortChannels, cvars.showTimestamps = true, "none"
+chat.MigrateMessages()
+check(db.shortChannels and cvars.showTimestamps == "none", "the migration runs once, so choices made after it stay")
+db.shortChannels, db.timestampsNative, cvars.showTimestamps = false, false, "%I:%M %p "
+chat.MigrateMessages()
+check(cvars.showTimestamps == "%I:%M %p ", "Blizzard timestamps already on keep their format")
+db.timestampsNative, db.timestamps, cvars.showTimestamps = false, "", "none"
+chat.MigrateMessages()
+check(cvars.showTimestamps == "none", "profiles with timestamps off leave Blizzard's off")
+chat.SetTimestamps("%H:%M ")
+check(chat.GetTimestamps() == "%H:%M " and cvars.showTimestamps == "%H:%M ", "the setting writes Blizzard's timestamps")
+cvars.showTimestamps = nil
+check(chat.GetTimestamps() == "none", "an unreadable setting reads as off")
+GetCVar, SetCVar = oldGet, oldSet
+check(chat.GetTimestamps() == "none" and not chat.TimestampsAvailable(), "clients without the setting show it off")
 
 local click = cf:GetScript("OnHyperlinkClick")
 click(cf, "item:123", "native item", "LeftButton")
@@ -472,7 +543,7 @@ FCF_OpenNewWindow()
 local newest = _G["ChatFrame" .. NUM_CHAT_WINDOWS]
 check(newest.EverChatAddMessage and newest.EverChatBG:IsShown(), "new permanent windows are skinned and hooked")
 check(newest:GetFont() == EC.Media:GetFont(nil, "EverChat"), "new chat windows use the selected font")
-newest:AddMessage("https://example.invalid/new")
+__chatEvent(newest, "CHAT_MSG_SAY", "https://example.invalid/new", "Talker")
 check(contains(newest.lines[1], prefix), "new windows transform messages")
 FCF_OpenTemporaryWindow()
 check(_G["ChatFrame" .. NUM_CHAT_WINDOWS].EverChatAddMessage ~= nil, "temporary windows are hooked")

@@ -331,9 +331,10 @@ function ECh:SkinFrame(cf)
         bg:SetFrameLevel(math.max(0, cf:GetFrameLevel() - 1))
         cf.EverChatBG = bg
         if cf.HookScript then cf:HookScript("OnMouseWheel", OnWheel) end
-        HookMessages(cf)
         self.frames[#self.frames + 1] = cf
     end
+    -- Every skin: short channel names may have been turned on since the last one.
+    HookMessages(cf)
     local bg = cf.EverChatBG
     local pad, right = self:LayoutBackground(cf)
     EC.Skin.Flat(bg, UI.colors.window, UI.colors.border)

@@ -91,6 +91,23 @@ NUM_CHAT_WINDOWS, CHAT_MSG_GUILD = 2, "Guild"
 ChatTypeInfo = { GUILD = { sticky = 0 }, OFFICER = { sticky = 0 }, WHISPER = { sticky = 0 }, SAY = {} }
 function date(fmt) return ({["%H:%M"] = "15:04", ["%H:%M:%S"] = "15:04:05"})[fmt] or "03:04 PM" end
 function FCF_SavePositionAndDimensions() end
+-- Blizzard's message filters: each returns discard, then replacement arguments (or nothing).
+__chatFilters = {}
+function ChatFrame_AddMessageEventFilter(event, callback)
+    __chatFilters[event] = __chatFilters[event] or {}
+    table.insert(__chatFilters[event], callback)
+end
+-- Delivers a chat event to a window as Blizzard's handler does: filters first, then AddMessage.
+function __chatEvent(frame, event, ...)
+    local args = table.pack(...)
+    for _, callback in ipairs(__chatFilters[event] or {}) do
+        local results = table.pack(callback(frame, event, table.unpack(args, 1, args.n)))
+        if results[1] then return false end
+        if results[2] then args = table.pack(table.unpack(results, 2, results.n)) end
+    end
+    frame:AddMessage(args[1])
+    return true
+end
 function FCF_RestorePositionAndDimensions() end
 local function CreateChatWindow(i)
     local name = "ChatFrame" .. i

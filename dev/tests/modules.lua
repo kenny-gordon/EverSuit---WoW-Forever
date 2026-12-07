@@ -1127,9 +1127,15 @@ if EverChat then
     check(EC:IsModuleReady("EverChat"), "EverChat is ready")
     if ui then
         local T = ECh.Transform
-        check(T("|Hchannel:channel:2|h[2. Trade - City]|h Bob: hi") == "|Hchannel:channel:2|h[2]|h Bob: hi",
+        ChatFrame1:AddMessage("|Hchannel:GUILD|h[Guild]|h Bob: hi")
+        check(ChatFrame1.lines[#ChatFrame1.lines] == "|Hchannel:GUILD|h[Guild]|h Bob: hi",
+            "channel names stay full by default")
+        ECh.db.shortChannels = true
+        local S = ECh.ShortenChannels
+        check(S("|Hchannel:channel:2|h[2. Trade - City]|h Bob: hi") == "|Hchannel:channel:2|h[2]|h Bob: hi",
             "numbered channels are shortened")
-        check(T("|Hchannel:GUILD|h[Guild]|h Bob: hi") == "|Hchannel:GUILD|h[G]|h Bob: hi", "guild is shortened")
+        check(S("|Hchannel:GUILD|h[Guild]|h Bob: hi") == "|Hchannel:GUILD|h[G]|h Bob: hi", "guild is shortened")
+        ECh.db.shortChannels = false
         local linked = T("see https://example.com/a now")
         check(linked:find("|Hgarrmission:everchat:https://example.com/a|h", 1, true), "URLs become links")
         local accent = EC.Skin:GetColors("EverChat").accent
@@ -1145,19 +1151,16 @@ if EverChat then
         EC.Skin:Apply()
         check(T("go to www.example.com"):find("everchat:www.example.com", 1, true), "www addresses become links")
         check(T(__secret) == __secret, "secret messages are untouched")
-        ChatFrame1:AddMessage("|Hchannel:channel:1|h[1. General]|h hello")
-        check(ChatFrame1.lines[#ChatFrame1.lines] == "|cff" .. ChatFrame1.lines[#ChatFrame1.lines]:sub(5, 10)
-            .. "15:04|r |Hchannel:channel:1|h[1]|h hello", "chat frames use the transform with a timestamp")
-        ChatFrame2:AddMessage("plain")
-        check(ChatFrame2.lines[#ChatFrame2.lines] == "plain", "the native combat log is untouched even without COMBATLOG")
+        __chatEvent(ChatFrame1, "CHAT_MSG_SAY", "hello https://example.com/a", "Bob")
+        check(ChatFrame1.lines[#ChatFrame1.lines]:find("^hello |cff%x+|Hgarrmission:everchat:https://example.com/a|h"),
+            "chat messages pass through the transform without an EverChat timestamp")
+        __chatEvent(ChatFrame2, "CHAT_MSG_SAY", "https://example.com/a", "Bob")
+        check(ChatFrame2.lines[#ChatFrame2.lines] == "https://example.com/a",
+            "the native combat log is untouched even without COMBATLOG")
         COMBATLOG = ChatFrame2
-        ChatFrame2:AddMessage("plain")
-        check(ChatFrame2.lines[#ChatFrame2.lines] == "plain", "the combat log is never stamped")
+        __chatEvent(ChatFrame2, "CHAT_MSG_SAY", "https://example.com/a", "Bob")
+        check(ChatFrame2.lines[#ChatFrame2.lines] == "https://example.com/a", "the combat log is never changed")
         COMBATLOG = nil
-        CHAT_TIMESTAMP_FORMAT = "%H:%M "
-        ChatFrame1:AddMessage("native stamp")
-        check(ChatFrame1.lines[#ChatFrame1.lines] == "native stamp", "Blizzard timestamps take precedence")
-        CHAT_TIMESTAMP_FORMAT = nil
 
         -- Keywords skip hyperlinks.
         local named = T("|Hplayer:Player|h[Player]|h: hi Player and boss")

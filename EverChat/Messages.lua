@@ -162,13 +162,19 @@ local function TokenEnd(text, start)
 end
 
 -- Treat native markup as opaque, including malformed/incomplete tokens.
-local function TransformText(text)
+-- channelsOnly shortens channel tags and leaves the rest of the text alone.
+local function TransformText(text, channelsOnly)
     local out, pos, restore, hit = {}, 1, "|r", false
-    local words = Keywords()
+    local words = not channelsOnly and Keywords()
     while pos <= #text do
         local start = text:find("|", pos, true)
-        local plain, found = TransformSegment(text:sub(pos, start and start - 1 or -1), words, restore)
-        out[#out + 1], hit = plain, hit or found
+        local segment = text:sub(pos, start and start - 1 or -1)
+        if channelsOnly then
+            out[#out + 1] = segment
+        else
+            local plain, found = TransformSegment(segment, words, restore)
+            out[#out + 1], hit = plain, hit or found
+        end
         if not start then break end
         local finish, kind, color = TokenEnd(text, start)
         if not finish then
@@ -177,13 +183,16 @@ local function TransformText(text)
         end
         if color then restore = color elseif kind == "r" then restore = "|r" end
         local token = text:sub(start, finish)
-        if kind == "H" and ECh.db.shortChannels then token = ShortChannel(token) end
+        if kind == "H" and channelsOnly then token = ShortChannel(token) end
         out[#out + 1] = token
         pos = finish + 1
     end
     return table.concat(out), hit
 end
 
+-- Web links, keyword highlights and the keyword sound. Blizzard's message filters call
+-- this for each chat message's text (see ECh.MessageFilter), so it never runs inside
+-- Blizzard's own AddMessage calls.
 function ECh.Transform(text, frame)
     if not ECh.active or not ECh.IsString(text) or ECh.IsCombatLog(frame) then return text end
     if text:find("|K", 1, true) then return text end
@@ -196,14 +205,103 @@ function ECh.Transform(text, frame)
             EC.Media:PlaySound(ECh.db.keywordSoundName)
         end
     end
-    local nativeStamp = _G.CHAT_TIMESTAMP_FORMAT
-    -- Blank spacer lines stay blank instead of becoming a lone timestamp.
-    local blank = not text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("%S")
-    if frame and not blank and ECh.db.timestamps ~= "" and (not nativeStamp or nativeStamp == "")
-        and type(date) == "function" then
-        text = HexColor(colors.muted) .. date(ECh.db.timestamps) .. "|r " .. text
-    end
     return text
+end
+
+-- Short channel names rewrite the finished line, which only a replaced AddMessage can
+-- reach: Blizzard picks a channel message's window by the channel name a filter would
+-- change. That replacement is opt-in (see HookMessages in Shared.lua).
+function ECh.ShortenChannels(text)
+    if not ECh.active or not ECh.db.shortChannels or not ECh.IsString(text) then return text end
+    if text:find("|K", 1, true) then return text end
+    return (TransformText(text, true))
+end
+
+---------------------------------------------------------------------------
+-- Message filters: Blizzard calls them through securecallfunction, so a filter can
+-- change a message's text without tainting the chat frame that shows it.
+---------------------------------------------------------------------------
+ECh.MESSAGE_EVENTS = {
+    "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_EMOTE", "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM",
+    "CHAT_MSG_BN_WHISPER", "CHAT_MSG_BN_WHISPER_INFORM", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
+    "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING", "CHAT_MSG_INSTANCE_CHAT",
+    "CHAT_MSG_INSTANCE_CHAT_LEADER", "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER", "CHAT_MSG_CHANNEL",
+    "CHAT_MSG_COMMUNITIES_CHANNEL",
+}
+
+function ECh.AddMessageFilter(event, callback)
+    local util = _G.ChatFrameUtil
+    if type(util) == "table" and type(util.AddMessageEventFilter) == "function" then
+        util.AddMessageEventFilter(event, callback)
+        return true
+    elseif type(_G.ChatFrame_AddMessageEventFilter) == "function" then
+        _G.ChatFrame_AddMessageEventFilter(event, callback)
+        return true
+    end
+    return false
+end
+
+-- Returns false to keep the message, followed by the changed arguments when the text changed.
+function ECh.MessageFilter(frame, event, message, ...)
+    if not ECh.active or not ECh.IsString(message) or ECh.IsCombatLog(frame) then return false end
+    local ok, result = pcall(ECh.Transform, message, frame)
+    if not ok then
+        geterrorhandler()(result)
+        return false
+    end
+    if result == message or not ECh.IsString(result) then return false end
+    return false, result, ...
+end
+
+for _, event in ipairs(ECh.MESSAGE_EVENTS) do ECh.AddMessageFilter(event, ECh.MessageFilter) end
+
+---------------------------------------------------------------------------
+-- Timestamps are Blizzard's own: EverChat's setting reads and writes the client's
+-- showTimestamps value, and Blizzard adds the time as it builds each line.
+---------------------------------------------------------------------------
+local TIMESTAMPS = "showTimestamps"
+ECh.TIMESTAMP_FORMATS = {
+    { value = "none", label = "Off" },
+    { value = "%H:%M ", label = "15:04" },
+    { value = "%H:%M:%S ", label = "15:04:05" },
+    { value = "%I:%M ", label = "03:04" },
+    { value = "%I:%M:%S ", label = "03:04:05" },
+    { value = "%I:%M %p ", label = "03:04 PM" },
+    { value = "%I:%M:%S %p ", label = "03:04:05 PM" },
+}
+
+function ECh.TimestampsAvailable()
+    return type(GetCVar) == "function" and type(SetCVar) == "function"
+end
+
+function ECh.GetTimestamps()
+    if not ECh.TimestampsAvailable() then return "none" end
+    local ok, value = pcall(GetCVar, TIMESTAMPS)
+    return ok and ECh.IsString(value) and value ~= "" and value or "none"
+end
+
+function ECh.SetTimestamps(value)
+    if not ECh.TimestampsAvailable() or not ECh.IsString(value) then return end
+    local ok, err = pcall(SetCVar, TIMESTAMPS, value)
+    if not ok then geterrorhandler()(err) end
+end
+
+-- Once per profile, for profiles saved by earlier versions:
+-- * Those versions drew their own timestamps from the saved "timestamps" format. A profile
+--   that had them on turns Blizzard's on, if Blizzard's are off.
+-- * Short channel names were on by default and are now opt-in, so they start off.
+function ECh.MigrateMessages()
+    local db = ECh.db
+    if not db then return end
+    if not db.shortChannelsOptIn then
+        db.shortChannelsOptIn, db.shortChannels = true, false
+    end
+    if db.timestampsNative or not ECh.TimestampsAvailable() then return end
+    db.timestampsNative = true
+    local format = db.timestamps
+    if ECh.IsString(format) and format ~= "" and ECh.GetTimestamps() == "none" then
+        ECh.SetTimestamps(format .. " ")
+    end
 end
 
 function ECh.Plain(text)
