@@ -52,7 +52,10 @@ do
     EP.active.valueColor, EP.active.showLabels = "accent", false
     EP:Refresh()
     local readout = EP.widgets.clock.text
-    check(readout:GetText():find("|cffffbf40", 1, true) ~= nil,
+    local accent = EC.Skin:GetColors("EverPanel").accent
+    local hex = string.format("|cff%02x%02x%02x", math.floor(accent[1] * 255 + 0.5),
+        math.floor(accent[2] * 255 + 0.5), math.floor(accent[3] * 255 + 0.5))
+    check(readout:GetText():lower():find(hex, 1, true) ~= nil,
         "panel initially uses the shared accent for readouts: " .. tostring(readout:GetText()))
 
     EC.Skin:GetSettings().accent = "violet"

@@ -8,6 +8,20 @@ in-game checks in [dev/docs/release.md](dev/docs/release.md) are signed off.
 Beta: not yet signed off in game. The in-game checks in
 [dev/docs/release.md](dev/docs/release.md) come before it is tagged.
 
+### Out of the box
+- **Ever is the default layout.** A new profile starts in the Ever layout, which now
+  matches the look EverSuit is designed around:
+  - Comfortable sizes: 36-unit action buttons and bag slots, party 136 x 40, raid and
+    main tank 104 x 40, 12-point text, target 58 and focus 44 tall.
+  - Action bars 2 to 5 on, with empty slots at half opacity. The bag window opens centre
+    right, the raid grid sits a little higher and main tank frames are on, docked above
+    the raid.
+  - Class accent colour, the Ever Smooth bar texture, a meter with ten slim rows, the XP
+    bar on EverPanel with its text always shown, spell and item IDs in tooltips, and
+    other addons' minimap buttons collected into the drawer.
+- Settings already saved in a profile are kept. The density preview starts on
+  Comfortable, which matches the new sizes.
+
 ### EverBars
 - **Micro menu look:** *Game icons* (new default) draws each micro button as a square
   game icon (your portrait for the character sheet) in an even row; *Blizzard's art* keeps
@@ -39,11 +53,34 @@ Beta: not yet signed off in game. The in-game checks in
   after zone changes.
 
 ### Fixes
+- **Map after loading screens:** the minimap no longer slides away from the screen edge
+  after a hearthstone, portal or other loading screen. Blizzard resets the minimap's
+  screen clamping there; EverMaps now puts its own back.
+- **Frames after Edit Mode:** the chat window no longer moves when Edit Mode updates its
+  layout, and frames EverSuit places are put back if Blizzard re-anchors them after a
+  loading screen.
+- **Copy name:** *Copy name* in a player's right-click menu in chat works again.
+  EverChat's web links now use Blizzard's addon link type instead of replacing the chat
+  windows' click handler, which had tainted every link click. Links in saved chat
+  history still open the copy box.
+- **Bag key:** after closing the bag window with its close button or Escape, one press
+  of the bag key opens it again (it took two).
+- **Buff frame taint:** Blizzard's hidden buff and debuff frames no longer run their own
+  updates, which raised "secret number" errors blamed on EverFrames on the first combat
+  after login. They get their events back if EverFrames' player auras are turned off.
+- **Accent repaint:** class and role accents no longer raise a "forbidden object" error
+  on group, role or spec changes. The player buff icon borders are painted once, when
+  each icon is created.
+- **First login:** the Ever layout is applied in the right order on a new profile (bars
+  and panel first, so auras and the minimap line up with them), also when logging in
+  during combat.
+- Hovering a list setting whose choice is empty no longer raises an error.
 - The layout audit skips Blizzard frames that EverBars has taken over (vehicle exit
   button, totem bar).
 
 ### Known issues
-- Same as 0.4.0: the EverCore Cleaner can still cause the buff frame and bank tab taint.
+- A new border colour reaches existing player buff icons after a reload; icons created
+  afterwards use it straight away.
 
 ## 0.4.0
 

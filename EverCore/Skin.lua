@@ -99,13 +99,14 @@ local ROLE_COLORS = {
     DAMAGER = { 0.95, 0.35, 0.3, 1 },
 }
 local defaults = {
-    palette = "charcoal", accent = "amber", surfaceOpacity = 1,
+    palette = "charcoal", accent = "class", surfaceOpacity = 1,
     accentColor = { 1, 0.75, 0.25 }, borderColor = { 0, 0, 0 }, shadows = true,
 }
 Skin.defaults = defaults
 local colors = EC.DeepCopy(palettes[defaults.palette])
 colors.border, colors.text, colors.muted = { 0, 0, 0, 1 }, { 1, 1, 1, 1 }, { 0.6, 0.6, 0.6, 1 }
-colors.accent = EC.DeepCopy(accents[defaults.accent])
+-- The class accent needs the player, so amber stands in until the saved settings resolve.
+colors.accent = EC.DeepCopy(accents[defaults.accent] or accents.amber)
 Skin.colors = colors
 local moduleColors = {}
 local roles = {}
@@ -342,7 +343,9 @@ function Skin:GetOptions()
                 .. "Custom color uses the color below.",
             values = (function()
                 local values = Skin:GetChoices("accent")
-                values[1] = { value = "amber", label = "Gold (default)" }
+                for _, choice in ipairs(values) do
+                    if choice.value == defaults.accent then choice.label = choice.label .. " (default)" end
+                end
                 return values
             end)(),
             get = function() return settings.accent end,

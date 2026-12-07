@@ -14,7 +14,9 @@ EF.CLASSIC_RESOURCES = {width = 130, height = 36}
 -- the bottom-left corner reaches 200 (52 up, 140 high, 4 padding each side); the meter
 -- takes the top-left corner. Every frame keeps 24 from the screen edges and 12 between.
 EF.EVER_LAYOUT = {stackTop = 160, stackHalfWidth = 238, columnTop = 200, gap = 12,
-    focusGap = 36, width = 260}
+    focusGap = 36, width = 260,
+    -- The raid grid's lift above the party spot.
+    raidLift = 16}
 local function Spot(point, relPoint, x, y) return {point = point, relPoint = relPoint, x = x, y = y} end
 local NATIVE_FRAMES = {player = "PlayerFrame", target = "TargetFrame", focus = "FocusFrame",
     pet = "PetFrame", targettarget = "TargetFrameToT", focustarget = "FocusFrameToT"}
@@ -258,7 +260,9 @@ local function PresetGroupSpot(name, key)
         -- Party and raid: the left column's edge, clear of Blizzard's raid tab, centred between
         -- the meter and the chat.
         local x = math.max(EC.LayoutPresets:EverSideMargin(), RaidTabClearance())
-        return Spot("LEFT", "LEFT", x, (EC.Layout.bottom - EC.Layout.top) / 2)
+        -- The raid grid sits a little higher than the party, leaving room below it.
+        return Spot("LEFT", "LEFT", x, (EC.Layout.bottom - EC.Layout.top) / 2
+            + (key == "raid" and EC.Px(EF.EVER_LAYOUT.raidLift) or 0))
     end
     return key == "boss" and EC.LayoutPresets:NativeFrameSpot("BossTargetFrameContainer")
         or EC.LayoutPresets:NativeSpot(name, "UnitFrame", key == "party" and "Party" or "Raid")
@@ -306,7 +310,7 @@ function EF.ApplyLayoutPreset(name)
     db.boss.orientation = row and "horizontal" or "vertical"
     db.boss.align = "center"
     db.boss.spacing = row and EF.EVER_BOSS.spacing or EF.defaults.boss.spacing
-    -- The main tank list docks to the raid grid again, above it.
+    -- The main tank list docks to the raid grid again, above it, so it follows the grid's height.
     db.maintank.dock = true
     for unit, frameName in pairs({player = "PlayerFrame", target = "TargetFrame", focus = "FocusFrame",
         pet = "PetFrame", targettarget = "TargetFrameToT", focustarget = "FocusFrameToT"}) do

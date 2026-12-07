@@ -95,7 +95,7 @@ for _, key in ipairs({"buffCount", "debuffCount"}) do
         and cell.raidTargetSide ~= "INSIDE" and raid.container:GetHeight() > h,
         "overflow reserves aura and detail rows and moves the raid marker out of the cell")
     local width = cfg.width
-    check(EC.Options:SetOption("EverFrames", "raid.width", 100), "wider cells can fit the larger aura count")
+    check(EC.Options:SetOption("EverFrames", "raid.width", 130), "wider cells can fit the larger aura count")
     check(UF.IsCompact(cfg) and cell.auraRow.settings.inside and raid.container:GetHeight() == h,
         "compact layout returns when the cell has enough columns")
     check(EC.Options:SetOption("EverFrames", "raid.width", width), "restore the cell width")

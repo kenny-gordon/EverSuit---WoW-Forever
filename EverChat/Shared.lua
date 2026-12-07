@@ -121,6 +121,8 @@ local function HookMessages(cf)
         end
         return original(self, text, ...)
     end
+    -- Only for clients without addon links (see Messages.lua): this replaces the handler.
+    if ECh.addonLinks then return end
     local click = cf:GetScript("OnHyperlinkClick")
     cf:SetScript("OnHyperlinkClick", function(self, link, ...)
         if IsString(link) and link:sub(1, #ECh.URL_LINK) == ECh.URL_LINK then

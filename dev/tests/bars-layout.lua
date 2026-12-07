@@ -12,14 +12,15 @@ local saved = EC.DeepCopy(db)
 local bars = EB.bars
 
 if __barsMigration then
-    check(db.bars["2"].enabled and not db.bars["3"].enabled and db.bars["4"].enabled and not db.bars["5"].enabled,
-        "bars 2-5 start as Blizzard's action bar toggles had them")
+    check(db.bars["2"].enabled and db.bars["3"].enabled and db.bars["4"].enabled and db.bars["5"].enabled
+        and not db.bars["6"].enabled, "bars 2-5 start on; Blizzard's toggles only add bars")
     check(db.cleanLayout == nil and db.rows == nil and db.fade.mainBars == nil, "native-layout settings are retired")
     check(db.hotkeyFontSize == 12 and db.fade.microMenu == "hidden", "style and menu settings carry over")
     check(db.barsVersion == 4, "the migration runs once")
-    check(db.emptyAlpha == 0 and db.hideEmptyButtons == nil and db.bars["1"].ownEmptyAlpha and db.bars["1"].emptyAlpha == 35,
-        "empty buttons start hidden, with ghost buttons on bar 1")
-    check(db.manageProgress == nil and db.styleProgress == nil and db.progressEnabled, "EverBars draws its own XP and reputation bars")
+    check(db.emptyAlpha == 50 and db.hideEmptyButtons == nil and db.bars["1"].ownEmptyAlpha and db.bars["1"].emptyAlpha == 35,
+        "empty buttons start as half-opacity ghosts, bar 1 with its own")
+    check(db.manageProgress == nil and db.styleProgress == nil and not db.progressEnabled,
+        "the XP and reputation bars start on the information panel instead of EverBars")
     return
 end
 
@@ -233,7 +234,9 @@ end
 db.bars["4"].position = { point = "CENTER", relPoint = "CENTER", x = 0, y = 0 }
 check(EC:GetModule("EverBars").resetPositions() and db.bars["4"].position == nil, "reset positions clears dragged bars")
 
--- XP, reputation and honor: EverBars' own bars replace Blizzard's tracking bars.
+-- XP, reputation and honor: EverBars' own bars replace Blizzard's tracking bars (off by default:
+-- the information panel carries the XP bar).
+db.progressEnabled = true
 do
     local api = { UnitLevel = UnitLevel, C_Reputation = C_Reputation, C_QuestLog = C_QuestLog,
         GetQuestLogRewardXP = GetQuestLogRewardXP, UnitHonor = UnitHonor, UnitHonorMax = UnitHonorMax,

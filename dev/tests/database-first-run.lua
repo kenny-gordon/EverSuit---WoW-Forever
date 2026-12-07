@@ -75,13 +75,14 @@ for _, info in ipairs(EC:GetModules()) do
     check(EC:IsModuleReady(info), info.name .. " initializes on first run")
     if info.layoutPreset then
         check(DB.ace.profile._layoutDefaults.modules[info.name],
-            info.name .. " applies the first-run Modern layout")
+            info.name .. " applies the first-run Ever layout")
     end
 end
 if EverFrames then
-    local spot = EverFrames.PresetSpots("modern").player
-    check(EverFrames.db.frames.player.point == spot.point and EverFrames.db.frames.player.x == spot.x
-        and EverFrames.db.frames.player.y == spot.y, "first-run player uses the Modern layout")
+    local spot = EverFrames.PresetSpots("ever").player
+    check(EverCore.LayoutPresets.settled["EverFrames - player"] or EverFrames.db.frames.player.point == spot.point
+        and EverFrames.db.frames.player.x == spot.x and EverFrames.db.frames.player.y == spot.y,
+        "first-run player uses the Ever layout")
     local original = EverFrames.db.frames.player.x
     EverFrames.db.frames.player.x = original + 37
     EC:Fire("EverCore_ModuleReady", "EverFrames")
@@ -89,12 +90,15 @@ if EverFrames then
     EverFrames.db.frames.player.x = original
 end
 if EverBars then
-    check(EverBars.db.bars["1"].enabled and EverBars.db.progressEnabled and EverBars.db.barsVersion == 4,
-        "first-run action and XP/reputation bars start from the current defaults")
+    check(EverBars.db.bars["1"].enabled and EverBars.db.bars["2"].enabled and EverBars.db.bars["5"].enabled
+        and not EverBars.db.progressEnabled and EverBars.db.barsVersion == 4,
+        "first-run action bars start from the current defaults, the XP bar on the panel instead")
 end
 if EverChat then
-    check(EverChat.db.layout.y == 145 or EverCore.LayoutPresets.settled["EverChat - chat dock"],
-        "first-run chat uses the Modern layout unless settled clear of an overlap")
+    local margin = EverCore.LayoutPresets:EverSideMargin() + EverCore.Px(EverChat.db.padding or 4)
+    check(EverChat.db.layout.point == "BOTTOMLEFT" and math.abs(EverChat.db.layout.x - margin) < 0.001
+        or EverCore.LayoutPresets.settled["EverChat - chat dock"],
+        "first-run chat uses the Ever layout unless settled clear of an overlap")
 end
 local saved = EverSuitDB
 check(DB:Init() and EverSuitDB == saved and saved.probe.sessions == 1,

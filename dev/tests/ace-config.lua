@@ -166,7 +166,7 @@ local function run()
     profiles.create.func()
     check(DB:AssignedProfile() == "MenuContractDefaults" and DB.profile == active,
         "new profile assignment is deferred until reload")
-    check(EverSuitDB.profiles.MenuContractDefaults._layoutDefaults.preset == "modern"
+    check(EverSuitDB.profiles.MenuContractDefaults._layoutDefaults.preset == "ever"
         and EverSuitDB.profiles.MenuContractDefaults.EverFrames == nil,
         "new profile defaults mode starts with the Modern baseline and no module settings")
     check(not DB.pendingReload and not toggle.disabled(), "queued assignment leaves active settings editable")
@@ -238,7 +238,7 @@ local function run()
     check(not profiles.reset.disabled(), "active profile reset is available before replacement")
     profiles.reset.func()
     check(DB.pendingReload and O.reloadPending, "profile reset sets central and visible reload state")
-    check(DB.ace.profile._layoutDefaults.preset == "modern" and DB.ace.profile.EverFrames == nil,
+    check(DB.ace.profile._layoutDefaults.preset == "ever" and DB.ace.profile.EverFrames == nil,
         "profile reset clears saved module settings and restores the Modern baseline")
     check(not validate().args.reload.hidden(), "reset keeps explicit Reload UI action")
     check(#__errors == 0, table.concat(__errors, "\n"))

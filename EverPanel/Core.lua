@@ -6,13 +6,13 @@ local UI = EC.UI
 local function Colors() return EC.Skin:GetColors("EverPanel") end
 
 local defaults = {
-    enabled = true, position = "TOP", height = 24, fontSize = 11,
+    enabled = true, position = "TOP", height = 24, fontSize = 12,
     location = true, xp = false, friends = true, guild = true, microMenu = false,
     gold = true, bags = true, durability = true, ammo = true, shards = true, performance = true, clock = true, addons = false,
     showLabels = true, valueColor = "accent", clockSource = "local", clock24 = true,
     reserveSpace = true, edgePadding = 4, sizing = "equal",
-    xpBar = false, repBar = false, honorBar = false, progressHeight = 5,
-    progressText = "hidden", progressTextFormat = "full", progressRested = true, progressQuestXP = true,
+    xpBar = true, repBar = false, honorBar = false, progressHeight = 16,
+    progressText = "always", progressTextFormat = "full", progressRested = true, progressQuestXP = true,
     progressTooltip = true, progressPulse = true, honorMaxLevelOnly = false, repAutoWatch = false,
     brokers = {},
 }

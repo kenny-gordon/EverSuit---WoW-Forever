@@ -94,7 +94,11 @@ for _, spec in ipairs({{1920,1080,1}, {1920,1080,0.971}, {1920,1080,0.8},
         end
         local _, _, _, castX, castY = PlayerCastingBarFrame:GetPoint()
         local castRatio = PlayerCastingBarFrame:GetScale()
-        check(near(EF.db.castbar.x, castX * castRatio) and near(EF.db.castbar.y, castY * castRatio),
+        -- Blizzard's spot, unless the bar stack would cover it: then it rises just clear of the stack.
+        local stackTop = EC.Layout:BottomStackTop()
+        local floor = stackTop and stackTop + EC.Px(EF.EVER_LAYOUT.gap)
+        local raised = floor and castY * castRatio < floor and EF.db.castbar.point == "BOTTOM" and near(EF.db.castbar.y, floor)
+        check(near(EF.db.castbar.x, castX * castRatio) and (near(EF.db.castbar.y, castY * castRatio) or raised),
             string.format("cast bar uses runtime native position: saved %.3f %.3f, native %.3f %.3f",
                 EF.db.castbar.x, EF.db.castbar.y, castX, castY))
         check(EverPanel.db.position == "TOP" and EC.Layout.top > 0 and EC.Layout.bottom == 0,
@@ -121,8 +125,8 @@ for _, spec in ipairs({{1920,1080,1}, {1920,1080,0.971}, {1920,1080,0.8},
         "Ever docks the panel across the bottom and reserves only its bottom strip")
     check(not same(modern.frames.player, ever.frames.player)
         and not same(modern.frames.target, ever.frames.target), "Ever changes both primary roots")
-    check(EverBars.db.bottomOffset == 24 and EverBars.db.rowSpacing == 6 and EverBars.db.progressEnabled,
-        "Ever leaves room below the bars and shows its own XP and reputation bars")
+    check(EverBars.db.bottomOffset == 24 and EverBars.db.rowSpacing == 6 and not EverBars.db.progressEnabled
+        and EverPanel.db.xpBar, "Ever leaves room below the bars; the XP bar sits on the panel")
     -- The chat's skinned panel adds its padding on both sides and the scroll bar on the right.
     local pad = EverChat.db.padding or 4
     local margin = P:EverSideMargin()
@@ -142,9 +146,10 @@ for _, spec in ipairs({{1920,1080,1}, {1920,1080,0.971}, {1920,1080,0.8},
     else
         check(EF.RaidTabClearance() >= EC.Px(22), "the group column clears the raid manager's collapsed tab")
     end
-    check(near(ever.auras.buffs.x, EF.EverAuraRight()),
-        "Ever's aura column follows the minimap's width")
-    check(near(ever.auras.buffs.y, -EC.Layout.top - EC.Px(24)) and not EF.db.playerAuras.matchMinimap,
+    local aurasSettled = P.settled["EverFrames - buffs"]
+    check(aurasSettled or near(ever.auras.buffs.x, EF.EverAuraRight()),
+        "Ever's aura column follows the minimap's width unless settled clear of an overlap")
+    check((aurasSettled or near(ever.auras.buffs.y, -EC.Layout.top - EC.Px(24))) and not EF.db.playerAuras.matchMinimap,
         "Ever's aura boxes use independent edge alignment")
     local boss = EF.db.boss
     local auraLeft = UIParent:GetWidth() + ever.auras.buffs.x - EC.Px(EF.db.playerAuras.width)
@@ -159,7 +164,7 @@ for _, spec in ipairs({{1920,1080,1}, {1920,1080,0.971}, {1920,1080,0.8},
             "Ever's boss row clears the meter and the aura boxes")
     else
         local bossRight = UIParent:GetWidth() + boss.x
-        check(bossRight + EC.Px(10) <= auraLeft + 0.001
+        check(P.settled["EverFrames - Boss"] or bossRight + EC.Px(10) <= auraLeft + 0.001
             and near(boss.y, -EC.Layout.top - EC.Px(24)),
             "Ever's boss lane clears the aura and stock right-side tracker/bar columns")
     end
@@ -205,15 +210,26 @@ function map:GetTop() return (root:GetTop() - 40) * root:GetEffectiveScale() / s
 check(P:Apply("ever"), "Ever aligns the visible map rather than its padded native cluster")
 __advance()
 local mapRatio = map:GetEffectiveScale() / UIParent:GetEffectiveScale()
-check(near((map:GetLeft() + map:GetWidth()) * mapRatio, UIParent:GetWidth() - EC.Px(24))
+check(near((map:GetLeft() + map:GetWidth()) * mapRatio, UIParent:GetWidth() - P:EverSideMargin())
     and near(map:GetTop() * mapRatio, UIParent:GetHeight() - EC.Layout.top - EC.Px(24)),
-    "visible minimap bounds have a 24-physical-pixel right/top inset below the panel")
+    "visible minimap bounds sit on the side margin and 24 below the panel")
 EditModeManagerFrame:Show()
 __advance()
 check(same(nativeInsets, {root:GetClampRectInsets()}), "native Edit Mode restores original map clamping")
 EditModeManagerFrame:Hide()
 __advance()
 check(not same(nativeInsets, {root:GetClampRectInsets()}), "Ever's visible clamp returns after native editing")
+do
+    -- Blizzard resets the cluster's clamp after a loading screen; the client then pushes the
+    -- padded cluster, and with it the map, inward from the screen edge.
+    local left, top = map:GetLeft(), map:GetTop()
+    root:SetClampRectInsets(unpack(nativeInsets))
+    check(not near(map:GetLeft(), left) or not near(map:GetTop(), top), "a native clamp reset moves the mock map")
+    __fire("PLAYER_ENTERING_WORLD")
+    __advance()
+    check(near(map:GetLeft(), left) and near(map:GetTop(), top) and not same(nativeInsets, {root:GetClampRectInsets()}),
+        "the visible clamp returns after a loading screen resets it")
+end
 check(P:Apply("modern") and same(nativeInsets, {root:GetClampRectInsets()}),
     "a copied Blizzard preset restores native clamping")
 root.GetLeft, root.GetTop, map.GetLeft, map.GetTop = rootLeft, rootTop, mapLeft, mapTop

@@ -13,14 +13,17 @@ local faction = {name = "Orgrimmar", reaction = 5, currentReactionThreshold = 30
 C_Reputation = {GetWatchedFactionData = function() return faction end}
 C_MajorFactions, C_GossipInfo = nil, nil
 EP.db.enabled, EP.db.xpBar, EP.db.repBar = true, true, true
+check(saved.xpBar and saved.progressText == "always" and saved.progressHeight == 16,
+    "the XP strip is on by default, tall enough to show its text")
 EP.db.position, EP.db.progressHeight, EP.db.reserveSpace = "BOTTOM", 5, true
+EP.db.progressText = "hidden"
 EP:Apply()
 local x, r = EP.progress.xp, EP.progress.rep
 check(x:IsShown() and r:IsShown(), "both optional strips are visible")
 near(x.fill:GetValue(), 250, "XP fill uses earned experience")
 near(x.rested:GetValue(), 750, "rested fill adds to earned XP")
 check(x.fill:GetFrameLevel() > x.rested:GetFrameLevel(), "earned XP sits above rested XP")
-check(x.text and not x.text:IsShown(), "thin panel strips keep their text hidden by default")
+check(x.text and not x.text:IsShown(), "hidden text stays off the thin strips")
 near(r.fill:GetValue(), 1500, "reputation is relative to the current standing")
 near(r.data.maximum, 6000, "reputation range is the current standing span")
 near(x:GetWidth(), EP.frame:GetWidth(), "strips span the exact panel width")

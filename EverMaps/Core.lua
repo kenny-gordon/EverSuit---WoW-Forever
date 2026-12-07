@@ -31,7 +31,7 @@ EM.defaults = {
     coordsPrecision = 1,
     flatDifficulty = true,
     collectButtons = true,
-    collectOther = false,
+    collectOther = true,
     alignOther = true,
     flatButtons = true,
     drawerColumns = 6,
@@ -198,13 +198,49 @@ function EM:VisibleOffsets(root)
         (mapTop * mapScale - rootTop * scale) / scale, scale
 end
 
+local function SetClamp(root, ...)
+    EM.settingClamp = true
+    local ok, err = pcall(root.SetClampRectInsets, root, ...)
+    EM.settingClamp = nil
+    if not ok then error(err, 0) end
+end
+
 local function RestoreClamp()
     local saved = EM.nativeClamp
     if saved then
-        saved.root:SetClampRectInsets(unpack(saved.insets))
+        SetClamp(saved.root, unpack(saved.insets))
         EM.nativeClamp = nil
     end
 end
+
+-- Blizzard resets the cluster's clamp insets after a loading screen and on Edit Mode
+-- updates. The client then clamps the whole cluster box, invisible header and margins
+-- included, so the map slides off the screen edge without any anchor changing. Keep
+-- Blizzard's new values as the ones to restore and put the narrowed insets back.
+local clampQueued
+function EM:QueueClamp()
+    if clampQueued or not self.nativeClamp then return end
+    clampQueued = true
+    C_Timer.After(0, function()
+        clampQueued = nil
+        if not (EM.nativeClamp and EM.active) or EC.Layout.editMode then return end
+        EC:ApplyWhenSafe("EverMaps:position", function() EM:ApplyPosition() end)
+    end)
+end
+
+local clampHooked = {}
+local function WatchClamp(root)
+    if clampHooked[root] then return end
+    clampHooked[root] = true
+    hooksecurefunc(root, "SetClampRectInsets", function(_, ...)
+        local saved = EM.nativeClamp
+        if EM.settingClamp or not saved or saved.root ~= root then return end
+        saved.insets = {...}
+        EM:QueueClamp()
+    end)
+end
+EC:On("EDIT_MODE_LAYOUTS_UPDATED", function() EM:QueueClamp() end)
+EC:On("PLAYER_ENTERING_WORLD", function() EM:QueueClamp() end)
 
 function EM:ApplyPosition()
     local L = EC.Layout
@@ -218,9 +254,10 @@ function EM:ApplyPosition()
     if self.db.visibleBoundsPosition then
         if self.nativeClamp and self.nativeClamp.root ~= root then RestoreClamp() end
         if not self.nativeClamp then self.nativeClamp = {root = root, insets = {root:GetClampRectInsets()}} end
+        WatchClamp(root)
         local right, top = self:VisibleOffsets(root)
         local insets = self.nativeClamp.insets
-        root:SetClampRectInsets(insets[1], math.min(insets[2], right), math.min(insets[3], top), insets[4])
+        SetClamp(root, insets[1], math.min(insets[2], right), math.min(insets[3], top), insets[4])
     else
         RestoreClamp()
     end

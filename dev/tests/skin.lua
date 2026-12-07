@@ -16,15 +16,20 @@ if __expectedSkin then
     sameColor(Skin.colors.surface, {0.05, 0.05, 0.05, 1}, "saved startup skin palette")
     sameColor(Skin.colors.accent, {0.2, 0.8, 1, 1}, "saved startup skin accent")
 else
-    check(settings.palette == "charcoal" and settings.accent == "amber", "new profiles default to Charcoal/Gold")
+    check(settings.palette == "charcoal" and settings.accent == "class", "new profiles default to Charcoal/Class color")
     sameColor(Skin.colors.surface, {0.05, 0.05, 0.05, 1}, "default charcoal surface")
-    sameColor(Skin.colors.accent, {1, 0.75, 0.25, 1}, "default gold accent")
+    local r, g, b = EC.ClassColor(select(2, UnitClass("player")))
+    sameColor(Skin.colors.accent, {r, g, b, 1}, "default class accent")
 end
 local skinOptions = Skin:GetOptions()
 check(skinOptions[1].values[1].value == "charcoal" and skinOptions[1].values[1].label == "Charcoal (default)",
     "the palette menu identifies Charcoal as the default")
-check(skinOptions[2].values[1].value == "amber" and skinOptions[2].values[1].label == "Gold (default)",
-    "the accent menu identifies Gold as the default without changing its saved key")
+local defaultAccents = {}
+for _, choice in ipairs(skinOptions[2].values) do
+    if choice.label:find("(default)", 1, true) then defaultAccents[#defaultAccents + 1] = choice end
+end
+check(#defaultAccents == 1 and defaultAccents[1].value == "class" and defaultAccents[1].label == "Class color (default)"
+    and skinOptions[2].values[1].label == "Gold", "the accent menu identifies Class color as the default")
 check(UI.colors == Skin.colors, "widgets and modules share one palette")
 __inCombat = false
 O:Open("General")
@@ -187,7 +192,7 @@ local function selectProfile(name)
 end
 local fixtures = {
     {name = "__SkinFormerDefault", skin = {palette = "slate", accent = "amber"}, palette = "slate", accent = "amber"},
-    {name = "__SkinSavedPalette", skin = {palette = "midnight"}, palette = "midnight", accent = "amber"},
+    {name = "__SkinSavedPalette", skin = {palette = "midnight"}, palette = "midnight", accent = "class"},
     {name = "__SkinSavedAccent", skin = {accent = "cyan"}, palette = "charcoal", accent = "cyan"},
 }
 for _, fixture in ipairs(fixtures) do
@@ -203,7 +208,7 @@ EverSuitDB.profiles.__SkinReset = {EverCore = {skin = {palette = "midnight", acc
 selectProfile("__SkinReset")
 EC.Database:ResetProfile()
 local reset = Skin:GetSettings()
-check(reset.palette == "charcoal" and reset.accent == "amber" and reset.surfaceOpacity == 1,
+check(reset.palette == "charcoal" and reset.accent == "class" and reset.surfaceOpacity == 1,
     "reset profiles use default skin and opacity")
 EverSuitDB.profiles.__SkinReset = nil
 selectProfile(profile)

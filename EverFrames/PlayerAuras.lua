@@ -78,12 +78,16 @@ local function Init(button, spec, weapon)
     button.EverAura = true
     PA.buttons[#PA.buttons + 1] = button
     EC.Appearance:SetOwner(button, "EverFrames")
-    -- Do not register restricted buttons in Skin's live frame-geometry registry.
+    -- Do not register restricted buttons in Skin's live frame-geometry or color registries.
+    -- The client can make these buttons forbidden without IsForbidden saying so, and a
+    -- repaint (class and role accents repaint on group, role and spec changes) then
+    -- errors on them. Their borders are painted once here; a new border color shows on
+    -- buttons created after it, and on all of them after a reload.
     local border = weapon and WEAPON_BORDER or (spec.key == "debuffs" and DEBUFF_BORDER or BUFF_BORDER)
     button.EverEdges = {}
     for i = 1, 4 do
         local edge = button:CreateTexture(nil, "BORDER")
-        EC.Skin.ColorTexture(edge, border)
+        edge:SetColorTexture(border[1], border[2], border[3], border[4] or 1)
         button.EverEdges[i] = edge
     end
     local e = button.EverEdges

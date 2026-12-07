@@ -1,5 +1,6 @@
 local ADDON, EC = ...
-local D = {selected = "compact"}
+-- Comfortable matches the out-of-box sizes, so the preview starts there.
+local D = {selected = "comfortable"}
 EC.Density = D
 
 ---------------------------------------------------------------------------

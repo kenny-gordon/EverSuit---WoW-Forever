@@ -326,12 +326,12 @@ function L:WatchNative(name)
     if frame.IsForbidden and frame:IsForbidden() then return end
     local state = {points = ReadPoints(frame)}
     self.native[frame] = state
-    hooksecurefunc(frame, "ClearAllPoints", function()
+    local function Cleared()
         if state.applying or L.moving[frame] then return end
         if next(state.points) then state.beforeClear = state.points end
         state.points = {}
-    end)
-    hooksecurefunc(frame, "SetPoint", function(_, point)
+    end
+    local function Placed(_, point)
         if state.applying or L.moving[frame] then return end
         local current = ReadPoints(frame)
         if L.editMode then
@@ -351,7 +351,14 @@ function L:WatchNative(name)
         state.points[point] = current[point]
         if L.owned[frame] then L.pendingOwned = true end
         L:Queue()
-    end)
+    end
+    -- Edit Mode system frames (the chat, the minimap cluster) are re-anchored through the
+    -- Base methods, which bypass SetPoint: Blizzard does that after a loading screen, so
+    -- both are watched or an owned frame is left at Blizzard's spot until the next reload.
+    hooksecurefunc(frame, "ClearAllPoints", Cleared)
+    hooksecurefunc(frame, "SetPoint", Placed)
+    if type(frame.ClearAllPointsBase) == "function" then hooksecurefunc(frame, "ClearAllPointsBase", Cleared) end
+    if type(frame.SetPointBase) == "function" then hooksecurefunc(frame, "SetPointBase", Placed) end
     if frame.SetScale then hooksecurefunc(frame, "SetScale", function()
         if not state.applying then
             if L.owned[frame] then L.pendingOwned = true end

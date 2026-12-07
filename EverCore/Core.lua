@@ -216,6 +216,7 @@ end)
 --     resetPositions = function(quiet) end, -- listed on EverCore's Layout page
 --     layoutPreset = function(name) end,    -- "ever", "modern" or "classic" (LayoutPresets.lua)
 --     layoutFirst = true,           -- apply this module's preset first: it sets shared screen insets
+--     layoutEdges = true,           -- others measure from edges it publishes (Ever's side margin)
 --     settlePriority = { player = 800, ["*"] = 100 }, -- by mover label suffix; higher stays put
 --     settleGroups = { Party = "group" }, -- roots never shown together never push each other
 --     nativeDrift = { player = "PlayerFrame" }, -- Blizzard frame a root stands in for
@@ -408,6 +409,12 @@ RunSetups = function()
         retryArmed = false
         EC:Off("PLAYER_REGEN_ENABLED", RunSetups)
     end
+end
+
+-- True while a module's setup is still queued, such as a secure setup waiting for combat to end.
+function EC:IsSetupPending(name)
+    for _, info in ipairs(pendingSetups) do if info.name == name then return true end end
+    return false
 end
 
 function EC:QueueSetup(info)

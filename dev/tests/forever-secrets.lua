@@ -62,7 +62,14 @@ do
     EF.UpdateAll(f)
 end
 local warnings = {}
-for _, line in ipairs(__out) do if line:find("Unit information", 1, true) or line:find("unavailable", 1, true) then warnings[#warnings + 1] = line end end
+for _, line in ipairs(__out) do
+    -- The mock has no spellbook API, so EverClick's first-run class preset reports that;
+    -- it has nothing to do with secret unit values.
+    local spellbook = line:find("Spellbook browsing is unavailable", 1, true)
+    if not spellbook and (line:find("Unit information", 1, true) or line:find("unavailable", 1, true)) then
+        warnings[#warnings + 1] = line
+    end
+end
 check(#warnings == 0, "secret unit values produce no unavailable-information warnings:\n" .. table.concat(warnings, "\n"))
 for _, unit in ipairs({"player", "target", "focus", "pet"}) do
     local f = EF.frames[unit]
@@ -142,7 +149,11 @@ C_Secrets, C_UnitAuras.GetAuraDataByIndex, EC.Cleaner.Restore = secrets, query, 
 
 check(#__errors == 0, "restricted auras and casts raise no errors: " .. table.concat(__errors, "\n"))
 warnings = {}
-for _, line in ipairs(__out) do if line:find("unavailable", 1, true) then warnings[#warnings + 1] = line end end
+for _, line in ipairs(__out) do
+    if line:find("unavailable", 1, true) and not line:find("Spellbook browsing is unavailable", 1, true) then
+        warnings[#warnings + 1] = line
+    end
+end
 check(#warnings == 0, "restricted auras and casts produce no unavailable warnings:\n" .. table.concat(warnings, "\n"))
 for _, unit in ipairs({"player", "target", "focus", "pet"}) do
     local f = EF.frames[unit]

@@ -14,13 +14,14 @@ local function matches(actual, expected, path)
             check(type(actual[key]) == "table", label .. " exists")
             matches(actual[key], value, label)
         else
-            check(actual[key] == value, label .. " defaults to Compact sizing")
+            check(actual[key] == value, label .. " defaults to Comfortable sizing")
         end
     end
 end
+-- The meter defaults to the Ever layout's ten slim rows rather than a density preset.
 for module, saved in pairs(snapshots) do
-    local compact = D:Config(module, "compact")
-    if compact then matches(saved, compact, module) end
+    local comfortable = module ~= "EverMeter" and D:Config(module, "comfortable")
+    if comfortable then matches(saved, comfortable, module) end
 end
 local widgetMethods = getmetatable(UIParent).__index
 local createFontString = widgetMethods.CreateFontString

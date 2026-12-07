@@ -166,7 +166,8 @@ local function CreateWidget(parent, info, opt, colW, fullW)
         if w then
             if t == "select" then
                 local body = TooltipBody(opt, function()
-                    return w.button.label:GetText() .. "\nClick to choose from the list. Use < and > to step back or forward."
+                    -- An empty choice reads back as nil from the client.
+                    return (w.button.label:GetText() or "") .. "\nClick to choose from the list. Use < and > to step back or forward."
                 end)
                 UI.Tooltip(w.button, opt.label, body)
                 UI.Tooltip(w.button.prevButton, opt.label, body)

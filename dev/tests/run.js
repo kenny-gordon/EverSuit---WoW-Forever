@@ -331,8 +331,9 @@ const scenarios = [
   { name: 'Debuff types full suite', addons, only: ['debuff-types.lua'] },
   { name: 'Client-drawn auras', addons: ['EverCore', 'EverFrames'], only: ['aura-containers.lua'] },
   { name: 'Client-drawn auras full suite', addons, only: ['aura-containers.lua'] },
-  { name: 'Main tank frames', addons: ['EverCore', 'EverFrames'], only: ['main-tank.lua'] },
-  { name: 'Main tank frames full suite', addons, only: ['main-tank.lua'] },
+  // Main tank frames are on by default; these start from a profile that turned them off.
+  { name: 'Main tank frames', addons: ['EverCore', 'EverFrames'], only: ['main-tank.lua'], setup: 'EverSuitDB = {baseline = "EverSuit", schema = 1, profiles = {Default = {EverFrames = {maintank = {enabled = false}}}}}' },
+  { name: 'Main tank frames full suite', addons, only: ['main-tank.lua'], setup: 'EverSuitDB = {baseline = "EverSuit", schema = 1, profiles = {Default = {EverFrames = {maintank = {enabled = false}}}}}' },
   { name: 'Compact raid cells', addons: ['EverCore', 'EverFrames'], only: ['compact-raid.lua'] },
   { name: 'Compact raid cells full suite', addons, only: ['compact-raid.lua'] },
   { name: 'Frame polish', addons: ['EverCore', 'EverFrames'], only: ['frame-polish.lua'] },
@@ -726,6 +727,19 @@ const scenarios = [
   { name: 'EverTips refresh regressions', addons: ['EverCore', 'EverTips'], only: ['tooltips.lua'] },
   { name: 'EverChat functionality regressions', addons: ['EverCore', 'EverChat'], ui: true, only: ['chat.lua'] },
   { name: 'EverChat repeat filter', addons: ['EverCore', 'EverChat'], ui: true, only: ['chat-filter.lua'] },
+  { name: 'EverChat addon links', addons: ['EverCore', 'EverChat'], ui: true, only: ['chat-links.lua'], setup: `
+      -- Blizzard's addon link type raises EventRegistry's SetItemRef on click.
+      LinkUtil = {IsLinkHandlerRegistered = function(linkType) return linkType == "addon" end}
+      EventRegistry = {callbacks = {}}
+      function EventRegistry:RegisterCallback(event, fn, owner)
+          self.callbacks[event] = self.callbacks[event] or {}
+          table.insert(self.callbacks[event], {fn = fn, owner = owner})
+      end
+      function EventRegistry:TriggerEvent(event, ...)
+          for _, cb in ipairs(self.callbacks[event] or {}) do cb.fn(cb.owner, ...) end
+      end
+      __nativeLinkClick = ChatFrame1:GetScript("OnHyperlinkClick")
+    ` },
   { name: 'EverChat full-suite regressions', addons, ui: true, only: ['chat.lua'] },
   { name: 'EverChat GlassChat conflict', addons: ['EverCore', 'EverChat'], ui: true, only: ['chat.lua'],
     setup: '__loadedAddons.GlassChat, __chatConflict = true, true' },

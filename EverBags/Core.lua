@@ -21,7 +21,7 @@ local defaults = {
     autoSellJunk  = false,
     protectedJunk = {},
     reverseSort   = false,
-    slotSize      = 32,
+    slotSize      = 36,
     spacing       = 2,
     perRow        = 10,
     fontSize      = 11,
@@ -204,7 +204,19 @@ local function Sync(intent)
         else open = intent == "open" or intent == "openAll" end
         return Apply(open)
     end
-    if (intent == "openAll" and open) or (intent == "closeAll" and not open) then EB.inverted = nil end
+    if intent == "toggle" then
+        -- Blizzard's ToggleAllBags opens or closes through OpenAllBags/CloseAllBags, whose
+        -- hooks run first and realign. A bag key flips what is on screen, so the state they
+        -- cleared comes back: otherwise a window closed with its close button needed two
+        -- presses of the bag key to open again.
+        if EB.realigned then EB.inverted, EB.realigned = EB.realigned.inverted, nil end
+    elseif (intent == "openAll" and open) or (intent == "closeAll" and not open) then
+        if not EB.realigned then
+            EB.realigned = {inverted = EB.inverted}
+            C_Timer.After(0, function() EB.realigned = nil end)
+        end
+        EB.inverted = nil
+    end
     Apply(open ~= (EB.inverted == true))
 end
 EB.Sync = Sync
@@ -261,30 +273,6 @@ local function SetUnlocked(state, quiet)
         EC:PrintAs("EverBags", state and "Move preview opened. Bags can always be dragged outside combat."
             or "Move preview ended. Bags can still be dragged outside combat.")
     end
-end
-
--- Top of EverBars' Ever bottom-right menus, above the bottom inset, in UIParent units:
--- the bag bar 24 up, the micro menu 16 above it (EverBars' Ever spots). Nil when the
--- client has no micro menu frame.
-local function UIHeight(frame)
-    local height = frame and EC.SafeNumber(frame:GetHeight())
-    local scale = frame and frame.GetEffectiveScale and EC.SafeNumber(frame:GetEffectiveScale())
-    local parent = EC.SafeNumber(UIParent:GetEffectiveScale())
-    if height and height > 0 and scale and scale > 0 and parent and parent > 0 then return height * scale / parent end
-end
-
-function EB.EverMenuTop()
-    local micro = _G.MicroMenuContainer or _G.MicroMenu or _G.MicroButtonAndBagsBar
-    local microHeight = UIHeight(micro)
-    if not microHeight then return nil end
-    local bags, shared = _G.BagsBar, false
-    local node = bags
-    while node do
-        if node == micro then shared = true; break end
-        node = node.GetParent and node:GetParent()
-    end
-    local bagHeight = not shared and UIHeight(bags)
-    return EC.Px(24) + (bagHeight and bagHeight + EC.Px(16) or 0) + microHeight
 end
 
 local function ResetPosition(quiet)
@@ -406,22 +394,19 @@ EC:RegisterModule("EverBags", {
         if EB.active and EB.window then SetUnlocked(state, quiet) end
     end,
     resetPositions = ResetPosition,
-    -- Ever: right-aligned with the micro menu and bag bar on the side margin and 12 above
-    -- them, so the open window never covers them. Blizzard presets keep the stock spot.
+    -- Ever: right of centre, clear of the right-edge bars and the quest tracker, its middle a
+    -- little above the screen's. Blizzard presets keep the stock spot.
     layoutPreset = function(name)
         if not EB.db or InCombatLockdown() then return false end
-        local x, y = defaults.x, defaults.y
+        local point, x, y = defaults.point, defaults.x, defaults.y
         local bankX, bankY = defaults.bank.x, defaults.bank.y
         if name == "ever" then
-            local stackTop = EB.EverMenuTop()
             local ratio = EB.window and EB.window:GetEffectiveScale() / UIParent:GetEffectiveScale() or 1
-            if stackTop and ratio > 0 then
-                x, y = -EC.LayoutPresets:EverSideMargin() / ratio, (stackTop + EC.Px(12)) / ratio
-            end
+            if ratio > 0 then point, x, y = "RIGHT", -EC.Px(382) / ratio, EC.Px(92) / ratio end
             -- The bank opens under the top-left meter (side margin in, 24 down, 172 high).
             bankX, bankY = EC.LayoutPresets:EverSideMargin(), -EC.Px(24 + 172 + 12)
         end
-        EB.db.point, EB.db.relPoint, EB.db.x, EB.db.y = defaults.point, defaults.relPoint, x, y
+        EB.db.point, EB.db.relPoint, EB.db.x, EB.db.y = point, point, x, y
         EB.db.bank = EC.DeepCopy(defaults.bank)
         EB.db.bank.x, EB.db.bank.y = bankX, bankY
         if EB.window then ApplyPosition(EB.window, EB.db) end

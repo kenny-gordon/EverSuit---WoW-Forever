@@ -5,7 +5,8 @@ local EF, EC = EverFrames, EverCore
 local function check(value, message) __checks = __checks + 1; assert(value, message) end
 check(#__errors == 0, table.concat(__errors, "; "))
 
-check(EF.db.maintank and EF.db.maintank.enabled == false, "main tank frames are off by default")
+check(EF.defaults.maintank.enabled == true, "main tank frames are on by default")
+check(EF.db.maintank and EF.db.maintank.enabled == false, "a profile can keep them off")
 check(EF.groups.MainTank == nil, "nothing is built until the option is used")
 
 -- A raid of five: raid2 is main tank, raid4 main assist.

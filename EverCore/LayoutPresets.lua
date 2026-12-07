@@ -2,7 +2,7 @@
 -- layoutPreset(name) registration hook; this file only lists the presets and runs the hooks.
 local ADDON, EC = ...
 -- settled: mover labels the last preset moved clear of an overlap (see P:Settle).
-local P = {selected = "modern", settled = {}}
+local P = {selected = "ever", settled = {}}
 EC.LayoutPresets = P
 
 P.presets = {
@@ -286,30 +286,71 @@ local function DefaultState()
     end
 end
 
-EC.RegisterCallback(P, "EverCore_ModuleReady", function(_, name)
+-- Modules the others measure from: shared screen insets (layoutFirst) or shared edges such
+-- as the right-edge action bars that set Ever's side margin (layoutEdges).
+local function Foundation(info) return info.layoutFirst or info.layoutEdges end
+
+-- A foundation module whose setup still waits (for combat to end) would leave the others
+-- measuring from fallback edges, so they wait for it; paused modules never hold them up.
+local function FoundationPending()
+    for _, other in ipairs(EC:GetModules()) do
+        if Foundation(other) and other.layoutPreset and not other.incompatible and EC:IsSetupPending(other.name) then
+            return true
+        end
+    end
+end
+
+-- Applies the profile's first-run layout to one ready module, outside combat.
+local RunInitial
+function RunInitial(name, state, profile)
+    local info = EC:GetModule(name)
+    if not info or EC.Database.pendingReload or EC.Database:AssignedProfile() ~= EC.Database.profile then return end
+    local current, currentProfile = DefaultState()
+    if current ~= state or currentProfile ~= profile or state.modules[name] or not EC:IsModuleReady(info) then return end
+    if P.initialNativeState ~= state and next(state.modules) == nil then
+        P:ActivateNative(state.preset)
+        if P:WaitForNative(state.preset, function() EC:Fire("EverCore_ModuleReady", name) end) then return end
+        P.initialNativeState = state
+    end
+    if not Foundation(info) and FoundationPending() then
+        P.initialWaiting = P.initialWaiting or {}
+        P.initialWaiting[name] = true
+        return
+    end
+    -- As in P:Apply, modules that set shared screen insets go first, so the others
+    -- measure from the final edges (the Ever panel moves from the top to the bottom).
+    if not info.layoutFirst then
+        for _, other in ipairs(P:Modules()) do
+            if other.layoutFirst and not state.modules[other.name] and other.layoutPreset(state.preset) ~= false then
+                state.modules[other.name] = true
+            end
+        end
+    end
+    local result = info.layoutPreset(state.preset)
+    if result == false then
+        EC:PrintAs(name, "The default layout could not be applied. Reload or apply a layout from Settings.")
+    else
+        state.modules[name] = true
+        P:SafeSettle()
+    end
+    -- The modules that waited for this one take their turn once no foundation is pending.
+    if Foundation(info) and P.initialWaiting and not FoundationPending() then
+        local waiting = P.initialWaiting
+        P.initialWaiting = nil
+        for waitingName in pairs(waiting) do RunInitial(waitingName, state, profile) end
+    end
+end
+
+local function InitialLayout(name)
     local info = EC:GetModule(name)
     local state, profile = DefaultState()
     if not (info and info.layoutPreset and state and not state.modules[name]) then return end
     C_Timer.After(0, function()
-        EC:ApplyWhenSafe(name .. ":initial-layout", function()
-            if EC.Database.pendingReload or EC.Database:AssignedProfile() ~= EC.Database.profile then return end
-            local current, currentProfile = DefaultState()
-            if current ~= state or currentProfile ~= profile or state.modules[name] or not EC:IsModuleReady(info) then return end
-            if P.initialNativeState ~= state and next(state.modules) == nil then
-                P:ActivateNative(state.preset)
-                if P:WaitForNative(state.preset, function() EC:Fire("EverCore_ModuleReady", name) end) then return end
-                P.initialNativeState = state
-            end
-            local result = info.layoutPreset(state.preset)
-            if result == false then
-                EC:PrintAs(name, "The default layout could not be applied. Reload or apply a layout from Settings.")
-            else
-                state.modules[name] = true
-                P:SafeSettle()
-            end
-        end)
+        EC:ApplyWhenSafe(name .. ":initial-layout", function() RunInitial(name, state, profile) end)
     end)
-end)
+end
+
+EC.RegisterCallback(P, "EverCore_ModuleReady", function(_, name) InitialLayout(name) end)
 
 ---------------------------------------------------------------------------
 -- Settling. Native Classic/Modern anchors were designed for Blizzard's frames, whose

@@ -1,4 +1,4 @@
--- EverFrames group sorting (keep groups together, role, name) and Blizzard-sized defaults.
+-- EverFrames group sorting (keep groups together, role, name) and the stock sizes.
 local EC, EF = EverCore, EverFrames
 local function check(value, message) __checks = __checks + 1; assert(value, message) end
 check(#__errors == 0, table.concat(__errors, "; "))
@@ -9,10 +9,13 @@ check(d.frames.player.width == 187 and d.frames.player.height == 60 and d.frames
     "the player frame is Blizzard's portrait-and-bars size")
 check(d.frames.target.width == 189 and d.frames.focus.width == 141 and d.frames.pet.height == 37,
     "target, focus and pet match Blizzard's frames")
-check(d.raid.width == 72 and d.raid.height == 36, "raid cells are Blizzard's 72 x 36 raid frames")
-check(EF.db.raid.width == 72 and EF.db.frames.player.height == 60, "a new profile takes the native sizes")
+check(d.frames.target.height == 58 and d.frames.focus.height == 44, "the target and focus are a little shorter")
+local comfortable = EC.Density:Config("EverFrames", "comfortable")
+check(d.raid.width == comfortable.raid.width and d.raid.height == comfortable.raid.height,
+    "raid cells start at the comfortable density's 104 x 40")
+check(EF.db.raid.width == 104 and EF.db.frames.player.height == 60, "a new profile takes the stock sizes")
 local compact = EC.Density:Config("EverFrames", "compact")
-check(compact.raid.width == 72 and compact.raid.height == 36, "the compact density matches the stock raid size")
+check(compact.raid.width == 72 and compact.raid.height == 36, "the compact density gives Blizzard's raid size")
 
 -- Old stock sizes move once; changed sizes stay.
 local old = {frames = {player = {width = 187, height = 36, powerHeight = 4}, target = {width = 300, height = 36, powerHeight = 4},
@@ -24,7 +27,7 @@ check(old.frames.player.width == 187 and old.frames.player.height == 60 and old.
     "a preset width is kept while the old stock height and power bar move")
 check(old.frames.target.width == 300, "a custom width is kept")
 check(old.frames.focustarget.height == 50 and old.frames.focustarget.width == 115, "each value migrates on its own")
-check(old.raid.width == 72 and old.raid.height == 36 and old.sizeVersion == 5, "old stock raid cells grow to Blizzard's size")
+check(old.raid.width == 104 and old.raid.height == 40 and old.sizeVersion == 5, "old stock raid cells move to the stock size")
 old.frames.player.height = 36
 EF.MigrateSizes(old)
 check(old.frames.player.height == 36, "returning to an old size later is respected")
@@ -170,7 +173,7 @@ local partyOld = {sizeVersion = 2, frames = {}, playerAuras = {},
     party = {powerHeight = 0, auras = {playerBuffs = true, buffCount = 3, iconSize = 10}}}
 EF.MigrateSizes(partyOld)
 check(partyOld.party.powerHeight == 4 and partyOld.party.auras.playerBuffs == false
-    and partyOld.party.auras.buffCount == 6 and partyOld.party.auras.iconSize == 14 and partyOld.sizeVersion == 5,
+    and partyOld.party.auras.buffCount == 6 and partyOld.party.auras.iconSize == d.party.auras.iconSize and partyOld.sizeVersion == 5,
     "old stock party settings take the mana bar and all buffs once")
 local partyCustom = {sizeVersion = 2, frames = {}, playerAuras = {},
     party = {powerHeight = 2, auras = {playerBuffs = true, buffCount = 5, iconSize = 12}}}

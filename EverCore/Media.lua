@@ -31,7 +31,7 @@ M.font = {
     ["Blizzard Skurri"] = [[Fonts\SKURRI.TTF]],
 }
 
-M.defaultTexture = "Solid"
+M.defaultTexture = "Ever Smooth"
 M.defaultFont = "Inter"
 M.defaultStyleBlizzardFonts = false
 -- "auto" keeps each module's own outline/shadow choice.

@@ -18,62 +18,57 @@ if __preBaselineDatabase then
     check(EverSuitDB.probe.sessions == 1 and EC.priorSessions == 0,
         "reset startup begins a fresh persistence history")
 end
+-- Out of the box: the Ever layout, applied module by module as each becomes ready.
+check(EC.Database.ace.profile._layoutDefaults.preset == "ever", "new profiles start on the Ever layout")
+check(EverPanel.db.position == "BOTTOM" and EverPanel.active.position == "BOTTOM",
+    "information panel docks along the bottom")
+check(L.bottom > 0 and L.top == 0, "bottom panel reserves one strip")
+local margin = EC.LayoutPresets:EverSideMargin()
 if EverMeter and EverChat then
-    local compact = EC.Density:Config("EverMeter", "compact")
-    check(EverMeter.db.width == compact.width and EverMeter.db.rows == compact.rows
-        and EverMeter.db.nativePresetPosition,
-        "the meter starts compact and uses the Modern baseline")
+    check(EverMeter.db.point == "TOPLEFT" and EverMeter.db.relPoint == "TOPLEFT"
+        and math.abs(EverMeter.db.x - margin) < 0.001 and EverMeter.db.rows == 10 and EverMeter.db.barHeight == 12,
+        "the meter starts in Ever's top-left corner with ten 12-unit rows")
+    check(EverChat.db.dock and EverChat.db.layout.point == "BOTTOMLEFT", "chat docks bottom-left")
 end
-check(EverPanel.db.position == "TOP" and EverPanel.active.position == "TOP",
-    "information panel defaults to the top")
-check(L.top > 0 and L.bottom == 0, "top panel reserves one strip")
-check(EverPanel.frame.points.TOPLEFT and EverPanel.frame.points.TOPRIGHT,
-    "the panel is rendered across the top edge")
-
-position(EverMaps.db.position, "TOPRIGHT", -10, -15, "minimap copies the native top-right position")
-check(EverMaps.db.managePosition and L.owned[MinimapCluster] and EverMaps.db.hideDiel and not MinimapCluster.DielFrame:IsShown(),
-    "Modern keeps EverSuit minimap alignment and hides its day/night badge")
-check(not EverFrames.db.playerAuras.buffs.docked and not EverFrames.db.playerAuras.debuffs.docked,
-    "player aura boxes use native anchors")
-position(EverFrames.db.playerAuras.buffs, "TOPRIGHT", -255, -10 - L.top,
-    "buffs use the native top-right anchor below the panel")
-position(EverFrames.db.boss, "TOPRIGHT", -95, -270 - L.top, "boss frames use the native runtime column")
-check(EverFrames.db.boss.width == 160 and EverFrames.db.boss.height == 26 and EverFrames.db.boss.cast.side,
-    "Modern keeps boss casts beside their frames")
-position(EverFrames.db.raid, "TOPLEFT", 22, -145 - L.top, "raid frames use the native manager anchor")
-position(EverFrames.db.party, "TOPLEFT", 22, -147 - L.top, "party frames use the native manager anchor")
-local spots = EverFrames.PresetSpots("modern")
+check(EverBars.db.bottomOffset == 24 and EverBars.db.rowSpacing == 6 and EverBars.db.buttonSize == 36,
+    "Ever leaves room below comfortable-size bars")
+for _, bar in ipairs({"2", "3", "4", "5"}) do
+    check(EverBars.db.bars[bar].enabled, "bar " .. bar .. " is on out of the box")
+end
+check(EverMaps.db.managePosition and L.owned[MinimapCluster], "the minimap keeps EverSuit alignment")
+check(EverFrames.db.raid.width == 104 and EverFrames.db.party.width == 136 and EverFrames.db.maintank.enabled
+    and EverFrames.db.maintank.dock, "comfortable group cells, main tanks docked above the raid")
+check(EverBags.db.point == "RIGHT", "the bag window opens right of centre")
 for unit, cfg in pairs(EverFrames.db.frames) do
-    local spot = spots[unit]
-    check(EverCore.LayoutPresets.settled["EverFrames - " .. unit]
-        or cfg.point == spot.point and cfg.relPoint == spot.relPoint and cfg.x == spot.x and cfg.y == spot.y,
-        unit .. " starts at its Modern layout position unless settled clear of an overlap")
     local point, parent, relPoint, x, y = EverFrames.frames[unit]:GetPoint()
     check(point == cfg.point and parent == UIParent and relPoint == cfg.relPoint and x == cfg.x,
         unit .. " remains independently anchored to the screen")
     near(y, cfg.y, unit .. " renders at its saved position")
 end
-position(EverFrames.db.castbar, "BOTTOM", 0, 135, "player cast bar uses the runtime native position")
-local _, castParent, _, _, castY = EverFrames.castOwner:GetPoint()
-check(castParent == UIParent, "cast bar remains independently anchored to the screen")
-near(castY, 135, "cast bar renders at the Modern position")
-check(EverBars.db.bottomOffset == 8 and EverBars.db.rowSpacing == 4,
-    "Modern places the bars close to the bottom edge")
 
-if not EverCore.LayoutPresets.settled["EverChat - chat dock"] then
-    position(EverChat.db.layout, "BOTTOMLEFT", 35, 145, "chat defaults to the Modern bottom-left position")
+-- The first run matches applying Ever by hand: the panel's insets come first either way.
+local function snapshot()
+    local s = {}
+    for unit, cfg in pairs(EverFrames.db.frames) do s[unit] = {cfg.point, cfg.x, cfg.y} end
+    for _, key in ipairs({"party", "raid", "boss", "castbar"}) do
+        local cfg = EverFrames.db[key]
+        s[key] = {cfg.point, cfg.x, cfg.y}
+    end
+    for key, cfg in pairs({buffs = EverFrames.db.playerAuras.buffs, debuffs = EverFrames.db.playerAuras.debuffs,
+        map = EverMaps.db.position, bags = EverBags.db, chat = EverChat and EverChat.db.layout or nil,
+        meter = EverMeter and EverMeter.db or nil}) do
+        s[key] = {cfg.point, cfg.x, cfg.y}
+    end
+    return s
 end
-check(EverChat.db.dock, "chat uses its saved default dock")
-check(EverMeter.db.point == "BOTTOMLEFT" and EverMeter.db.relPoint == "BOTTOMLEFT"
-    and __sameSize(EverMeter.frame:GetWidth(), EC.UI.Size(EverMeter.db.width)),
-    "meter takes the left column above the chat, clear of Blizzard's top-left frames")
-check(L.owned[EverMeter.frame].y == EverMeter.db.y, "the meter is placed from its own settings only")
-position(EverBags.db, "BOTTOMRIGHT", -32, 40, "bags default to the bottom-right")
-local point, relative, relativePoint, x, y = EverBags.window:GetPoint()
-check(point == "BOTTOMRIGHT" and relative == UIParent and relativePoint == "BOTTOMRIGHT",
-    "bag window is rendered against the bottom-right screen edge")
-near(x, -32, "bag window keeps its right-edge padding")
-near(y, 40 + L.bottom, "bag window clears the bottom information panel")
+local first = snapshot()
+check(EC.LayoutPresets:Apply("ever"), "Ever applies again by hand")
+__advance()
+for key, spot in pairs(snapshot()) do
+    local was = first[key]
+    check(was and was[1] == spot[1] and math.abs(was[2] - spot[2]) < 0.001 and math.abs(was[3] - spot[3]) < 0.001,
+        key .. " is where the first run put it: " .. tostring(was and was[3]) .. " / " .. tostring(spot[3]))
+end
 
 local savedX = EverFrames.db.frames.player.x
 EverFrames.db.frames.player.x = -315

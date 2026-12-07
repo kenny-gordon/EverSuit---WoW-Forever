@@ -322,6 +322,31 @@ if EverBags and EverBags.ready and EverBags.window then
     for bag = 0, 5 do open[bag] = nil end
     CloseAllBags()
     check(not window:IsShown(), "closing all bags closes the window")
+    -- Blizzard's ToggleAllBags works through OpenAllBags and CloseAllBags.
+    __toggleAllBagsBody = function()
+        local any = false
+        for bag = 0, 5 do any = any or open[bag] == true end
+        for bag = 0, 5 do open[bag] = (not any) or nil end
+        if any then CloseAllBags() else OpenAllBags() end
+    end
+    ToggleAllBags()
+    check(window:IsShown(), "the bag key opens the window")
+    window:Hide()
+    __advance()
+    ToggleAllBags()
+    check(window:IsShown(), "after the close button, one press of the bag key opens the window again")
+    __advance()
+    ToggleAllBags()
+    check(not window:IsShown(), "and the next press closes it")
+    __advance()
+    Bags:SetWindowShown(true)
+    ToggleAllBags()
+    check(not window:IsShown(), "one press closes a window opened on its own")
+    __advance()
+    __toggleAllBagsBody = nil
+    for bag = 0, 5 do open[bag] = nil end
+    CloseAllBags()
+    __advance()
     IsBagOpen = nil
     window:Show()
     __bagCalls = {}
@@ -631,7 +656,7 @@ if EverBars then
         check(b.config.outOfRangeColoring == "button" and b.config.showGrid == true, "range tint follows settings")
         -- Ghost buttons: empty buttons take the shared or per-bar opacity.
         local empty = EverBarsActionButton61
-        check(math.abs(b:GetAlpha() - 0.35) < 0.001 and empty:GetAlpha() == 0,
+        check(math.abs(b:GetAlpha() - 0.35) < 0.001 and math.abs(empty:GetAlpha() - EB.db.emptyAlpha / 100) < 0.001,
             "empty buttons use bar 1's ghost opacity and the shared opacity elsewhere")
         b:SetAlpha(1)
         check(math.abs(b:GetAlpha() - 0.35) < 0.001, "LibActionButton showing an empty button keeps the ghost opacity")
@@ -699,8 +724,10 @@ if EverMaps then
         check(EM.border and EM.border:IsShown(), "the minimap has a flat border")
         check(EM.zone.text:GetText() == "Stormwind City", "zone text is shown")
         check(MinimapZoomIn:IsShown() == false, "zoom buttons are hidden")
-        -- The test addon's button and EverSuit's own launcher (EverCore bundles LibDBIcon).
-        check(#EM.collected == 2 and _G.LibDBIcon10_EverSuit and _G.LibDBIcon10_EverSuit.EverMapsCollected,
+        -- The test addon's button and EverSuit's own launcher (EverCore bundles LibDBIcon),
+        -- plus EverAlts' plain button: other addon buttons are collected by default.
+        local expected = 2 + ((_G.EverAltsMinimapButton and EM.db.collectOther) and 1 or 0)
+        check(#EM.collected == expected and _G.LibDBIcon10_EverSuit and _G.LibDBIcon10_EverSuit.EverMapsCollected,
             "minimap addon buttons are collected")
         MinimapZoomIn:SetShown(true)
         check(not MinimapZoomIn:IsShown(), "native SetShown cannot bypass suppression")
@@ -817,7 +844,6 @@ if EverMaps then
         function protectedIcon:IsProtected() return true end
         check(not EM.IsCollectable(protectedIcon), "protected LibDBIcon buttons are never adopted")
 
-        local collectOther = EM.db.collectOther
         local genericButton = CreateFrame("Button", "TestMinimapButton", Minimap)
         genericButton:SetSize(24, 24)
         local mapPin = CreateFrame("Button", "TomTomMinimapButton", Minimap)
@@ -830,7 +856,8 @@ if EverMaps then
         EM.db.collectOther = true
         check(EM.IsCollectable(genericButton) and not EM.IsCollectable(mapPin),
             "opt-in collection skips map pins")
-        EM.db.collectOther = collectOther
+        -- Collection is on by default; the rest of these checks are for uncollected addon buttons.
+        EM.db.collectOther = false
 
         local w, h = Minimap:GetWidth(), Minimap:GetHeight()
         genericButton:SetPoint("CENTER", Minimap, "CENTER", -w * 0.35, -h * 0.35)
@@ -923,12 +950,22 @@ if EverMaps then
         local zulu = CreateFrame("Button", "LibDBIcon10_Zulu", Minimap)
         zulu:SetSize(24, 24)
         EM:CollectButtons()
-        check(EM.collected[1] == alpha and EM.collected[#EM.collected] == zulu,
+        local sorted, alphaAt = true, nil
+        for i, button in ipairs(EM.collected) do
+            if button == alpha then alphaAt = i end
+            if i > 1 and EM.collected[i - 1]:GetName() > button:GetName() then sorted = false end
+        end
+        check(sorted and alphaAt and EM.collected[#EM.collected] == zulu,
             "collected buttons are sorted by frame name")
-        check(math.abs(alpha:GetWidth() - EC.UI.Size(26)) < 0.001 and EM.shownButtons == 4, "flat drawer buttons fit the grid")
+        local altsShown = 0
+        for _, button in ipairs(EM.collected) do if button == _G.EverAltsMinimapButton then altsShown = 1 end end
+        check(math.abs(alpha:GetWidth() - EC.UI.Size(26)) < 0.001 and EM.shownButtons == 4 + altsShown,
+            "flat drawer buttons fit the grid")
+        -- The button after the hidden one moves into its slot.
+        local _, _, alphaRel, alphaX, alphaY = alpha:GetPoint(1)
         alpha:Hide()
-        local _, _, relPoint, x = EM.collected[2]:GetPoint(1)
-        check(EM.shownButtons == 3 and relPoint == "TOPLEFT" and x > 0,
+        local _, _, relPoint, x, y = EM.collected[alphaAt + 1]:GetPoint(1)
+        check(EM.shownButtons == 3 + altsShown and relPoint == alphaRel and x == alphaX and y == alphaY,
             "hidden buttons leave no gaps in the drawer")
         local listedDrawer = false
         for _, name in ipairs(UISpecialFrames) do listedDrawer = listedDrawer or name == "EverMapsDrawer" end
@@ -995,7 +1032,10 @@ if EverChat then
         check(T("|Hchannel:GUILD|h[Guild]|h Bob: hi") == "|Hchannel:GUILD|h[G]|h Bob: hi", "guild is shortened")
         local linked = T("see https://example.com/a now")
         check(linked:find("|Hgarrmission:everchat:https://example.com/a|h", 1, true), "URLs become links")
-        check(linked:find("|cffffbf40", 1, true), "chat links use the shared default gold accent")
+        local accent = EC.Skin:GetColors("EverChat").accent
+        local accentHex = string.format("|cff%02x%02x%02x", math.floor(accent[1] * 255 + 0.5),
+            math.floor(accent[2] * 255 + 0.5), math.floor(accent[3] * 255 + 0.5))
+        check(linked:find(accentHex, 1, true), "chat links use the shared accent")
         check(T(linked) == linked, "links are not wrapped twice")
         local skin = EC.Skin:GetSettings()
         skin.accent = "violet"

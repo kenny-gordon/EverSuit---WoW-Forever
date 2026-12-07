@@ -259,7 +259,7 @@ EC:RegisterModule("EverMeter", {
         if name == "ever" then
             -- Saved sizes are EverSuit units, the same as the chat column it lines up with.
             EM.db.width, EM.db.height = EC.LayoutPresets:EverSideWidth(), 172
-            EM.db.rows = 8
+            EM.db.rows = 10
         else EM.db.width, EM.db.height = EM.defaults.width, EM.defaults.height end
         EM.db.point, EM.db.relPoint, EM.db.x, EM.db.y = spot.point, spot.relPoint, spot.x, spot.y
         if EM.frame then EM:Place() end

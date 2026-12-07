@@ -302,7 +302,11 @@ function __setGroup(group)
     __fire("GROUP_ROSTER_UPDATE")
 end
 function ReloadUI() __reloaded = true end
-function ToggleAllBags() __bagToggles = (__bagToggles or 0) + 1 end
+-- __toggleAllBagsBody stands in for Blizzard's body, which calls OpenAllBags or CloseAllBags.
+function ToggleAllBags()
+    __bagToggles = (__bagToggles or 0) + 1
+    if __toggleAllBagsBody then __toggleAllBagsBody() end
+end
 for _, name in ipairs({"OpenAllBags", "CloseAllBags", "ToggleBag", "ToggleBackpack", "OpenBag", "CloseBag",
     "OpenBackpack", "CloseBackpack"}) do
     _G[name] = function(...) __bagCalls = __bagCalls or {}; __bagCalls[#__bagCalls + 1] = name end
@@ -754,6 +758,10 @@ function M:RegisterEvent(event) self.events[event] = true end
 function M:RegisterUnitEvent(event, unit) self.events[event], self.unitEvents[event] = true, unit end
 function M:UnregisterEvent(event) self.events[event], self.unitEvents[event] = nil, nil end
 function M:UnregisterAllEvents() self.events, self.unitEvents = {}, {} end
+function M:IsEventRegistered(event)
+    if not self.events[event] then return false end
+    return true, self.unitEvents[event]
+end
 function M:SetFont(font, size, flags)
     local failure = __fontFailures[font]
     if failure == "cold" then
@@ -931,6 +939,11 @@ end
 for _, name in ipairs({"PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "PartyFrame", "CompactPartyFrame",
     "CompactRaidFrameContainer", "CompactRaidFrameManager", "BossTargetFrameContainer",
     "PlayerCastingBarFrame", "BuffFrame", "DebuffFrame"}) do CreateFrame("Frame", name, UIParent) end
+-- The events Blizzard's player aura frames register for themselves.
+for _, frame in ipairs({BuffFrame, DebuffFrame}) do
+    frame:RegisterUnitEvent("UNIT_AURA", "player")
+    frame:RegisterEvent("PLAYER_IN_COMBAT_CHANGED")
+end
 CreateFrame("Frame", "TargetFrameToT", TargetFrame)
 CreateFrame("Frame", "FocusFrameToT", FocusFrame)
 CreateFrame("Frame", "PlayerBottomManagedFrameContainer", PlayerFrame):SetPoint("TOP", PlayerFrame, "BOTTOM", 30, 25)

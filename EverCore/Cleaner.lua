@@ -50,10 +50,41 @@ local unitNames = {}
 for group in pairs(unitGroups) do
     for _, name in ipairs(C.groups[group]) do unitNames[name] = true end
 end
--- Player buff frames also keep UNIT_AURA so a restored BuffFrame is current.
--- Blizzard's raid manager keeps its events too, so it comes back working when restored.
+-- Blizzard's raid manager keeps its events, so it comes back working when restored.
 local keepEvents = { CompactRaidFrameManager = true }
-for _, name in ipairs(C.groups.buffs) do keepEvents[name] = true end
+
+-- Blizzard's player aura frames go silent while hidden. Kept registered, they re-ran their
+-- own update on every combat change (PLAYER_IN_COMBAT_CHANGED shows a frame it finds
+-- hidden), on values tainted by the addon that hid them, and comparing secret aura counts
+-- there raised errors blamed on EverFrames. The events they had are recorded and given
+-- back on restore, so a restored frame updates again from its next event.
+local AURA_EVENTS = { "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_SPECIALIZATION_CHANGED",
+    "PLAYER_ENTERING_WORLD", "PLAYER_IN_COMBAT_CHANGED", "WEAPON_ENCHANT_CHANGED", "WEAPON_SLOT_CHANGED" }
+local recordEvents = {}
+for _, name in ipairs(C.groups.buffs) do recordEvents[name] = true end
+
+local function RecordEvents(frame)
+    local list = {}
+    if type(frame.IsEventRegistered) ~= "function" then return list end
+    for _, event in ipairs(AURA_EVENTS) do
+        local ok, registered, unit1, unit2 = pcall(frame.IsEventRegistered, frame, event)
+        if ok and registered and not EC.IsSecret(registered) then
+            list[#list + 1] = { event, not EC.IsSecret(unit1) and unit1 or nil, not EC.IsSecret(unit2) and unit2 or nil }
+        end
+    end
+    return list
+end
+
+local function ReplayEvents(frame, list)
+    for _, entry in ipairs(list) do
+        local event, unit1, unit2 = entry[1], entry[2], entry[3]
+        if unit1 and frame.RegisterUnitEvent then
+            frame:RegisterUnitEvent(event, unit1, unit2)
+        else
+            frame:RegisterEvent(event)
+        end
+    end
+end
 
 function C:GetNativeParent(frame)
     if geometryParents[frame] then return geometryParents[frame] end
@@ -65,7 +96,8 @@ end
 local function Kill(frame, name)
     if not frame or frame.EverKilled then return true end
     local ok, err = pcall(function()
-        originals[frame] = { parent = frame:GetParent(), shown = frame:IsShown() }
+        originals[frame] = { parent = frame:GetParent(), shown = frame:IsShown(),
+            events = recordEvents[name] and RecordEvents(frame) or nil }
         -- Unit events must remain registered so a native fallback still updates.
         if not unitNames[name] and not keepEvents[name] and frame.UnregisterAllEvents then frame:UnregisterAllEvents() end
         frame:SetParent(hidden)
@@ -102,6 +134,7 @@ local function Process(name, action)
     local ok, err = pcall(function()
         frame:SetParent(original.parent)
         if not unitNames[name] then frame:SetShown(original.shown) end
+        if original.events then ReplayEvents(frame, original.events) end
     end)
     if ok then frame.EverKilled = nil
     else EC:Print("Cleaner could not restore " .. name .. ": " .. EC.SafeString(err, "restricted error")) end

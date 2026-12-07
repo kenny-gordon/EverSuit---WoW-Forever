@@ -39,29 +39,33 @@ if EF then
     check(EC.modules.EverFrames.provides.partyFrames == 100
         and EC.modules.EverFrames.provides.raidFrames == 100, "group capability priority is preserved")
     check(not EF.ClickCast and not EF.db.bindings, "EverFrames does not own click-casting settings or machinery")
-    local compact = EC.Density:Config("EverFrames", "compact")
-    check(EF.defaults.party.width == compact.party.width and EF.defaults.party.height == compact.party.height
+    local comfortable = EC.Density:Config("EverFrames", "comfortable")
+    check(EF.defaults.party.width == comfortable.party.width and EF.defaults.party.height == comfortable.party.height
         and EF.defaults.party.powerHeight == 4 and not EF.defaults.party.details.showPortrait,
-        "party defaults use the compact footprint without adding portraits")
-    check(EF.defaults.raid.width == compact.raid.width and EF.defaults.raid.height == compact.raid.height,
-        "raid defaults use the compact footprint")
+        "party defaults use the comfortable footprint without adding portraits")
+    check(EF.defaults.raid.width == comfortable.raid.width and EF.defaults.raid.height == comfortable.raid.height,
+        "raid defaults use the comfortable footprint")
     local all = members()
     local expectedRegistrations = 0
     for unit, frame in pairs(EF.frames) do
         check(all[frame] and frame:GetAttribute("unit") == unit, "active solo frames opt in: " .. unit)
         expectedRegistrations = expectedRegistrations + 1
     end
-    for _, name in ipairs({"Party", "Raid", "Boss"}) do
-        local group = assert(EF.groups[name])
-        check(group.container ~= nil, name .. " owns its layout container")
-        for i, frame in ipairs(group.frames) do
-            check(all[frame] and frame.index == i, name .. " secure buttons opt in with stable indices")
-            expectedRegistrations = expectedRegistrations + 1
+    -- Main tank frames are on by default; their buttons register too when built.
+    for _, name in ipairs({"Party", "Raid", "Boss", "MainTank"}) do
+        local group = EF.groups[name]
+        check(group or name == "MainTank", name .. " is built")
+        if group then
+            check(group.container ~= nil, name .. " owns its layout container")
+            for i, frame in ipairs(group.frames) do
+                check(all[frame] and frame.index == i, name .. " secure buttons opt in with stable indices")
+                expectedRegistrations = expectedRegistrations + 1
+            end
         end
     end
     if __earlyRegistryCount then
         check(__earlyRegistryCount == expectedRegistrations,
-            "every active solo, party, raid and boss button registers before EverClick loads")
+            "every active solo, party, raid, boss and main tank button registers before EverClick loads")
     end
     local party = EF.groups.Party.frames
     check(#party == 5 and party[1].unit == "player" and party[5].unit == "party4",

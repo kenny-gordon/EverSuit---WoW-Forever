@@ -67,18 +67,18 @@ local defaults = {
     manageMicroMenuPosition = false,
     styleBagBar = true,
     manageBagBarPosition = false,
-    hotkeyFontSize = 9,
-    countFontSize = 11,
+    hotkeyFontSize = 12,
+    countFontSize = 12,
     nameFontSize = 9,
     cooldownFontSize = 14,
     hideUnboundDot = true,
     equippedBorder = true,
-    emptyAlpha = 0,
-    buttonSize = 32,
+    emptyAlpha = 50,
+    buttonSize = 36,
     buttonSpacing = 4,
     rowSpacing = 6,
     bottomOffset = 24,
-    progressEnabled = true,
+    progressEnabled = false,
     showXP = true,
     showRep = true,
     showHonor = false,
@@ -98,10 +98,10 @@ local defaults = {
     bars = {
         ["1"] = BarDefaults({ enabled = true, ownEmptyAlpha = true, emptyAlpha = 35,
             paging = { possess = true, actionbar = true, stance = true } }),
-        ["2"] = BarDefaults(),
-        ["3"] = BarDefaults(),
-        ["4"] = BarDefaults({ rows = 12 }),
-        ["5"] = BarDefaults({ rows = 12 }),
+        ["2"] = BarDefaults({ enabled = true }),
+        ["3"] = BarDefaults({ enabled = true }),
+        ["4"] = BarDefaults({ enabled = true, rows = 12 }),
+        ["5"] = BarDefaults({ enabled = true, rows = 12 }),
         ["6"] = BarDefaults(),
         ["7"] = BarDefaults(),
         ["8"] = BarDefaults(),
@@ -148,8 +148,9 @@ local internal = { Part = Part }
 EB.internal = internal
 
 ---------------------------------------------------------------------------
--- First run of the owned bars: bars 2-8 start enabled when Blizzard's matching bar was
--- turned on (Game Menu > Options > Action Bars), so the switch keeps the player's bars.
+-- First run of the owned bars: bars 2-5 start enabled (the Ever look: two extra bottom rows and
+-- two right-edge columns), and any of bars 2-8 whose Blizzard bar was turned on (Game Menu >
+-- Options > Action Bars) is enabled too, so the switch keeps the player's bars.
 ---------------------------------------------------------------------------
 local BARS_VERSION = 4
 local function Migrate(db)
@@ -176,7 +177,7 @@ local function Migrate(db)
     if toggles[1] then
         for i = 2, 8 do
             local cfg = db.bars[tostring(i)]
-            if cfg then cfg.enabled = toggles[i] and true or false end
+            if cfg and toggles[i] then cfg.enabled = true end
         end
     end
     -- Settings of the native-bar layout that no longer apply.
@@ -652,6 +653,8 @@ EC:RegisterModule("EverBars", {
     },
     onEditModeChanged = function() if EB.ready then EB:Apply() end end,
     resetPositions = ResetPositions,
+    -- The right-edge bars set Ever's side margin (rightBarsEdge), which the others line up on.
+    layoutEdges = true,
     -- Presets choose spacing and where the micro menu and bags sit; every bar returns to
     -- the bottom stack. Button size belongs to the Density setting. Classic and Modern sit
     -- close to the bottom edge with an always-visible menu; Ever leaves room below the

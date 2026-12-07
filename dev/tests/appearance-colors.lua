@@ -16,8 +16,8 @@ check(suite["skin.accentColor"].type == "color" and suite["skin.borderColor"].ty
 check(same(skin.borderColor, 0, 0, 0) and same(C.border, 0, 0, 0), "borders stay black by default")
 local labels = {}
 for _, choice in ipairs(suite["skin.accent"].values) do labels[choice.value] = choice.label end
-check(labels.amber == "Gold (default)" and labels.class and labels.role and labels.custom,
-    "accent offers Gold plus class, role and custom modes")
+check(labels.amber == "Gold" and labels.class == "Class color (default)" and labels.role and labels.custom,
+    "accent offers Gold plus class (the default), role and custom modes")
 
 -- Live repaint of an existing widget.
 local panel = CreateFrame("Frame", nil, UIParent)

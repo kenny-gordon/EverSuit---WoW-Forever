@@ -319,6 +319,19 @@ function ECh:OnEditModeChanged(active)
     if not active and self.docked then self:PlaceDock() end
 end
 
+-- Switching Blizzard's Edit Mode layout (as a layout preset does, including the first-run
+-- one) re-anchors ChatFrame1 to Edit Mode's chat spot after EverChat docked it. The dock
+-- goes back once Blizzard has finished, and its position is checked again.
+EC:On("EDIT_MODE_LAYOUTS_UPDATED", function()
+    if not (ECh.docked and C_Timer and C_Timer.After) then return end
+    C_Timer.After(0, function()
+        if ECh.docked and not L.editMode then
+            ECh.dockChecked = nil
+            ECh:PlaceDock()
+        end
+    end)
+end)
+
 function ECh:ResetLayout(quiet)
     local d = self.defaults.layout
     local cfg = self.db.layout
@@ -387,8 +400,23 @@ function ECh:ReplayHistory()
     local lines = {}
     for i, line in ipairs(store) do lines[i] = line end
     self.replaying = true
+    local legacy = "|H" .. ECh.LEGACY_URL_LINK
+    local current = "|H" .. ECh.URL_LINK
     for _, line in ipairs(lines) do
-        local ok, err = pcall(cf.EverChatAddMessage, cf, line[1], line[2], line[3], line[4])
+        local text = line[1]
+        if legacy ~= current and IsString(text) then
+            -- Plain find and rebuild: the prefix is matched literally, not as a pattern.
+            local parts, start = {}, 1
+            while true do
+                local at = text:find(legacy, start, true)
+                if not at then break end
+                parts[#parts + 1] = text:sub(start, at - 1) .. current
+                start = at + #legacy
+            end
+            parts[#parts + 1] = text:sub(start)
+            text = table.concat(parts)
+        end
+        local ok, err = pcall(cf.EverChatAddMessage, cf, text, line[2], line[3], line[4])
         if not ok then geterrorhandler()(err) end
     end
     local muted = EC.UI.colors.muted

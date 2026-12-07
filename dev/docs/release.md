@@ -52,6 +52,27 @@ new observations or explicitly opted-in sharing among compatible peers.
 
 ## Checklist
 
+### 0.4.1 defaults and fixes
+
+- Run `node dev	estsun.js 'Screenshot layout defaults' 'First-run saved settings' 'First-run combat layout' 'Layout presets' 'EverChat addon links' 'EverFrames player auras' 'Styled client UI'`,
+  then the complete suite.
+- New profile: create one, reload, and check it starts in the Ever layout with
+  Comfortable sizes, bars 2 to 5 on, main tank frames docked above the raid and the
+  class accent. Log in once during combat too: the layout must still line up.
+- Loading screens: after a hearthstone, portal or dungeon entrance, the minimap stays
+  on the screen edge (beside the right-hand bars, level with the meter's top), and the
+  chat window and player buffs stay put. Also after leaving Edit Mode.
+- Chat: *Copy name* in a player's right-click menu copies without a blocked-action
+  message; a web link opens the copy box; links in replayed chat history still do.
+- Bags: open with the bag key, close with the close button, then one press of the bag
+  key opens the window again. Vendor, bank and mailbox still open and close it.
+- Taint: after the first combat following login, and after joining or leaving a group
+  or changing spec with the class accent, EverCoreLogDB has no BuffFrame
+  "secret number" error and no "forbidden object" error from Skin.
+- Checked in Forever on 2026-12-07 (beta build): loading screens, chat *Copy name*,
+  the bag key, and a clean first combat. Still open: a new profile, a combat login,
+  and group or spec changes with the class accent.
+
 ### EverAlts and EverFishing
 
 - Run

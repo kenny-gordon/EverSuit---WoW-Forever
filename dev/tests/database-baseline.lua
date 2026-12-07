@@ -23,7 +23,7 @@ for _, version in ipairs({0, 1, 8, 12, 13}) do
         "reset creates baseline schema 1 instead of migrating old data")
     check(DB.profile == "Default" and EverSuitDB.profiles.Old == nil and EverSuitDB.global.old == nil,
         "old profiles, assignments and global values do not survive")
-    check(DB.ace.profile._layoutDefaults.preset == "modern" and DB.ace.profile.EverFrames == nil
+    check(DB.ace.profile._layoutDefaults.preset == "ever" and DB.ace.profile.EverFrames == nil
         and DB.ace.profile.EverHeals == nil and EverSuitDB.probe.sessions == 1 and EC.priorSessions == 0,
         "baseline contains no legacy module tables or persistence history")
     check(#__out == notices + 1 and __out[#__out]:find("Reset pre-release", 1, true),

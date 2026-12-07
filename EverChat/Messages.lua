@@ -2,8 +2,25 @@ local ADDON, ECh = ...
 local EC = _G.EverCore
 local colors = EC.Skin:GetColors("EverChat")
 
--- Keep the existing link payload so saved history remains clickable.
-ECh.URL_LINK = "garrmission:everchat:"
+-- URL links use Blizzard's addon link type: a click raises EventRegistry's "SetItemRef", so
+-- EverChat never replaces the chat frames' click handler. Replacing it ran every link click
+-- through addon code, and a player name's menu then had "Copy name" blocked as tainted.
+-- Clients without that link type keep the older payload and the click handler. History
+-- saved with the older payload is rewritten as it is replayed, so it stays clickable.
+ECh.LEGACY_URL_LINK = "garrmission:everchat:"
+local LinkUtil, EventRegistry = _G.LinkUtil, _G.EventRegistry
+ECh.addonLinks = type(LinkUtil) == "table" and type(LinkUtil.IsLinkHandlerRegistered) == "function"
+    and LinkUtil.IsLinkHandlerRegistered("addon") == true
+    and type(EventRegistry) == "table" and type(EventRegistry.RegisterCallback) == "function"
+ECh.URL_LINK = ECh.addonLinks and "addon:EverChat:url:" or ECh.LEGACY_URL_LINK
+
+if ECh.addonLinks then
+    EventRegistry:RegisterCallback("SetItemRef", function(_, link)
+        if ECh.IsString(link) and link:sub(1, #ECh.URL_LINK) == ECh.URL_LINK then
+            ECh:ShowCopy("Copy link (Ctrl+C)", link:sub(#ECh.URL_LINK + 1), false)
+        end
+    end, ECh)
+end
 
 function ECh.IsString(value)
     return type(value) == "string" and not EC.IsSecret(value)

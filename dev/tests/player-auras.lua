@@ -23,6 +23,8 @@ check(dh.unit == "player" and dg.filter == "HARMFUL" and dg.maxFrameCount == 40 
     "debuff container shows player debuffs only")
 -- Fixed-size checks first; minimap matching is covered with the docking tests.
 set("playerAuras.matchMinimap", false)
+-- Seven per row (the compact density) gives the default box two rows.
+set("playerAuras.perRow", 7)
 local iconSize, perRow, rows, gap, boxWidth, boxHeight = PA.Grid(db)
 check(perRow == db.perRow and rows >= 2 and math.abs(boxWidth - EverCore.Px(db.width)) < 1 and math.abs(boxHeight - EverCore.Px(db.height)) < 1,
     "icons fill the box: rows follow from the height")
@@ -45,6 +47,17 @@ check(child.icon.SetPoint == nil and child.count.SetPoint == nil and child.time.
     "native registration removes addon anchoring methods from display regions")
 local debuff = dg.buttons[1]
 check(debuff and debuff.icon.texture == 456 and debuff.EverEdges[1].color[1] > 0.5, "debuff button is styled with a red border")
+do
+    -- The client can forbid these buttons without IsForbidden saying so; a skin repaint
+    -- (the class accent repaints on group changes) must not touch their borders.
+    local edge, painted = child.EverEdges[1], false
+    local original = edge.SetColorTexture
+    edge.SetColorTexture = function() painted = true; error("Attempt to access forbidden object") end
+    local errors = #__errors
+    EverCore.Skin:Apply()
+    edge.SetColorTexture = original
+    check(not painted and #__errors == errors, "skin repaints leave client-owned aura borders alone")
+end
 child.scripts.OnEnter(child)
 check(GameTooltip.nativeAura == __auras.HELPFUL[1], "Blizzard owns the buff tooltip")
 child.scripts.OnLeave(child)
@@ -82,6 +95,8 @@ check(not weapon:IsShown(), "expired weapon enchant hides")
 -- Blizzard frames
 check(BuffFrame.EverKilled and DebuffFrame.EverKilled and BuffFrame:GetParent() == EC.Cleaner.hiddenParent,
     "Blizzard buff and debuff frames are hidden")
+check(not BuffFrame:IsEventRegistered("PLAYER_IN_COMBAT_CHANGED") and not DebuffFrame:IsEventRegistered("UNIT_AURA"),
+    "hidden Blizzard aura frames run none of their own updates")
 
 -- Movers
 check(L.moverLabels[buffs] == "EverFrames - buffs" and L.moverLabels[debuffs] == "EverFrames - debuffs",
@@ -233,6 +248,8 @@ __fire("UNIT_AURA", "player")
 set("playerAuras.enabled", false)
 check(not BuffFrame.EverKilled and not DebuffFrame.EverKilled and BuffFrame:GetParent() == UIParent,
     "disabling player auras restores Blizzard buffs")
+check(select(2, BuffFrame:IsEventRegistered("UNIT_AURA")) == "player" and DebuffFrame:IsEventRegistered("PLAYER_IN_COMBAT_CHANGED"),
+    "restored Blizzard aura frames get their events back")
 check(not buffs:IsShown() and not debuffs:IsShown() and not L.owned[buffs], "disabled holders hide and leave the layout")
 set("playerAuras.enabled", true)
 check(BuffFrame.EverKilled and buffs:IsShown() and L.owned[buffs] == PA.dock.buffs, "re-enabling replaces Blizzard buffs again")

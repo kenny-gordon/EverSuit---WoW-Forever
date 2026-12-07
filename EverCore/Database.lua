@@ -82,7 +82,7 @@ function DB:Init()
     self.pendingReload, self.specializationMissing = nil, nil
     self.ready = true
     self:SyncSpecialization(true)
-    if fresh then self.ace.profile._layoutDefaults = {preset = "modern", modules = {}} end
+    if fresh then self.ace.profile._layoutDefaults = {preset = "ever", modules = {}} end
     return true
 end
 
@@ -213,7 +213,7 @@ end
 function DB:ResetProfile()
     if not CanChangeProfile(true) then return false end
     self.ace:ResetProfile()
-    self.ace.profile._layoutDefaults = {preset = "modern", modules = {}}
+    self.ace.profile._layoutDefaults = {preset = "ever", modules = {}}
     self.pendingReload = true
     if EC.Log then EC.Log:Action(ADDON, "profile.reset", "Active profile cleared; reload required.") end
     EC:Print("Profile '" .. self.profile .. "' cleared. Type /reload to apply.")
@@ -329,7 +329,7 @@ function DB:UseProfile(name, copyCurrent)
     local profiles = EverSuitDB.profiles
     if not profiles[name] then
         profiles[name] = copyCurrent and EC.DeepCopy(self.ace.profile)
-            or {_layoutDefaults = {preset = "modern", modules = {}}}
+            or {_layoutDefaults = {preset = "ever", modules = {}}}
     end
     if key then settings.profiles[key] = name end
     AssignProfile(name)

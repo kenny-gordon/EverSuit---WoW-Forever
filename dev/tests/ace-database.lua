@@ -112,7 +112,7 @@ check(init(legacy) and DB.profile == "Custom" and EC:GetModuleDB("Example").anch
     "reload applies the copied profile before another destructive operation")
 DB.ace.RegisterCallback(listener, "OnProfileReset", function() reset = reset + 1 end)
 check(DB:ResetProfile() and DB.ace.profile.Example == nil
-    and DB.ace.profile._layoutDefaults.preset == "modern", "AceDB resets saved profile with the modern layout baseline")
+    and DB.ace.profile._layoutDefaults.preset == "ever", "AceDB resets saved profile with the Ever layout baseline")
 check(DB.pendingReload, "reset marks live settings reload required")
 check(reset == 1, "profile reset fires real AceDB callback")
 check(EC:GetModuleDB("Example", {anchor = {x = 0}}).anchor.x == 0 and live.anchor.x == 123,

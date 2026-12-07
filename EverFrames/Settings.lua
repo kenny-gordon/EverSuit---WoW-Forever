@@ -11,24 +11,25 @@ local defaults = {
     -- Focus uses Blizzard's smaller focus frame; pet and target-of-target its 115 x 37 frames.
     frames = {
         player       = { point = "BOTTOM", relPoint = "BOTTOM", x = -260, y = 449, width = 187, height = 60, powerHeight = 10 },
-        target       = { point = "BOTTOM", relPoint = "BOTTOM", x = 260,  y = 449, width = 189, height = 60, powerHeight = 10 },
+        target       = { point = "BOTTOM", relPoint = "BOTTOM", x = 260,  y = 449, width = 189, height = 58, powerHeight = 10 },
         targettarget = { point = "BOTTOM", relPoint = "BOTTOM", x = 260,  y = 386, width = 115, height = 37, powerHeight = 6, fontSize = 11 },
         pet          = { point = "BOTTOM", relPoint = "BOTTOM", x = -260, y = 386, width = 115, height = 37, powerHeight = 6, fontSize = 11 },
-        focus        = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 349, width = 141, height = 45, powerHeight = 7 },
+        focus        = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 349, width = 141, height = 44, powerHeight = 7 },
         focustarget  = { point = "BOTTOM", relPoint = "BOTTOM", x = 0,    y = 272, width = 115, height = 37, powerHeight = 6, fontSize = 11 },
     },
     -- The Ever party starts above the meter; raid stays beside Blizzard's collapsed raid manager.
-    -- Party cells are as wide as Blizzard's party frames; raid cells are Blizzard's 72 x 36 raid frames.
+    -- Cells start at the comfortable density (party 136 x 40, raid 104 x 40); the Compact density
+    -- gives Blizzard's sizes (party 120 x 36, raid 72 x 36).
     -- Like Blizzard's party frames, party cells show a mana bar.
-    party = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 22, y = -16, width = 120, height = 36,
-        powerHeight = 4, spacing = 2, perColumn = 5, fontSize = 11, orientation = "vertical", growth = "down", showSolo = false,
+    party = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 22, y = -16, width = 136, height = 40,
+        powerHeight = 4, spacing = 2, perColumn = 5, fontSize = 12, orientation = "vertical", growth = "down", showSolo = false,
         -- As Blizzard's party "Display pets" option: off by default; each pet sits beside its owner.
         showPets = false, sortBy = "index", powerFilter = "all", rangeAlpha = 45 },
     -- Raid cells keep groups together, as Blizzard's raid frames, Grid2, Cell and ElvUI do.
     -- Raid cells show a thin power bar for healers only, as Blizzard's raid-frame option.
     -- Raid groups are rows of five stacked downward (Arrange cells: In rows); the grid stays narrow.
-    raid  = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 22, y = -145, width = 72, height = 36,
-        powerHeight = 3, powerFilter = "healers", rangeAlpha = 45, spacing = 2, perColumn = 5, fontSize = 11, orientation = "horizontal", growth = "down",
+    raid  = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 22, y = -145, width = 104, height = 40,
+        powerHeight = 3, powerFilter = "healers", rangeAlpha = 45, spacing = 2, perColumn = 5, fontSize = 12, orientation = "horizontal", growth = "down",
         showPets = false, sortBy = "group",
         -- Compact cells, as Blizzard's raid frames: auras, private auras and status icons sit inside
         -- the cell instead of in rows below it. Off restores the stacked rows.
@@ -37,17 +38,17 @@ local defaults = {
     -- minimap, left of two native vertical action bars, with cast bars to their left.
     boss  = { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -100, y = -275, width = 160, height = 26, powerHeight = 3, spacing = 4, fontSize = 11,
               orientation = "vertical", align = "center" },
-    -- Main tanks and main assists, as Blizzard's raid frames list them: raid-sized cells in a
-    -- column below the raid grid, off until chosen. Shown only in a raid.
-    maintank = { enabled = false, point = "TOPLEFT", relPoint = "TOPLEFT", x = 22, y = -360, width = 72, height = 36,
-        powerHeight = 3, powerFilter = "healers", rangeAlpha = 45, spacing = 2, fontSize = 11, growth = "down", dockGap = 8,
+    -- Main tanks and main assists, as Blizzard's raid frames list them: raid-sized cells.
+    -- Shown only in a raid, on by default: docked in a row above the raid grid.
+    maintank = { enabled = true, point = "TOPLEFT", relPoint = "TOPLEFT", x = 22, y = -360, width = 104, height = 40,
+        powerHeight = 3, powerFilter = "healers", rangeAlpha = 45, spacing = 2, fontSize = 12, growth = "down", dockGap = 8,
         -- Docked to the raid grid (a row above it) with the raid cell size; compact cells as the raid's.
         dock = true, compact = true,
         -- A row of up to five, docked under the raid rows.
         orientation = "horizontal" },
     -- ElvUI-style standalone player cast bar above the action bar block, clear of the target's cast bar.
     castbar = { enabled = true, point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 520, width = 220, height = 18,
-                showIcon = true, showTime = true, fontSize = 0 },
+                showIcon = true, showTime = true, fontSize = 12 },
     -- Raid tools (RaidTools.lua): the drawer replacing Blizzard's raid manager.
     raidTools = EC.DeepCopy(EF.raidToolsDefaults),
     indicators = { combat = true, resting = true, petHappiness = true },
@@ -60,7 +61,7 @@ local defaults = {
     -- Player buffs/debuffs (PlayerAuras.lua) dock to the left of the minimap.
     -- Two stacked boxes beside the minimap: by default each is as wide as the minimap and
     -- together they are as tall as it; width/height are the size when matching is off.
-    playerAuras = { enabled = true, matchMinimap = true, width = 222, height = 62, spacing = 6, perRow = 7, growth = "left", sort = "time",
+    playerAuras = { enabled = true, matchMinimap = true, width = 222, height = 62, spacing = 6, perRow = 6, growth = "left", sort = "time",
                     showDuration = true, stackFontSize = 0, durationFontSize = 0,
                     buffs   = { docked = true, point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -170, y = -30 },
                     debuffs = { docked = true, point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -170, y = -108 } },
@@ -108,7 +109,7 @@ for _, key in ipairs(EF.groupOrder) do
     -- Compact raid cells stay portrait-free so names keep their room.
     details.showPortrait = key == "Boss"
     if key ~= "Boss" then
-        cfg.auras.iconSize = 10
+        cfg.auras.iconSize = 14
         details.showPrivateAuras = true
         details.showRoleIcon = true
         details.autoStackText = true
@@ -119,7 +120,7 @@ end
 defaults.boss.cast.side = true
 -- Party cells show everyone's buffs, as Blizzard's party frames do; raid cells keep Blizzard's
 -- raid-frame filter (your own buffs, so heals over time stand out).
-defaults.party.auras.playerBuffs, defaults.party.auras.buffCount, defaults.party.auras.iconSize = false, 6, 14
+defaults.party.auras.playerBuffs, defaults.party.auras.buffCount, defaults.party.auras.iconSize = false, 6, 16
 -- Tooltips: solo and boss frames always; party and raid cells stay clear while healing in combat.
 for _, cfg in pairs(defaults.frames) do cfg.tooltip = "always" end
 defaults.boss.tooltip = "always"
