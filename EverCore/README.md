@@ -686,11 +686,12 @@ aggro, orange while it changes hands and red once lost; with **Off-tank color**,
 enemies held by another group tank or your pet are purple. Damage dealers and
 healers see red only when they hold aggro, orange when it is changing hands and
 yellow at high threat. **Threat role** follows your group role or specialization,
-or can be set manually (`/ep role tank|damage|auto`). Encounters hide nameplate
-threat on Forever; then the client draws the hidden tanking flag itself: green
-(tank) or red (damage) while you hold aggro, reaction color otherwise. The finer
-stages (changing hands, high threat, off-tank) need readable threat. Clients that
-cannot draw the flag keep reaction colors, with a warning in the log. Players use class colors,
+or can be set manually (`/ep role tank|damage|auto`). Encounters hide detailed
+nameplate threat on Forever. Plates then use the plain threat status, which stays
+readable, or read your target through `target`, so every stage keeps its color. If
+both are hidden too, the client draws the hidden tanking flag itself: green (tank) or
+red (damage) while you hold aggro, reaction color otherwise. Clients that cannot
+draw the flag keep reaction colors, with a warning in the log. Players use class colors,
 and **Gray tapped enemies** marks enemies that cannot reward you. **Health gradient**
 (off by default) shades NPC bars from green to red as health drops, in place of
 reaction colors; class, tapped and threat colors still win. Restricted health is

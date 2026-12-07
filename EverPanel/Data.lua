@@ -156,8 +156,18 @@ local function PlayerClass()
     return not EC.IsSecret(class) and class or nil
 end
 
+local PROJECTILE = (Enum and Enum.ItemClass and Enum.ItemClass.Projectile) or 6
+
+-- Slot 0 is not reliably the ammo slot on this client (a druid with no ammo
+-- reports an item there), so only a projectile counts as equipped ammo.
 local function AmmoEquipped()
-    return type(GetInventoryItemID) == "function" and GetInventoryItemID("player", AMMO_SLOT) ~= nil
+    if type(GetInventoryItemID) ~= "function" then return false end
+    local id = GetInventoryItemID("player", AMMO_SLOT)
+    if id == nil or EC.IsSecret(id) then return false end
+    local instant = (C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+    if type(instant) ~= "function" then return false end
+    local ok, _, _, _, _, _, classID = pcall(instant, id)
+    return ok and classID == PROJECTILE
 end
 
 local function AmmoCount()

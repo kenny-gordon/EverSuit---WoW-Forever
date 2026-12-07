@@ -128,6 +128,11 @@ local function ProbeOtherValues(unit, add)
         sample("UnitAffectingCombat(" .. unit .. ")", UnitAffectingCombat, unit)
         sample("UnitGUID(" .. unit .. ")", UnitGUID, unit)
         sample("UnitThreatSituation(player, " .. unit .. ")", UnitThreatSituation, "player", unit)
+        -- EverPlates falls back to this status when detailed threat is hidden.
+        if type(UnitThreatSituation) == "function" then
+            local okStatus, status = pcall(UnitThreatSituation, "player", unit)
+            if okStatus and not EC.IsSecret(status) then add("  status value: " .. tostring(status)) end
+        end
         sample("C_TooltipInfo.GetUnit(" .. unit .. ")", C_TooltipInfo and C_TooltipInfo.GetUnit, unit)
         -- Can the client draw a hidden tanking flag (EverPlates' restricted threat color)?
         local fill = P.testBar and P.testBar.GetStatusBarTexture and P.testBar:GetStatusBarTexture()

@@ -107,7 +107,7 @@ produced these additions:
 | Name-only was friendly-only | **Name-only idle enemies**: out-of-combat, untargeted enemy NPCs, reaction-colored names |
 | Few client settings | Minions, minor enemies, keep on screen, stacked spacing and opacity behind walls |
 
-| Threat colors vanished in encounters: the live probe showed nameplate threat, health, casts and auras hidden | The client draws the hidden tanking flag (`SetVertexColorFromBoolean`): tanking vs reaction. Finer stages need readable threat |
+| Threat colors vanished in encounters: the live probe showed nameplate threat, health, casts and auras hidden | An in-combat probe found `UnitThreatSituation` and the `target` token readable while detailed threat on the plate unit is hidden; plates fall back to those for every stage. Last resort: the client draws the hidden tanking flag (`SetVertexColorFromBoolean`): tanking vs reaction |
 | Execute range was only a line | **Color bars in execute range**: a tint over the bar fill; hidden health uses a client-evaluated step curve |
 | Name-only plates lacked NPC titles | Titles from `C_TooltipInfo.GetUnit`, cached by GUID |
 | Unknown restrictions for the new features | `/ever probe` samples the plate's target comparison, unit combat state, GUID, tooltip data and a live draw of the tanking flag |

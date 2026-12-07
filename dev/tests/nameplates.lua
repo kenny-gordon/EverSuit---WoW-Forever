@@ -272,9 +272,11 @@ EP:SkinPlate(forbidden, "target")
 check(not forbidden.EverFrame and forbidden.UnitFrame:GetAlpha() == 1, "forbidden nameplates remain untouched")
 
 -- Coloring, target emphasis, mouseover, execute marker and scoped updates.
-local threatAPI, rolesAPI, isUnit = UnitDetailedThreatSituation, UnitGroupRolesAssigned, UnitIsUnit
+local threatAPI, rolesAPI, isUnit, plainThreatAPI = UnitDetailedThreatSituation, UnitGroupRolesAssigned, UnitIsUnit, UnitThreatSituation
 local threatStatus, playerRole, targetRole = 3, "DAMAGER", "HEALER"
 UnitDetailedThreatSituation = function() return threatStatus == 3, threatStatus end
+-- The plain status mirrors the detailed one, so hidden means hidden on both routes.
+UnitThreatSituation = function() return threatStatus end
 UnitGroupRolesAssigned = function(unit) if unit == "player" then return playerRole end return targetRole end
 local plate2 = CreateFrame("Frame", nil, UIParent)
 local native2 = CreateFrame("Frame", nil, plate2)
@@ -629,7 +631,7 @@ check(fnative.AurasFrame:GetAlpha() == 0.75 and fauraIcon:GetAlpha() == 1, "nati
 check(fnative.healthBar:GetAlpha() == 0, "Forever native health art is suppressed")
 __fire("NAME_PLATE_UNIT_REMOVED", "target")
 
-UnitDetailedThreatSituation, UnitGroupRolesAssigned = threatAPI, rolesAPI
+UnitDetailedThreatSituation, UnitGroupRolesAssigned, UnitThreatSituation = threatAPI, rolesAPI, plainThreatAPI
 EP:RefreshRole()
 EP.db = saved
 EP:ApplySettings()

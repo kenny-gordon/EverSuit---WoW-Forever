@@ -95,7 +95,8 @@ end
 -- target shows the spell name alone.
 function C:UpdateTarget(bar)
     local label = bar and bar.labelText
-    if label == nil or not (bar.settings and bar.settings.showTarget) then return end
+    -- Hidden casts hand over a secret label: check before comparing it.
+    if (not EC.IsSecret(label) and label == nil) or not (bar.settings and bar.settings.showTarget) then return end
     local target = (bar.owner.unit or "") .. "target"
     local function plain() UF.Try("cast name", bar.label.SetText, bar.label, label) end
     local okExists, exists = UF.Try("cast target", UnitExists, target)

@@ -62,8 +62,12 @@ NUM_TOTAL_EQUIPPED_BAG_SLOTS, NUM_BAG_SLOTS = oldTotal, oldBags
 -- Ammo and soul shards are offered only to the classes that use them.
 do
     local oldClass, oldID, oldCount, oldLink = UnitClass, GetInventoryItemID, GetInventoryItemCount, GetInventoryItemLink
-    local oldItem = C_Item.GetItemCount
+    local oldItem, oldInstant = C_Item.GetItemCount, C_Item.GetItemInfoInstant
     local ammo = 150
+    -- Rough Arrow is a projectile (class 6); 5976 stands in for a non-ammo item.
+    C_Item.GetItemInfoInstant = function(id)
+        return id, nil, nil, nil, nil, id == 2512 and 6 or 4, 0
+    end
     GetInventoryItemID = function(_, slot) return slot == 0 and ammo > 0 and 2512 or nil end
     GetInventoryItemCount = function(_, slot) return slot == 0 and ammo or 0 end
     GetInventoryItemLink = function(_, slot) return slot == 0 and "|Hitem:2512|h[Rough Arrow]|h" or nil end
@@ -85,11 +89,14 @@ do
     check(lines[1] == "Rough Arrow=1000", "the ammo tooltip names the ammo")
     UnitClass = function() return "Warrior", "WARRIOR" end
     check(EP:Supported(item("ammo")), "any class with ammo equipped gets the readout")
+    GetInventoryItemID = function(_, slot) return slot == 0 and 5976 or nil end
+    UnitClass = function() return "Druid", "DRUID" end
+    check(not EP:Supported(item("ammo")), "a non-projectile item in slot 0 does not count as ammo")
     UnitClass = function() return "Warlock", "WARLOCK" end
     check(EP:Supported(item("shards")) and item("shards").get() == "4", "warlocks see their soul shards")
     check(select(2, item("shards").get())[2] == 0.82, "few shards are yellow")
     UnitClass, GetInventoryItemID, GetInventoryItemCount, GetInventoryItemLink = oldClass, oldID, oldCount, oldLink
-    C_Item.GetItemCount = oldItem
+    C_Item.GetItemCount, C_Item.GetItemInfoInstant = oldItem, oldInstant
 end
 C_Container.GetContainerNumSlots, C_Container.GetContainerNumFreeSlots = oldSlots, oldFree
 

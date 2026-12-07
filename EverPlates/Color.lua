@@ -124,6 +124,19 @@ local function ClassColor(unit)
     if class then return EC.ClassColor(class) end
 end
 
+-- A readable 0-3 threat status when the detailed query is hidden, or nil.
+local function ReadableStatus(unit)
+    if type(UnitThreatSituation) == "function" then
+        local ok, status = pcall(UnitThreatSituation, "player", unit)
+        if ok and not EC.IsSecret(status) and type(status) == "number" then return status end
+    end
+    if unit ~= "target" and Call(UnitIsUnit, unit, "target") == true then
+        local ok, _, status = pcall(UnitDetailedThreatSituation, "player", "target")
+        if ok and not EC.IsSecret(status) and type(status) == "number" then return status end
+    end
+    return nil
+end
+
 -- Returns the color key for the unit's threat state, or nil to use reaction.
 function EP:ThreatState(unit, cfg)
     if not cfg.threatColor then return nil end
@@ -137,9 +150,12 @@ function EP:ThreatState(unit, cfg)
         return nil
     end
     if EC.IsSecret(status) then
-        -- Encounters hide threat on nameplates. The client can still draw from the
-        -- tanking flag: the caller paints it as "restricted", never reading it.
-        return nil, tanking
+        -- Encounters hide detailed threat on nameplate units, but in-game probes show
+        -- the plain status, and the same unit read through "target", stay readable.
+        status = ReadableStatus(unit)
+        -- Otherwise the client can still draw from the tanking flag: the caller
+        -- paints it as "restricted", never reading it.
+        if status == nil then return nil, tanking end
     end
     if type(status) ~= "number" then return nil end
     if self:PlayerRole(cfg) == "tank" then

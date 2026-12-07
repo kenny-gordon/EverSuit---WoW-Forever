@@ -429,7 +429,6 @@ local function UpdateLevel(f)
     ApplyNameOnly(f)
 end
 
--- Idle enemies show only a name, so it carries their reaction color whatever the setting.
 -- NPC titles ("<Innkeeper>") from the unit's tooltip data, shown under name-only names.
 -- Cached by GUID; units whose GUID is hidden are looked up each full update. Hidden or
 -- missing tooltip lines show no title.
@@ -467,6 +466,7 @@ local function UpdateTitle(f)
     text:SetText(title or "")
 end
 
+-- Idle enemies show only a name, so it carries their reaction color whatever the setting.
 local function UpdateNameColor(f)
     if not f.unit or (f.layoutCfg.nameColor ~= "unit" and not f.idleNameOnly) then return end
     if Call(UnitIsDeadOrGhost, f.unit) then return end

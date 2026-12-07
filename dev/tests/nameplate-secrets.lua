@@ -11,12 +11,21 @@ end
 
 local apis = {UnitCanAttack = UnitCanAttack, UnitDetailedThreatSituation = UnitDetailedThreatSituation,
     UnitIsFriend = UnitIsFriend, UnitAffectingCombat = UnitAffectingCombat, UnitGUID = UnitGUID,
-    UnitGroupRolesAssigned = UnitGroupRolesAssigned}
+    UnitGroupRolesAssigned = UnitGroupRolesAssigned, UnitThreatSituation = UnitThreatSituation, UnitIsUnit = UnitIsUnit}
 local tooltipAPI = C_TooltipInfo
 local attackable, tanking, status = true, false, 0
+local plainStatus, targetStatus, isTarget = nil, nil, false
+UnitThreatSituation = function() return plainStatus end
+UnitIsUnit = function(a, b)
+    if a == "nameplate1" and b == "target" then return isTarget end
+    return apis.UnitIsUnit(a, b)
+end
 UnitCanAttack = function() return attackable end
 UnitIsFriend = function() return not attackable end
-UnitDetailedThreatSituation = function() return tanking, status end
+UnitDetailedThreatSituation = function(_, unit)
+    if unit == "target" then return tanking, targetStatus end
+    return tanking, status
+end
 UnitGroupRolesAssigned = function() return "DAMAGER" end
 
 EP.db.display, EP.db.nativeAuras, EP.db.showCast = "ever", true, false
@@ -64,6 +73,26 @@ fill.SetVertexColorFromBoolean = nil
 tanking = __secret
 __fire("UNIT_THREAT_LIST_UPDATE", "nameplate1")
 check(f.colorState == "reaction", "clients that cannot draw the flag fall back to reaction")
+
+-- Hidden detailed threat falls back to the plain status, then to the target token.
+tanking, status, plainStatus = __secret, __secret, 3
+drawnWith = nil
+fill.SetVertexColorFromBoolean = function(_, value, whenTrue, whenFalse)
+    drawnWith = {value, whenTrue, whenFalse}
+end
+__fire("UNIT_THREAT_LIST_UPDATE", "nameplate1")
+check(f.colorState == "aggro" and not drawnWith, "a readable plain status gives the full threat color")
+plainStatus = 1
+__fire("UNIT_THREAT_LIST_UPDATE", "nameplate1")
+check(f.colorState == "warning", "the plain status shows rising threat")
+plainStatus, isTarget, targetStatus = __secret, true, 2
+__fire("UNIT_THREAT_LIST_UPDATE", "nameplate1")
+check(f.colorState == "losing", "a hidden plain status falls back to the target token")
+targetStatus = __secret
+__fire("UNIT_THREAT_LIST_UPDATE", "nameplate1")
+check(f.colorState == "threat-restricted" and drawnWith, "with every status hidden the client draws the flag")
+isTarget, plainStatus, targetStatus = false, nil, nil
+fill.SetVertexColorFromBoolean = nil
 tanking, status = false, 0
 __fire("UNIT_THREAT_LIST_UPDATE", "nameplate1")
 check(f.colorState == "reaction", "readable threat still works")
