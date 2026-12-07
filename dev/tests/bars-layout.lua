@@ -261,9 +261,19 @@ do
         -- Blizzard's bars stay hidden with EverBars' own off: their main bar is gone.
         StatusTrackingBarManager:SetParent(UIParent)
         EB.blizzardStatusHidden = nil
+        local containers = StatusTrackingBarManager.barContainers or {}
+        local savedMain, savedSecondary = MainStatusTrackingBarContainer, SecondaryStatusTrackingBarContainer
+        MainStatusTrackingBarContainer, SecondaryStatusTrackingBarContainer = containers[1], containers[2]
         apply()
         check(StatusTrackingBarManager:GetParent() == EC.Cleaner.hiddenParent,
             "Blizzard's tracking bars stay hidden while EverBars runs the action bars")
+        -- Edit Mode makes each container call GetParent():CheckForLayoutChange().
+        local kept = #containers > 0
+        for _, container in ipairs(containers) do
+            if container:GetParent() ~= StatusTrackingBarManager then kept = false end
+        end
+        check(kept, "the tracking-bar containers stay under their manager, so Edit Mode can reach it")
+        MainStatusTrackingBarContainer, SecondaryStatusTrackingBarContainer = savedMain, savedSecondary
     end
     check(EC:GetModule("EverBars").options, "options load")
 

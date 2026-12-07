@@ -65,6 +65,12 @@ check(find("lua.error") and not L:Report():find("Private locals", 1, true),
 local count = #L.entries
 L:Capture("Interface/AddOns/AnotherAddon/File.lua:1: failure")
 check(#L.entries == count, "unrelated addon errors are not retained")
+L:Capture("Interface/AddOns/Blizzard_BuffFrame/BuffFrame.lua:1394: attempt to compare field 'count' "
+    .. "(a secret number value, while execution tainted by 'EverFrames')")
+check(#L.entries == count + 1 and L.entries[#L.entries].module == "EverFrames",
+    "Blizzard errors raised on an Ever module's taint are retained under that module")
+L:Capture("Interface/AddOns/Blizzard_BuffFrame/BuffFrame.lua:1: failure (execution tainted by 'OtherAddon')")
+check(#L.entries == count + 1, "errors tainted by other addons are not retained")
 L:Error("EverCore", "restricted.failure", __secret, __secret)
 check(find("restricted.failure").message == "[restricted]" and find("restricted.failure").stack == "[restricted]",
     "restricted values are not inspected or converted to strings")

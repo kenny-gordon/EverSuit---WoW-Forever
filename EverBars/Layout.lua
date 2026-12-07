@@ -6,12 +6,39 @@ local warnings = {}
 
 -- Blizzard's micro menu and bag bar are styled and placed only while EverBars is on.
 function EB:MenusActive() return self.active and not self.menusReleased end
+-- In Blizzard's order; each client has its own subset (classic and retail names).
 local MICRO_BUTTONS = {
-    "CharacterMicroButton", "SpellbookMicroButton", "TalentMicroButton",
-    "AchievementMicroButton", "QuestLogMicroButton", "GuildMicroButton",
-    "LFDMicroButton", "CollectionsMicroButton", "EJMicroButton",
-    "StoreMicroButton", "MainMenuMicroButton", "HelpMicroButton",
+    "CharacterMicroButton", "ProfessionMicroButton", "PlayerSpellsMicroButton", "SpellbookMicroButton",
+    "TalentMicroButton", "AchievementMicroButton", "QuestLogMicroButton", "LegacyMicroButton", "HousingMicroButton",
+    "SocialsMicroButton", "GuildMicroButton", "WorldMapMicroButton", "PVPMicroButton", "LFGMicroButton",
+    "LFDMicroButton", "CollectionsMicroButton", "EJMicroButton", "StoreMicroButton",
+    "MainMenuMicroButton", "HelpMicroButton",
 }
+-- The icon style draws each micro button as a game icon. Buttons without an entry keep
+-- their own art inside the flat frame. "portrait" is the player's portrait; "faction"
+-- the player's PvP banner.
+local MICRO_ICONS = {
+    CharacterMicroButton = "portrait",
+    ProfessionMicroButton = "Interface\\Icons\\Trade_BlackSmithing",
+    PlayerSpellsMicroButton = "Interface\\Icons\\INV_Misc_Book_09",
+    SpellbookMicroButton = "Interface\\Icons\\INV_Misc_Book_09",
+    TalentMicroButton = "Interface\\Icons\\Ability_Marksmanship",
+    AchievementMicroButton = "Interface\\Icons\\INV_Shield_06",
+    QuestLogMicroButton = "Interface\\Icons\\INV_Misc_Note_01",
+    LegacyMicroButton = "Interface\\Icons\\INV_Shield_06",
+    SocialsMicroButton = "Interface\\Icons\\INV_Misc_GroupLooking",
+    GuildMicroButton = "Interface\\Icons\\INV_Shirt_GuildTabard_01",
+    WorldMapMicroButton = "Interface\\Icons\\INV_Misc_Map_01",
+    PVPMicroButton = "faction",
+    LFGMicroButton = "Interface\\Icons\\INV_Misc_Spyglass_03",
+    LFDMicroButton = "Interface\\Icons\\INV_Misc_Spyglass_03",
+    CollectionsMicroButton = "Interface\\Icons\\Ability_Mount_RidingHorse",
+    EJMicroButton = "Interface\\Icons\\INV_Misc_Book_06",
+    StoreMicroButton = "Interface\\Icons\\INV_Misc_Coin_01",
+    MainMenuMicroButton = "Interface\\Icons\\INV_Misc_Gear_01",
+    HelpMicroButton = "Interface\\Icons\\INV_Misc_QuestionMark",
+}
+EB.MICRO_ICONS = MICRO_ICONS
 local BAG_BUTTONS = {
     "MainMenuBarBackpackButton", "CharacterBag0Slot", "CharacterBag1Slot",
     "CharacterBag2Slot", "CharacterBag3Slot", "CharacterBag4Slot", "CharacterBag5Slot",
@@ -91,6 +118,89 @@ local function StyleMicro(button, state)
     Mute(state, button.GetHighlightTexture and button:GetHighlightTexture())
 end
 
+-- Regions Blizzard uses to call attention to a micro button (new talents, a pending
+-- alert) and the game menu's latency bar stay visible over the icon.
+local function KeepRegion(button, region)
+    local name = button:GetName()
+    return region == button.Flash or region == button.FlashBorder or region == button.FlashContent
+        or region == button.MainMenuBarPerformanceBar or (name and region == _G[name .. "Flash"])
+        or region == _G.MainMenuBarPerformanceBar
+end
+
+local function SetMicroIcon(button, state)
+    local icon, kind = state.icon, MICRO_ICONS[button:GetName() or ""]
+    if kind == "portrait" and type(SetPortraitTexture) == "function" then
+        SetPortraitTexture(icon, "player")
+        icon:SetTexCoord(0.15, 0.85, 0.15, 0.85)
+        return
+    elseif kind == "faction" then
+        local faction = UnitFactionGroup and UnitFactionGroup("player")
+        kind = (not EC.IsSecret(faction) and faction == "Horde") and "Interface\\Icons\\INV_BannerPVP_01"
+            or "Interface\\Icons\\INV_BannerPVP_02"
+    end
+    -- A client without that icon file reports failure; a question mark stands in.
+    if icon:SetTexture(kind) == false then icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark") end
+    EC.Media:CropIcon(icon)
+end
+
+local function SyncMicroIcon(button)
+    local state = menuButtonSkins[button]
+    if not (state and state.icon) then return end
+    local enabled = not button.IsEnabled or button:IsEnabled()
+    if EC.IsSecret(enabled) then enabled = true end
+    state.icon:SetDesaturated(not enabled)
+    local shade = state.down and 0.7 or (enabled and 1 or 0.6)
+    state.icon:SetVertexColor(shade, shade, shade)
+end
+EB.SyncMicroIcon = SyncMicroIcon
+
+-- Icon style: every Blizzard texture on the button is muted and a game icon is drawn
+-- in its place. The muted alphas are restored with the rest of the skin.
+local function StyleMicroIcon(button, state)
+    for _, region in ipairs({ button:GetRegions() }) do
+        if region.GetObjectType and region:GetObjectType() == "Texture" and not KeepRegion(button, region) then
+            Mute(state, region)
+        end
+    end
+    for _, key in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture" }) do
+        local texture = button[key] and button[key](button)
+        if texture and not KeepRegion(button, texture) then Mute(state, texture) end
+    end
+    state.icon = button.EverBarsMicroIcon or button:CreateTexture(nil, "ARTWORK", nil, 1)
+    button.EverBarsMicroIcon = state.icon
+    state.icon:Show()
+    SetMicroIcon(button, state)
+    if not button.EverBarsMicroIconHooked then
+        button.EverBarsMicroIconHooked = true
+        button:HookScript("OnEnable", SyncMicroIcon)
+        button:HookScript("OnDisable", SyncMicroIcon)
+        for _, method in ipairs({ "Enable", "Disable", "SetEnabled" }) do
+            if type(button[method]) == "function" then hooksecurefunc(button, method, SyncMicroIcon) end
+        end
+        button:HookScript("OnMouseDown", function(self)
+            local s = menuButtonSkins[self]
+            if s then s.down = true; SyncMicroIcon(self) end
+        end)
+        button:HookScript("OnMouseUp", function(self)
+            local s = menuButtonSkins[self]
+            if s then s.down = nil; SyncMicroIcon(self) end
+        end)
+    end
+    SyncMicroIcon(button)
+end
+
+-- Portraits and faction banners change with the player.
+for _, event in ipairs({ "UNIT_PORTRAIT_UPDATE", "PLAYER_ENTERING_WORLD", "NEUTRAL_FACTION_SELECT_RESULT" }) do
+    EC:On(event, function(_, unit)
+        if unit and unit ~= "player" then return end
+        for _, name in ipairs({ "CharacterMicroButton", "PVPMicroButton" }) do
+            local button = _G[name]
+            local state = button and menuButtonSkins[button]
+            if state and state.icon then SetMicroIcon(button, state) end
+        end
+    end)
+end
+
 local function StyleBag(button, state, name)
     Mute(state, button.GetNormalTexture and button:GetNormalTexture())
     Mute(state, button.GetPushedTexture and button:GetPushedTexture())
@@ -99,33 +209,328 @@ local function StyleBag(button, state, name)
     Crop(state, button.icon or _G[name .. "IconTexture"], 0.08, 0.92, 0.08, 0.92)
 end
 
-local function ApplyMenuButtons(buttons, style, bags)
+-- Puts back what the even row changed: Blizzard's size and anchors.
+local function RestoreGeometry(button, state)
+    local g = state.geometry
+    if not g then return end
+    state.geometry = nil
+    button:SetSize(g.w, g.h)
+    button:ClearAllPoints()
+    for _, p in ipairs(g.points) do button:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
+    if g.insets and button.SetHitRectInsets then button:SetHitRectInsets(unpack(g.insets)) end
+end
+
+-- With Masque, the menu buttons join the EverSuit > Menu Buttons group. A micro button
+-- gets frame and highlight textures of its own for Masque to skin, because Blizzard
+-- redraws its native ones; bag buttons are item buttons, which Masque skins natively.
+local BAG_TYPES = { MainMenuBarBackpackButton = "Backpack", KeyRingButton = "KeyRing",
+    CharacterReagentBag0Slot = "ReagentBag" }
+
+local function AddToMasque(button, state, group, bags, name)
+    state.masque = group
+    local regions, kind, strict
+    if bags then
+        kind = BAG_TYPES[name] or "BagSlot"
+    else
+        local normal = button.EverBarsMasqueNormal or button:CreateTexture(nil, "BORDER")
+        local highlight = button.EverBarsMasqueHighlight or button:CreateTexture(nil, "HIGHLIGHT")
+        button.EverBarsMasqueNormal, button.EverBarsMasqueHighlight = normal, highlight
+        normal:Show(); highlight:Show()
+        regions, kind, strict = { Icon = state.icon, Normal = normal, Highlight = highlight }, "Default", true
+    end
+    local ok, err = pcall(group.AddButton, group, button, regions, kind, strict)
+    if not ok then geterrorhandler()(err) end
+end
+
+local function RemoveFromMasque(button, state)
+    local group = state.masque
+    state.masque = nil
+    local ok, err = pcall(group.RemoveButton, group, button)
+    if not ok then geterrorhandler()(err) end
+    -- Removal applies Masque's default skin; EverBars' own textures go away again.
+    for _, texture in ipairs({ button.EverBarsMasqueNormal, button.EverBarsMasqueHighlight }) do
+        texture:SetTexture(nil)
+        texture:Hide()
+    end
+end
+
+local function Unstyle(button, state)
+    if state.masque then RemoveFromMasque(button, state) end
+    for region, alpha in pairs(state.alphas) do region:SetAlpha(alpha) end
+    for texture, coords in pairs(state.coords) do texture:SetTexCoord(unpack(coords)) end
+    if state.icon then state.icon:Hide() end
+    RestoreGeometry(button, state)
+    if button.EverBG then button.EverBG:Hide() end
+    for _, edge in ipairs(button.EverEdges or {}) do edge:Hide() end
+    menuButtonSkins[button] = nil
+end
+
+local function ApplyMenuButtons(buttons, style, bags, icons)
     for _, name in ipairs(buttons) do
         local button = _G[name]
         if button and button.SetAlpha and not (button.IsForbidden and button:IsForbidden()) then
             local state = menuButtonSkins[button]
+            local wantIcon = (not bags and icons and MICRO_ICONS[name]) and true or false
+            -- Masque skins the bags and the icon-style micro buttons; the native micro
+            -- style keeps Blizzard's art in EverBars' flat frame.
+            local group = style and (bags or wantIcon) and EB:GetMasqueMenuGroup() or nil
+            if style and state and ((state.iconStyle or false) ~= wantIcon or state.masque ~= group) then
+                Unstyle(button, state)
+                state = nil
+            end
             if style then
                 if not state then
-                    state = {alphas = {}, coords = {}}
+                    state = {alphas = {}, coords = {}, iconStyle = wantIcon}
                     state.slot = bags and (button.SlotHighlightTexture or _G[name .. "SlotHighlightTexture"]) or nil
                     menuButtonSkins[button] = state
-                    if bags then StyleBag(button, state, name) else StyleMicro(button, state) end
+                    if bags then
+                        if not group then StyleBag(button, state, name) end
+                    elseif wantIcon then StyleMicroIcon(button, state)
+                    else StyleMicro(button, state) end
+                    if group then AddToMasque(button, state, group, bags, name) end
                     HookMenuButton(button, state.slot)
                 end
                 EC.Appearance:SetOwner(button, "EverBars")
-                EC.Skin.Flat(button, EC.Skin.colors.panel, EC.Skin.colors.border)
-                if button.EverBG then button.EverBG:Show() end
-                for _, edge in ipairs(button.EverEdges or {}) do edge:Show() end
-                MenuEdges(button)
+                if group then
+                    if button.EverBG then button.EverBG:Hide() end
+                    for _, edge in ipairs(button.EverEdges or {}) do edge:Hide() end
+                else
+                    EC.Skin.Flat(button, EC.Skin.colors.panel, EC.Skin.colors.border)
+                    if button.EverBG then button.EverBG:Show() end
+                    for _, edge in ipairs(button.EverEdges or {}) do edge:Show() end
+                    MenuEdges(button)
+                end
             elseif state then
-                for region, alpha in pairs(state.alphas) do region:SetAlpha(alpha) end
-                for texture, coords in pairs(state.coords) do texture:SetTexCoord(unpack(coords)) end
-                if button.EverBG then button.EverBG:Hide() end
-                for _, edge in ipairs(button.EverEdges or {}) do edge:Hide() end
-                menuButtonSkins[button] = nil
+                Unstyle(button, state)
             end
         end
     end
+end
+
+---------------------------------------------------------------------------
+-- Even rows: styled menu buttons become equal squares in one row inside Blizzard's own
+-- micro-menu or bag-bar frame, which is sized to fit (so movers and fading keep
+-- working on that frame). Blizzard's sizes and anchors come back when styling is off.
+---------------------------------------------------------------------------
+local arrangeHooked = setmetatable({}, { __mode = "k" })
+local function WatchArranged(button)
+    if arrangeHooked[button] then return end
+    arrangeHooked[button] = true
+    -- Blizzard re-anchors or shows/hides menu buttons (vehicle UI, unavailable features).
+    for _, method in ipairs({ "SetPoint", "Show", "Hide", "SetShown", "SetParent" }) do
+        if type(button[method]) == "function" then
+            hooksecurefunc(button, method, function() if EB.ready then EB:QueueLayout() end end)
+        end
+    end
+end
+
+local function Backdrop(root, show, width, height, pad)
+    local frame = root.EverBarsBackdrop
+    if not show then
+        if frame then frame:Hide() end
+        return
+    end
+    if not frame then
+        frame = CreateFrame("Frame", nil, root)
+        EC.Appearance:SetOwner(frame, "EverBars")
+        EC.Skin.Flat(frame, EC.Skin.colors.window or EC.Skin.colors.panel, EC.Skin.colors.border)
+        root.EverBarsBackdrop = frame
+    end
+    frame:SetFrameLevel(math.max(0, root:GetFrameLevel()))
+    frame:ClearAllPoints()
+    frame:SetPoint("BOTTOMLEFT", root, "BOTTOMLEFT", -pad, -pad)
+    frame:SetSize(width + 2 * pad, height + 2 * pad)
+    frame:Show()
+end
+
+-- Lays the shown buttons of names out left to right from root's bottom-left, rowY up.
+-- Returns the row width (0 with no buttons).
+-- A button belongs on the row when it sits inside root. Some clients define micro buttons
+-- they never parent (no feature behind them); those would only leave empty slots.
+local function Inside(button, root)
+    local parent = button:GetParent()
+    while parent do
+        if parent == root then return true end
+        parent = parent:GetParent()
+    end
+    return false
+end
+
+local function Row(names, root, size, gap, rowY)
+    local x = 0
+    root.EverBarsHolders = root.EverBarsHolders or {}
+    for _, name in ipairs(names) do
+        local button = _G[name]
+        local state = button and menuButtonSkins[button]
+        if state and button:IsShown() and Inside(button, root) then
+            -- Frames between the button and root (MicroMenu inside MicroMenuContainer)
+            -- carry Blizzard art of their own.
+            local holder = button:GetParent()
+            while holder and holder ~= root do
+                root.EverBarsHolders[holder] = true
+                holder = holder:GetParent()
+            end
+            if not state.geometry then
+                local points = {}
+                for i = 1, button:GetNumPoints() do points[i] = { button:GetPoint(i) } end
+                local insets = button.GetHitRectInsets and { button:GetHitRectInsets() } or nil
+                state.geometry = { w = button:GetWidth(), h = button:GetHeight(), points = points, insets = insets }
+            end
+            WatchArranged(button)
+            if button.SetHitRectInsets then button:SetHitRectInsets(0, 0, 0, 0) end
+            button:SetSize(size, size)
+            button:ClearAllPoints()
+            button:SetPoint("BOTTOMLEFT", root, "BOTTOMLEFT", x, rowY)
+            if state.masque then
+                -- Masque sizes its skin from the button, and only rereads that on a reskin.
+                if state.masqueSize ~= size then
+                    state.masqueSize = size
+                    local ok, err = pcall(state.masque.ReSkin, state.masque, button)
+                    if not ok then geterrorhandler()(err) end
+                end
+            elseif state.icon then
+                local px = EC.Px(1, button)
+                state.icon:ClearAllPoints()
+                state.icon:SetPoint("TOPLEFT", button, "TOPLEFT", px, -px)
+                state.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -px, px)
+            end
+            x = x + size + gap
+        elseif state then
+            WatchArranged(button)
+        end
+    end
+    return x > 0 and x - gap or 0
+end
+
+local function Arrange(db, micro, bags, styleMicro, styleBags)
+    local size, gap = EC.Px(db.menuButtonSize or 28), EC.Px(db.menuButtonSpacing or 2)
+    local pad = EC.Px(2)
+    local microRow = styleMicro and db.microStyle ~= "native"
+    -- Blizzard's own frame art (the bronze micro-and-bags tray) is muted under the rows.
+    local function hide(root, object)
+        if root.EverBarsArt[object] == nil then
+            root.EverBarsArt[object] = object:GetAlpha()
+            object:SetAlpha(0)
+        end
+    end
+    -- Decoration frames: frames drawn only with textures that hold no menu button (the
+    -- bag dividers). A frame that holds buttons (the bag-slot cluster) is left alone.
+    local function holdsButton(frame)
+        if menuButtonSkins[frame] then return true end
+        for _, child in ipairs({ frame:GetChildren() }) do
+            if holdsButton(child) then return true end
+        end
+        return false
+    end
+    local function decoration(frame)
+        if holdsButton(frame) then return false end
+        local parent = frame:GetParent()
+        if parent and (parent.Selection == frame or parent.EverBarsBackdrop == frame) then return false end
+        local regions = { frame:GetRegions() }
+        if #regions == 0 then return false end
+        for _, region in ipairs(regions) do
+            if not (region.GetObjectType and region:GetObjectType() == "Texture") then return false end
+        end
+        return true
+    end
+    local function art(root, mute)
+        root.EverBarsArt = root.EverBarsArt or {}
+        if mute then
+            local frames = { root }
+            for holder in pairs(root.EverBarsHolders or {}) do frames[#frames + 1] = holder end
+            for _, frame in ipairs(frames) do
+                for _, region in ipairs({ frame:GetRegions() }) do
+                    if region.GetObjectType and region:GetObjectType() == "Texture" then hide(root, region) end
+                end
+                for _, child in ipairs({ frame:GetChildren() }) do
+                    if decoration(child) then hide(root, child) end
+                end
+            end
+        else
+            root.EverBarsHolders = nil
+            for region, alpha in pairs(root.EverBarsArt) do region:SetAlpha(alpha) end
+            root.EverBarsArt = {}
+        end
+    end
+    local function finish(root, width, height)
+        art(root, width > 0)
+        if width > 0 then
+            if not root.EverBarsNativeSize then root.EverBarsNativeSize = { root:GetWidth(), root:GetHeight() } end
+            root:SetSize(width, height)
+            Backdrop(root, db.menuBackdrop, width, height, pad)
+        else
+            Backdrop(root, false)
+            if root.EverBarsNativeSize then
+                root:SetSize(root.EverBarsNativeSize[1], root.EverBarsNativeSize[2])
+                root.EverBarsNativeSize = nil
+            end
+        end
+    end
+    if micro and bags and micro == bags then
+        -- One Blizzard frame holds both: bags sit on a row above the micro buttons.
+        local mw = microRow and Row(MICRO_BUTTONS, micro, size, gap, 0) or 0
+        local bw = styleBags and Row(BAG_BUTTONS, micro, size, gap, mw > 0 and size + gap or 0) or 0
+        local height = (mw > 0 and bw > 0) and (2 * size + gap) or size
+        finish(micro, math.max(mw, bw), height)
+        return
+    end
+    if micro then finish(micro, microRow and Row(MICRO_BUTTONS, micro, size, gap, 0) or 0, size) end
+    if bags then finish(bags, styleBags and Row(BAG_BUTTONS, bags, size, gap, 0) or 0, size) end
+end
+
+---------------------------------------------------------------------------
+-- Free bag slots on the backpack.
+---------------------------------------------------------------------------
+local function FreeSlots()
+    local free = 0
+    local numBags = tonumber(NUM_BAG_SLOTS) or 4
+    for bag = 0, numBags do
+        local count, family
+        if C_Container and type(C_Container.GetContainerNumFreeSlots) == "function" then
+            count, family = C_Container.GetContainerNumFreeSlots(bag)
+        elseif type(GetContainerNumFreeSlots) == "function" then
+            count, family = GetContainerNumFreeSlots(bag)
+        end
+        count, family = EC.SafeNumber(count), EC.SafeNumber(family)
+        if count and (family or 0) == 0 then free = free + count end
+    end
+    return free
+end
+
+function EB:UpdateFreeSlots()
+    local button = _G.MainMenuBarBackpackButton
+    if not button or (button.IsForbidden and button:IsForbidden()) then return end
+    local native = button.Count or _G.MainMenuBarBackpackButtonCount
+    local show = self:MenusActive() and self.db.styleBagBar and self.db.bagFreeSlots
+    local text = button.EverBarsFreeSlots
+    if show and not text then
+        text = button:CreateFontString(nil, "OVERLAY")
+        EC.Appearance:SetOwner(text, "EverBars")
+        text:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -EC.Px(2), EC.Px(2))
+        button.EverBarsFreeSlots = text
+    end
+    if text then
+        if show then
+            EC.Media:SetNumberFont(text, self.db.countFontSize or 12, "OUTLINE")
+            local ok, free = pcall(FreeSlots)
+            text:SetText(ok and tostring(free) or "")
+        end
+        text:SetShown(show and true or false)
+    end
+    -- Blizzard's own count (where the client has one) would sit in the same corner.
+    if native and native.SetAlpha then
+        if show then
+            if button.EverBarsNativeCountAlpha == nil then button.EverBarsNativeCountAlpha = native:GetAlpha() end
+            native:SetAlpha(0)
+        elseif button.EverBarsNativeCountAlpha ~= nil then
+            native:SetAlpha(button.EverBarsNativeCountAlpha)
+            button.EverBarsNativeCountAlpha = nil
+        end
+    end
+end
+
+for _, event in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD" }) do
+    EC:On(event, function() if EB.ready then EB:UpdateFreeSlots() end end)
 end
 
 local function ApplyMenuPosition(root, rootKey, positionKey, managed, label, presetKey, extraHeight, suppressed)
@@ -212,10 +617,13 @@ local function StackPosition(y, scale, x)
 end
 
 local function ApplyMenus(db)
-    ApplyMenuButtons(MICRO_BUTTONS, EB:MenusActive() and db.styleMicroMenu)
-    ApplyMenuButtons(BAG_BUTTONS, EB:MenusActive() and db.styleBagBar, true)
+    local styleMicro, styleBags = EB:MenusActive() and db.styleMicroMenu, EB:MenusActive() and db.styleBagBar
+    ApplyMenuButtons(MICRO_BUTTONS, styleMicro, false, db.microStyle ~= "native")
+    ApplyMenuButtons(BAG_BUTTONS, styleBags, true)
     local micro = _G.MicroMenuContainer or _G.MicroMenu or _G.MicroButtonAndBagsBar
     local bags = _G.BagsBar
+    Arrange(db, micro, bags, styleMicro, styleBags)
+    EB:UpdateFreeSlots()
     local function contains(parent, child)
         while child do
             if child == parent then return true end

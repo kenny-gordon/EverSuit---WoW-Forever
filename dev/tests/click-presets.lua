@@ -7,7 +7,9 @@ check(#__errors == 0, table.concat(__errors, "; "))
 check(Click.db.classPresetInitialized and Click.db.classPresetApplied, "fresh healing-class profiles initialize their starter presets at login")
 check(CC:Get("left").type == "target" and CC:Get("right").type == "togglemenu"
     and not Click.db.bindings.left and not Click.db.bindings.right, "presets preserve normal targeting and menus")
-check(#CC:Entries("friendly") == 6 and #CC:Entries("hostile") == 0, "six starter healing actions target friendly units only")
+-- On classic builds a priest's Dispel Magic also strips enemy buffs (Ctrl-right, hostile).
+check(#CC:Entries("friendly") == 6 and #CC:Entries("hostile") == (class == "PRIEST" and 1 or 0),
+    "six starter healing actions target friendly units; only enemy dispels target hostile units")
 check(CC:Get("shift-left", "friendly").spell == __presetNames[ids[1]], "the class's quick heal uses Shift-left")
 check(CC:Get("ctrl-left", "friendly").spell == __presetNames[ids[2]], "the class's direct heal uses Ctrl-left")
 check(CC:Get("ctrl-right", "friendly").spell == __presetNames[ids[4]], "the class's learned cleanse uses Ctrl-right")
@@ -20,7 +22,7 @@ local suffix = frame:GetAttribute("shift-helpbutton1")
 check(frame:GetAttribute("shift-spell-" .. suffix) == __presetNames[ids[1]], "startup presets reach real registered unit buttons")
 local editor = Click:BuildBindingEditor(UIParent, EC.UI.Snap(640))
 check(editor.scope.getValue() == "friendly", "fresh preset users immediately see their healing bindings in the editor")
-check(#__out > 0 and table.concat(__out, "\n"):find("healing bindings", 1, true), "automatic setup explicitly announces the chosen combinations")
+check(#__out > 0 and table.concat(__out, "\n"):find("click-cast bindings", 1, true), "automatic setup explicitly announces the chosen combinations")
 
 do
     -- Unit tooltips list the bindings that apply to the hovered unit.
@@ -122,6 +124,104 @@ Click.ReadKnownSpells = function() return {} end
 check(Click:SpellKnown("Anything"), "an unreadable spellbook never produces false warnings")
 Click.ReadKnownSpells = oldReader
 
+-- Level-up fill: newly learned spells fill never-used preset slots; cleared ones stay cleared.
+local function Known(...)
+    local list = {}
+    for _, id in ipairs({...}) do list[#list + 1] = {id = id, name = __presetNames[id]} end
+    return function() return list end
+end
+Fresh()
+Click.ReadKnownSpells = Known(ids[1])
+Click:ApplyClassPreset()
+check(CC:Get("shift-left", "friendly") and not CC:Get("shift-right", "friendly"), "first run binds only what is learned")
+Click.ReadKnownSpells = Known(ids[1], ids[3])
+Click:ApplyClassPreset()
+check(CC:Get("shift-right", "friendly") and CC:Get("shift-right", "friendly").spell == __presetNames[ids[3]],
+    "a spell learned later fills its empty preset slot automatically")
+CC:Clear("shift-right", "friendly")
+Click:ApplyClassPreset()
+check(not CC:Get("shift-right", "friendly"), "a preset binding the user cleared is not filled again on level-up")
+Click.db.classPresetSeen = nil
+Click.ReadKnownSpells = Known(ids[1], ids[2])
+Click:ApplyClassPreset()
+check(CC:Get("ctrl-left", "friendly") and CC:Get("shift-left", "friendly").spell == __presetNames[ids[1]],
+    "sets saved before slot tracking keep their bindings and still fill free slots")
+Fresh()
+CC:Bind("shift-left", "spell", "Hand built")
+Click:ApplyClassPreset()
+Click.ReadKnownSpells = Known(ids[1], ids[2], ids[3])
+Click:ApplyClassPreset()
+check(not CC:Get("ctrl-left", "friendly") and not CC:Get("shift-right", "friendly"),
+    "level-up fill never touches a hand-built set")
+Click.ReadKnownSpells = reader
+
+-- Other classes and classic-style spell lists, matched by name across rank IDs.
+do
+    local oldClass, saved = UnitClass, {}
+    for id, name in pairs({[475] = "Remove Lesser Curse", [1459] = "Arcane Intellect", [2782] = "Remove Curse",
+        [2893] = "Abolish Poison", [29166] = "Innervate", [8936] = "Regrowth", [20484] = "Rebirth"}) do
+        saved[id], __presetNames[id] = __presetNames[id], name
+    end
+    UnitClass = function() return "Mage", "MAGE" end
+    Fresh()
+    Click.ReadKnownSpells = function() return {{id = 475, name = "Remove Lesser Curse"}, {id = 1459, name = "Arcane Intellect"}} end
+    Click:ApplyClassPreset()
+    check(CC:Get("ctrl-right", "friendly").spell == "Remove Lesser Curse" and CC:Get("shift-right", "friendly").spell == "Arcane Intellect",
+        "non-healers get their friendly utility preset")
+    UnitClass = function() return "Druid", "DRUID" end
+    Fresh()
+    Click.ReadKnownSpells = function()
+        return {{id = 9750, name = "Regrowth"}, {id = 8955, name = "Remove Curse"}, {id = 99002, name = "Abolish Poison"},
+            {id = 99003, name = "Innervate"}, {id = 20739, name = "Rebirth"}}
+    end
+    Click:ApplyClassPreset()
+    check(CC:Get("shift-left", "friendly").spell == "Regrowth" and CC:Get("ctrl-right", "friendly").spell == "Remove Curse"
+        and CC:Get("ctrl-middle", "friendly").spell == "Abolish Poison" and CC:Get("alt-left", "friendly").spell == "Innervate",
+        "classic druids get both cures, Innervate, and rank-specific spell IDs match by name")
+    check(CC:Get("alt-right", "ooc").spell == "Rebirth" and CC:Get("alt-right", "combat").spell == "Rebirth",
+        "without Revive, Rebirth covers resurrection out of combat as well")
+    Fresh()
+    Click.ReadKnownSpells = function()
+        return {{id = 9750, name = "Regrowth"}, {id = 99004, name = "Mark of the Wild"}, {id = 99005, name = "Thorns"}}
+    end
+    __presetNames[1126], __presetNames[467] = "Mark of the Wild", "Thorns"
+    Click:ApplyClassPreset()
+    check(CC:Get("shift-middle", "ooc") and CC:Get("shift-middle", "ooc").spell == "Mark of the Wild"
+        and CC:Get("alt-middle", "ooc").spell == "Thorns" and not CC:Get("shift-middle", "friendly")
+        and not CC:Get("shift-middle", "combat"), "group buffs are bound out of combat only")
+    __presetNames[1126], __presetNames[467] = nil, nil
+
+    -- Priest spell IDs 527/528 swapped meaning in Cataclysm; each era binds its own spell.
+    local oldBuild = GetBuildInfo
+    UnitClass = function() return "Priest", "PRIEST" end
+    local function PriestBook(era, names)
+        GetBuildInfo = function() return "x", "1", "d", era == "classic" and 16001 or 120000 end
+        local saved527, saved528 = __presetNames[527], __presetNames[528]
+        __presetNames[527], __presetNames[528] = names[527], names[528]
+        Fresh()
+        Click.ReadKnownSpells = function()
+            return {{id = 2050, name = "Lesser Heal"}, {id = 527, name = names[527]}, {id = 528, name = names[528]}}
+        end
+        Click:ApplyClassPreset()
+        __presetNames[527], __presetNames[528] = saved527, saved528
+    end
+    PriestBook("classic", {[527] = "Dispel Magic", [528] = "Cure Disease"})
+    check(CC:Get("ctrl-right", "friendly").spell == "Dispel Magic" and CC:Get("ctrl-middle", "friendly").spell == "Cure Disease"
+        and CC:Get("ctrl-right", "hostile").spell == "Dispel Magic",
+        "classic priests cleanse friends, cure disease and strip enemy buffs with the classic IDs")
+    PriestBook("modern", {[527] = "Purify", [528] = "Dispel Magic"})
+    check(CC:Get("ctrl-right", "friendly").spell == "Purify" and CC:Get("ctrl-right", "hostile").spell == "Dispel Magic"
+        and not CC:Get("ctrl-middle", "friendly"),
+        "modern priests never get the offensive Dispel Magic in a friendly slot")
+    GetBuildInfo = oldBuild
+    for id, name in pairs(saved) do __presetNames[id] = name end
+    for id in pairs({[475] = 1, [1459] = 1, [2782] = 1, [2893] = 1, [29166] = 1}) do
+        if saved[id] == nil then __presetNames[id] = nil end
+    end
+    UnitClass = oldClass
+    Click.ReadKnownSpells = reader
+end
+
 -- Low level: only the direct heal is known, and it is also the quick heal's fallback.
 Fresh()
 Click.ReadKnownSpells = function() return {{id = ids[2], name = __presetNames[ids[2]]}} end
@@ -194,10 +294,10 @@ GetSpecialization, GetSpecializationInfo = oldSpec, oldInfo
 Click.db, Click.specializationKey = original, nil
 Click:ApplySettings()
 local oldClass = UnitClass
-UnitClass = function() return "Warrior", "WARRIOR" end
+UnitClass = function() return "Demon Hunter", "DEMONHUNTER" end
 local existing = EC.DeepCopy(CC:Get("shift-left", "friendly"))
 local supported, message = Click:ApplyClassPreset(true)
-check(not supported and message:find("No healing starter", 1, true)
+check(not supported and message:find("No starter preset", 1, true)
     and CC:Get("shift-left", "friendly").spell == existing.spell, "unsupported classes get an explicit message without fabricated healing spells")
 UnitClass = oldClass
 check(#__errors == 0, table.concat(__errors, "; "))

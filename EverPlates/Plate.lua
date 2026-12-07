@@ -478,7 +478,7 @@ local function UpdateColor(f)
     local r, g, b, state, restricted, tanking = EP:ThreatColor(f.unit, f.layoutCfg)
     f.colorState = state
     f.health:SetStatusBarColor(r, g, b)
-    if f.health.bg then f.health.bg:SetColorTexture(EC.Darken(r, g, b, 0.22)) end
+    if f.health.bg then EC.Media:SetBarBackground(f.health.bg, EC.Darken(r, g, b, 0.22)) end
     if restricted then UF.PaintHealthGradient(f.health, f.health.bg, f.unit) end
     if state == "threat-restricted" then
         -- Threat is hidden: the client picks tanking or reaction color from the secret flag.
@@ -865,7 +865,7 @@ local function CreateOverlay(plate, uf)
     health:SetValue(100)
     health.bg = health:CreateTexture(nil, "BACKGROUND")
     health.bg:SetAllPoints(health)
-    health.bg:SetColorTexture(0.1, 0.1, 0.1, 1)
+    EC.Media:SetBarBackground(health.bg, 0.1, 0.1, 0.1, 1)
     f.health = health
     f.healthBounds = CreateFrame("Frame", nil, f)
     f.name, f.missing = UF.BuildTextOverlay(f, health, EP.layoutCfg)

@@ -175,3 +175,47 @@ for key, value in pairs(baselineSkin) do skin[key] = value end
 for key, value in pairs(baselineMedia) do media[key] = value end
 A:Refresh()
 check(#__errors == 0, table.concat(__errors, "\n"))
+
+-- Bar background: flat by default; "texture" draws the bar texture, tinted, in the empty part.
+local function near(a, b) return math.abs((a or -1) - (b or -2)) < 0.001 end
+local function white(texture)
+    local r, g, b, a = texture:GetVertexColor()
+    return near(r, 1) and near(g, 1) and near(b, 1) and near(a, 1)
+end
+local function suiteBackground(value)
+    EC.Media:GetSettings().barBackground = value
+    EC.Media:Refresh(); EC.Skin:Apply()
+end
+local plain = EC.Media:CreateStatusBar(UIParent)
+EC.Skin.Flat(plain, EC.Skin.colors.surface)
+local frame = EverFrames.frames.player
+local bg = frame.health.bg
+EC.UnitFrame.UpdateColor(frame)
+check(EC.Media:GetSettings().barBackground == "flat", "bar backgrounds are flat by default")
+check(bg.color and white(bg), "a flat health background is a plain color")
+local flat = {unpack(bg.color)}
+check(plain.EverBG.color and white(plain.EverBG), "a flat bar backdrop is a plain color")
+
+suiteBackground("texture")
+check(bg.texture == EC.Media:GetTexture(nil, "EverFrames"), "the health background draws the bar texture")
+local r, g, b = bg:GetVertexColor()
+check(near(r, flat[1]) and near(g, flat[2]) and near(b, flat[3]), "the textured background keeps its dark tint")
+check(plain.EverBG.texture == EC.Media:GetTexture() and not white(plain.EverBG),
+    "a skinned bar's backdrop draws the texture in the surface color")
+EC.UnitFrame.UpdateColor(frame)
+check(bg.texture == EC.Media:GetTexture(nil, "EverFrames") and near(bg:GetVertexColor(), flat[1]),
+    "the next health update keeps the textured background")
+
+A:SetOverride("EverFrames", true)
+check(A:Set("EverFrames", "barBackground", "flat"), "a module can keep flat bar backgrounds")
+check(white(bg) and near(bg.color[1], flat[1]), "the module's own choice repaints its bars")
+check(plain.EverBG.texture == EC.Media:GetTexture() and not white(plain.EverBG),
+    "other bars keep the suite's textured background")
+check(not A:Set("EverFrames", "barBackground", "glossy"), "unknown bar background styles are rejected")
+A:Reset("EverFrames")
+check(bg.texture == EC.Media:GetTexture(nil, "EverFrames") and not white(bg),
+    "resetting the module returns it to the suite's background")
+
+suiteBackground("flat")
+check(white(bg) and white(plain.EverBG), "switching back to flat restores plain colors")
+check(#__errors == 0, table.concat(__errors, "\n"))

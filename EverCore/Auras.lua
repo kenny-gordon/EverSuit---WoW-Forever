@@ -133,6 +133,18 @@ local function Geometry(settings, width)
 end
 
 -- Compact unit-frame cells draw their auras on the health bar, Blizzard raid-frame style.
+local function CompactGeometry(settings, cfg)
+    local size = math.min(settings.iconSize, math.max(1, cfg.height - 2))
+    local columns = math.max(1, math.floor(((cfg.width - 2) / 2) / (size + 1)))
+    return size, columns
+end
+
+function A:CanFitCompact(cfg)
+    local settings = cfg.auras or self.defaults
+    local _, columns = CompactGeometry(settings, cfg)
+    return settings.buffCount <= columns and settings.debuffCount <= columns
+end
+
 local function Inside(cfg)
     return EC.UnitFrame ~= nil and EC.UnitFrame.IsCompact ~= nil and EC.UnitFrame.IsCompact(cfg)
 end
@@ -323,13 +335,12 @@ local function LayoutInside(row, cfg)
     local owner = row.owner
     local bar = owner.health or owner
     local px = EC.Px(1)
-    local size = math.min(row.settings.iconSize, math.max(1, cfg.height - 2))
+    local size, half = CompactGeometry(row.settings, cfg)
     row:ClearAllPoints()
     row:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", px, px)
     row:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -px, px)
     row:SetHeight(EC.Px(size))
     row:SetFrameLevel((owner.textOverlay or bar):GetFrameLevel() + 1)
-    local half = math.max(1, math.floor(((cfg.width - 2) / 2) / (size + 1)))
     for _, slot in ipairs(row.slots) do
         local harmful = slot.filter == "HARMFUL"
         local i = slot.index - 1

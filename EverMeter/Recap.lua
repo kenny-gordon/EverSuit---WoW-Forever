@@ -105,7 +105,7 @@ function EM:FillRecap(f, entry, top, row, step, height)
             r:SetHeight(height)
             local killing = i == 1
             if killing then r:SetStatusBarColor(0.8, 0.15, 0.1, 0.85) else r:SetStatusBarColor(0.25, 0.7, 0.25, 0.75) end
-            r.bg:SetColorTexture(0.12, 0.05, 0.05, 0.6)
+            EC.Media:SetBarBackground(r.bg, 0.12, 0.05, 0.05, 0.6)
             local fill = (maxHealth and maxHealth > 0 and event.health) and math.max(0, event.health / maxHealth) or 0
             r:SetValue(fill)
             local ago = event.ago and string.format("-%.1fs ", event.ago) or ""

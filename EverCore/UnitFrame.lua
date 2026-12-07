@@ -162,7 +162,7 @@ end
 -- Compact cells (Blizzard's raid-frame layout): everything sits inside the cell. Leader, ready
 -- check, summon and phase become icons, auras and private auras move onto the health bar.
 function UF.IsCompact(cfg)
-    return type(cfg) == "table" and cfg.compact == true
+    return type(cfg) == "table" and cfg.compact == true and EC.Auras:CanFitCompact(cfg)
 end
 local iconFlags = { showLeader = true, showReadyCheck = true, showSummon = true, showPhase = true }
 
@@ -524,7 +524,7 @@ function UF.PaintHealthGradient(bar, background, unit)
         local fill = UnitHealthPercent(unit, false, curves[1])
         local back = UnitHealthPercent(unit, false, curves[2])
         bar:SetStatusBarColor(fill:GetRGB())
-        if background then background:SetColorTexture(back:GetRGB()) end
+        if background then EC.Media:PaintBarTexture(background, back:GetRGB()) end
     end))
 end
 
@@ -552,7 +552,7 @@ function UF.UpdateColor(self)
     if mode == "dark" then
         -- ElvUI-style dark bar; missing health reveals the unit color.
         self.health:SetStatusBarColor(0.16, 0.16, 0.16)
-        if self.health.bg then self.health.bg:SetColorTexture(r * 0.75, g * 0.75, b * 0.75, 1) end
+        if self.health.bg then EC.Media:SetBarBackground(self.health.bg, r * 0.75, g * 0.75, b * 0.75, 1) end
         SetContrastColors(self, 0.16, 0.16, 0.16, r * 0.75, g * 0.75, b * 0.75)
         return
     elseif mode == "gradient" then
@@ -568,7 +568,7 @@ function UF.UpdateColor(self)
     end
     self.health:SetStatusBarColor(r, g, b)
     local dr, dg, db = UF.HealthBackground(self.cfg and self.cfg.healthBackground, r, g, b)
-    if self.health.bg then self.health.bg:SetColorTexture(dr, dg, db, 1) end
+    if self.health.bg then EC.Media:SetBarBackground(self.health.bg, dr, dg, db, 1) end
     SetContrastColors(self, r, g, b, dr, dg, db)
 end
 
@@ -639,7 +639,7 @@ function UF.UpdatePower(self)
         p:SetMinMaxValues(0, 100)
         p:SetValue(60)
         p:SetStatusBarColor(0.25, 0.45, 1)
-        if p.bg then p.bg:SetColorTexture(0.05, 0.09, 0.2, 1) end
+        if p.bg then EC.Media:SetBarBackground(p.bg, 0.05, 0.09, 0.2, 1) end
         p:Show()
         return
     end
@@ -661,10 +661,10 @@ function UF.UpdatePower(self)
     local r, g, b = EC.Colors:Power(token, ptype)
     if r then
         p:SetStatusBarColor(r, g, b)
-        if p.bg then p.bg:SetColorTexture(r * 0.22, g * 0.22, b * 0.22, 1) end
+        if p.bg then EC.Media:SetBarBackground(p.bg, r * 0.22, g * 0.22, b * 0.22, 1) end
     else
         p:SetStatusBarColor(0.25, 0.45, 1)
-        if p.bg then p.bg:SetColorTexture(0.05, 0.09, 0.2, 1) end
+        if p.bg then EC.Media:SetBarBackground(p.bg, 0.05, 0.09, 0.2, 1) end
     end
 end
 

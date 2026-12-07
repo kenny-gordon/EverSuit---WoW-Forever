@@ -23,8 +23,8 @@ local BUTTON_PREFIXES = {
 -- Frames EverBars adopts elsewhere; they must not end up under the hidden parent with
 -- their old bar.
 local KEEP = { "PetActionBar", "PetActionBarFrame", "StanceBar", "StanceBarFrame", "MultiCastActionBarFrame",
-    "MainMenuBarVehicleLeaveButton", "StatusTrackingBarManager", "MainStatusTrackingBarContainer",
-    "SecondaryStatusTrackingBarContainer", "MainMenuExpBar", "ReputationWatchBar", "MicroMenuContainer",
+    -- (The tracking-bar containers are absent: they must stay under their manager.)
+    "MainMenuBarVehicleLeaveButton", "StatusTrackingBarManager", "MainMenuExpBar", "ReputationWatchBar", "MicroMenuContainer",
     "MicroMenu", "MicroButtonAndBagsBar", "BagsBar" }
 
 local function Usable(frame)

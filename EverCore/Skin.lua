@@ -28,12 +28,68 @@ local palettes = {
         hover   = { 0.14, 0.15, 0.19, 1 },
         line    = { 0.17, 0.19, 0.23, 1 },
     },
+    -- Neutral but lighter than Charcoal, for players who find near-black too heavy.
+    graphite = {
+        window  = { 0.11, 0.11, 0.115, 0.96 },
+        surface = { 0.11, 0.11, 0.115, 1 },
+        panel   = { 0.145, 0.145, 0.15, 1 },
+        control = { 0.195, 0.195, 0.205, 1 },
+        hover   = { 0.25, 0.25, 0.265, 1 },
+        line    = { 0.28, 0.28, 0.295, 1 },
+    },
+    obsidian = {
+        window  = { 0.012, 0.012, 0.014, 0.96 },
+        surface = { 0.012, 0.012, 0.014, 1 },
+        panel   = { 0.035, 0.035, 0.04, 1 },
+        control = { 0.075, 0.075, 0.085, 1 },
+        hover   = { 0.125, 0.125, 0.14, 1 },
+        line    = { 0.13, 0.13, 0.145, 1 },
+    },
+    forest = {
+        window  = { 0.045, 0.075, 0.055, 0.96 },
+        surface = { 0.045, 0.075, 0.055, 1 },
+        panel   = { 0.065, 0.105, 0.075, 1 },
+        control = { 0.105, 0.155, 0.115, 1 },
+        hover   = { 0.155, 0.215, 0.165, 1 },
+        line    = { 0.185, 0.245, 0.195, 1 },
+    },
+    crimson = {
+        window  = { 0.085, 0.04, 0.045, 0.96 },
+        surface = { 0.085, 0.04, 0.045, 1 },
+        panel   = { 0.12, 0.06, 0.065, 1 },
+        control = { 0.175, 0.09, 0.095, 1 },
+        hover   = { 0.245, 0.13, 0.135, 1 },
+        line    = { 0.275, 0.15, 0.155, 1 },
+    },
+    mocha = {
+        window  = { 0.08, 0.06, 0.045, 0.96 },
+        surface = { 0.08, 0.06, 0.045, 1 },
+        panel   = { 0.11, 0.085, 0.065, 1 },
+        control = { 0.16, 0.125, 0.095, 1 },
+        hover   = { 0.22, 0.175, 0.135, 1 },
+        line    = { 0.25, 0.2, 0.155, 1 },
+    },
+    plum = {
+        window  = { 0.07, 0.045, 0.09, 0.96 },
+        surface = { 0.07, 0.045, 0.09, 1 },
+        panel   = { 0.1, 0.065, 0.125, 1 },
+        control = { 0.15, 0.1, 0.18, 1 },
+        hover   = { 0.21, 0.15, 0.245, 1 },
+        line    = { 0.24, 0.17, 0.28, 1 },
+    },
 }
+local PALETTE_ORDER = { "charcoal", "graphite", "obsidian", "slate", "midnight", "forest", "crimson", "mocha", "plum" }
 local accents = {
     cyan   = { 0.2, 0.8, 1, 1 },
     teal   = { 0.25, 0.85, 0.65, 1 },
     amber  = { 1, 0.75, 0.25, 1 }, -- Gold; retain the saved key for existing profiles.
     violet = { 0.75, 0.6, 1, 1 },
+    red    = { 0.95, 0.32, 0.3, 1 },
+    orange = { 1, 0.55, 0.2, 1 },
+    green  = { 0.45, 0.85, 0.35, 1 },
+    blue   = { 0.35, 0.6, 1, 1 },
+    rose   = { 1, 0.45, 0.65, 1 },
+    silver = { 0.8, 0.83, 0.88, 1 },
 }
 -- Accent modes resolved at paint time rather than fixed colors.
 local accentModes = { class = true, role = true, custom = true }
@@ -141,22 +197,23 @@ function Skin:IsChoice(key, value)
 end
 
 local ACCENT_LABELS = {
-    amber = "Gold", cyan = "Cyan", teal = "Teal", violet = "Violet",
+    amber = "Gold", cyan = "Cyan", teal = "Teal", violet = "Violet", red = "Red", orange = "Orange",
+    green = "Green", blue = "Blue", rose = "Rose", silver = "Silver",
     class = "Class color", role = "Role color", custom = "Custom color",
 }
 
 function Skin:GetChoices(key)
     local choices = {}
     if key == "accent" then
-        for _, name in ipairs({ "amber", "cyan", "teal", "violet", "class", "role", "custom" }) do
+        for _, name in ipairs({ "amber", "orange", "red", "rose", "violet", "blue", "cyan", "teal", "green",
+            "silver", "class", "role", "custom" }) do
             choices[#choices + 1] = { value = name, label = ACCENT_LABELS[name] }
         end
         return choices
     end
-    for name in pairs(palettes) do
-        choices[#choices + 1] = {value = name, label = name:gsub("^%l", string.upper)}
+    for _, name in ipairs(PALETTE_ORDER) do
+        choices[#choices + 1] = {value = name, label = (name:gsub("^%l", string.upper))}
     end
-    table.sort(choices, function(a, b) return a.label < b.label end)
     return choices
 end
 
@@ -170,6 +227,7 @@ local function Paint(region, entry)
     local r, g, b, a = c[1] * factor, c[2] * factor, c[3] * factor, entry.alpha or c[4] or 1
     if entry.text then region:SetTextColor(r, g, b, a)
     elseif entry.vertex then region:SetVertexColor(r, g, b, a)
+    elseif entry.bar then EC.Media:PaintBarTexture(region, r, g, b, a, owner)
     else region:SetColorTexture(r, g, b, a) end
 end
 
@@ -266,11 +324,13 @@ function Skin:GetOptions()
     return {
         {
             type = "select", key = "skin.palette", label = "Skin palette",
-            values = {
-                { value = "charcoal", label = "Charcoal (default)" },
-                { value = "slate", label = "Slate" },
-                { value = "midnight", label = "Midnight" },
-            },
+            desc = "The color family of EverSuit's panels, bars and windows. Charcoal, Graphite and Obsidian "
+                .. "are neutral greys from light to near-black; the others are tinted.",
+            values = (function()
+                local values = Skin:GetChoices("palette")
+                values[1] = { value = "charcoal", label = "Charcoal (default)" }
+                return values
+            end)(),
             get = function() return settings.palette end,
             set = function(value) settings.palette = value end,
             apply = function() Skin:Apply() end,
@@ -360,6 +420,11 @@ function Skin.Flat(frame, bg, border, borderSize, regionOwner)
         e[2]:SetPoint("BOTTOMLEFT");  e[2]:SetPoint("BOTTOMRIGHT")
         e[3]:SetPoint("TOPLEFT");     e[3]:SetPoint("BOTTOMLEFT")
         e[4]:SetPoint("TOPRIGHT");    e[4]:SetPoint("BOTTOMRIGHT")
+    end
+    -- A status bar's backdrop is its empty part, so it follows the Bar background choice.
+    if frame.GetObjectType and frame:GetObjectType() == "StatusBar" and not Forbidden(owner.EverBG) then
+        regions[owner.EverBG] = regions[owner.EverBG] or {}
+        regions[owner.EverBG].bar = true
     end
     Skin.ColorTexture(owner.EverBG, bg)
     local e = owner.EverEdges

@@ -322,7 +322,9 @@ Ever also uses the shared libraries other addons already provide, without
 bundling them:
 - **LibDataBroker feeds.** Data feeds and launchers that other addons publish,
   including most minimap-button addons, can be shown as EverPanel readouts.
-- **Masque.** When Masque is installed, it draws the EverBars button skin.
+- **Masque.** When Masque is installed, it draws the EverBars button skin
+  (EverSuit > Action Bars, including the vehicle exit / flight-path stop button)
+  and skins the bag buttons and game-icon micro buttons (EverSuit > Menu Buttons).
 - **Addon list button.** On clients with an addon list button on the minimap,
   EverCore adds an entry that opens `/ever`.
 
@@ -500,7 +502,13 @@ with no gloss or bevel by default. Depth comes from small cues only. **Soft shad
 bags, the meter and tooltips (`EverCore.Skin.Shadow`); docked bars and frames stay
 flush. Buttons lighten with an accent outline on hover and sink to the panel color
 while pressed, and resize grips are flat dots that light up in the accent. Solid
-is the default bar texture; Gloss, Bevel and Silk are opt-in.
+is the default bar texture; Gloss, Bevel and Silk are opt-in. **Bar background**
+chooses what fills the empty part of a bar, such as missing health: *Flat color*
+(the default) or *Bar texture, darkened*, which draws the bar texture there too
+so shaded textures run the full width. Each module can override it from its own
+Appearance section. Modules paint a bar's background with
+`EverCore.Media:SetBarBackground(texture, r, g, b, a)` so it follows the choice;
+a `StatusBar` skinned with `Skin.Flat` follows it automatically.
 
 ### Layout page (global positioning)
 EverCore owns positioning for every Ever addon, whether the whole suite or a
@@ -979,7 +987,10 @@ EverFrames' group grids follow the defaults of Grid2, Cell and ElvUI raid frames
   top line, then the name, with health at the right end. Leader, ready check, summon and
   phase show as small icons instead of a text row, so each cell is only its bars and
   the grid is about half as tall. Compact cells always keep the name and health on one
-  line; turn **Compact cells** off for the stacked rows below each cell.
+  line; turn **Compact cells** off for the stacked rows below each cell. If either
+  configured aura count exceeds its half-width row, cells automatically use the
+  non-compact layout and retain every configured aura slot. Compact layout returns
+  when the counts fit again, including after increasing the cell width.
 - **Sorting:** **Sort members** matches Blizzard's raid-frame sorting. Raids keep
   groups together by default (each group fills its own column of five, as Blizzard,
   Grid2, Cell and ElvUI do); both grids can also sort by role (tanks, healers,
@@ -1607,6 +1618,16 @@ bars in and out; bars appear instantly when combat starts or a spell is picked
 up. Hover is polled every 0.05 seconds only while a group fades, and the alpha
 step only runs while a bar is easing.
 **Skin Blizzard's micro buttons** applies the flat EverBars button treatment.
+**Micro button look** is **Game icons** by default: each button becomes a
+square game icon (your portrait for the character sheet, your faction's banner
+for PvP) in an even row; **Blizzard's art** keeps Blizzard's pictures and
+spacing. Unavailable buttons grey out, alerts still flash, and buttons Blizzard
+hides leave no gap. Skinned bag buttons line up the same way. **Menu and bag
+button size** and **spacing** set the squares, **Panel behind the menu and bag
+rows** adds a backdrop, and **Free bag slots on the backpack** counts empty
+general bag slots. The rows sit inside Blizzard's own menu and bag frames, so
+positioning and fading work as before; turning a skin off restores Blizzard's
+size and placement.
 **Position micro menu with EverSuit** adds the native menu to `/ever unlock`;
 disabling it restores Blizzard's position. Position changes wait until combat
 ends. EverBars' **Micro menu** visibility control can fully hide Blizzard's
@@ -1798,8 +1819,11 @@ installation remain unchanged.
 
 ### Shared skins
 Under `/ever` > **Appearance > Colors and surfaces**, choose a
-**Charcoal**, **Slate** or
-**Midnight** palette and a **Gold**, **Cyan**, **Teal** or **Violet** accent.
+palette: the neutral **Charcoal**, **Graphite** (lighter) or **Obsidian**
+(near-black), or the tinted **Slate**, **Midnight**, **Forest**, **Crimson**,
+**Mocha** or **Plum**. Every palette stays dark enough for white text. Accents
+are **Gold**, **Orange**, **Red**, **Rose**, **Violet**, **Blue**, **Cyan**,
+**Teal**, **Green** or **Silver**.
 The accent can also be **Class color** (this character's class), **Role color**
 (follows your specialization or group role: tank blue, healer green, damage red)
 or **Custom color**, picked with **Custom accent color**. **Border color** sets the
@@ -2175,7 +2199,7 @@ Optional `aliases = { "oldCommand" }` entries retain older command names.
 From the repository root, run `npm --prefix dev/tests ci`, then
 `npm --prefix dev/tests test`. Development dependencies are not loaded by WoW.
 The runner parses all addon Lua as Lua 5.1, validates every TOC's `Version`
-(0.4.0, the same in every packaged suite addon) and `IconTexture` metadata, and checks module combinations,
+(0.3.0, the same in every packaged suite addon) and `IconTexture` metadata, and checks module combinations,
 load order, baseline reset/persistence, ownership, aura rendering, preview layouts, text formats,
 status/casts, native fallbacks, settings navigation and panel updates/edge
 offsets in a mocked client.

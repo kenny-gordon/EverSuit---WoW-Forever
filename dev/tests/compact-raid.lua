@@ -84,6 +84,27 @@ check(cell.statusIcons.holder:IsShown() == false and cell.raidTargetSide ~= "INS
 check(EC.Options:SetOption("EverFrames", "raid.compact", true), "and on again")
 check(cell.auraRow.settings.inside and raid.container:GetHeight() == h, "compact again")
 
+for _, key in ipairs({"buffCount", "debuffCount"}) do
+    local count = cfg.auras[key]
+    check(EC.Options:SetOption("EverFrames", "raid.auras." .. key, 4), "aura counts can exceed the compact row")
+    check(cfg.compact and not UF.IsCompact(cfg) and not cell.auraRow.settings.inside,
+        "overflow uses the non-compact layout without changing the saved compact preference")
+    check(#cell.auraRow.slots == cfg.auras.buffCount + cfg.auras.debuffCount,
+        "overflow preserves all configured aura slots")
+    check(cell.auraRow:GetPoint(1) == "TOPLEFT" and cell.detailRow:IsShown()
+        and cell.raidTargetSide ~= "INSIDE" and raid.container:GetHeight() > h,
+        "overflow reserves aura and detail rows and moves the raid marker out of the cell")
+    local width = cfg.width
+    check(EC.Options:SetOption("EverFrames", "raid.width", 100), "wider cells can fit the larger aura count")
+    check(UF.IsCompact(cfg) and cell.auraRow.settings.inside and raid.container:GetHeight() == h,
+        "compact layout returns when the cell has enough columns")
+    check(EC.Options:SetOption("EverFrames", "raid.width", width), "restore the cell width")
+    check(not UF.IsCompact(cfg), "narrowing the cell restores the non-compact layout")
+    check(EC.Options:SetOption("EverFrames", "raid.auras." .. key, count), "restore the aura count")
+    check(UF.IsCompact(cfg) and cell.auraRow.settings.inside and raid.container:GetHeight() == h,
+        "compact layout returns when the aura count fits")
+end
+
 -- Live: a real ready check.
 EF.SetUnlocked(false, true)
 local keys = {}

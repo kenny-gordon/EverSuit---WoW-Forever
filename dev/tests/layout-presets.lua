@@ -395,3 +395,37 @@ do
     check(not flagged(), "a native frame entirely off screen is left out of the audit")
     m.GetLeft, m.GetBottom, m.GetWidth, m.GetHeight, m.IsVisible, m.GetEffectiveScale = unpack(saved, 1, 6)
 end
+
+-- A native button an EverSuit bar adopts sits inside that bar: the audit does not report it
+-- as overlapping its own holder, but still reports a loose native frame in the same spot.
+do
+    local root
+    for frame in pairs(EC.Layout.owned) do
+        if EC.Layout.moverLabels[frame] and frame:IsVisible() and frame:GetLeft() and frame:GetWidth() > 4 then
+            root = frame; break
+        end
+    end
+    check(root, "a visible EverSuit root to adopt into")
+    local created = not MainMenuBarVehicleLeaveButton
+    if created then CreateFrame("Button", "MainMenuBarVehicleLeaveButton", UIParent) end
+    local m = MainMenuBarVehicleLeaveButton
+    local saved = {m.GetParent, m.GetLeft, m.GetBottom, m.GetWidth, m.GetHeight, m.IsVisible, m.GetEffectiveScale}
+    local parent = root
+    m.GetParent = function() return parent end
+    m.GetLeft = function() return root:GetLeft() end
+    m.GetBottom = function() return root:GetBottom() end
+    m.GetWidth = function() return root:GetWidth() end
+    m.GetHeight = function() return root:GetHeight() end
+    m.IsVisible = function() return true end
+    m.GetEffectiveScale = function() return root:GetEffectiveScale() end
+    local function flagged()
+        for _, issue in ipairs(P:Audit("adopted native test")) do
+            if issue:find("MainMenuBarVehicleLeaveButton", 1, true) then return true end
+        end
+    end
+    check(not flagged(), "an adopted native button is not reported against its holder")
+    parent = UIParent
+    check(flagged(), "a loose native frame in the same spot is still reported")
+    m.GetParent, m.GetLeft, m.GetBottom, m.GetWidth, m.GetHeight, m.IsVisible, m.GetEffectiveScale = unpack(saved, 1, 7)
+    if created then m:Hide(); MainMenuBarVehicleLeaveButton = nil end
+end
