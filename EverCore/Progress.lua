@@ -6,6 +6,7 @@
 -- Owners pass an options table to Read and to each strip (through a getter):
 --   text       "hover" | "always" | "hidden"     format  "full" | "values" | "percent" | "remaining"
 --   rested     show rested XP                    questXP show XP of completed quests
+--   classColor use class colours for earned XP
 --   tooltip    show tooltips                     honorMaxLevelOnly  honor only at the level cap
 -- Updates fire EverCore_ProgressChanged(kind): "xp", "rep", "honor", "quest" or "levelup".
 local ADDON, EC = ...
@@ -132,8 +133,25 @@ local function Experience(opts)
     local current, maximum = Num(Call(UnitXP, "player"), "XP"), Num(Call(UnitXPMax, "player"), "Maximum XP")
     if not current or not maximum or maximum <= 0 then return end
     local data = { kind = "xp", name = "Level " .. tostring(level or "?"), level = level,
-        current = math.max(0, math.min(current, maximum)), maximum = maximum, color = COLORS.xp }
+        current = math.max(0, math.min(current, maximum)), maximum = maximum }
     data.rested = math.max(0, Num(Call(GetXPExhaustion), "Rested XP") or 0)
+    local restState = Num(Call(GetRestState), "Rest state")
+    local isRested = restState == 1 or (restState ~= 2 and data.rested > 0)
+    data.color = isRested and COLORS.rested or COLORS.xp
+    if opts.classColor then
+        local _, class = Call(UnitClass, "player")
+        class = Text(class, "Player class")
+        if not class or not RAID_CLASS_COLORS or not RAID_CLASS_COLORS[class] then
+            error("Player class colour is unavailable.", 0)
+        end
+        local r, g, b = EC.ClassColor(class)
+        if isRested then
+            r, g, b = EC.Darken(r, g, b, 0.75)
+        else
+            r, g, b = r + (1 - r) * 0.25, g + (1 - g) * 0.25, b + (1 - b) * 0.25
+        end
+        data.color = { r, g, b }
+    end
     if opts.questXP then data.quest, data.quests = P.quest.xp, P.quest.count end
     return data
 end
@@ -152,6 +170,13 @@ local function Watched()
 end
 P.Watched = Watched
 
+local function StandingColor(faction)
+    local reaction = Num(faction.reaction, "Standing")
+    local color = reaction and FACTION_BAR_COLORS and FACTION_BAR_COLORS[reaction]
+    if type(color) == "table" and tonumber(color.r) then return { color.r, color.g, color.b } end
+    return COLORS.rep
+end
+
 local function Reputation()
     local faction = Watched()
     local name = faction and Text(faction.name, "Faction name")
@@ -163,7 +188,16 @@ local function Reputation()
         local current, threshold, _, pending = Call(C_Reputation.GetFactionParagonInfo, id)
         current, threshold = Num(current, "Paragon progress"), Num(threshold, "Paragon threshold")
         if current and threshold and threshold > 0 then
-            data.standing, data.color, data.rewardPending = "Paragon", COLORS.paragon, Flag(pending, "Paragon reward")
+            local isMajor
+            if type(C_Reputation.IsMajorFaction) == "function" then
+                isMajor = Flag(C_Reputation.IsMajorFaction(id), "Major faction")
+            elseif C_MajorFactions and type(C_MajorFactions.GetMajorFactionData) == "function" then
+                local major = C_MajorFactions.GetMajorFactionData(id)
+                if EC.IsSecret(major) then error("Renown progress is restricted.", 0) end
+                isMajor = type(major) == "table"
+            end
+            data.standing, data.color, data.rewardPending = "Paragon",
+                isMajor == false and StandingColor(faction) or COLORS.paragon, Flag(pending, "Paragon reward")
             return Range(data, data.rewardPending and threshold or current % threshold, 0, threshold)
         end
     end
@@ -185,8 +219,7 @@ local function Reputation()
         end
     end
     local reaction = Num(faction.reaction, "Standing")
-    local color = reaction and FACTION_BAR_COLORS and FACTION_BAR_COLORS[reaction]
-    if type(color) == "table" and tonumber(color.r) then data.color = { color.r, color.g, color.b } end
+    data.color = StandingColor(faction)
     data.standing = reaction and _G["FACTION_STANDING_LABEL" .. reaction] or "Reputation"
     return Range(data, faction.currentStanding, faction.currentReactionThreshold, faction.nextReactionThreshold)
 end
@@ -298,7 +331,7 @@ function Strip:SetData(data)
         self.fill:SetStatusBarColor(data.color[1], data.color[2], data.color[3])
         if self.rested then
             self.rested:SetValue(math.min(data.maximum, data.current + data.rested))
-            self.rested:SetShown(opts.rested ~= false)
+            self.rested:SetShown(opts.rested ~= false and data.rested > 0)
             self.quest:SetValue(math.min(data.maximum, data.current + (data.quest or 0)))
             self.quest:SetShown((data.quest or 0) > 0)
         end

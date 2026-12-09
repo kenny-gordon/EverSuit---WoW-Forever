@@ -1382,6 +1382,12 @@ honor only at max level, **Strip text** (never by default, as thin strips have n
 room), **Text format** and tooltips. **Progress strip height** sets each strip.
 XP hides at level cap or when XP gain is disabled; reputation follows the watched
 faction, including renown, friendship and paragon where those APIs exist.
+Earned XP is purple normally and blue while rested, even if the rested preview
+is hidden. **Class-coloured earned XP** instead uses a lighter class colour
+normally and a darker shade while rested. Rested XP and completed-quest XP use
+independent blue and amber previews; amber is drawn over blue where they overlap, and the estimates are not
+added together. Major-faction paragon is blue; other paragon uses the faction's
+standing colour where the client can identify it.
 The panel's reserved space includes the visible strips; empty/disabled strips
 leave no gap. Updates are event-driven, settings keep the existing combat queue,
 and unavailable/restricted values are reported rather than shown as invented
@@ -1645,9 +1651,13 @@ otherwise leave ornate textures between flat buttons.
 (EverCore's shared `EC.Progress` bars, also used by EverPanel) and hides
 Blizzard's tracking bars. Those stay hidden while EverBars runs the action bars,
 even with its own bars off, since they hang off Blizzard's hidden main bar. The
-bars are plain frames, so they update in combat. The XP bar shows rested XP in
-blue and the XP of completed quests not yet turned in, in amber, and flashes on
-level-up. Reputation follows the watched faction, including paragon, renown and
+bars are plain frames, so they update in combat. Earned XP is purple normally and
+blue while rested; **Class-coloured earned XP** optionally uses a lighter class
+colour normally and a darker shade while rested. Independent previews show
+rested XP in blue and XP of completed quests not yet turned in, in amber; amber
+draws over blue where they overlap,
+and the estimates are not added together. The bar flashes on level-up. Reputation follows
+the watched faction, including paragon, renown and
 friendship. **Watch the faction you last gained reputation with** switches the
 watched faction from Blizzard's reputation message; factions inside collapsed
 headers are skipped. **Honor bar only at max level** keeps honor out of the way

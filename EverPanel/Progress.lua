@@ -12,7 +12,8 @@ local LABEL = { xp = "XP bar", rep = "Reputation bar", honor = "Honor bar" }
 local function Options()
     local db = EP.active or EP.db or {}
     return { text = db.progressText, format = db.progressTextFormat, rested = db.progressRested ~= false,
-        questXP = db.progressQuestXP, tooltip = db.progressTooltip ~= false, honorMaxLevelOnly = db.honorMaxLevelOnly }
+        questXP = db.progressQuestXP, classColor = db.progressClassColor,
+        tooltip = db.progressTooltip ~= false, honorMaxLevelOnly = db.honorMaxLevelOnly }
 end
 
 function EP:CreateProgress()

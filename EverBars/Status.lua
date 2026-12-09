@@ -15,6 +15,7 @@ local NAMES = { xp = "EverBarsProgressXP", rep = "EverBarsProgressRep", honor = 
 local SETTING = { xp = "showXP", rep = "showRep", honor = "showHonor" }
 
 local strips, holder = {}, nil
+local reported = {}
 EB.statusStrips = strips
 
 local function Enabled() return EB.active and EB.db and EB.db.progressEnabled end
@@ -23,7 +24,8 @@ local function Enabled() return EB.active and EB.db and EB.db.progressEnabled en
 local function Options()
     local db = EB.db
     return { text = db.progressText, format = db.progressTextFormat, rested = db.progressRested ~= false,
-        questXP = db.progressQuestXP, tooltip = db.progressTooltip ~= false, honorMaxLevelOnly = db.honorMaxLevelOnly }
+        questXP = db.progressQuestXP, classColor = db.progressClassColor,
+        tooltip = db.progressTooltip ~= false, honorMaxLevelOnly = db.honorMaxLevelOnly }
 end
 
 function EB:StatusHolder()
@@ -56,8 +58,12 @@ function EB:RefreshStatus()
     P:WantAutoWatch("EverBars", on and self.db.showRep and self.db.repAutoWatch)
     local opts, changed = Options(), false
     for _, kind in ipairs(P.ORDER) do
-        local strip, data = strips[kind], nil
-        if on and self.db[SETTING[kind]] then data = P:Read(kind, opts) end
+        local strip, data, err = strips[kind], nil, nil
+        if on and self.db[SETTING[kind]] then data, err = P:Read(kind, opts) end
+        if err and not reported[kind] then
+            reported[kind] = true
+            EC:PrintAs("EverBars", kind .. " progress: " .. err)
+        end
         if (strip.data ~= nil) ~= (data ~= nil) then changed = true end
         strip:SetData(data)
     end

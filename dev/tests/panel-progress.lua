@@ -2,12 +2,13 @@ local EP, EC = EverPanel, EverCore
 local function check(value, message) __checks = __checks + 1; assert(value, message) end
 local function near(a, b, message) check(math.abs(a - b) < 0.00001, message) end
 local saved = EC.DeepCopy(EP.db)
-local level, maxLevel, xp, maximum, rested, disabled = UnitLevel, GetMaxPlayerLevel, UnitXP, UnitXPMax, GetXPExhaustion, IsXPUserDisabled
+local level, maxLevel, xp, maximum, rested, disabled, restAPI = UnitLevel, GetMaxPlayerLevel, UnitXP, UnitXPMax, GetXPExhaustion, IsXPUserDisabled, GetRestState
 local reputation, watched, major, gossip = C_Reputation, GetWatchedFactionInfo, C_MajorFactions, C_GossipInfo
-local current, exhaustion, capped, locked = 250, 500, false, false
+local current, exhaustion, capped, locked, restState = 250, 500, false, false, 1
 UnitLevel, GetMaxPlayerLevel = function() return capped and 60 or 20 end, function() return 60 end
 UnitXP, UnitXPMax = function() return current end, function() return 1000 end
 GetXPExhaustion, IsXPUserDisabled = function() return exhaustion end, function() return locked end
+GetRestState = function() return restState end
 local faction = {name = "Orgrimmar", reaction = 5, currentReactionThreshold = 3000,
     nextReactionThreshold = 9000, currentStanding = 4500, factionID = 76}
 C_Reputation = {GetWatchedFactionData = function() return faction end}
@@ -22,6 +23,61 @@ local x, r = EP.progress.xp, EP.progress.rep
 check(x:IsShown() and r:IsShown(), "both optional strips are visible")
 near(x.fill:GetValue(), 250, "XP fill uses earned experience")
 near(x.rested:GetValue(), 750, "rested fill adds to earned XP")
+local function xpColor(color, message)
+    local r, g, b = x.fill:GetStatusBarColor()
+    check(r == color[1] and g == color[2] and b == color[3], message)
+end
+xpColor(EC.Progress.COLORS.rested, "rested state colours earned XP blue")
+restState = 2
+__fire("UPDATE_EXHAUSTION")
+xpColor(EC.Progress.COLORS.xp, "normal state colours earned XP purple even with a rested amount")
+restState = 1
+__fire("UPDATE_EXHAUSTION")
+xpColor(EC.Progress.COLORS.rested, "rested colour returns when state changes")
+GetRestState = nil
+__fire("UPDATE_EXHAUSTION")
+xpColor(EC.Progress.COLORS.rested, "clients without rest state use the rested amount")
+GetRestState = function() return 3 end
+__fire("UPDATE_EXHAUSTION")
+xpColor(EC.Progress.COLORS.rested, "unexpected rest states use the rested amount")
+GetRestState = function() error("synthetic rest failure") end
+local _, restError = EC.Progress:Read("xp")
+check(restError and restError:find("synthetic rest failure", 1, true), "rest API failures are reported")
+GetRestState = function() return restState end
+EP.db.progressClassColor = true
+EP:Apply()
+local base = RAID_CLASS_COLORS.MAGE
+local darkR, darkG, darkB = x.fill:GetStatusBarColor()
+check(darkR < base.r and darkG < base.g and darkB < base.b, "rested XP uses a darker class colour")
+restState = 2
+__fire("UPDATE_EXHAUSTION")
+local lightR, lightG, lightB = x.fill:GetStatusBarColor()
+check(lightR > base.r and lightG > base.g and lightB > base.b,
+    "normal XP uses a lighter class colour")
+check(lightR > darkR and lightG > darkG and lightB > darkB,
+    "the normal class shade is lighter than the rested shade")
+local restR, restG, restB = x.rested:GetStatusBarColor()
+local questR, questG, questB = x.quest:GetStatusBarColor()
+check(restR == EC.Progress.COLORS.rested[1] and restG == EC.Progress.COLORS.rested[2]
+    and restB == EC.Progress.COLORS.rested[3] and questR == EC.Progress.COLORS.quest[1]
+    and questG == EC.Progress.COLORS.quest[2] and questB == EC.Progress.COLORS.quest[3],
+    "class colours do not change the rested or quest previews")
+EP.db.progressRested = false
+restState = 1
+EP:Apply()
+check(not x.rested:IsShown(), "class mode respects the rested preview setting")
+local hiddenR, hiddenG, hiddenB = x.fill:GetStatusBarColor()
+near(hiddenR, darkR, "hidden rested preview keeps the rested class shade")
+near(hiddenG, darkG, "hidden rested preview keeps the rested class shade")
+near(hiddenB, darkB, "hidden rested preview keeps the rested class shade")
+local oldUnitClass = UnitClass
+UnitClass = function() return "Unknown", "UNKNOWN" end
+local _, classError = EC.Progress:Read("xp", {classColor = true})
+check(classError and classError:find("class colour is unavailable", 1, true), "missing class colours are reported")
+UnitClass = oldUnitClass
+EP.db.progressClassColor, EP.db.progressRested = false, true
+EP:Apply()
+xpColor(EC.Progress.COLORS.rested, "disabling class colour restores the default rested fill")
 check(x.fill:GetFrameLevel() > x.rested:GetFrameLevel(), "earned XP sits above rested XP")
 check(x.text and not x.text:IsShown(), "hidden text stays off the thin strips")
 near(r.fill:GetValue(), 1500, "reputation is relative to the current standing")
@@ -81,8 +137,34 @@ check(r.data.name == "Darkspear" and r.fill:GetValue() == 3000, "legacy watched 
 C_Reputation = {GetWatchedFactionData = function() return faction end,
     IsFactionParagon = function() return true end,
     GetFactionParagonInfo = function() return 12500, 10000, 1, true end}
+local oldStandingColor = FACTION_BAR_COLORS[5]
+FACTION_BAR_COLORS[5] = {r = 0.1, g = 0.7, b = 0.2}
+C_Reputation.IsMajorFaction = function() return false end
 __fire("UPDATE_FACTION")
 check(r.data.rewardPending and r.fill:GetValue() == 10000, "pending paragon rewards remain visible at full progress")
+local rr, rg, rb = r.fill:GetStatusBarColor()
+check(rr == 0.1 and rg == 0.7 and rb == 0.2, "ordinary paragon uses its standing colour")
+C_Reputation.IsMajorFaction = function() return true end
+__fire("UPDATE_FACTION")
+rr, rg, rb = r.fill:GetStatusBarColor()
+check(rr == EC.Progress.COLORS.paragon[1] and rg == EC.Progress.COLORS.paragon[2]
+    and rb == EC.Progress.COLORS.paragon[3], "major faction paragon uses blue")
+C_Reputation.IsMajorFaction = nil
+C_MajorFactions = {GetMajorFactionData = function() return nil end}
+__fire("UPDATE_FACTION")
+rr, rg, rb = r.fill:GetStatusBarColor()
+check(rr == 0.1 and rg == 0.7 and rb == 0.2, "major faction data can classify ordinary paragon")
+C_MajorFactions.GetMajorFactionData = function() return {renownLevel = 1} end
+__fire("UPDATE_FACTION")
+rr, rg, rb = r.fill:GetStatusBarColor()
+check(rr == EC.Progress.COLORS.paragon[1] and rg == EC.Progress.COLORS.paragon[2]
+    and rb == EC.Progress.COLORS.paragon[3], "major faction data can classify major paragon")
+C_MajorFactions = nil
+__fire("UPDATE_FACTION")
+rr, rg, rb = r.fill:GetStatusBarColor()
+check(rr == EC.Progress.COLORS.paragon[1] and rg == EC.Progress.COLORS.paragon[2]
+    and rb == EC.Progress.COLORS.paragon[3], "unavailable classification preserves the legacy paragon colour")
+FACTION_BAR_COLORS[5] = oldStandingColor
 C_Reputation.GetFactionParagonInfo = function() return 12500, 10000, 1, false end
 __fire("QUEST_LOG_UPDATE")
 near(r.fill:GetValue(), 2500, "paragon progress wraps through its repeatable range")
@@ -129,12 +211,50 @@ do
     EC.Progress:ScanQuestXP()
     near(x.quest:GetValue(), 350, "completed quests show on the panel's XP strip")
     check(x.quest:IsShown(), "the completed-quest section is visible")
+    EP.db.progressHeight = 3
+    EP:Apply()
+    local pixel = EC.GetPixelScale()
+    near(x.rested:GetHeight(), x:GetHeight(), "rested preview uses the full height at minimum size")
+    near(x.quest:GetHeight(), x:GetHeight(), "quest preview uses the full height at minimum size")
+    check(x.quest:GetFrameLevel() > x.rested:GetFrameLevel(),
+        "the full-height amber preview draws over the rested preview")
+    near(x.fill:GetHeight(), x:GetHeight(), "earned fill retains the full height on thin strips")
+    near(x.rested:GetValue(), 1000, "rested preview clips independently")
+    near(x.quest:GetValue(), 350, "quest preview is not added to rested XP")
+    EC.Progress.quest.xp = 2000
+    __fire("PLAYER_XP_UPDATE")
+    near(x.quest:GetValue(), 1000, "quest preview clips independently")
+    EC.Progress.quest.xp = 100
+    exhaustion = 0
+    __fire("UPDATE_EXHAUSTION")
+    check(not x.rested:IsShown() and x.quest:IsShown(), "an exhausted rested pool leaves only the quest preview")
+    near(x.quest:GetHeight(), x:GetHeight(), "the remaining preview expands without a layout event")
+    exhaustion = 900
+    __fire("UPDATE_EXHAUSTION")
+    check(x.rested:IsShown() and x.quest:IsShown(), "rested updates restore both previews")
+    local suiteFactor = EC.SuiteFactor
+    for _, factor in ipairs({0.5, 2}) do
+        EC.SuiteFactor = function() return factor end
+        EP:Apply()
+        check(x.rested:GetHeight() + 0.00001 >= pixel and x.quest:GetHeight() + 0.00001 >= pixel,
+            "minimum previews remain visible at suite scale " .. factor)
+        near(x.quest:GetHeight(), x.rested:GetHeight(), "both previews use the same height at suite scale " .. factor)
+    end
+    EC.SuiteFactor = suiteFactor
+    EP:Apply()
     EP.db.progressText, EP.db.progressTextFormat = "always", "remaining"
     EP:Apply()
     check(x.text:IsShown() and x.text:GetText() == "750 to go", "panel strips can show text in any format")
     EP.db.progressRested = false
     EP:Apply()
     check(not x.rested:IsShown(), "rested XP can be hidden on the panel")
+    xpColor(EC.Progress.COLORS.rested, "hiding the rested preview keeps the earned XP colour")
+    near(x.quest:GetHeight(), x:GetHeight(), "the sole quest preview uses the full height")
+    EP.db.progressRested, EP.db.progressQuestXP = true, false
+    EP:Apply()
+    check(x.rested:IsShown() and not x.quest:IsShown(), "quest preview can be hidden independently")
+    near(x.rested:GetHeight(), x:GetHeight(), "the sole rested preview uses the full height")
+    EP.db.progressHeight = 5
     local honor, honorMax, honorLevel = UnitHonor, UnitHonorMax, UnitHonorLevel
     UnitHonor, UnitHonorMax, UnitHonorLevel = function() return 30 end, function() return 300 end, function() return 4 end
     EP.db.honorBar = true
@@ -146,7 +266,8 @@ do
     EP:Apply()
     check(not EP.progress.honor:IsShown(), "honor can wait for max level")
     UnitHonor, UnitHonorMax, UnitHonorLevel = honor, honorMax, honorLevel
-    EP.db.honorBar, EP.db.honorMaxLevelOnly, EP.db.progressRested = false, false, true
+    EP.db.honorBar, EP.db.honorMaxLevelOnly, EP.db.progressRested, EP.db.progressQuestXP = false, false, true, true
+    EP.db.progressHeight = 5
     EP.db.progressText, EP.db.progressTextFormat = "hidden", "full"
     C_QuestLog, GetQuestLogRewardXP = questLog, rewardXP
     EC.Progress:ScanQuestXP()
@@ -176,7 +297,7 @@ EP.db.enabled = false
 EP:Apply()
 check(not EP.frame:IsShown() and not x:IsShown() and EC.Layout.top == 0 and EC.Layout.bottom == 0,
     "disabled panel releases progress and reservation")
-UnitLevel, GetMaxPlayerLevel, UnitXP, UnitXPMax, GetXPExhaustion, IsXPUserDisabled = level, maxLevel, xp, maximum, rested, disabled
+UnitLevel, GetMaxPlayerLevel, UnitXP, UnitXPMax, GetXPExhaustion, IsXPUserDisabled, GetRestState = level, maxLevel, xp, maximum, rested, disabled, restAPI
 C_Reputation, GetWatchedFactionInfo, C_MajorFactions, C_GossipInfo = reputation, watched, major, gossip
 EP.db = saved
 EP:Apply()

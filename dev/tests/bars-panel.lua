@@ -8,7 +8,10 @@ local function near(a, b, message) check(math.abs(a - b) < 0.01, message .. " ("
 local function apply() EB:Apply(); __advance() end
 local saved, savedPanel = EC.DeepCopy(db), EC.DeepCopy(pdb)
 local api = { UnitLevel = UnitLevel, C_Reputation = C_Reputation }
+local oldRestState = GetRestState
+local restState = 1
 UnitLevel = function() return 20 end
+GetRestState = function() return restState end
 C_Reputation = { GetWatchedFactionData = function()
     return { name = "Orgrimmar", reaction = 5, currentReactionThreshold = 3000, nextReactionThreshold = 9000,
         currentStanding = 4500, factionID = 76 }
@@ -22,6 +25,38 @@ apply()
 check(L:GetShared("panelEdge") == "BOTTOM", "EverPanel tells EverBars which edge it is on")
 check(xpStrip:GetParent() == holder and L:GetShared("progressEdge") == nil, "the bars start above the action bars")
 check(EP.progress.xp:IsShown(), "EverPanel's own strips work until EverBars takes over")
+local red, green, blue = xpStrip.fill:GetStatusBarColor()
+check(red == EC.Progress.COLORS.rested[1] and green == EC.Progress.COLORS.rested[2]
+    and blue == EC.Progress.COLORS.rested[3], "EverBars uses the shared rested XP colour")
+restState = 2
+__fire("UPDATE_EXHAUSTION")
+red, green, blue = xpStrip.fill:GetStatusBarColor()
+check(red == EC.Progress.COLORS.xp[1] and green == EC.Progress.COLORS.xp[2]
+    and blue == EC.Progress.COLORS.xp[3], "EverBars refreshes the earned colour on rest state changes")
+db.progressClassColor = true
+apply()
+local base = RAID_CLASS_COLORS.MAGE
+red, green, blue = xpStrip.fill:GetStatusBarColor()
+check(red > base.r and green > base.g and blue > base.b, "EverBars applies the lighter class shade")
+local panelR, panelG, panelB = EP.progress.xp.fill:GetStatusBarColor()
+check(panelR == EC.Progress.COLORS.xp[1] and panelG == EC.Progress.COLORS.xp[2]
+    and panelB == EC.Progress.COLORS.xp[3], "EverPanel keeps its independent XP colour setting")
+restState = 1
+__fire("UPDATE_EXHAUSTION")
+red, green, blue = xpStrip.fill:GetStatusBarColor()
+check(red < base.r and green < base.g and blue < base.b, "EverBars updates to the darker class shade")
+db.progressClassColor = false
+restState = 2
+apply()
+local messages = #__out
+GetRestState = function() error("synthetic rest failure") end
+EB:RefreshStatus()
+EB:RefreshStatus()
+check(not xpStrip:IsShown() and #__out == messages + 1
+    and __out[#__out]:find("synthetic rest failure", 1, true), "EverBars reports a rest API failure once")
+GetRestState = function() return restState end
+EB:RefreshStatus()
+check(xpStrip:IsShown(), "EverBars restores XP after a rest API failure")
 
 -- Handing off: the strips move onto the panel edge, full width, and EverPanel's own go.
 db.progressPlacement = "panel"
@@ -80,6 +115,7 @@ apply()
 check(not EP:EdgeReplaced() and not xpStrip:IsShown(), "turning EverBars' bars off frees the panel edge")
 
 for key, value in pairs(api) do _G[key] = value end
+GetRestState = oldRestState
 for key, value in pairs(saved) do db[key] = value end
 for key, value in pairs(savedPanel) do pdb[key] = value end
 EP:Apply()
