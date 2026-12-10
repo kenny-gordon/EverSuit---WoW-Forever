@@ -10,6 +10,7 @@ _G.EverTips = ET
 local defaults = {
     enabled           = true,
     skinAddonTooltips = true,
+    opaqueSurface     = false,
     scale             = 1,
     anchor            = "default",
     cursorDirection   = "automatic",
@@ -169,6 +170,9 @@ EC:RegisterModule("EverTips", {
         { type = "toggle", key = "skinAddonTooltips", label = "Style addon tooltips", apply = Apply,
           disabled = Inactive, disabledReason = INACTIVE,
           desc = "Also styles tooltips that other addons create from Blizzard's tooltip template." },
+        { type = "toggle", key = "opaqueSurface", label = "Keep tooltip surfaces opaque", apply = Apply,
+          disabled = Inactive, disabledReason = INACTIVE,
+          desc = "Locks tooltip backgrounds to 1.0 opacity, ignoring suite and custom surface opacity. Palette colors still apply." },
         { type = "range", key = "scale", label = "Tooltip scale", min = 0.5, max = 1.5, step = 0.05,
           default = defaults.scale, apply = Apply, disabled = Inactive, disabledReason = INACTIVE,
           desc = "Scales Blizzard's tooltips. Borders stay one physical pixel wide." },

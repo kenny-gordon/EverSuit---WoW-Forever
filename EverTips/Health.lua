@@ -162,7 +162,7 @@ function ET:LayoutHealthBar(active)
     frame:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", px, -px)
     frame:SetFrameLevel(math.max(0, bar:GetFrameLevel() - 1))
     -- Edges take the tooltip's current border color (class, reaction, quality).
-    EC.Skin.Flat(frame, EC.Skin.colors.window, tt.EverTipsBorderColor or EC.Skin.colors.border, px)
+    self:StyleSurface(frame, EC.Skin.colors.window, tt.EverTipsBorderColor or EC.Skin.colors.border, px)
     frame:Show()
 end
 

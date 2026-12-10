@@ -380,6 +380,40 @@ do
     check(holder.Bar.EverEdges and plain.EverEdges and plain.EverEdges[1].layer == "OVERLAY"
         and holder.Bar:GetStatusBarTexture():GetTexture() == EverCore.Media:GetTexture(nil, "EverTips"),
         "tooltip progress bars take the suite texture and a flat frame above their fill")
+    local skin = EC.Skin:GetSettings()
+    local opacity, palette = skin.surfaceOpacity, skin.palette
+    skin.surfaceOpacity = 0.5
+    EC.Skin:Apply()
+    local surfaces = {GameTooltip, tt, addonTip, ET.healthFrame, holder.Bar, plain}
+    for _, surface in ipairs(surfaces) do
+        check(surface.EverBG.color[4] < 1, "tooltip surfaces inherit opacity by default")
+    end
+    __inCombat = true
+    set("opaqueSurface", true)
+    skin.surfaceOpacity, skin.palette = 0.75, "slate"
+    EC.Skin:Apply()
+    for _, surface in ipairs(surfaces) do
+        check(surface.EverBG.color[4] == 1, "locked tooltip surfaces stay fully opaque after a suite repaint")
+    end
+    local colors = EC.Skin:GetColors("EverTips")
+    check(same(GameTooltip.EverBG.color, unpack(colors.window))
+        and same(plain.EverBG.color, unpack(colors.surface)) and EC.Skin.colors.surface[4] == 0.75,
+        "locking opacity preserves palette updates and other surfaces' opacity")
+    tt:Hide(); tt:Show()
+    check(tt.EverBG.color[4] == 1, "tooltip layout refreshes preserve the opacity lock")
+    EC.Appearance:SetOverride("EverTips", true)
+    EC.Appearance:Set("EverTips", "surfaceOpacity", 0.4)
+    check(GameTooltip.EverBG.color[4] == 1, "the lock also overrides custom module opacity")
+    set("opaqueSurface", false)
+    for _, surface in ipairs(surfaces) do
+        check(math.abs(surface.EverBG.color[4] - ((surface == holder.Bar or surface == plain)
+            and colors.surface[4] or colors.window[4])) < 0.001,
+            "turning off the lock restores the current module opacity")
+    end
+    __inCombat = false
+    EC.Appearance:SetOverride("EverTips", false)
+    skin.surfaceOpacity, skin.palette = opacity, palette
+    EC.Skin:Apply()
     enabled(false)
     check(border:GetAlpha() == 1 and plainBorder:GetAlpha() == 1 and not plain.EverEdges[1]:IsShown()
         and plain:GetStatusBarTexture():GetTexture() == "Interface\\TargetingFrame\\UI-StatusBar",

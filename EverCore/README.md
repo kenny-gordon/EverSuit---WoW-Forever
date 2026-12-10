@@ -1987,7 +1987,11 @@ and `/ever plates options`, independently for each owned frame/grid section:
   for a manual rescan; disabling the skin restores native artwork and padding.
   Blizzard's own padding requests (embedded rewards, progress bars) are kept.
   Tooltips that addons build from Blizzard's template, including EverSuit's
-  settings tooltips, are styled too (optional). Optional class/reaction and
+  settings tooltips, are styled too (optional). **Keep tooltip surfaces opaque**
+  locks their backgrounds, health-bar frames and inset progress-bar surfaces
+  to 1.0 opacity independently of suite or custom appearance opacity, while
+  still following palette colors. Off by default; changes apply live.
+  Optional class/reaction and
   item-quality borders, class-colored names, a target line and item/spell/NPC
   ID lines (`/et ids`) are appended through tooltip data post-calls and skip
   restricted values. The main tooltip can follow the cursor (all, or world

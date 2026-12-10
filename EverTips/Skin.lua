@@ -52,6 +52,11 @@ local applied = {}
 
 local ARROWS = { "TopArrow", "BottomArrow", "Arrow" }
 
+function ET:StyleSurface(frame, background, border, size)
+    EC.Skin.Flat(frame, background, border, size)
+    EC.Skin.ColorTexture(frame.EverBG, background, self.db.opaqueSurface and 1 or nil)
+end
+
 local function IsKnown(tt)
     local name = tt.GetName and tt:GetName()
     return name and known[name] and _G[name] == tt
@@ -157,7 +162,10 @@ local function SkinInsetBar(tt, owner)
         insetBars[owner] = state
     end
     state.tooltip = tt
-    if state.active then return end
+    if state.active then
+        ET:StyleSurface(bar, EC.Skin.colors.surface, BORDER, EC.Px(1, bar))
+        return
+    end
     local fill = bar:GetStatusBarTexture()
     for _, frame in ipairs(owner == bar and { bar } or { owner, bar }) do
         for _, region in ipairs({ frame:GetRegions() }) do
@@ -169,7 +177,7 @@ local function SkinInsetBar(tt, owner)
         end
     end
     EC.Media:StyleNativeStatusBar(bar, "EverTips")
-    EC.Skin.Flat(bar, EC.Skin.colors.surface, BORDER, EC.Px(1, bar))
+    ET:StyleSurface(bar, EC.Skin.colors.surface, BORDER, EC.Px(1, bar))
     bar.EverBG:Show()
     for _, edge in ipairs(bar.EverEdges) do edge:Show() end
     state.active = true
@@ -217,7 +225,7 @@ local function Refresh(tt)
         end
     end
     ApplyScale(tt)
-    EC.Skin.Flat(tt, BG, BORDER)
+    ET:StyleSurface(tt, BG, BORDER)
     EC.Skin.Shadow(tt)
     PaintBorder(tt)
     SetSkinShown(tt, true)
