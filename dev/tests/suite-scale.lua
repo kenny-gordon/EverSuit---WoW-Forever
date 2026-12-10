@@ -21,6 +21,25 @@ check(near(EC.SuiteFactor(), 1.33), "1440p scales one unit to 1.33 physical pixe
 check(near(Physical(EC.Px(10)), 13), "whole-unit sizes round to whole physical pixels")
 check(near(Physical(EC.Px(1)), 1), "a one-unit border stays one crisp physical pixel")
 check(near(Physical(EC.Unit()), 1.33), "the unrounded unit converts sizes exactly")
+local player = EverFrames.frames.player
+local options = EC.Options
+local oldHeight, oldSide = player.cfg.height, player.cfg.details.portraitSide
+check(options:SetOption("EverFrames", "frames.player.height", 38), "player height can be adjusted at fractional scale")
+local border = EC.Px(1)
+check(near(player.portraitFrame:GetHeight(), player:GetHeight() - 2 * border)
+    and near(player.healthBounds.points.TOPLEFT.x, border + player.portraitFrame:GetWidth())
+    and near(player.healthLayoutWidth, player.healthBounds:GetWidth()),
+    "fractional scale keeps the portrait flush and its divider one border wide")
+check(options:SetOption("EverFrames", "frames.player.details.portraitSide", "RIGHT")
+    and near(player.healthBounds.points.BOTTOMRIGHT.x, -border - player.portraitFrame:GetWidth()),
+    "a right portrait and its divider stay flush at fractional scale")
+EC.UnitFrame.SetPowerShown(player, false)
+check(near(player.healthBounds.points.BOTTOMRIGHT.x, -border - player.portraitFrame:GetWidth()),
+    "hiding power preserves the right portrait divider at fractional scale")
+EC.UnitFrame.SetPowerShown(player, true)
+check(options:SetOption("EverFrames", "frames.player.details.portraitSide", oldSide)
+    and options:SetOption("EverFrames", "frames.player.height", oldHeight),
+    "the original portrait geometry can be restored")
 
 Screen(2560, 1440, 0.64)
 check(near(Physical(EC.Px(10)), 13), "Blizzard's UI scale does not resize EverSuit units")

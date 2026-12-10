@@ -9,14 +9,27 @@ for _, case in ipairs(cases) do
     local f, original = case.frame, EC.DeepCopy(case.frame.cfg)
     for _, s in ipairs({0.6, 1, 1.5}) do
         UIParent:SetScale(s)
+        EC.Skin:RefreshGeometry()
         local cfg = EC.DeepCopy(original)
         cfg.details.showPvP, cfg.details.showLeader, cfg.details.stackDetails, cfg.details.showPortrait = true, true, true, true
         cfg.cast = {enabled = true, height = 14, showIcon = true, showTime = true, above = true}
         case.configure(f, cfg)
         local b, cast = EC.Px(1), f.castBar
+        for _, edges in ipairs({f.EverEdges, f.detailRow.EverEdges, cast.EverEdges}) do
+            near(edges[1]:GetHeight(), b, "top border keeps its pixel width")
+            near(edges[2]:GetHeight(), b, "bottom border keeps its pixel width")
+            near(edges[3]:GetWidth(), b, "left border keeps its pixel width")
+            near(edges[4]:GetWidth(), b, "right border keeps its pixel width")
+        end
         check(f.textOverlay.clipsChildren and f.detailRow.clipsChildren, "text stays within its own surface")
         near(f.detailRow:GetWidth(), f:GetWidth(), "detail row is flush with the main frame's outer edges")
         near(f.detailRow.points.TOPLEFT.x, 0, "detail row starts at the frame's left border")
+        check(not f.detailRow.EverEdges[1]:IsShown() and f.EverEdges[2]:IsShown(),
+            "frame and detail row share one border at their join")
+        local surface = EC.Skin:GetColors("EverFrames").surface
+        for i = 1, 4 do
+            near(f.detailRow.EverBG.color[i], surface[i], "detail row follows the frame surface")
+        end
         near(cast:GetWidth(), f:GetWidth(), "cast bar matches the detail row")
         near(cast.icon.points.LEFT.x, b, "cast icon leaves its one-pixel border")
         near(cast.icon:GetWidth(), cast:GetHeight() - 2 * b, "cast icon fits inside both borders")
@@ -42,6 +55,13 @@ for _, case in ipairs(cases) do
         check(cast.points.TOPRIGHT.relative == f, "bottom cast keeps its right-edge anchor")
         near(f.auras.points.TOPLEFT.y, -EC.Px(1 + UF.DetailHeight(cfg) + UF.PrivateAuraHeight(cfg) + EC.CastBar:GetHeight(cfg)),
             "auras clear details, cast and private auras")
+        cfg.compact = true
+        cfg.auras.buffCount, cfg.auras.debuffCount = 0, 0
+        case.configure(f, cfg)
+        check(f.detailRow.EverEdges[1]:IsShown(), "compact detail rows retain their own border")
+        cfg.compact = false
+        case.configure(f, cfg)
+        check(not f.detailRow.EverEdges[1]:IsShown(), "leaving compact mode rejoins the detail row")
     end
     UIParent:SetScale(scale)
     case.configure(f, original)

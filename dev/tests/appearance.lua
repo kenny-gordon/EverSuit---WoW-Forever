@@ -52,6 +52,8 @@ check(A:Set("EverFrames", "surfaceOpacity", 0.5), "valid module opacity accepted
 local player = EverFrames.frames.player
 local frameColors = EC.Skin:GetColors("EverFrames")
 check(same(player.EverBG.color, frameColors.surface), "existing frame repaints with scoped palette")
+check(same(player.detailRow.EverBG.color, frameColors.surface),
+    "joined detail row follows the module's palette and opacity")
 check(player.name:GetFont() == EC.Media.font["Blizzard Arial Narrow"], "existing frame uses scoped font")
 check(player.health:GetStatusBarTexture():GetTexture() == EC.Media.texture["Fine Dots"],
     "existing frame uses scoped texture")
@@ -70,6 +72,8 @@ check(same(EC.Skin:GetColors("EverClick").surface, EC.Skin.colors.surface),
 check(not same(frameColors.surface, EC.Skin.colors.surface), "module palette override remains independent of Steel")
 A:SetOverride("EverFrames", false)
 check(player.name:GetFont() == EC.Media.font["Blizzard Skurri"], "disabling override restores suite font")
+check(same(player.detailRow.EverBG.color, EC.Skin.colors.surface),
+    "joined detail row returns to the suite palette")
 A:SetOverride("EverFrames", true)
 check(player.name:GetFont() == EC.Media.font["Blizzard Arial Narrow"], "reenabling recovers saved local choices")
 A:GetSettings("EverFrames").texture = nil

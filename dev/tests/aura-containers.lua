@@ -37,6 +37,15 @@ check(math.abs(row.container.groups.buffs.layout.elementWidth - size) < 1e-6, "t
 local debuff = row.container.groups.debuffs.buttons[1]
 check(debuff.dispelTextures and #debuff.dispelTextures == 4, "debuff edges take the debuff type colour")
 check(debuff.dispelTextures[1].options.showWithoutDispelType == true, "untyped debuffs keep a red edge")
+if __customDispelStart then
+    local map = debuff.dispelTextures[1].options.customDispelColorMap
+    local tint = EF.DispelTint(player)
+    local tintMap = tint.groups.dispel.buttons[1].dispelTextures[1].options.customDispelColorMap
+    local r, g, b = map.Magic:GetRGBA()
+    local tr, tg, tb = tintMap.Magic:GetRGBA()
+    check(r == 0.3 and g == 0.7 and b == 0.4 and tr == r and tg == g and tb == b,
+        "saved dispel colours reach client-drawn aura borders and frame highlights")
+end
 do
     -- The client can forbid these buttons without IsForbidden saying so; a skin repaint
     -- (the class accent repaints on group changes) must not touch their borders.
@@ -59,10 +68,17 @@ check(not buff.timeParent:IsShown(), "and off again")
 
 -- Changing counts builds a container for that set once; switching back reuses the first.
 local first = row.container
+local colors = EC.Colors:GetSettings()
+colors.customDispel = true
+colors.dispel.Magic = { 0.3, 0.7, 0.4 }
 EF.db.frames.player.auras.buffCount = EF.db.frames.player.auras.buffCount + 1
 EF:ApplySettings("frames.player")
 local second = player.auras.container
 check(second ~= first and not first:IsShown() and second:IsShown(), "a new icon count gets its own container")
+local customMap = second.groups.debuffs.buttons[1].dispelTextures[1].options.customDispelColorMap
+local r, g, b = customMap.Magic:GetRGBA()
+check(r == 0.3 and g == 0.7 and b == 0.4, "new client-drawn unit auras receive custom dispel colours")
+colors.customDispel = false
 EF.db.frames.player.auras.buffCount = EF.db.frames.player.auras.buffCount - 1
 local frames = #__frames
 EF:ApplySettings("frames.player")

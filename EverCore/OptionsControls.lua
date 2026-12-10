@@ -76,7 +76,7 @@ local function CreateButtonRow(parent, opt, width)
                 return
             end
             Safe(spec.func)
-            O:NoteChange(spec.label)
+            O:NoteChange(spec.label, spec.reload)
             O:Refresh()
         end
         if spec.confirm then

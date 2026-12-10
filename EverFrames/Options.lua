@@ -36,11 +36,9 @@ local function SizeOptions(list, label, path, d, extra)
         list[#list + 1] = opt
     end
     if extra and extra.enable then add(extra.enable) end
-    list[#list + 1] = { type = "subheader", label = "Size and colors", hidden = hidden }
+    list[#list + 1] = { type = "subheader", label = "Size and layout", hidden = hidden }
     add({ type = "range", key = path .. ".width", label = "Width", min = 40, max = 600, default = d.width })
     add({ type = "range", key = path .. ".height", label = "Height", min = 10, max = 120, default = d.height })
-    add({ type = "range", key = path .. ".powerHeight", label = "Power bar height", min = 0, max = 12,
-          default = d.powerHeight, desc = "0 hides the power bar." })
     add({ type = "range", key = path .. ".fontSize", label = "Font size", min = 6, max = 24,
           default = d.fontSize or 12, desc = "UI-unit text size, affected by Blizzard UI scale and constrained by the health bar and minimum text size." })
     list[#list + 1] = {type = "text", hidden = hidden, text = function()
@@ -123,19 +121,6 @@ local function SizeOptions(list, label, path, d, extra)
                     return value
                 end})
         end
-        add({type = "subheader", label = "Healing highlights"})
-        for _, spec in ipairs({{"dispel", "Dispellable debuffs"}, {"dispelOnlyMine", "Only debuffs I can dispel"},
-            {"aggro", "Aggro border"}, {"target", "Target border"}, {"mouseover", "Mouseover highlight"},
-            {"dispelIcon", "Debuff type badge"},
-            {"corners", "Own buff corners"}, {"bossDebuff", "Boss debuff in the centre"}}) do
-            add({type = "toggle", key = path .. ".highlights." .. spec[1], label = spec[2]})
-        end
-    end
-    if path:find("^frames%.") then
-        add({type = "subheader", label = "Debuff highlight"})
-        add({type = "toggle", key = path .. ".highlights.dispel", label = "Tint for curses, poisons, diseases and magic",
-            desc = "As party and raid cells: the frame takes the debuff type's colour. Friendly units only."})
-        add({type = "toggle", key = path .. ".highlights.dispelOnlyMine", label = "Only debuffs I can dispel"})
     end
     if extra and extra.perColumn then
         add({ type = "range", key = path .. ".perColumn", label = "Frames per column", min = 1, max = 40,
@@ -147,14 +132,43 @@ local function SizeOptions(list, label, path, d, extra)
             {value = "always", label = "Always"}, {value = "notCombat", label = "Out of combat only"},
             {value = "modifier", label = "Only while holding Shift"}, {value = "never", label = "Never"}},
         desc = "Hide the unit tooltip so it does not cover frames while you heal with click-casting."})
+    list[#list + 1] = { type = "subheader", label = "Health and power", hidden = hidden }
+    add({ type = "range", key = path .. ".powerHeight", label = "Power bar height", min = 0, max = 12,
+          default = d.powerHeight, desc = "0 hides the power bar." })
     add({ type = "select", key = path .. ".healthColor", label = "Health color", default = "class",
           values = HEALTH_COLORS, desc = "Dark bars show the unit color as health is lost (ElvUI style)." })
     add({ type = "select", key = path .. ".healthBackground", label = "Missing health", default = "auto",
           values = HEALTH_BACKGROUNDS, advanced = true,
           desc = "The colour behind the health bar. Dark bars always show the unit color here." })
+    local detailStart = #list + 1
     EC.UnitFrame.AppendOptions(list, path, hidden, nil, apply)
+    list[detailStart].label = "Display, portrait and text"
+    if grid or path == "maintank" then
+        add({type = "subheader", label = "Healing highlights"})
+        for _, spec in ipairs({{"dispel", "Dispellable debuffs"}, {"dispelOnlyMine", "Only debuffs I can dispel"},
+            {"aggro", "Aggro border"}, {"target", "Target border"}, {"mouseover", "Mouseover highlight"},
+            {"dispelIcon", "Debuff type badge"},
+            {"corners", "Own buff corners"}, {"bossDebuff", "Boss debuff in the centre"}}) do
+            add({type = "toggle", key = path .. ".highlights." .. spec[1], label = spec[2]})
+        end
+    elseif path:find("^frames%.") then
+        add({type = "subheader", label = "Debuff highlight"})
+        add({type = "toggle", key = path .. ".highlights.dispel", label = "Tint for curses, poisons, diseases and magic",
+            desc = "As party and raid cells: the frame takes the debuff type's colour. Friendly units only."})
+        add({type = "toggle", key = path .. ".highlights.dispelOnlyMine", label = "Only debuffs I can dispel"})
+    end
+    local castStart = #list + 1
     EC.CastBar:AppendOptions(list, path .. ".cast", hidden, apply)
+    if path == "frames.player" then
+        table.insert(list, castStart + 1, {type = "text", hidden = hidden,
+            text = "These casts belong to the player frame. The separate Player cast bar category controls the standalone bar."})
+    end
+    local auraStart = #list + 1
     EC.Auras:AppendOptions(list, path .. ".auras", hidden, apply)
+    if path == "frames.player" then
+        table.insert(list, auraStart + 1, {type = "text", hidden = hidden,
+            text = "These aura icons belong to the player frame. Player auras controls the separate buff and debuff boxes."})
+    end
 end
 
 -- A comma-separated spell list with a Save button and a status line.
@@ -198,7 +212,8 @@ local function BuildHiddenAuras(parent, width)
         save = function(text) return EC.Auras:SetHiddenList(text) end,
         status = function(count)
             return count == 0 and "No auras are hidden."
-                or (count .. (count == 1 and " aura is" or " auras are") .. " hidden from Ever unit frames and nameplates.")
+                or (count .. (count == 1 and " aura is" or " auras are")
+                    .. " listed; client-drawn unit-frame rows do not use this list.")
         end,
     })
 end
@@ -236,7 +251,8 @@ function EF.BuildOptions()
     for _, opt in ipairs({
         { type = "header", label = "Player cast bar" },
         { type = "toggle", key = "castbar.enabled", label = "Standalone cast bar",
-          desc = "Replaces the Blizzard player cast bar with a flat bar above the action bars." },
+          desc = "Replaces the Blizzard player cast bar with a flat bar above the action bars. "
+              .. "The Player category separately controls casts attached to the player frame." },
         { type = "range", key = "castbar.width", label = "Cast bar width", min = 100, max = 600, default = defaults.castbar.width },
         { type = "range", key = "castbar.height", label = "Cast bar height", min = 10, max = 40, default = defaults.castbar.height },
         { type = "range", key = "castbar.fontSize", label = "Cast text size (0 = automatic)", min = 0, max = 24,
@@ -284,15 +300,15 @@ function EF.BuildOptions()
     end
     EF:AppendPlayerAuraOptions(list, defaults.playerAuras)
     list[#list + 1] = { type = "header", label = "Hidden auras" }
-    list[#list + 1] = { type = "text", text = "Auras listed here never take a slot on Ever unit frames; the next "
-        .. "aura fills it. Use names (Mark of the Wild) or spell IDs (1126). Tip: hover an aura with spell IDs "
-        .. "shown in EverTips to find its ID." }
+    list[#list + 1] = { type = "text", text = "Hide auras by name (Mark of the Wild) or spell ID (1126) "
+        .. "on Ever nameplates and addon-drawn unit-frame rows. Client-drawn unit-frame rows cannot use "
+        .. "this list. Tip: hover an aura with spell IDs shown in EverTips to find its ID." }
     list[#list + 1] = { type = "custom", label = "Hidden auras", build = BuildHiddenAuras }
     list[#list + 1] = { type = "header", label = "Own buff corners" }
     list[#list + 1] = { type = "text", text = "Party and raid frames light a small square in one corner while "
         .. "your own buff is on the unit: the first entry is top left, then top right, bottom left and bottom "
         .. "right. Names or spell IDs; an ID also matches lower ranks of the same spell. Turn corners off per "
-        .. "group under Healing highlights." }
+        .. "group under Healing highlights. On Forever, these indicators pause while aura data is restricted." }
     list[#list + 1] = { type = "custom", label = "Own buff corners", build = BuildCornerSpells }
     for _, unit in ipairs({ "player", "target", "targettarget", "pet", "focus", "focustarget" }) do
         SizeOptions(list, FRAME_LABELS[unit], "frames." .. unit, defaults.frames[unit])

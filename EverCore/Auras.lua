@@ -13,15 +13,27 @@ local MAX_AURAS = 40
 
 -- Debuff type colours, as Blizzard's DebuffTypeColor: shared by aura icon borders and the
 -- unit-frame dispel highlights. Untyped debuffs keep a plain red border.
-A.DISPEL_COLORS = {
-    Magic = { 0.2, 0.6, 1 }, Curse = { 0.6, 0, 1 }, Disease = { 0.6, 0.4, 0 }, Poison = { 0, 0.6, 0 },
-}
+A.DISPEL_COLORS = {}
+for _, spec in ipairs(EC.Colors.dispels) do A.DISPEL_COLORS[spec.key] = spec.default end
 local UNTYPED = { 0.8, 0.15, 0.15, 1 }
 function A.DispelColor(kind)
     if EC.IsSecret(kind) or type(kind) ~= "string" or not A.DISPEL_COLORS[kind] then return end
+    local r, g, b = EC.Colors:Dispel(kind)
+    if r then return { r, g, b } end
     local native = type(DebuffTypeColor) == "table" and DebuffTypeColor[kind]
     if native and native.r then return { native.r, native.g, native.b } end
     return A.DISPEL_COLORS[kind]
+end
+
+function A.DispelColorMap(untyped)
+    local map = { None = CreateColor(untyped[1], untyped[2], untyped[3], untyped[4] or 1) }
+    if EC.Colors:GetSettings().customDispel then
+        for kind in pairs(A.DISPEL_COLORS) do
+            local color = A.DispelColor(kind)
+            map[kind] = CreateColor(color[1], color[2], color[3], 1)
+        end
+    end
+    return map
 end
 
 -- Paints a debuff icon's 1px border in its type's colour.
@@ -515,7 +527,7 @@ local function InitButton(row, button, harmful)
             Try("dispel border", button.AddDispelTypeTexture, button, edge, {
                 style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
                 showWithoutDispelType = true,
-                customDispelColorMap = { None = CreateColor(UNTYPED[1], UNTYPED[2], UNTYPED[3], 1) },
+                customDispelColorMap = A.DispelColorMap(UNTYPED),
             })
         end
     end

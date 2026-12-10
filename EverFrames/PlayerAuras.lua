@@ -120,7 +120,7 @@ local function Init(button, spec, weapon)
                 style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
                 showWithoutDispelType = true,
                 -- Map entries must be ColorMixin objects; the client calls color:GetRGBA().
-                customDispelColorMap = { None = CreateColor(DEBUFF_BORDER[1], DEBUFF_BORDER[2], DEBUFF_BORDER[3], 1) },
+                customDispelColorMap = EC.Auras.DispelColorMap(DEBUFF_BORDER),
             })
         end
     end

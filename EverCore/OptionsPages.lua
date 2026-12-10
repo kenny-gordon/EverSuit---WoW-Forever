@@ -882,8 +882,8 @@ local function GeneralOptions()
         options[#options + 1] = option
     end
     options[#options + 1] = { type = "header", label = "Unit colors" }
-    options[#options + 1] = { type = "text", text = "Reaction and power colors for EverSuit unit frames, nameplates "
-        .. "and tooltips. Blizzard's colors are used until you turn on custom colors. Class colors are unchanged." }
+    options[#options + 1] = { type = "text", text = "Reaction, power, secondary power and dispel colors. "
+        .. "Custom colors are opt-in; class colors are unchanged. Dispel changes require a reload." }
     for _, option in ipairs(EC.Colors:GetOptions()) do
         options[#options + 1] = option
     end

@@ -169,7 +169,7 @@ local function AddOptions(group, options, info, context, pageKey)
                             return
                         end
                         Run(spec.func)
-                        O:NoteChange(spec.label)
+                        O:NoteChange(spec.label, spec.reload)
                     end,
                 }
                 current.args[id .. "action" .. n] = entry

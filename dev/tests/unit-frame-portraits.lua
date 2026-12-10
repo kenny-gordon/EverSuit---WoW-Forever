@@ -81,9 +81,22 @@ for _, case in ipairs(cases) do
     local size = math.min(height - 2, width - 42)
     check(near(holder:GetWidth(), EC.Px(size)) and near(holder:GetHeight(), EC.Px(size)),
         "portraits are square and leave usable bar width")
-    check(near(frame.healthBounds.points.TOPLEFT.x, EC.Px(size + 2))
-        and near(frame.health:GetWidth(), EC.Px(width - size - 3)),
+    check(near(frame.healthBounds.points.TOPLEFT.x, EC.Px(size) + EC.Px(1))
+        and near(frame.health:GetWidth(), EC.Px(width) - EC.Px(size) - 2 * EC.Px(1)),
         "the health bar reserves a separate portrait column")
+    check(not holder.EverEdges[1]:IsShown() and not holder.EverEdges[2]:IsShown()
+        and not holder.EverEdges[3]:IsShown() and holder.EverEdges[4]:IsShown(),
+        "the left portrait shares the frame border and keeps one inner divider")
+    check(near(portrait.points.TOPLEFT.x, 0) and near(portrait.points.TOPLEFT.y, 0)
+        and near(portrait.points.BOTTOMRIGHT.x, -EC.Px(1)) and near(portrait.points.BOTTOMRIGHT.y, 0),
+        "portrait art reaches the frame's outer border without crossing the divider")
+    local oldSide = cfg.details.portraitSide
+    set("details.portraitSide", "RIGHT")
+    check(holder.points.TOPRIGHT and not holder.EverEdges[4]:IsShown() and holder.EverEdges[3]:IsShown()
+        and near(frame.healthBounds.points.BOTTOMRIGHT.x, -EC.Px(size) - EC.Px(1))
+        and near(portrait.points.TOPLEFT.x, EC.Px(1)) and near(portrait.points.BOTTOMRIGHT.x, 0),
+        "right portraits mirror the single divider and outer border")
+    set("details.portraitSide", oldSide)
     check(frame.name:GetWidth() > 0 and frame.name:GetWidth() <= frame.health:GetWidth(),
         "text is fitted to the narrower health bar")
     set("powerHeight", 6)
@@ -91,8 +104,8 @@ for _, case in ipairs(cases) do
         "power and health align beside the portrait")
     set("powerHeight", powerHeight)
     if case.path == "frames.player" then
-        check(frame.indicators.combat.points.RIGHT.relative == (frame.raidTarget or holder),
-            "player state icons stay outside the portrait")
+        check(frame.indicators.combat.points.BOTTOMRIGHT.relative == frame.detailRow,
+            "player state icons stay in the detail row below the portrait")
     end
 
     local updates = portrait.portraitUpdates
@@ -117,9 +130,9 @@ for _, case in ipairs(cases) do
     for _, value in ipairs({0.6, 1, 1.5}) do
         UIParent:SetScale(value)
         __fire("UI_SCALE_CHANGED")
-        check(near(holder:GetWidth(), EC.Px(size)) and near(portrait.points.TOPLEFT.x, EC.Px(1)),
+        check(near(holder:GetWidth(), EC.Px(size)) and near(portrait.points.TOPLEFT.x, 0),
             "portrait geometry and image borders reflow at scale " .. value)
-        check(near(frame.health:GetWidth(), EC.Px(width - size - 3)),
+        check(near(frame.health:GetWidth(), EC.Px(width) - EC.Px(size) - 2 * EC.Px(1)),
             "portrait and text widths stay in sync after a scale change")
     end
     UIParent:SetScale(scale)

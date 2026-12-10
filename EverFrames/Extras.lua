@@ -106,25 +106,50 @@ local function Icon(parent, name)
     return holder
 end
 
+local function SizeIcon(icon, size, inset)
+    icon:SetSize(size, size)
+    icon.icon:SetSize(size - inset, size - inset)
+    icon.shadow:SetSize(size - inset, size - inset)
+    icon.shadow:ClearAllPoints()
+    icon.shadow:SetPoint("CENTER", icon, "CENTER", Px(1), -Px(1))
+end
+
 local function PositionIcon(icon, relative, right)
-    icon:SetSize(Px(16), Px(16))
+    SizeIcon(icon, Px(16), Px(4))
     icon:ClearAllPoints()
     if right then
         icon:SetPoint("LEFT", relative, "RIGHT", Px(2), 0)
     else
         icon:SetPoint("RIGHT", relative, "LEFT", -Px(2), 0)
     end
-    icon.icon:SetSize(Px(12), Px(12))
-    icon.shadow:SetSize(Px(12), Px(12))
-    icon.shadow:ClearAllPoints()
-    icon.shadow:SetPoint("CENTER", icon, "CENTER", Px(1), -Px(1))
 end
 
--- Combat and resting icons continue outward from a side raid marker, or start at the frame edge.
 function EF:LayoutIndicators()
     local f = self.frames.player
     if not f or not f.indicators then return end
     local combat, resting = f.indicators.combat, f.indicators.resting
+    local row, cfg = f.detailRow, self.db.indicators
+    local slots = (cfg.combat or cfg.resting) and 1 or 0
+    if f.preview and cfg.combat and cfg.resting then slots = 2 end
+    if row and f.info then
+        local size = math.min(Px(16), row:GetHeight() - Px(2))
+        local inset = slots > 0 and slots * size + (slots - 1) * Px(1) + Px(2) or 0
+        EC.UnitFrame.SetDetailTextInset(f, f.cfg, inset)
+        if slots > 0 then
+            SizeIcon(combat, size, Px(1))
+            SizeIcon(resting, size, Px(1))
+            combat:ClearAllPoints()
+            resting:ClearAllPoints()
+            combat:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -Px(1), Px(1))
+            if slots == 2 then
+                resting:SetPoint("RIGHT", combat, "LEFT", -Px(1), 0)
+            else
+                resting:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -Px(1), Px(1))
+            end
+            return
+        end
+    end
+    -- With no detail row, retain the existing side position and raid-marker clearance.
     local right = f.raidTargetSide == "RIGHT"
     local marker = f.raidTargetSide ~= "TOP" and f.raidTarget or nil
     local anchor = marker or (not right and f.portrait and f.portraitFrame) or f.health

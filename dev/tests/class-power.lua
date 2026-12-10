@@ -21,6 +21,34 @@ check(shown == 5, "one segment per combo point")
 check(bar:GetParent() == EF.frames.player and math.abs(bar:GetWidth() - EF.frames.player:GetWidth()) < 0.01,
     "the strip is as wide as the player frame and fades with it")
 local s1, s4 = bar.segments[1].fill, bar.segments[4].fill
+local colors = EC.Colors:GetSettings()
+local options = {}
+for _, opt in ipairs(EC.Colors:GetOptions()) do if opt.key then options[opt.key] = opt end end
+check(s1.barColor[1] == 1 and s1.barColor[2] == 0.82, "flat combo points keep their original colour by default")
+if not options["unitColors.secondary.HOLY_POWER"] then
+    colors.customSecondary = true
+    local r, g, b = EC.Colors:Secondary("HOLY_POWER")
+    check(r == 0.95 and g == 0.85 and b == 0.4,
+        "a resource without a client picker retains its original fallback colour")
+    colors.customSecondary = false
+end
+options["unitColors.customSecondary"].set(true)
+options["unitColors.secondary.COMBO_POINTS"].set({ 0.2, 0.4, 0.6 })
+__inCombat = true
+options["unitColors.secondary.COMBO_POINTS"].apply()
+check(s1.barColor[1] == 0.2 and s1.barColor[2] == 0.4 and s1.barColor[3] == 0.6,
+    "custom combo colour repaints existing segments in combat")
+__inCombat = false
+EF:UpdateClassPower()
+EF:UpdateClassPower()
+local paints, setColor = 0, s1.SetStatusBarColor
+s1.SetStatusBarColor = function(self, ...) paints = paints + 1; return setColor(self, ...) end
+EC.Colors:Refresh()
+s1.SetStatusBarColor = setColor
+check(paints == 1, "power updates do not accumulate color repaint callbacks")
+colors.customSecondary = false
+EC.Colors:Refresh()
+check(s1.barColor[1] == 1 and s1.barColor[2] == 0.82, "turning custom colours off restores the original strip")
 check(s1:GetValue() == 3 and s1.minimum == 0 and s4.maximum == 4,
     "each segment spans one point of the power value")
 check(native:GetAlpha() == 0 and EF.ClassPowerReplaces(native), "Blizzard's combo points are hidden behind the strip")
@@ -80,3 +108,17 @@ arc:SetAlpha(0.6)
 check(arc:GetAlpha() == 0.6, "with the flat style off Blizzard controls its bar again")
 EF.db.classResources.flat = true
 check(#__errors == 0, table.concat(__errors, "; "))
+
+if __extraSecondaryPower then
+    class = "PALADIN"
+    UnitPowerMax = function(_, kind) return kind == 9 and 5 or 100 end
+    UnitPower = function(_, kind) return kind == 9 and 3 or 50 end
+    EF:ApplySettings("extras")
+    check(bar:IsShown() and options["unitColors.secondary.HOLY_POWER"],
+        "a supported holy-power bar has a colour picker")
+    options["unitColors.customSecondary"].set(true)
+    options["unitColors.secondary.HOLY_POWER"].set({ 0.3, 0.5, 0.7 })
+    options["unitColors.secondary.HOLY_POWER"].apply()
+    check(bar.segments[1].fill.barColor[1] == 0.3 and bar.segments[1].fill.barColor[3] == 0.7,
+        "the supported holy-power strip repaints")
+end

@@ -19,6 +19,7 @@ local UF = EC.UnitFrame
 --   fitText        fit, stack and warn about health text against the bar's height
 --   textContrast   clip the text overlay and draw a contrast band behind it
 --   details        status indicators (PvP, phase...), combat feedback, power and portrait events
+--   joinedDetails  visually join non-compact detail rows to their frame
 --   prediction     incoming-heal and absorb prediction layers
 --   auraContainers draw auras through the client's AuraContainer where supported
 local NO_STYLE = {}
@@ -619,7 +620,7 @@ function UF.SetPowerShown(frame, shown)
     if not insets or not frame.healthBounds or frame.powerCollapsed == not shown then return end
     frame.powerCollapsed = not shown
     local b = EC.Px(1)
-    frame.healthBounds:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -EC.Px(1 + insets[2]),
+    frame.healthBounds:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -b - insets[2],
         b + ((shown and insets[3] > 0) and EC.Px(insets[3]) + b or 0))
     if frame.power then frame.power:SetShown(shown and insets[3] > 0) end
 end
@@ -1212,7 +1213,7 @@ local function BarGeometry(frame, cfg, owner)
         portrait = math.min(height - 2, math.max(0, width - 42))
         if portrait < 16 then portrait = 0 end
     end
-    return width - (portrait > 0 and portrait + 1 or 0),
+    return width - portrait,
         math.max(0, height - 2 - (powerHeight > 0 and powerHeight + 1 or 0)), powerHeight, portrait
 end
 
@@ -1248,19 +1249,25 @@ function UF.TextSizeSummary(cfg, owner)
 end
 
 function UF.ConfigureBars(frame, cfg)
-    local healthWidth, healthHeight, powerHeight, portraitSize = BarGeometry(frame, cfg)
-    frame.healthLayoutWidth, frame.healthLayoutHeight = EC.Px(healthWidth - 2), EC.Px(healthHeight)
-    local inset = portraitSize > 0 and portraitSize + 1 or 0
+    local _, healthHeight, powerHeight, portraitSize = BarGeometry(frame, cfg)
+    local b = EC.Px(1)
+    local portraitWidth = EC.Px(portraitSize)
+    local height = cfg.height or (cfg.fontSize or cfg.nameFontSize or 12) + 2
+    if portraitSize > 0 and portraitSize == height - 2 then
+        portraitWidth = EC.Px(height) - 2 * b
+    end
+    frame.healthLayoutWidth = EC.Px(cfg.width or 110) - 2 * b - portraitWidth
+    frame.healthLayoutHeight = EC.Px(healthHeight)
+    local inset = portraitWidth
     -- Blizzard mirrors its target and focus frames: their portraits sit on the right.
     local right = portraitSize > 0 and cfg.details and cfg.details.portraitSide == "RIGHT"
     local leftInset, rightInset = right and 0 or inset, right and inset or 0
     frame.portraitSide = right and "RIGHT" or "LEFT"
-    local b = EC.Px(1)
     if not frame.healthBounds then frame.healthBounds = CreateFrame("Frame", nil, frame) end
     local bounds = frame.healthBounds
     bounds:ClearAllPoints()
-    bounds:SetPoint("TOPLEFT", frame, "TOPLEFT", EC.Px(1 + leftInset), -b)
-    bounds:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -EC.Px(1 + rightInset),
+    bounds:SetPoint("TOPLEFT", frame, "TOPLEFT", b + leftInset, -b)
+    bounds:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -b - rightInset,
         b + (powerHeight > 0 and EC.Px(powerHeight) + b or 0))
     frame.boundsInsets, frame.powerCollapsed = {leftInset, rightInset, powerHeight}, nil
     frame.health:ClearAllPoints()
@@ -1275,8 +1282,8 @@ function UF.ConfigureBars(frame, cfg)
     frame.noPower = powerHeight == 0
     if frame.power then
         frame.power:ClearAllPoints()
-        frame.power:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", EC.Px(1 + leftInset), b)
-        frame.power:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -EC.Px(1 + rightInset), b)
+        frame.power:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", b + leftInset, b)
+        frame.power:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -b - rightInset, b)
         frame.power:SetHeight(powerHeight > 0 and EC.Px(powerHeight) or 1)
         frame.power:SetShown(powerHeight > 0)
     end
@@ -1291,10 +1298,11 @@ function UF.ConfigureBars(frame, cfg)
         holder:ClearAllPoints()
         if right then holder:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -b, -b)
         else holder:SetPoint("TOPLEFT", frame, "TOPLEFT", b, -b) end
-        holder:SetSize(EC.Px(portraitSize), EC.Px(portraitSize))
+        holder:SetSize(portraitWidth, portraitWidth)
+        for i, edge in ipairs(holder.EverEdges) do edge:SetShown(i == (right and 3 or 4)) end
         holder.image:ClearAllPoints()
-        holder.image:SetPoint("TOPLEFT", holder, "TOPLEFT", b, -b)
-        holder.image:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -b, b)
+        holder.image:SetPoint("TOPLEFT", holder, "TOPLEFT", right and b or 0, 0)
+        holder.image:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", right and 0 or -b, 0)
         UF.CropPortrait(holder.image)
         holder:Show()
         frame.portrait = holder.image
@@ -1485,6 +1493,25 @@ function UF.BuildTextOverlay(frame, health, cfg)
     return nameText, missing
 end
 
+-- Reserve space at the right without disturbing the PvP-adjusted left edge.
+function UF.SetDetailTextInset(frame, cfg, inset)
+    local row, d = frame.detailRow, frame.details
+    local powerText, info = row.powerText, row.info
+    local showPower = d.powerFormat ~= "none"
+    local right = EC.Px(2) + (inset or 0)
+    powerText:ClearAllPoints()
+    powerText:SetPoint(d.stackDetails and "BOTTOMRIGHT" or "RIGHT", row,
+        d.stackDetails and "BOTTOMRIGHT" or "RIGHT", -right, 0)
+    powerText:SetWidth(showPower and d.stackDetails and math.max(0, EC.Px(cfg.width - 6) - (inset or 0)) or 0)
+    if d.stackDetails then
+        info:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -right,
+            EC.Px(showPower and UF.DetailLineHeight(cfg) or 0))
+    else
+        info:SetPoint("RIGHT", showPower and powerText or row, showPower and "LEFT" or "RIGHT",
+            showPower and -EC.Px(2) or -right, 0)
+    end
+end
+
 -- Creates optional detail surfaces on first use and hides them when disabled.
 function UF.ConfigureDetails(frame, cfg)
     local height = UF.DetailHeight(cfg)
@@ -1495,7 +1522,6 @@ function UF.ConfigureDetails(frame, cfg)
         if not row then
             row = CreateFrame("Frame", nil, frame)
             frame.detailRow = row
-            EC.Skin.Flat(row)
             row.powerText = row:CreateFontString(nil, "OVERLAY")
             row.powerText:SetJustifyH("RIGHT")
             row.powerText:SetWordWrap(false)
@@ -1503,6 +1529,9 @@ function UF.ConfigureDetails(frame, cfg)
             row.info:SetJustifyH("LEFT")
             row.info:SetWordWrap(false)
         end
+        local joined = UF.Style(EC.Appearance:GetOwner(frame)).joinedDetails and not UF.IsCompact(cfg)
+        EC.Skin.Flat(row, joined and EC.Skin.colors.surface or nil)
+        row.EverEdges[1]:SetShown(not joined)
         row:ClearAllPoints()
         -- Flush with the frame, so the row's border lines up with the bars' border above.
         row:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, 0)
@@ -1512,22 +1541,15 @@ function UF.ConfigureDetails(frame, cfg)
         local powerText, info = row.powerText, row.info
         EC.Media:SetNumberFont(powerText, fontSize, cfg.fontFlags or "")
         EC.Media:SetFont(info, fontSize, cfg.fontFlags or "")
-        powerText:ClearAllPoints()
         info:ClearAllPoints()
-        powerText:SetPoint(d.stackDetails and "BOTTOMRIGHT" or "RIGHT", row,
-            d.stackDetails and "BOTTOMRIGHT" or "RIGHT", -EC.Px(2), 0)
-        local showPower = d.powerFormat ~= "none"
-        powerText:SetWidth(EC.Px(showPower and d.stackDetails and cfg.width - 6 or 0))
         if d.stackDetails then
             info:SetPoint("TOPLEFT", row, "TOPLEFT", EC.Px(2), 0)
-            info:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -EC.Px(2),
-                EC.Px(showPower and UF.DetailLineHeight(cfg) or 0))
             info:SetJustifyV("TOP")
         else
             info:SetPoint("LEFT", row, "LEFT", EC.Px(2), 0)
-            info:SetPoint("RIGHT", showPower and powerText or row, showPower and "LEFT" or "RIGHT", -EC.Px(2), 0)
             info:SetJustifyV("MIDDLE")
         end
+        UF.SetDetailTextInset(frame, cfg, 0)
         row:Show()
         frame.powerText, frame.info = powerText, info
     else

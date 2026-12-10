@@ -304,6 +304,12 @@ const scenarios = [
   { name: 'Mover lifecycle', addons, ui: true, only: ['movers.lua'] },
   { name: 'Global layout and alignment aids', addons, ui: true, only: ['global-layout.lua'] },
   { name: 'EverFrames player auras', addons, ui: true, only: ['player-auras.lua'] },
+  { name: 'Player auras saved dispel colors', addons, ui: true, only: ['player-auras.lua'], setup: `
+      EverSuitDB = {baseline = "EverSuit", schema = 1, profiles = {Default = {EverCore = {
+          unitColors = {customDispel = true, dispel = {Magic = {0.3, 0.7, 0.4}}},
+      }}}}
+      __customDispelStart = true
+    ` },
   { name: 'Hidden auras', addons: ['EverCore', 'EverFrames'], ui: true, only: ['aura-filter.lua'] },
   { name: 'Screenshot layout defaults', addons, ui: true, only: ['default-layout.lua'], setup: 'EverSuitDB = nil' },
   { name: 'Native layout alignment', addons, ui: true, only: ['native-alignment.lua'], setup: 'EverSuitDB = nil' },
@@ -327,9 +333,17 @@ const scenarios = [
   { name: 'EverFrames group sorting full suite', addons, only: ['group-sorting.lua'] },
   { name: 'EverFrames flat class resources', addons: ['EverCore', 'EverFrames'], only: ['class-power.lua'] },
   { name: 'EverFrames flat class resources full suite', addons, only: ['class-power.lua'] },
+  { name: 'Supported secondary class power colors', addons: ['EverCore', 'EverFrames'], only: ['class-power.lua'],
+    setup: 'Enum.PowerType = { HolyPower = 9 }; __extraSecondaryPower = true' },
   { name: 'Debuff types standalone frames', addons: ['EverCore', 'EverFrames'], only: ['debuff-types.lua'] },
   { name: 'Debuff types full suite', addons, only: ['debuff-types.lua'] },
   { name: 'Client-drawn auras', addons: ['EverCore', 'EverFrames'], only: ['aura-containers.lua'] },
+  { name: 'Client-drawn auras saved dispel colors', addons: ['EverCore', 'EverFrames'], only: ['aura-containers.lua'], setup: `
+      EverSuitDB = {baseline = "EverSuit", schema = 1, profiles = {Default = {EverCore = {
+          unitColors = {customDispel = true, dispel = {Magic = {0.3, 0.7, 0.4}}},
+      }}}}
+      __customDispelStart = true
+    ` },
   { name: 'Client-drawn auras full suite', addons, only: ['aura-containers.lua'] },
   // Main tank frames are on by default; these start from a profile that turned them off.
   { name: 'Main tank frames', addons: ['EverCore', 'EverFrames'], only: ['main-tank.lua'], setup: 'EverSuitDB = {baseline = "EverSuit", schema = 1, profiles = {Default = {EverFrames = {maintank = {enabled = false}}}}}' },
@@ -712,6 +726,19 @@ const scenarios = [
   { name: 'Color option control', addons, ui: true, only: ['color-control.lua'] },
   { name: 'Accent modes and border color', addons, ui: true, aceUI: true, only: ['appearance-colors.lua'] },
   { name: 'Unit reaction and power colors', addons, ui: true, only: ['unit-colors.lua'] },
+  { name: 'Saved grouped reaction colors', addons, ui: true, only: ['unit-colors.lua'], setup: `
+      EverSuitDB = {baseline = "EverSuit", schema = 1, profiles = {Default = {EverCore = {
+          unitColors = {customReaction = true, reaction = {
+              hostile = {0.6, 0.2, 0.8}, friendly = {0.2, 0.8, 0.4},
+          }},
+      }}}}
+      __savedLegacyColors = true
+    ` },
+  { name: 'Additional supported power colors', addons, ui: true, only: ['unit-colors.lua'], setup: `
+      Enum.PowerType = { LunarPower = 8, HolyPower = 9 }
+      PowerBarColor.LUNAR_POWER = { r = 0.3, g = 0.5, b = 0.8 }
+      __extraPowerColors = true
+    ` },
   { name: 'Health color smoothing', addons, ui: true, only: ['health-gradient.lua'] },
   { name: 'EverFrames native parity', addons: ['EverCore', 'EverFrames'], ui: true, only: ['native-parity.lua'] },
   { name: 'EverFrames native parity full suite', addons, ui: true, only: ['native-parity.lua'] },

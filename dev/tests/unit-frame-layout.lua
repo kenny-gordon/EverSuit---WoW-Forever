@@ -168,9 +168,10 @@ if EverFrames then
     __inCombat = false
     __fire("PLAYER_REGEN_ENABLED")
     check(near(player:GetWidth(), EC.Px(player.cfg.width)), "player geometry reflows after combat")
-    check(near(player.indicators.combat:GetWidth(), EC.Px(16))
-        and near(player.indicators.combat.icon:GetWidth(), EC.Px(12)),
-        "the player state badge reflows with the UI scale")
+    local size = math.min(EC.Px(16), player.detailRow:GetHeight() - EC.Px(2))
+    check(near(player.indicators.combat:GetWidth(), size)
+        and near(player.indicators.combat.icon:GetWidth(), size - EC.Px(1)),
+        "the player state glyph fills the row badge and reflows with the UI scale")
     UIParent:SetScale(scale)
     __fire("UI_SCALE_CHANGED")
     check(near(player:GetWidth(), EC.Px(player.cfg.width)), "player geometry reflows again outside combat")

@@ -228,43 +228,85 @@ if EverFrames then
     check(indicators.resting.icon.texture == EC.UI.ICON_PATH .. "bedtime.tga"
         and indicators.combat.icon.texture == EC.UI.ICON_PATH .. "swords.tga",
         "resting and combat indicators use the flat suite symbols")
-    check(near(indicators.combat:GetWidth(), EC.Px(16)) and indicators.combat.shadow
+    local badgeSize = math.min(EC.Px(16), player.detailRow:GetHeight() - EC.Px(2))
+    check(near(indicators.combat:GetWidth(), badgeSize)
+        and near(indicators.combat.icon:GetWidth(), badgeSize - EC.Px(1))
+        and near(indicators.resting.icon:GetWidth(), badgeSize - EC.Px(1)) and indicators.combat.shadow
         and indicators.combat.EverBG and indicators.combat.EverEdges,
-        "the combat symbol has a compact, shadowed badge")
-    local stateAnchor = player.raidTarget or (player.portrait and player.portraitFrame) or player.health
-    check(indicators.combat.points.RIGHT.relative == stateAnchor
-        and indicators.resting.points.RIGHT.relative == stateAnchor,
-        "state badges share a position outside the health and text area")
+        "state symbols fill the detail-row badge")
+    check(indicators.combat.points.BOTTOMRIGHT.relative == player.detailRow
+        and indicators.resting.points.BOTTOMRIGHT.relative == player.detailRow
+        and player.detailRow.info.points.RIGHT.x < -EC.Px(2),
+        "state badges share the row's right end and reserve text space")
+    player.preview = true
+    UF.UpdatePvP(player)
+    local infoLeft = player.detailRow.info.points.LEFT.x
+    EverFrames:LayoutIndicators()
+    check(infoLeft > EC.Px(2) and player.detailRow.info.points.LEFT.x == infoLeft
+        and player.detailRow.info.points.RIGHT.x < -EC.Px(2),
+        "reserving badge space preserves the PvP-adjusted detail text anchor")
+    player.preview = nil
+    UF.UpdatePvP(player)
+    EverFrames:LayoutIndicators()
+    local oldPower, oldStack = player.cfg.details.powerFormat, player.cfg.details.stackDetails
+    check(O:SetOption("EverFrames", "frames.player.details.powerFormat", "current"),
+        "player power text can be enabled")
+    check(player.detailRow.powerText.points.RIGHT.x < -EC.Px(2)
+        and player.detailRow.info.points.RIGHT.relative == player.detailRow.powerText,
+        "power and detail text stay clear of the indicator")
+    check(O:SetOption("EverFrames", "frames.player.details.stackDetails", true),
+        "player details can be stacked")
+    check(player.detailRow.powerText.points.BOTTOMRIGHT.x < -EC.Px(2)
+        and player.detailRow.info.points.BOTTOMRIGHT.x < -EC.Px(2)
+        and player.detailRow.powerText:GetWidth() < EC.Px(player.cfg.width - 6),
+        "both stacked detail fields reserve room for the badge")
+    check(O:SetOption("EverFrames", "frames.player.details.stackDetails", oldStack)
+        and O:SetOption("EverFrames", "frames.player.details.powerFormat", oldPower),
+        "the original detail settings can be restored")
+
+    local savedCfg, noDetails = player.cfg, EC.DeepCopy(player.cfg)
+    for _, key in ipairs({"showLevel", "showRole", "showLeader", "showPvP", "showThreat",
+        "showAbsorbs", "showIncomingHeals", "showHealAbsorbs", "showReadyCheck", "showSummon", "showPhase"}) do
+        noDetails.details[key] = false
+    end
+    noDetails.details.powerFormat, noDetails.details.showRaidTarget = "none", true
+    EverFrames:ConfigureUnitFrame(player, noDetails)
+    EverFrames:LayoutIndicators()
+    check(not player.info and indicators.combat.points.RIGHT.relative == player.raidTarget
+        and near(indicators.combat.icon:GetWidth(), EC.Px(12)),
+        "without a detail row, badges fall back beside the raid marker")
+    EverFrames:ConfigureUnitFrame(player, savedCfg)
+    EverFrames:LayoutIndicators()
+    check(player.info and indicators.combat.points.BOTTOMRIGHT.relative == player.detailRow,
+        "restoring details returns badges to the row")
     indicators.combat.secureChild, indicators.resting.secureChild = true, true
     check(O:SetOption("EverFrames", "frames.player.details.showRaidTarget", true),
         "the player raid marker can be enabled")
     local marker = player.raidTarget
-    check(marker and marker:IsShown() and indicators.combat.points.RIGHT.relative == marker
-        and indicators.resting.points.RIGHT.relative == marker,
-        "state badges do not overlap the enabled player raid marker")
+    check(marker and marker:IsShown() and indicators.combat.points.BOTTOMRIGHT.relative == player.detailRow,
+        "the detail-row badge stays clear of the enabled player raid marker")
     player.preview = true
     EverFrames:LayoutIndicators()
     EverFrames:UpdateIndicators()
-    check(indicators.combat.points.RIGHT.relative == marker
-        and indicators.resting.points.RIGHT.relative == indicators.combat,
-        "preview badges also avoid the enabled raid marker and each other")
+    check(indicators.combat.points.BOTTOMRIGHT.relative == player.detailRow
+        and indicators.resting.points.RIGHT.relative == indicators.combat
+        and player.detailRow.info.points.RIGHT.x < -2 * badgeSize,
+        "preview badges share the detail row without overlapping")
     player.preview = nil
     EverFrames:LayoutIndicators()
     EverFrames:UpdateIndicators()
     __inCombat, __raidTarget = true, 0
     UF.UpdateStatus(player)
-    check(not marker:IsShown() and indicators.combat.points.RIGHT.relative == marker,
+    check(not marker:IsShown() and indicators.combat.points.BOTTOMRIGHT.relative == player.detailRow,
         "a disappearing raid marker does not move protected badges in combat")
     check(O:SetOption("EverFrames", "frames.player.details.showRaidTarget", false),
         "the player raid marker can be disabled in combat")
-    check(player.raidTarget == marker and indicators.combat.points.RIGHT.relative == marker,
+    check(player.raidTarget == marker and indicators.combat.points.BOTTOMRIGHT.relative == player.detailRow,
         "the badge layout remains unchanged until combat ends")
     __inCombat, __raidTarget = false, nil
     __fire("PLAYER_REGEN_ENABLED")
-    stateAnchor = player.portrait and player.portraitFrame or player.health
-    check(not player.raidTarget and indicators.combat.points.RIGHT.relative == stateAnchor
-        and indicators.resting.points.RIGHT.relative == stateAnchor,
-        "badges return beside the player frame after the marker is disabled")
+    check(not player.raidTarget and indicators.combat.points.BOTTOMRIGHT.relative == player.detailRow,
+        "badges remain in the detail row after the marker is disabled")
     __resting = true
     __fire("PLAYER_UPDATE_RESTING")
     check(visible(indicators.resting) and not visible(indicators.combat), "resting displays only the rest icon")

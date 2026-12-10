@@ -129,6 +129,45 @@ for _, info in ipairs(O.SortedModules()) do
         info.name .. " ends with Appearance then Reset")
 end
 
+-- Frame settings stay in their unit category and group related controls together.
+do
+    local positions, category, section = {}, nil, nil
+    for _, opt in ipairs(EC:GetModule("EverFrames").options) do
+        if opt.type == "header" then category, section = opt.label, nil
+        elseif opt.type == "subheader" then section = opt.label
+        elseif opt.key then
+            check(not positions[opt.key], "frame setting occurs once: " .. opt.key)
+            positions[opt.key] = {category = category, section = section}
+        end
+    end
+    for _, spec in ipairs({
+        {"frames.player.width", "Player", "Size and layout"},
+        {"frames.player.powerHeight", "Player", "Health and power"},
+        {"frames.player.healthColor", "Player", "Health and power"},
+        {"frames.player.details.showPortrait", "Player", "Display, portrait and text"},
+        {"frames.target.details.showLevel", "Target", "Status indicators"},
+        {"frames.target.highlights.dispel", "Target", "Debuff highlight"},
+        {"party.sortBy", "Party", "Size and layout"},
+        {"party.highlights.aggro", "Party", "Healing highlights"},
+        {"raid.compact", "Raid", "Size and layout"},
+        {"boss.cast.enabled", "Boss", "Cast bar"},
+        {"frames.player.auras.buffCount", "Player", "Auras"},
+        {"castbar.enabled", "Player cast bar", nil},
+        {"playerAuras.enabled", "Player auras", nil},
+    }) do
+        local position = positions[spec[1]]
+        check(position and position.category == spec[2] and position.section == spec[3],
+            spec[1] .. " appears in its expected section")
+    end
+    local results = O:FindSettings("player power bar height")
+    local found
+    for _, result in ipairs(results) do
+        if result.option.key == "frames.player.powerHeight" then found = result; break end
+    end
+    check(found and found.path:find("Unit frames > Player > Health and power", 1, true),
+        "search shows the reorganized path to player power height")
+end
+
 -- Journey 1: find and change a common module setting without documentation.
 click(O.nav.EverFrames)
 local page = O.currentPage

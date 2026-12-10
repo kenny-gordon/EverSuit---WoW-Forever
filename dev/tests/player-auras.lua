@@ -47,6 +47,12 @@ check(child.icon.SetPoint == nil and child.count.SetPoint == nil and child.time.
     "native registration removes addon anchoring methods from display regions")
 local debuff = dg.buttons[1]
 check(debuff and debuff.icon.texture == 456 and debuff.EverEdges[1].color[1] > 0.5, "debuff button is styled with a red border")
+if __customDispelStart then
+    local customMap = debuff.dispelTextures[1].options.customDispelColorMap
+    local r, g, b = customMap.Magic:GetRGBA()
+    check(r == 0.3 and g == 0.7 and b == 0.4,
+        "player debuffs receive saved custom dispel colours after reload")
+end
 do
     -- The client can forbid these buttons without IsForbidden saying so; a skin repaint
     -- (the class accent repaints on group changes) must not touch their borders.

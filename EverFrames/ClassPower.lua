@@ -14,13 +14,13 @@ local COMBO = { "RogueComboPointBarFrame", "DruidComboPointBarFrame", "ComboPoin
     "ComboFrame" }
 -- spec: Blizzard shows the bar only for that specialization (where the client has them).
 local CLASSES = {
-    ROGUE   = { power = PT.ComboPoints or 4,   frames = COMBO, color = { 1.00, 0.82, 0.20 } },
-    DRUID   = { power = PT.ComboPoints or 4,   frames = COMBO, color = { 1.00, 0.82, 0.20 }, cat = true },
-    PALADIN = { power = PT.HolyPower or 9,     frames = { "PaladinPowerBarFrame" }, color = { 0.95, 0.85, 0.40 } },
-    MONK    = { power = PT.Chi or 12,          frames = { "MonkHarmonyBarFrame" }, color = { 0.45, 1.00, 0.80 }, spec = 3 },
-    WARLOCK = { power = PT.SoulShards or 7,    frames = { "WarlockPowerFrame" }, color = { 0.62, 0.45, 0.90 } },
-    MAGE    = { power = PT.ArcaneCharges or 16, frames = { "MageArcaneChargesFrame" }, color = { 0.30, 0.60, 1.00 }, spec = 1 },
-    EVOKER  = { power = PT.Essence or 19,      frames = { "EssencePlayerFrame" }, color = { 0.30, 0.85, 0.90 } },
+    ROGUE   = { power = PT.ComboPoints or 4, key = "COMBO_POINTS", frames = COMBO },
+    DRUID   = { power = PT.ComboPoints or 4, key = "COMBO_POINTS", frames = COMBO, cat = true },
+    PALADIN = { power = PT.HolyPower or 9, key = "HOLY_POWER", frames = { "PaladinPowerBarFrame" } },
+    MONK    = { power = PT.Chi or 12, key = "CHI", frames = { "MonkHarmonyBarFrame" }, spec = 3 },
+    WARLOCK = { power = PT.SoulShards or 7, key = "SOUL_SHARDS", frames = { "WarlockPowerFrame" } },
+    MAGE    = { power = PT.ArcaneCharges or 16, key = "ARCANE_CHARGES", frames = { "MageArcaneChargesFrame" }, spec = 1 },
+    EVOKER  = { power = PT.Essence or 19, key = "ESSENCE", frames = { "EssencePlayerFrame" } },
 }
 local GAP = 1
 EF.CLASS_POWER = CLASSES
@@ -104,6 +104,11 @@ local function Segment(bar, i)
     return segment
 end
 
+local function PaintSegment(segment, r, g, b)
+    segment.fill:SetStatusBarColor(r, g, b)
+    EC.Media:SetBarBackground(segment.fill.bg, r * 0.15, g * 0.15, b * 0.15, 1)
+end
+
 local function Bar()
     if EF.classPower then return EF.classPower end
     local bar = CreateFrame("Frame", "EverFramesClassPower", UIParent)
@@ -172,7 +177,8 @@ function EF:UpdateClassPower()
     bar:SetSize(width, height)
     local each = (width - (max - 1) * gap) / max
     local value = EF.unlocked and math.ceil(max * 0.6) or select(2, pcall(UnitPower, "player", spec.power))
-    local r, g, b = spec.color[1], spec.color[2], spec.color[3]
+    bar.colorSpec = spec
+    local r, g, b = EC.Colors:Secondary(spec.key)
     for i = 1, math.max(max, #bar.segments) do
         local segment = Segment(bar, i)
         if i <= max then
@@ -182,12 +188,12 @@ function EF:UpdateClassPower()
             segment.fill:ClearAllPoints()
             segment.fill:SetPoint("TOPLEFT", segment, "TOPLEFT", Px(1), -Px(1))
             segment.fill:SetPoint("BOTTOMRIGHT", segment, "BOTTOMRIGHT", -Px(1), Px(1))
-            segment.fill:SetStatusBarColor(r, g, b)
-            EC.Media:SetBarBackground(segment.fill.bg, r * 0.15, g * 0.15, b * 0.15, 1)
+            PaintSegment(segment, r, g, b)
             -- A secret value is handed to the bar as is; the client fills the segment.
             if not EC.UnitFrame.Try("class power", segment.fill.SetValue, segment.fill, value or 0) then
                 segment.fill:SetValue(0)
             end
+
             segment:Show()
         else
             segment:Hide()
@@ -199,3 +205,10 @@ function EF:UpdateClassPower()
     -- Blizzard's other resource bars make room for (or close the gap left by) the strip.
     if not wasShown and EF.LayoutClassResources then EF.LayoutClassResources() end
 end
+
+EC.RegisterCallback(EF, "EverCore_UnitColorsChanged", function()
+    local bar = EF.classPower
+    if not (bar and bar:IsShown() and bar.colorSpec) then return end
+    local r, g, b = EC.Colors:Secondary(bar.colorSpec.key)
+    for _, segment in ipairs(bar.segments) do PaintSegment(segment, r, g, b) end
+end)

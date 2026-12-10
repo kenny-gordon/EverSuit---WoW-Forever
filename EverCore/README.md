@@ -778,7 +778,22 @@ instead of leaving a stale duplicate. Protected restoration can wait until
 combat ends.
 
 ## EverFrames
-Shared unit/group-frame accessories use matching inner-edge anchors. Cast icons
+The **Unit frames** settings keep each frame in its own category. Within a frame,
+size and layout, health and power, portrait and text, indicators, cast bars and
+auras are grouped separately. **Player cast bar** controls the standalone bar;
+the Player category's cast settings control a bar attached to that frame.
+**Player auras** controls the separate buff and debuff boxes, while each frame's
+Auras section controls its own icons.
+
+The player combat and resting indicators share the right end of the detail row,
+with room reserved for them beside the detail and power text. If the row is
+disabled, the indicators remain beside the frame. EverCore's shared detail-text
+layout owns that inset, leaving the PvP-adjusted left edge intact.
+
+Shared unit/group-frame accessories use matching inner-edge anchors. Non-compact
+detail rows share the frame's surface and a single border at their join; compact
+cells retain their existing styling. Portraits use the frame's outer border and
+a single divider next to the health and power bars. Cast icons
 stay inside their borders, cast labels reserve the interruptibility slot, and
 pixel offsets and healing highlights reflow with UI scale changes. Health/detail
 text is clipped to its own surface; stacked PvP badges align to the first detail
@@ -1903,13 +1918,19 @@ Right-click a swatch to restore its default.
 accents. Existing saved skin choices are preserved; select Charcoal and Gold
 under Colors and surfaces to switch an existing profile.
 
-**Appearance > Unit colors** sets suite-wide reaction and power colors through
-`EverCore.Colors`. Blizzard's colors are used until **Custom reaction colors** or
-**Custom power colors** is turned on. Reaction pickers cover Hostile, Unfriendly,
-Neutral and Friendly NPCs on unit frames, nameplates and tooltips; players keep
-their class colors. Power pickers cover Mana, Rage, Energy, Focus and Runic power;
-other power types keep Blizzard's colors. Changes repaint shown frames and plates
-immediately (`EverCore_UnitColorsChanged`).
+**Appearance > Unit colors** sets shared reaction, power, secondary power and
+dispel colours; EverCore owns their defaults for all consumers. Custom colours
+are opt-in. Reaction pickers cover all eight
+reaction levels on unit frames, nameplates and tooltips; players keep their class
+colours. Previously saved Hostile and Friendly colours continue to apply to their
+associated levels until those levels are individually changed. Power pickers
+cover Mana, Rage, Energy, Focus, Runic power and other supported client power
+types; unavailable types keep Blizzard's colours. Secondary power pickers cover the supported flat class
+resource segments, not Blizzard's resource artwork. These colours repaint live.
+Dispel pickers cover Magic, Curse, Disease and Poison on Ever aura borders and
+frame highlights. Reload after changing them so client-drawn aura buttons and
+highlights receive the new colours. Reset controls restore each colour group or
+all unit colours without changing the custom-colour switches.
 
 The suite font applies to inheriting Ever modules, including modules installed
 individually with EverCore; a module set to **Custom appearance** selects an independent
@@ -2171,7 +2192,7 @@ fields, so EverCore never checks a module's name:
 | `settleGroups` | `LayoutPresets.lua` | Roots in the same group are never shown together, so they never push each other |
 | `nativeDrift` | `LayoutPresets.lua` | The Blizzard frame each root stands in for, logged when Classic/Modern drift |
 | `layoutFirst` | `LayoutPresets.lua` | Apply this module's preset before the others, because it sets shared screen insets |
-| `unitFrames` | `UnitFrame.lua`, `Auras.lua` | Optional surfaces for frames this module owns: `powerHeight`, `portrait`, `fitText`, `textContrast`, `details`, `prediction`, `auraContainers`. All off by default |
+| `unitFrames` | `UnitFrame.lua`, `Auras.lua` | Optional surfaces for frames this module owns: `powerHeight`, `portrait`, `fitText`, `textContrast`, `details`, `joinedDetails`, `prediction`, `auraContainers`. All off by default |
 | `fontContrast` | `Appearance.lua` | Offer the bar-text contrast appearance option |
 
 Modules relying on these declare `minCoreApi = 8`.
