@@ -1888,7 +1888,7 @@ installation remain unchanged.
 ### Shared skins
 Under `/ever` > **Appearance > Colors and surfaces**, choose a
 palette: the neutral **Charcoal**, **Graphite** (lighter) or **Obsidian**
-(near-black), or the tinted **Slate**, **Midnight**, **Forest**, **Crimson**,
+(near-black), or the tinted **Slate**, **Steel** (dark blue-grey), **Midnight**, **Forest**, **Crimson**,
 **Mocha** or **Plum**. Every palette stays dark enough for white text. Accents
 are **Gold**, **Orange**, **Red**, **Rose**, **Violet**, **Blue**, **Cyan**,
 **Teal**, **Green** or **Silver**.

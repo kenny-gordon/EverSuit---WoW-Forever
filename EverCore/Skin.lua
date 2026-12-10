@@ -20,6 +20,14 @@ local palettes = {
         hover   = { 0.20, 0.23, 0.27, 1 },
         line    = { 0.24, 0.27, 0.31, 1 },
     },
+    steel = {
+        window  = { 0.055, 0.06, 0.075, 0.96 },
+        surface = { 0.055, 0.06, 0.075, 1 },
+        panel   = { 0.075, 0.085, 0.105, 1 },
+        control = { 0.115, 0.13, 0.165, 1 },
+        hover   = { 0.16, 0.18, 0.22, 1 },
+        line    = { 0.18, 0.20, 0.24, 1 },
+    },
     midnight = {
         window  = { 0.02, 0.025, 0.04, 0.96 },
         surface = { 0.025, 0.03, 0.05, 1 },
@@ -78,7 +86,7 @@ local palettes = {
         line    = { 0.24, 0.17, 0.28, 1 },
     },
 }
-local PALETTE_ORDER = { "charcoal", "graphite", "obsidian", "slate", "midnight", "forest", "crimson", "mocha", "plum" }
+local PALETTE_ORDER = { "charcoal", "graphite", "obsidian", "slate", "steel", "midnight", "forest", "crimson", "mocha", "plum" }
 local accents = {
     cyan   = { 0.2, 0.8, 1, 1 },
     teal   = { 0.25, 0.85, 0.65, 1 },

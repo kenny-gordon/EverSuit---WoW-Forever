@@ -117,6 +117,10 @@ choose("skin.palette", "midnight")
 choose("skin.palette", "slate")
 choose("skin.accent", "violet")
 choose("skin.accent", "amber")
+choose("skin.palette", "steel")
+sameColor(Skin.colors.surface, {0.055, 0.06, 0.075, 1}, "steel blue-grey surface")
+sameColor(label.textColor, {1, 0.75, 0.25, 1}, "steel preserves the selected accent")
+choose("skin.palette", "slate")
 local opacity = controls["skin.surfaceOpacity"].opt
 opacity.set(0.65); opacity.apply()
 check(math.abs(Skin.colors.surface[4] - 0.65) < 0.000001

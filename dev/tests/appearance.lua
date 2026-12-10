@@ -60,11 +60,14 @@ check(EC.Media:GetSettings().font == baselineMedia.font and EC.Skin:GetSettings(
 check(EC:GetModuleVisual("EverClick", "font") == baselineMedia.font,
     "module changes do not affect another addon")
 
-EC.Skin:GetSettings().palette = "slate"
+EC.Skin:GetSettings().palette = "steel"
 EC.Media:GetSettings().font = "Blizzard Skurri"
 A:Refresh()
 check(EC:GetModuleVisual("EverFrames", "palette") == "midnight", "suite change preserves override")
-check(EC:GetModuleVisual("EverClick", "palette") == "slate", "suite change updates inheritors")
+check(EC:GetModuleVisual("EverClick", "palette") == "steel", "suite Steel palette updates inheritors")
+check(same(EC.Skin:GetColors("EverClick").surface, EC.Skin.colors.surface),
+    "inheriting module uses the Steel surface")
+check(not same(frameColors.surface, EC.Skin.colors.surface), "module palette override remains independent of Steel")
 A:SetOverride("EverFrames", false)
 check(player.name:GetFont() == EC.Media.font["Blizzard Skurri"], "disabling override restores suite font")
 A:SetOverride("EverFrames", true)
