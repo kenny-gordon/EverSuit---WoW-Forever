@@ -207,6 +207,12 @@ check(GameTooltip.lines[1]:find(textureSelect.button.label:GetText(), 1, true)
     and GameTooltip.lines[1]:find("Use < and >", 1, true),
     "selector tooltips reveal the full value and how to choose")
 textureSelect.button:GetScript("OnLeave")(textureSelect.button)
+local getText = textureSelect.button.label.GetText
+textureSelect.button.label.GetText = function() return nil end
+textureSelect.button:GetScript("OnEnter")(textureSelect.button)
+check(GameTooltip.lines[1]:find("Use < and >", 1, true), "selector tooltip handles an empty client value")
+textureSelect.button:GetScript("OnLeave")(textureSelect.button)
+textureSelect.button.label.GetText = getText
 check(O.footer.text.points.RIGHT.relative == O.footer.diagnostics
     and O.footer.diagnostics.points.RIGHT.relative == O.footer.reload,
     "footer reserves room for the diagnostics and reload actions")

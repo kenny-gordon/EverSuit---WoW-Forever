@@ -2,7 +2,7 @@
 -- message that repeats the same sender's same text within the chosen time.
 -- Blizzard runs message filters once per chat window, so decisions are keyed by
 -- the message's line ID: every window shows or hides the same message alike.
--- Your own messages, and messages whose text or sender is restricted, always pass.
+-- Your own messages, and messages with restricted filter inputs, always pass.
 local ADDON, ECh = ...
 local EC = _G.EverCore
 
@@ -19,10 +19,13 @@ end
 -- Authors arrive as "Name" or "Name-Realm".
 local function IsSelf(author)
     local name = UnitName and UnitName("player")
-    if type(name) ~= "string" or EC.IsSecret(name) then return false end
+    if EC.IsSecret(name) then return nil end
+    if type(name) ~= "string" then return false end
     local base, realm = author:match("^([^-]+)%-?(.*)$")
     if base ~= name then return false end
-    local mine = type(GetNormalizedRealmName) == "function" and GetNormalizedRealmName() or nil
+    local mine
+    if type(GetNormalizedRealmName) == "function" then mine = GetNormalizedRealmName() end
+    if EC.IsSecret(mine) then return nil end
     return realm == "" or mine == nil or realm == mine
 end
 
@@ -43,13 +46,18 @@ function Filter.Check(_, event, message, author, ...)
         return false
     end
     local lineID = select(9, ...)
-    if EC.IsSecret(lineID) then lineID = nil end
+    if EC.IsSecret(lineID) then return false end
+    local channel = event
+    if event == "CHAT_MSG_CHANNEL" then
+        local name = select(7, ...)
+        if EC.IsSecret(name) then return false end
+        channel = name or event
+    end
     if lineID ~= nil and decisions[lineID] ~= nil then return decisions[lineID] end
-    if IsSelf(author) then return false end
+    if IsSelf(author) ~= false then return false end
     local window = tonumber(db.repeatSeconds) or 30
     local now = Now()
     Prune(now, window)
-    local channel = event == "CHAT_MSG_CHANNEL" and select(7, ...) or event
     local key = tostring(channel) .. "\31" .. author:lower() .. "\31" .. message:lower():gsub("%s+", " ")
     local previous = lastSeen[key]
     local hide = previous ~= nil and now - previous < window

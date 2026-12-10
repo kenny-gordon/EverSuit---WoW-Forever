@@ -31,6 +31,22 @@ local me = UnitName("player")
 check(not send("CHAT_MSG_SAY", "my macro", me) and not send("CHAT_MSG_SAY", "my macro", me), "your own messages always show")
 check(not F.Check(ChatFrame1, "CHAT_MSG_SAY", __secret, "Talker") and not F.Check(ChatFrame1, "CHAT_MSG_SAY", "hi", __secret),
     "restricted text or senders always show")
+F.Reset()
+check(not send("CHAT_MSG_CHANNEL", "restricted channel", "Talker", __secret)
+    and not send("CHAT_MSG_CHANNEL", "restricted channel", "Talker", __secret),
+    "restricted channels pass without filtering or string conversion")
+check(not F.Check(ChatFrame1, "CHAT_MSG_CHANNEL", "restricted channel", "Talker",
+    "Common", "", "", "", 0, 2, "Trade", 0, __secret),
+    "a restricted line ID passes without changing filter state")
+local oldRealm = GetNormalizedRealmName
+GetNormalizedRealmName = function() return __secret end
+check(not send("CHAT_MSG_SAY", "realm check", me .. "-SomeRealm")
+    and not send("CHAT_MSG_SAY", "realm check", me .. "-SomeRealm"),
+    "a restricted player realm passes without filtering")
+GetNormalizedRealmName = oldRealm
+F.Reset()
+__now = 1035
+check(not send("CHAT_MSG_SAY", "hello", "Talker"), "normal filtering resumes after restricted inputs")
 
 ECh.db.repeatSeconds = 60
 __now = 1080
