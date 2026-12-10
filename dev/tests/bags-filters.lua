@@ -134,4 +134,44 @@ EB.db.tabs = true
 EB:ApplySettings()
 check(bar:IsShown(), "and turning them on brings it back")
 
+-- Empty restricted slots stay identifiable even without color and when collapsed.
+local getFree = C_Container.GetContainerNumFreeSlots
+C_Container.GetContainerNumFreeSlots = function(bag)
+    if bag == 3 then return 2, 0x0020 end
+    if bag == 4 then return items[4] and 1 or 2, 0x0800 end
+    return 0, 0
+end
+EB:Rebuild()
+local herb, reagent, general = f.pool[3][1], f.pool[4][1], f.pool[0][1]
+check(herb.EverKindMark:GetText() == "H" and reagent.EverKindMark:GetText() == "R"
+    and reagent.EverTint:IsShown() and reagent.everBorder == reagent.everKind.border,
+    "empty herb and reagent slots have a visible type mark and colored border")
+check(general.EverKindMark:GetText() == "" and f.free:GetText() == "0/6 free +4 special",
+    "restricted capacity is not presented as general space")
+reagent:GetScript("OnEnter")(reagent)
+check(GameTooltip:GetText() == "Reagent bag space"
+    and table.concat(GameTooltip.lines, " "):find("Only items accepted", 1, true),
+    "hovering an empty restricted slot explains its type")
+reagent:GetScript("OnLeave")(reagent)
+EB.db.collapseEmpty = true
+EB:ApplySettings()
+reagent = f.pool[4][1]
+check(reagent:IsShown() and reagent.EverKindMark:GetText() == "R" and reagent.EverCount:GetText() == "2",
+    "collapsed restricted space keeps its mark and count")
+reagent:GetScript("OnEnter")(reagent)
+check(table.concat(GameTooltip.lines, " "):find("2 empty slots of this type", 1, true),
+    "the collapsed slot tooltip explains the count")
+items[4] = { { id = 100, q = 3, name = "Potion", class = 0 } }
+EB:Rebuild()
+check(reagent.EverKindMark:GetText() == "" and reagent.everBorder ~= reagent.everKind.border
+    and f.free:GetText() == "0/6 free +3 special",
+    "filled slots keep item quality borders and update available specialty space")
+items[4] = nil
+C_Container.GetContainerNumFreeSlots = function() return 2, 0 end
+EB.db.collapseEmpty = false
+EB:ApplySettings()
+check(reagent.EverKindMark:GetText() == "" and not reagent.EverTint:IsShown()
+    and f.free:GetText() == "10/10 free", "changing a bag back to general clears its old indicators")
+C_Container.GetContainerNumFreeSlots = getFree
+
 C_Container.GetContainerItemInfo, GetItemInfoInstant, GetItemInfo = getInfo, getInstant, getItemInfo

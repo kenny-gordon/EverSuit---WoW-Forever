@@ -196,7 +196,7 @@ EC:RegisterModule("EverFrames", {
     nativeDrift = { player = "PlayerFrame", target = "TargetFrame", focus = "FocusFrame" },
     fontContrast = true,
     unitFrames = { powerHeight = 4, portrait = true, fitText = true, textContrast = true,
-        details = true, joinedDetails = true, prediction = true, auraContainers = true },
+        details = true, joinedDetails = true, detailsAbove = true, prediction = true, auraContainers = true },
     commands = {
         { name = "unlock", usage = "[party|raid]", desc = "preview frames and the selected group",
           run = function(rest) EF.SetUnlocked(true, false, rest) end },

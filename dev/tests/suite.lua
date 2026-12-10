@@ -69,9 +69,11 @@ if EverFrames then
     check(EverFrames.frames.player.attributes["*type1"] == "target", "unit frame click action preserved")
     if expected == "EverFrames" then
         local cfg, cells = EverFrames.db.party, EverFrames.groups.Party.frames
-        local _, _, _, _, y = cells[2]:GetPoint()
-        local step = EC.Px(cfg.height + EC.UnitFrame.ExtraHeight(cfg) + cfg.spacing)
-        near(y, cfg.growth == "up" and step or -step, "group spacing reserves all information surfaces")
+        local _, _, _, _, y1 = cells[1]:GetPoint()
+        local _, _, _, _, y2 = cells[2]:GetPoint()
+        local step = EC.Px(cfg.height) + EC.UnitFrame.TopExtraPixels(cfg, "EverFrames")
+            + EC.UnitFrame.BottomExtraPixels(cfg, "EverFrames") + EC.Px(cfg.spacing)
+        near(y2 - y1, cfg.growth == "up" and step or -step, "group spacing reserves all information surfaces")
     end
     SlashCmdList.EVERFRAMES("reset")
     check(samePosition(EverFrames.db.raid, EverFrames.defaults.raid)

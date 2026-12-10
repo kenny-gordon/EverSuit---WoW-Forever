@@ -32,18 +32,22 @@ local function Money()
     return FormatMoney(GetMoney and GetMoney() or 0)
 end
 
--- Free and total slots in general-purpose bags; special bags are listed in the tooltip.
+-- General-purpose free/total slots, followed by free specialty slots.
 function EB:FreeSlots()
-    local free, total = 0, 0
+    local free, total, special = 0, 0, 0
     for _, bag in ipairs(EB.BAGS) do
         local n = EB.SlotCount(bag)
-        if n > 0 and not EB:BagKind(bag) then
+        if n > 0 then
             local ok, nf = pcall(C_Container.GetContainerNumFreeSlots, bag)
-            total = total + n
-            free = free + (ok and tonumber(nf) or 0)
+            if EB:BagKind(bag) then
+                special = special + (ok and tonumber(nf) or 0)
+            else
+                total = total + n
+                free = free + (ok and tonumber(nf) or 0)
+            end
         end
     end
-    return free, total
+    return free, total, special
 end
 
 ---------------------------------------------------------------------------
@@ -91,8 +95,10 @@ end
 function EB:UpdateFooter()
     local f = EB.window
     if not f then return end
-    local free, total = EB:FreeSlots()
-    f.free:SetText(string.format("%d/%d free", free, total))
+    local free, total, special = EB:FreeSlots()
+    local text = string.format("%d/%d free", free, total)
+    if special > 0 then text = text .. string.format(" +%d special", special) end
+    f.free:SetText(text)
     f.money:SetText(Money())
     EB:UpdateItemCount()
     if f:GetWidth() < MinWidth(f) then EB:Layout() end
@@ -128,7 +134,8 @@ local function FooterTooltip(owner)
     GameTooltip:AddDoubleLine("General-purpose", string.format("%d/%d free", free, total), 1, 1, 1, 1, 1, 1)
     if special then
         GameTooltip:AddDoubleLine("All bags", string.format("%d/%d free", allFree, allTotal), 0.8, 0.8, 0.8, 1, 1, 1)
-        GameTooltip:AddLine("The footer counts general-purpose bags only.", 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine("The main footer count is general-purpose; special space accepts restricted items only.",
+            0.6, 0.6, 0.6, true)
     end
     GameTooltip:AddLine(" ")
     for _, row in ipairs(rows) do GameTooltip:AddDoubleLine(row[1], row[2], 0.8, 0.8, 0.8, 1, 1, 1) end

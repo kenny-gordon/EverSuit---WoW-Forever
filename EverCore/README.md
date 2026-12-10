@@ -791,11 +791,13 @@ disabled, the indicators remain beside the frame. EverCore's shared detail-text
 layout owns that inset, leaving the PvP-adjusted left edge intact.
 
 Shared unit/group-frame accessories use matching inner-edge anchors. Non-compact
-detail rows share the frame's surface and a single border at their join; compact
+detail rows sit above their frame and share its surface and a single border at
+their join; compact
 cells retain their existing styling. Portraits use the frame's outer border and
-a single divider next to the health and power bars. Cast icons
-stay inside their borders, cast labels reserve the interruptibility slot, and
-pixel offsets and healing highlights reflow with UI scale changes. Health/detail
+a single divider next to the health and power bars. Cast icons fit between the
+independently rounded borders at fractional suite scales, cast labels reserve
+the interruptibility slot, and pixel offsets and healing highlights reflow with
+UI scale changes. Health/detail
 text is clipped to its own surface; stacked PvP badges align to the first detail
 line rather than the center of the whole block. These corrections preserve saved
 frame positions and sizes.
@@ -1003,7 +1005,7 @@ EverFrames' group grids follow the defaults of Grid2, Cell and ElvUI raid frames
   top line, then the name, with health at the right end. Leader, ready check, summon and
   phase show as small icons instead of a text row, so each cell is only its bars and
   the grid is about half as tall. Compact cells always keep the name and health on one
-  line; turn **Compact cells** off for the stacked rows below each cell. If either
+  line; turn **Compact cells** off for details above and aura rows below each cell. If either
   configured aura count exceeds its half-width row, cells automatically use the
   non-compact layout and retain every configured aura slot. Compact layout returns
   when the counts fit again, including after increasing the cell width.
@@ -1312,18 +1314,20 @@ A footer shows the bag bar, free/total slots and your money.
   quality first and then by name, with junk last. It orders the bank window
   too. Only the display changes; no item is moved.
 - **Classic bag model:** only the backpack and equipped bags (0–4) are shown;
-  on classic-era clients ID 5 is the first bank bag. Quivers, ammo pouches, soul
-  bags and profession bags get a faint tint and are left out of the free count,
-  like Bagnon and AdiBags. The keyring can be added from the options.
+  on classic-era clients ID 5 is the first bank bag. Empty specialty-bag slots
+  have a colored border, tint and letter (R for reagent, H for herbs, and so
+  on); hover one for its bag type. Filled slots keep their item-quality border.
+  The keyring can be added from the options.
 - **Item cues:** item level on weapons and armor, quality borders (optional),
   gold borders on quest items, junk coins and new-item glows.
 - **Bag bar in the footer:** hover a bag to highlight its slots; click or drag to
   swap bags outside combat. It can be hidden. Quiver/ammo and soul-bag tooltips
   include the corresponding item totals.
 - **Inventory totals:** the footer shows total individual items and occupied
-  stacks across the bags currently shown. Its free count covers general-purpose
-  bags only; hovering it lists every bag and, when special bags are equipped,
-  the all-bags total that EverPanel's bags readout shows.
+  stacks across the bags currently shown. Its main free count covers
+  general-purpose bags; additional available specialty slots are shown as
+  `+N special`. Hovering the count lists every bag and the all-bags total that
+  EverPanel's bags readout shows.
 - **Junk selling:** junk is every poor-quality item plus any item you marked
   as junk. A Junk button appears at merchants when you carry junk. Quest items
   and item IDs protected with `/eb protect` are skipped. Items whose quest status cannot be checked are kept, and a
@@ -2192,7 +2196,7 @@ fields, so EverCore never checks a module's name:
 | `settleGroups` | `LayoutPresets.lua` | Roots in the same group are never shown together, so they never push each other |
 | `nativeDrift` | `LayoutPresets.lua` | The Blizzard frame each root stands in for, logged when Classic/Modern drift |
 | `layoutFirst` | `LayoutPresets.lua` | Apply this module's preset before the others, because it sets shared screen insets |
-| `unitFrames` | `UnitFrame.lua`, `Auras.lua` | Optional surfaces for frames this module owns: `powerHeight`, `portrait`, `fitText`, `textContrast`, `details`, `joinedDetails`, `prediction`, `auraContainers`. All off by default |
+| `unitFrames` | `UnitFrame.lua`, `Auras.lua` | Optional surfaces for frames this module owns: `powerHeight`, `portrait`, `fitText`, `textContrast`, `details`, `joinedDetails`, `detailsAbove`, `prediction`, `auraContainers`. All off by default |
 | `fontContrast` | `Appearance.lua` | Offer the bar-text contrast appearance option |
 
 Modules relying on these declare `minCoreApi = 8`.

@@ -29,15 +29,15 @@ EB.KEYRING = KEYRING_CONTAINER
 
 -- bagFamily bits reported by GetContainerNumFreeSlots, most specific first.
 local KINDS = {
-    { bits = 0x0001, kind = "ammo",       label = "Quiver",          color = { 0.80, 0.62, 0.36 } },
-    { bits = 0x0002, kind = "ammo",       label = "Ammo pouch",      color = { 0.80, 0.62, 0.36 } },
-    { bits = 0x0004, kind = "soul",       label = "Soul bag",        color = { 0.62, 0.32, 0.86 } },
-    { bits = 0x0020, kind = "herb",       label = "Herb bag",        color = { 0.30, 0.78, 0.32 } },
-    { bits = 0x0040, kind = "enchanting", label = "Enchanting bag",  color = { 0.36, 0.52, 1.00 } },
-    { bits = 0x0800, kind = "reagent",    label = "Reagent bag",     color = { 0.28, 0.74, 0.74 } },
+    { bits = 0x0001, kind = "ammo",       label = "Quiver",          mark = "A", color = { 0.80, 0.62, 0.36 } },
+    { bits = 0x0002, kind = "ammo",       label = "Ammo pouch",      mark = "A", color = { 0.80, 0.62, 0.36 } },
+    { bits = 0x0004, kind = "soul",       label = "Soul bag",        mark = "S", color = { 0.62, 0.32, 0.86 } },
+    { bits = 0x0020, kind = "herb",       label = "Herb bag",        mark = "H", color = { 0.30, 0.78, 0.32 } },
+    { bits = 0x0040, kind = "enchanting", label = "Enchanting bag",  mark = "E", color = { 0.36, 0.52, 1.00 } },
+    { bits = 0x0800, kind = "reagent",    label = "Reagent bag",     mark = "R", color = { 0.28, 0.74, 0.74 } },
 }
-local PROFESSION = { kind = "profession", label = "Profession bag", color = { 0.86, 0.72, 0.30 } }
-local KEYRING_KIND = { kind = "keyring", label = "Keyring", color = { 0.75, 0.75, 0.75 } }
+local PROFESSION = { kind = "profession", label = "Profession bag", mark = "P", color = { 0.86, 0.72, 0.30 } }
+local KEYRING_KIND = { kind = "keyring", label = "Keyring", mark = "K", color = { 0.75, 0.75, 0.75 } }
 EB.KINDS = KINDS
 
 local function SlotCount(bag)

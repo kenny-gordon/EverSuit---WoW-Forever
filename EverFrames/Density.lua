@@ -26,13 +26,13 @@ local function Footprints(cfg)
         local lines = math.ceil(count / perLine)
         local cols = party.orientation == "horizontal" and perLine or lines
         local rows = party.orientation == "horizontal" and lines or perLine
+        local cellHeight = px(party.height) + UF.TopExtraPixels(party, "EverFrames") + UF.BottomExtraPixels(party, "EverFrames")
         list[#list + 1] = {label = "Party frames", rect = Rect(party, px(cols * party.width + (cols - 1) * party.spacing),
-            px(rows * (party.height + UF.ExtraHeight(party)) + (rows - 1) * party.spacing))}
+            rows * cellHeight + px((rows - 1) * party.spacing))}
     end
     local player = cfg.frames.player
-    local castAbove = player.cast.enabled and player.cast.above and EC.CastBar:GetHeight(player) or 0
     list[#list + 1] = {label = "Player frame", rect = Rect(player, px(player.width), px(player.height),
-        px(UF.ExtraHeight(player) - castAbove), px(castAbove), px(32))}
+        UF.BottomExtraPixels(player, "EverFrames"), UF.TopExtraPixels(player, "EverFrames"), px(32))}
     return list
 end
 
@@ -45,7 +45,7 @@ local function Warnings(cfg)
         for _, unit in ipairs({"focus", "focustarget", "pet", "targettarget"}) do
             local frame = cfg.frames[unit]
             if frame.point == "BOTTOM" and frame.relPoint == "BOTTOM" then
-                if frame.y / EC.Unit() - UF.ExtraHeight(frame) < top + 16 then
+                if frame.y / EC.Unit() - UF.BottomExtraPixels(frame, "EverFrames") / EC.Unit() < top + 16 then
                     warnings[#warnings + 1] = unit .. " may overlap the fully expanded action/progress/pet/stance stack."
                 end
             else

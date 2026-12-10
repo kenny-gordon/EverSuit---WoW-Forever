@@ -84,7 +84,8 @@ function UF.ConfigurePrivateAuras(frame, cfg)
         row:SetFrameLevel((frame.textOverlay or frame):GetFrameLevel() + 3)
     else
         row:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0,
-            -EC.Px(UF.DetailHeight(cfg) + (cfg.cast and cfg.cast.above and 0 or EC.CastBar:GetHeight(cfg))))
+            -EC.Px(UF.DetailBelowHeight(cfg, EC.Appearance:GetOwner(frame))
+                + (cfg.cast and cfg.cast.above and 0 or EC.CastBar:GetHeight(cfg))))
         row:SetSize(EC.Px(cfg.width), EC.Px(height))
     end
     for i = 1, count do

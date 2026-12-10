@@ -23,9 +23,13 @@ for _, case in ipairs(cases) do
         end
         check(f.textOverlay.clipsChildren and f.detailRow.clipsChildren, "text stays within its own surface")
         near(f.detailRow:GetWidth(), f:GetWidth(), "detail row is flush with the main frame's outer edges")
-        near(f.detailRow.points.TOPLEFT.x, 0, "detail row starts at the frame's left border")
-        check(not f.detailRow.EverEdges[1]:IsShown() and f.EverEdges[2]:IsShown(),
+        near(f.detailRow.points.BOTTOMLEFT.x, 0, "detail row starts at the frame's left border")
+        check(f.detailRow.points.BOTTOMLEFT.relative == f
+            and f.detailRow.points.BOTTOMLEFT.relativePoint == "TOPLEFT",
+            "non-compact detail row sits above the frame")
+        check(not f.detailRow.EverEdges[2]:IsShown() and f.detailRow.EverEdges[1]:IsShown() and f.EverEdges[1]:IsShown(),
             "frame and detail row share one border at their join")
+        near(cast.points.BOTTOMLEFT.y, EC.Px(UF.DetailHeight(cfg)) + b, "top cast clears the detail row")
         local surface = EC.Skin:GetColors("EverFrames").surface
         for i = 1, 4 do
             near(f.detailRow.EverBG.color[i], surface[i], "detail row follows the frame surface")
@@ -51,20 +55,36 @@ for _, case in ipairs(cases) do
             f.healthBounds.points.TOPLEFT.x, "power and health share the portrait inset")
         cfg.cast.above = false
         case.configure(f, cfg)
-        near(cast.points.TOPLEFT.y, -EC.Px(UF.DetailHeight(cfg) + 1), "bottom cast clears the detail block")
+        near(cast.points.TOPLEFT.y, -EC.Px(1), "bottom cast starts immediately below the frame")
         check(cast.points.TOPRIGHT.relative == f, "bottom cast keeps its right-edge anchor")
-        near(f.auras.points.TOPLEFT.y, -EC.Px(1 + UF.DetailHeight(cfg) + UF.PrivateAuraHeight(cfg) + EC.CastBar:GetHeight(cfg)),
+        near(f.auras.points.TOPLEFT.y, -EC.Px(1) - EC.Px(UF.PrivateAuraHeight(cfg) + EC.CastBar:GetHeight(cfg)),
             "auras clear details, cast and private auras")
         cfg.compact = true
         cfg.auras.buffCount, cfg.auras.debuffCount = 0, 0
         case.configure(f, cfg)
         check(f.detailRow.EverEdges[1]:IsShown(), "compact detail rows retain their own border")
+        check(f.detailRow.points.TOPLEFT.relativePoint == "BOTTOMLEFT", "compact detail rows remain below the frame")
         cfg.compact = false
         case.configure(f, cfg)
-        check(not f.detailRow.EverEdges[1]:IsShown(), "leaving compact mode rejoins the detail row")
+        check(not f.detailRow.EverEdges[2]:IsShown() and f.detailRow.points.BOTTOMLEFT,
+            "leaving compact mode rejoins the detail row above the frame")
     end
     UIParent:SetScale(scale)
     case.configure(f, original)
 end
+local frame = EverFrames.frames.target
+local original = EC.DeepCopy(frame.cfg)
+local cfg = EC.DeepCopy(original)
+cfg.details.showPrivateAuras = true
+cfg.cast = {enabled = true, height = 14, showIcon = true, showTime = true, above = false}
+local add, remove = C_UnitAuras.AddPrivateAuraAnchor, C_UnitAuras.RemovePrivateAuraAnchor
+local nextID = 0
+C_UnitAuras.AddPrivateAuraAnchor = function() nextID = nextID + 1; return nextID end
+C_UnitAuras.RemovePrivateAuraAnchor = function() end
+EverFrames:ConfigureUnitFrame(frame, cfg)
+near(frame.privateAuraRow.points.TOPLEFT.y, -EC.Px(EC.CastBar:GetHeight(cfg)),
+    "private auras stay below the bottom cast without reserving the header twice")
+EverFrames:ConfigureUnitFrame(frame, original)
+C_UnitAuras.AddPrivateAuraAnchor, C_UnitAuras.RemovePrivateAuraAnchor = add, remove
 __fire("UI_SCALE_CHANGED")
 check(#__errors == 0, table.concat(__errors, "\n"))

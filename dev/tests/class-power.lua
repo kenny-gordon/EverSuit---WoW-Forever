@@ -52,8 +52,10 @@ check(s1.barColor[1] == 1 and s1.barColor[2] == 0.82, "turning custom colours of
 check(s1:GetValue() == 3 and s1.minimum == 0 and s4.maximum == 4,
     "each segment spans one point of the power value")
 check(native:GetAlpha() == 0 and EF.ClassPowerReplaces(native), "Blizzard's combo points are hidden behind the strip")
-local point, relative, relPoint = bar:GetPoint(1)
-check(point == "BOTTOM" and relative == EF.frames.player and relPoint == "TOP", "the strip sits above the player frame")
+local point, relative, relPoint, _, y = bar:GetPoint(1)
+check(point == "BOTTOM" and relative == EF.frames.player and relPoint == "TOP"
+    and y >= EC.UnitFrame.TopExtraPixels(EF.frames.player.cfg, "EverFrames") + EC.Px(4),
+    "the strip clears the player frame's detail header and any cast bar")
 
 -- A value the client withholds is passed straight to the segments.
 points = __secret

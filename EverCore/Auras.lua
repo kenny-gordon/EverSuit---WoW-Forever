@@ -388,7 +388,7 @@ function A:Layout(row, cfg)
             EC.Px((cfg.nameFontSize or 11) + 3 + EC.UnitFrame.DetailHeight(row.owner.layoutCfg or cfg)))
     else
         row:SetPoint("TOPLEFT", row.owner, "BOTTOMLEFT", 0,
-            -px - EC.Px(EC.UnitFrame.DetailHeight(cfg) + EC.UnitFrame.PrivateAuraHeight(cfg)
+            -px - EC.Px(EC.UnitFrame.DetailBelowHeight(cfg, EC.Appearance:GetOwner(row.owner)) + EC.UnitFrame.PrivateAuraHeight(cfg)
                 + (cfg.cast and cfg.cast.above and 0 or EC.CastBar:GetHeight(cfg))))
     end
     for i, slot in ipairs(row.slots) do

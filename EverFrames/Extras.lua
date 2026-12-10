@@ -442,7 +442,7 @@ end
 
 local function BelowPlayer()
     local cfg = EF.db.frames.player
-    return EC.UnitFrame.DetailHeight(cfg) + EC.Auras:GetHeight(cfg)
+    return EC.UnitFrame.BottomExtraPixels(cfg, "EverFrames")
 end
 
 local function AltHolder()
@@ -501,7 +501,7 @@ Layout = function()
     end
     local holder = AltHolder()
     holder:ClearAllPoints()
-    holder:SetPoint("TOP", player, "BOTTOM", 0, -Px(BelowPlayer()))
+    holder:SetPoint("TOP", player, "BOTTOM", 0, -BelowPlayer())
     local y = 0
     for _, bar in ipairs(AltBars()) do
         if moved[bar] then
@@ -521,7 +521,8 @@ Layout = function()
                 -- Right-aligned under the bars, as Blizzard Classic does, leaving the portrait side for the pet.
                 resource:SetPoint("TOPRIGHT", holder, "BOTTOM", (player:GetWidth() or 0) / 2, -Px(offset))
             else
-                resource:SetPoint("BOTTOM", player, "TOP", 0, Px(offset))
+                resource:SetPoint("BOTTOM", player, "TOP", 0,
+                    EC.UnitFrame.TopExtraPixels(player.cfg, "EverFrames") + Px(offset))
             end
             if resource:IsShown() and not EF.ClassPowerReplaces(resource) then
                 offset = offset + 4 + resource:GetHeight() / EC.Unit()

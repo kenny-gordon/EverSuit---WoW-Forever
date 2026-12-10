@@ -98,7 +98,7 @@ local function SizeOptions(list, label, path, d, extra)
                 desc = "As Blizzard's Display pets option: each pet gets a small frame beside its owner."})
         elseif path == "raid" then
             add({type = "toggle", key = "raid.compact", label = "Compact cells",
-                desc = "As Blizzard's raid frames: buffs, debuffs and private auras sit inside each cell, and leader, ready check, summon and phase show as icons instead of a text row. Off puts them in rows below each cell. If either aura count exceeds one row, cells use the non-compact layout without hiding auras."})
+                desc = "As Blizzard's raid frames: buffs, debuffs and private auras sit inside each cell, and leader, ready check, summon and phase show as icons instead of a text row. Off puts details above and auras below each cell. If either aura count exceeds one row, cells use the non-compact layout without hiding auras."})
             add({type = "toggle", key = "raid.showPets", label = "Show raid pets",
                 desc = "As Blizzard's Display pets option: pets fill a band of small frames after the raid grid, without gaps."})
         end

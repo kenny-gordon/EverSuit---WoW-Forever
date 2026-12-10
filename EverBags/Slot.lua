@@ -29,7 +29,7 @@ local EMPTY_BORDER  = { 0.15, 0.15, 0.15, 1 }
 local COMMON_BORDER = { 0.32, 0.32, 0.32, 1 }
 local QUEST_BORDER  = { 1.00, 0.82, 0.00, 1 }
 local SLOT_BG       = EC.Skin.colors.surface
-local TINT_ALPHA    = 0.22
+local TINT_ALPHA    = 0.40
 
 local qualityBorders = {}
 
@@ -138,6 +138,17 @@ local function ClearNew(self)
     end
 end
 
+local function EmptySlotTooltip(self)
+    if self.everInfo or not self.everKind then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(self.everKind.label .. " space", 1, 1, 1)
+    GameTooltip:AddLine("Only items accepted by this bag can go here.", 0.8, 0.8, 0.8, true)
+    if self.everCollapsed then
+        GameTooltip:AddLine(string.format("%d empty slots of this type", self.everCollapsed), 0.8, 0.8, 0.8)
+    end
+    GameTooltip:Show()
+end
+
 -- Hides the template's own art while leaving its handlers and children intact.
 local function FadeTemplate(s)
     for _, region in ipairs({ s:GetRegions() }) do
@@ -155,6 +166,7 @@ function EB:StyleSlot(s, cfg)
     s.everCfg = cfg
     EC.Media:SetNumberFont(s.EverCount, cfg.fontSize or 11, "OUTLINE")
     EC.Media:SetNumberFont(s.EverLevel, math.max(6, (cfg.fontSize or 11) - 1), "OUTLINE")
+    EC.Media:SetFont(s.EverKindMark, cfg.fontSize or 11, "OUTLINE")
 end
 
 -- Each bag gets an ID-carrying parent so the template resolves its bag.
@@ -190,6 +202,7 @@ function EB:CreateSlot(grid, bag, slot, cfg)
         s:SetScript("OnEnter", function(self) ClearNew(self); FallbackEnter(self) end)
         s:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
+    s:HookScript("OnEnter", EmptySlotTooltip)
 
     SetBorder(s, EMPTY_BORDER)
 
@@ -222,6 +235,9 @@ function EB:CreateSlot(grid, bag, slot, cfg)
     s.EverLevel = top:CreateFontString(nil, "OVERLAY")
     s.EverLevel:SetPoint("BOTTOMLEFT", s, "BOTTOMLEFT", Px(3), Px(2))
     s.EverLevel:SetJustifyH("LEFT")
+
+    s.EverKindMark = top:CreateFontString(nil, "OVERLAY")
+    s.EverKindMark:SetPoint("TOPLEFT", s, "TOPLEFT", Px(4), -Px(3))
 
     s.EverNew = top:CreateTexture(nil, "OVERLAY")
     s.EverNew:SetTexture("Interface\\Buttons\\UI-NewItemGlow")
@@ -350,11 +366,21 @@ function EB:UpdateSlot(s, info, known)
         s.EverQuest:Hide()
         s.EverJunk:Hide()
         s.EverCooldown:Clear()
-        SetBorder(s, EMPTY_BORDER)
+        local kind = s.everKind
+        if kind then
+            if not kind.border then kind.border = { kind.color[1], kind.color[2], kind.color[3], 1 } end
+            SetBorder(s, kind.border)
+            s.EverKindMark:SetText(kind.mark)
+            s.EverKindMark:SetTextColor(kind.color[1], kind.color[2], kind.color[3])
+        else
+            SetBorder(s, EMPTY_BORDER)
+            s.EverKindMark:SetText("")
+        end
         EB:UpdateDim(s)
         return
     end
 
+    s.EverKindMark:SetText("")
     s.everItemID = info.itemID
     s.EverIcon:SetTexture(info.iconFileID)
     s.EverIcon:SetDesaturated(info.isLocked and true or false)

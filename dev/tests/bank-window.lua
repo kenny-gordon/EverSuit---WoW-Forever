@@ -41,6 +41,22 @@ check(first.EverDim:IsShown() and not EB.window.slots[1].EverDim:IsShown(),
 bar[2]:GetScript("OnLeave")(bar[2])
 check(not first.EverDim:IsShown(), "leaving the bank bag clears the highlight")
 
+local getFree = C_Container.GetContainerNumFreeSlots
+C_Container.GetContainerNumSlots = function(bag) if bag == -1 then return 4 elseif bag == 5 then return 2 end return numSlots(bag) end
+C_Container.GetContainerNumFreeSlots = function(bag)
+    if bag == 5 then return 2, 0x0800 end
+    return getFree(bag)
+end
+EB:RebuildBank()
+local special = f.pool[5][1]
+check(special.EverKindMark:GetText() == "R" and special.everBorder == special.everKind.border,
+    "empty specialty bank slots use the same type cues")
+special:GetScript("OnEnter")(special)
+check(GameTooltip:GetText() == "Reagent bag space", "specialty bank slots explain their type")
+C_Container.GetContainerNumSlots = function(bag) if bag == -1 then return 4 end return numSlots(bag) end
+C_Container.GetContainerNumFreeSlots = getFree
+EB:RebuildBank()
+
 items[-1][2] = { iconFileID = 2, itemID = 6, stackCount = 1, quality = 1, hyperlink = "|Hitem:6|h[Tin Ore]|h" }
 __fire("PLAYERBANKSLOTS_CHANGED")
 check(f.slots[2].everInfo and f.slots[2].everInfo.itemID == 6, "bank slot changes refresh the window")

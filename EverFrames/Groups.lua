@@ -291,12 +291,15 @@ local function PlaceAssignedList(g, cfg)
     else
         header:SetAttribute("point", up and "BOTTOM" or "TOP")
         header:SetAttribute("xOffset", 0)
-        header:SetAttribute("yOffset", (up and 1 or -1) * spacing)
+        header:SetAttribute("yOffset", (up and 1 or -1)
+            * (spacing + UF.TopExtraPixels(cfg, "EverFrames") + UF.BottomExtraPixels(cfg, "EverFrames")))
     end
     header:SetAttribute("_ignore", nil)
     header:ClearAllPoints()
-    header:SetPoint(corner, g.container, corner, 0, 0)
-    header:SetSize(Px(cfg.width), Px(cfg.height + UF.ExtraHeight(cfg)))
+    local inset = up and UF.BottomExtraPixels(cfg, "EverFrames") or -UF.TopExtraPixels(cfg, "EverFrames")
+    header:SetPoint(corner, g.container, corner, 0, inset)
+    header:SetSize(Px(cfg.width), Px(cfg.height) + UF.TopExtraPixels(cfg, "EverFrames")
+        + UF.BottomExtraPixels(cfg, "EverFrames"))
 end
 
 -- The members the raid leader marked, in raid order, as the header lists them.
@@ -434,15 +437,16 @@ local BOSS_COUNT = "[@boss5,exists]5;[@boss4,exists]4;[@boss3,exists]3;[@boss2,e
 local BOSS_SNIPPET = [[
     local n = tonumber(self:GetAttribute("forced") or newstate) or 0
     local point, horizontal = self:GetAttribute("anchor"), self:GetAttribute("horizontal")
+    local inset = self:GetAttribute("inset") or 0
     for i = 1, 5 do
         local f = self:GetFrameRef("boss" .. i)
         local offset = self:GetAttribute("pos-" .. n .. "-" .. i)
         if f and point and offset then
             f:ClearAllPoints()
             if horizontal then
-                f:SetPoint(point, "$parent", point, offset, 0)
+                f:SetPoint(point, "$parent", point, offset, inset)
             else
-                f:SetPoint(point, "$parent", point, 0, offset)
+                f:SetPoint(point, "$parent", point, 0, offset + inset)
             end
         end
     end
@@ -482,7 +486,7 @@ end
 
 -- align is on screen (start: top or left); `far` is true when the line grows from its far end
 -- (a row filling from the right, a column growing up), where the screen start is the line's end.
-local function AlignBosses(g, cfg, horizontal, step, anchor, sign, far)
+local function AlignBosses(g, cfg, horizontal, step, anchor, sign, far, inset)
     local align = cfg.align or "center"
     if far and align == "start" then align = "end" elseif far and align == "end" then align = "start" end
     local slots = #g.frames
@@ -490,6 +494,7 @@ local function AlignBosses(g, cfg, horizontal, step, anchor, sign, far)
     if handler then
         handler:SetAttribute("anchor", anchor)
         handler:SetAttribute("horizontal", horizontal)
+        handler:SetAttribute("inset", inset)
         for n = 0, slots do
             for i = 1, slots do
                 handler:SetAttribute("pos-" .. n .. "-" .. i, sign * EF.BossOffset(align, i, n, slots, step))
@@ -502,9 +507,9 @@ local function AlignBosses(g, cfg, horizontal, step, anchor, sign, far)
         local offset = sign * EF.BossOffset(align, i, n, slots, step)
         f:ClearAllPoints()
         if horizontal then
-            f:SetPoint(anchor, g.container, anchor, offset, 0)
+            f:SetPoint(anchor, g.container, anchor, offset, inset)
         else
-            f:SetPoint(anchor, g.container, anchor, 0, offset)
+            f:SetPoint(anchor, g.container, anchor, 0, offset + inset)
         end
     end
 end
@@ -517,11 +522,13 @@ local function LayoutGroup(g, cfg, configure)
     local horizontal = cfg.orientation == "horizontal"
     local lines = math.ceil(count / perColumn)
     local cols = horizontal and math.min(count, perColumn) or lines
-    local w, h, sp = Px(cfg.width), Px(cfg.height + UF.ExtraHeight(cfg)), Px(cfg.spacing or 2)
+    local w, h, sp = Px(cfg.width), Px(cfg.height) + UF.TopExtraPixels(cfg, "EverFrames")
+        + UF.BottomExtraPixels(cfg, "EverFrames"), Px(cfg.spacing or 2)
     local rows = horizontal and lines or math.min(count, perColumn)
     local block = g.spec and g.spec.petBlock
     local petCfg = g.petsActive and EF.PetConfig(cfg, block)
-    local petH = petCfg and Px(petCfg.height + UF.ExtraHeight(petCfg))
+    local petH = petCfg and (Px(petCfg.height) + UF.TopExtraPixels(petCfg, "EverFrames")
+        + UF.BottomExtraPixels(petCfg, "EverFrames"))
     -- Party cells make room for their pet: beside it in columns, below it in rows.
     local cellW, cellH = w, h
     if petCfg and not block then
@@ -545,6 +552,7 @@ local function LayoutGroup(g, cfg, configure)
     local edge = right and "RIGHT" or "LEFT"
     local anchor = (up and "BOTTOM" or "TOP") .. edge
     local xSign, ySign = right and -1 or 1, up and 1 or -1
+    local inset = up and UF.BottomExtraPixels(cfg, "EverFrames") or -UF.TopExtraPixels(cfg, "EverFrames")
     for cell, f in ipairs(order) do
         if configure then EF:ConfigureUnitFrame(f, cfg) end
         local col = math.floor((cell - 1) / perColumn)
@@ -552,27 +560,32 @@ local function LayoutGroup(g, cfg, configure)
         if horizontal then col, row = row, col end
         f.cell = cell
         f:ClearAllPoints()
-        f:SetPoint(anchor, g.container, anchor, xSign * col * (cellW + spX), ySign * row * (cellH + spY))
+        f:SetPoint(anchor, g.container, anchor, xSign * col * (cellW + spX),
+            ySign * row * (cellH + spY) + inset)
         local pet = petCfg and not block and g.pets[f.index]
         if pet then
             if configure then EF:ConfigureUnitFrame(pet, petCfg) end
             pet:ClearAllPoints()
             if horizontal then
                 if up then
-                    pet:SetPoint("BOTTOM" .. edge, f, "TOP" .. edge, 0, sp)
+                    pet:SetPoint("BOTTOM" .. edge, f, "TOP" .. edge, 0,
+                        UF.TopExtraPixels(cfg, "EverFrames") + sp + UF.BottomExtraPixels(petCfg, "EverFrames"))
                 else
-                    pet:SetPoint("TOP" .. edge, f, "BOTTOM" .. edge, 0, -sp)
+                    pet:SetPoint("TOP" .. edge, f, "BOTTOM" .. edge, 0,
+                        -UF.BottomExtraPixels(cfg, "EverFrames") - sp - UF.TopExtraPixels(petCfg, "EverFrames"))
                 end
             elseif right then
-                pet:SetPoint("TOPRIGHT", f, "TOPLEFT", -sp, 0)
+                pet:SetPoint("TOPRIGHT", f, "TOPLEFT", -sp,
+                    UF.TopExtraPixels(cfg, "EverFrames") - UF.TopExtraPixels(petCfg, "EverFrames"))
             else
-                pet:SetPoint("TOPLEFT", f, "TOPRIGHT", sp, 0)
+                pet:SetPoint("TOPLEFT", f, "TOPRIGHT", sp,
+                    UF.TopExtraPixels(cfg, "EverFrames") - UF.TopExtraPixels(petCfg, "EverFrames"))
             end
         end
     end
     if g.key == "Boss" then
         AlignBosses(g, cfg, horizontal, horizontal and cellW + spX or cellH + spY, anchor,
-            horizontal and xSign or ySign, horizontal and right or (not horizontal and up))
+            horizontal and xSign or ySign, horizontal and right or (not horizontal and up), inset)
     end
     if petCfg and block then
         -- Growing down, the band sits below the grid; growing up, above it.
@@ -584,7 +597,9 @@ local function LayoutGroup(g, cfg, configure)
             local col, row = k % cols, math.floor(k / cols)
             pet:ClearAllPoints()
             pet:SetPoint(bandAnchor, g.container, bandAnchor, xSign * col * (w + sp),
-                ySign * (start + row * (petH + sp)))
+                ySign * (start + row * (petH + sp))
+                    + (up and UF.BottomExtraPixels(petCfg, "EverFrames")
+                        or -UF.TopExtraPixels(petCfg, "EverFrames")))
             pet.bandSlot = slot
         end
     end

@@ -404,12 +404,12 @@ if EverBags and EverBags.ready and EverBags.window then
     local herb = window.pool[4][1]
     check(Bags:BagKind(4).kind == "herb" and herb.EverTint:IsShown(), "profession bags are recognized and tinted")
     check(not window.pool[3][1].EverTint:IsShown(), "general bags are not tinted")
-    check(window.free:GetText() == "4/8 free", "special bags are excluded from free slots: " .. window.free:GetText())
+    check(window.free:GetText() == "4/8 free +1 special", "special slots are separate from general space: " .. window.free:GetText())
     -- The footer tooltip names that scope and gives the all-bags total other readouts use.
     window.freeHit.scripts.OnEnter(window.freeHit)
     local spaceTip = table.concat(GameTooltip.lines, "\n")
     check(spaceTip:find("General-purpose\t4/8 free", 1, true) and spaceTip:find("All bags\t5/10 free", 1, true)
-        and spaceTip:find("general-purpose bags only", 1, true), "the free-slot tooltip explains its scope: " .. spaceTip)
+        and spaceTip:find("special space accepts restricted items only", 1, true), "the free-slot tooltip explains its scope: " .. spaceTip)
     C_Container.GetContainerNumFreeSlots = freeSlots
     window.freeHit.scripts.OnEnter(window.freeHit)
     check(not table.concat(GameTooltip.lines, "\n"):find("All bags", 1, true),

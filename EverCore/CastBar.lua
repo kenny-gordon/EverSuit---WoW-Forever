@@ -301,17 +301,20 @@ function C:Configure(owner, cfg)
         bar:SetWidth(EC.Px(math.max(40, cfg.width or 110)))
     elseif settings.above then
         -- Flush with the frame's sides, so every border in the stack lines up.
-        bar:SetPoint("BOTTOMLEFT", owner, "TOPLEFT", 0, EC.Px(1))
-        bar:SetPoint("BOTTOMRIGHT", owner, "TOPRIGHT", 0, EC.Px(1))
+        local detail = UF.DetailAbove(cfg, EC.Appearance:GetOwner(owner)) and UF.DetailHeight(cfg) or 0
+        bar:SetPoint("BOTTOMLEFT", owner, "TOPLEFT", 0, EC.Px(detail) + EC.Px(1))
+        bar:SetPoint("BOTTOMRIGHT", owner, "TOPRIGHT", 0, EC.Px(detail) + EC.Px(1))
     else
-        bar:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -EC.Px(UF.DetailHeight(cfg) + 1))
-        bar:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, -EC.Px(UF.DetailHeight(cfg) + 1))
+        local detail = UF.DetailBelowHeight(cfg, EC.Appearance:GetOwner(owner))
+        bar:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -EC.Px(detail + 1))
+        bar:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, -EC.Px(detail + 1))
     end
     bar:SetHeight(EC.Px(settings.height))
     local fontSize = EC.Media:FitFontSize(settings.fontSize, math.max(8, settings.height - 2), settings.height)
     bar.icon:ClearAllPoints()
     bar.icon:SetPoint("LEFT", bar.labelOverlay, "LEFT", EC.Px(1), 0)
-    bar.icon:SetSize(EC.Px(settings.height - 2), EC.Px(settings.height - 2))
+    local iconSize = EC.Px(settings.height) - 2 * EC.Px(1)
+    bar.icon:SetSize(iconSize, iconSize)
     bar.icon:SetShown(settings.showIcon)
     EC.Media:SetNumberFont(bar.time, fontSize, "")
     bar.time:ClearAllPoints()

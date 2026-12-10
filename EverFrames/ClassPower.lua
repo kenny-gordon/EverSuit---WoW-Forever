@@ -146,7 +146,7 @@ function EF:PlaceClassPower(holder)
     if Settings().position == "below" then
         bar:SetPoint("TOP", holder or player, "BOTTOM", 0, -Px(4))
     else
-        bar:SetPoint("BOTTOM", player, "TOP", 0, Px(4))
+        bar:SetPoint("BOTTOM", player, "TOP", 0, EC.UnitFrame.TopExtraPixels(player.cfg, "EverFrames") + Px(4))
     end
 end
 

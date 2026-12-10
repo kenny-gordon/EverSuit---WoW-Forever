@@ -6,7 +6,7 @@ local function textWidth(cfg)
     local width = cfg.width
     if cfg.details and cfg.details.showPortrait then
         local portrait = math.min(cfg.height - 2, math.max(0, width - 42))
-        if portrait >= 16 then width = width - portrait - 1 end
+        if portrait >= 16 then width = width - portrait end
     end
     return width
 end
@@ -80,6 +80,16 @@ end
 local group, frame = groups[2], groups[2].frame
 local original = frame.cfg
 local cfg = EC.DeepCopy(original)
+cfg.width, cfg.height, cfg.powerHeight, cfg.fontSize, cfg.compact = 132, 34, 0, 10, false
+cfg.details.showPortrait, cfg.details.showName = true, true
+cfg.details.healthFormat, cfg.details.minTextPixels = "percent", 10
+cfg.details.stackText, cfg.details.autoStackText = false, true
+UF.ConfigureText(frame, cfg)
+check(not frame.stackedText and textWidth(cfg) == 100,
+    "a portrait at the automatic stacking threshold retains one text line")
+cfg.width = 131
+UF.ConfigureText(frame, cfg)
+check(frame.stackedText, "a portrait one unit below the threshold stacks the text")
 -- Text fitting is a stacked-layout feature; compact cells always keep one line, so it is tested without them.
 cfg.width, cfg.powerHeight, cfg.compact = 80, 0, false
 cfg.details.stackText, cfg.details.autoStackText, cfg.details.showRoleIcon = true, false, true

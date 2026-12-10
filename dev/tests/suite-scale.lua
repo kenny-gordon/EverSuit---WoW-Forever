@@ -15,12 +15,58 @@ end
 -- UIParent coordinates to physical screen pixels.
 local function Physical(size) return size * UIParent:GetEffectiveScale() * physicalHeight / 768 end
 
+local function CheckCastIcons()
+    local target = EverFrames.frames.target
+    local cfg = EC.DeepCopy(target.cfg)
+    local oldHeight = EverFrames.db.castbar.height
+    for _, height in ipairs({10, 14, 18, 28}) do
+        cfg.cast = {enabled = true, height = height, showIcon = true, showTime = true}
+        local attached = EC.CastBar:Configure(target, cfg)
+        EverFrames.db.castbar.height = height
+        EverFrames:ApplyCastBar()
+        local standalone = EverFrames.castOwner.castBar
+        for _, bar in ipairs({attached, standalone}) do
+            local border = EC.Px(1)
+            local interior = bar:GetHeight() - 2 * border
+            check(near(bar.icon:GetWidth(), interior) and near(bar.icon:GetHeight(), interior)
+                and near(bar.icon.points.LEFT.x, border),
+                "cast icon fits all four inner edges at suite factor " .. EC.SuiteFactor() .. ", height " .. height)
+            check(bar.label.points.LEFT.x >= border + bar.icon:GetWidth()
+                and bar.label.points.RIGHT.relative == bar.shield
+                and bar.shield.points.RIGHT.relative == bar.time,
+                "cast label clears the icon and reserves the shield and time")
+        end
+    end
+    EverFrames.db.castbar.height = oldHeight
+    EverFrames:ApplyCastBar()
+    EC.CastBar:Configure(target, target.cfg)
+end
+
+local function CheckPartyHeaders()
+    local EF = EverFrames
+    local cfg = EF.db.party
+    local oldFont, oldCast, oldGrowth, oldOrientation = cfg.fontSize, cfg.cast, cfg.growth, cfg.orientation
+    cfg.fontSize, cfg.growth, cfg.orientation = 11, "down", "vertical"
+    cfg.cast = {enabled = true, above = true, height = 14, showIcon = true, showTime = true}
+    EF:ApplySettings("party")
+    local first, second = EF.groups.Party.frames[1], EF.groups.Party.frames[2]
+    local firstY, secondY = first.points.TOPLEFT.y, second.points.TOPLEFT.y
+    local actualTop = first.castBar.points.BOTTOMLEFT.y + first.castBar:GetHeight()
+    local actualBottom = -first.auras.points.TOPLEFT.y + first.auras:GetHeight()
+    check(secondY + actualTop <= firstY - first:GetHeight() - actualBottom - EC.Px(cfg.spacing) + 0.001,
+        "party headers and auras do not overlap at suite factor " .. EC.SuiteFactor())
+    cfg.fontSize, cfg.cast, cfg.growth, cfg.orientation = oldFont, oldCast, oldGrowth, oldOrientation
+    EF:ApplySettings("party")
+end
+
 Screen(2560, 1440, 0.8)
 check(EC.ScaleSettings().auto ~= false and EC.ScaleSettings().percent == 100, "suite scale defaults to automatic at 100%")
 check(near(EC.SuiteFactor(), 1.33), "1440p scales one unit to 1.33 physical pixels")
 check(near(Physical(EC.Px(10)), 13), "whole-unit sizes round to whole physical pixels")
 check(near(Physical(EC.Px(1)), 1), "a one-unit border stays one crisp physical pixel")
 check(near(Physical(EC.Unit()), 1.33), "the unrounded unit converts sizes exactly")
+CheckCastIcons()
+CheckPartyHeaders()
 local player = EverFrames.frames.player
 local options = EC.Options
 local oldHeight, oldSide = player.cfg.height, player.cfg.details.portraitSide
@@ -48,12 +94,16 @@ Screen(3840, 2160, 0.64)
 check(near(EC.SuiteFactor(), 2) and near(Physical(EC.Px(10)), 20), "4K doubles the unit")
 Screen(1920, 1080, 1)
 check(near(EC.SuiteFactor(), 1) and near(Physical(EC.Px(10)), 10), "1080p is the baseline")
+CheckCastIcons()
+CheckPartyHeaders()
 
 Screen(2560, 1440, 0.8)
 EC:SetSuiteScale(false, nil); __advance()
 check(EC.ScaleSettings().auto == false and near(EC.SuiteFactor(), 1), "automatic resolution scaling can be turned off")
 EC:SetSuiteScale(nil, 150); __advance()
 check(EC.ScaleSettings().percent == 150 and near(EC.SuiteFactor(), 1.5), "the suite scale slider multiplies the unit")
+CheckCastIcons()
+CheckPartyHeaders()
 EC:SetSuiteScale(nil, 999); __advance()
 check(EC.ScaleSettings().percent == EC.SCALE_MAX, "the suite scale is clamped to its maximum")
 EC:SetSuiteScale(nil, 1); __advance()

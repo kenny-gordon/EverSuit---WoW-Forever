@@ -20,6 +20,7 @@ local UF = EC.UnitFrame
 --   textContrast   clip the text overlay and draw a contrast band behind it
 --   details        status indicators (PvP, phase...), combat feedback, power and portrait events
 --   joinedDetails  visually join non-compact detail rows to their frame
+--   detailsAbove   place non-compact detail rows above their frame
 --   prediction     incoming-heal and absorb prediction layers
 --   auraContainers draw auras through the client's AuraContainer where supported
 local NO_STYLE = {}
@@ -180,6 +181,37 @@ end
 
 function UF.ExtraHeight(cfg)
     return UF.DetailHeight(cfg) + EC.CastBar:GetHeight(cfg) + EC.Auras:GetHeight(cfg) + UF.PrivateAuraHeight(cfg)
+end
+
+function UF.DetailAbove(cfg, owner)
+    return UF.Style(owner).detailsAbove and not UF.IsCompact(cfg)
+end
+
+function UF.DetailBelowHeight(cfg, owner)
+    return UF.DetailAbove(cfg, owner) and 0 or UF.DetailHeight(cfg)
+end
+
+function UF.TopExtraPixels(cfg, owner)
+    local detail = UF.DetailAbove(cfg, owner) and EC.Px(UF.DetailHeight(cfg)) or 0
+    local cast = cfg.cast
+    if cast and cast.enabled and cast.above and not cast.side then
+        return detail + EC.Px(1) + EC.Px(cast.height)
+    end
+    return detail
+end
+
+function UF.BottomExtraPixels(cfg, owner)
+    local detail = UF.DetailBelowHeight(cfg, owner)
+    local cast = cfg.cast and not cfg.cast.above and EC.CastBar:GetHeight(cfg) or 0
+    local private = UF.PrivateAuraHeight(cfg)
+    local aura = EC.Auras:GetHeight(cfg)
+    local bottom = EC.Px(detail)
+    if cast > 0 then bottom = math.max(bottom, EC.Px(detail + 1) + EC.Px(cfg.cast.height)) end
+    if private > 0 then bottom = math.max(bottom, EC.Px(detail + cast) + EC.Px(private)) end
+    if aura > 0 then
+        bottom = math.max(bottom, EC.Px(1) + EC.Px(detail + cast + private) + EC.Px(aura))
+    end
+    return bottom
 end
 
 function UF.RaidLayoutCount(preview, previewSize)
@@ -1498,11 +1530,12 @@ function UF.SetDetailTextInset(frame, cfg, inset)
     local row, d = frame.detailRow, frame.details
     local powerText, info = row.powerText, row.info
     local showPower = d.powerFormat ~= "none"
-    local right = EC.Px(2) + (inset or 0)
+    inset = (inset or 0) + (frame.detailMarkerInset or 0)
+    local right = EC.Px(2) + inset
     powerText:ClearAllPoints()
     powerText:SetPoint(d.stackDetails and "BOTTOMRIGHT" or "RIGHT", row,
         d.stackDetails and "BOTTOMRIGHT" or "RIGHT", -right, 0)
-    powerText:SetWidth(showPower and d.stackDetails and math.max(0, EC.Px(cfg.width - 6) - (inset or 0)) or 0)
+    powerText:SetWidth(showPower and d.stackDetails and math.max(0, EC.Px(cfg.width - 6) - inset) or 0)
     if d.stackDetails then
         info:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -right,
             EC.Px(showPower and UF.DetailLineHeight(cfg) or 0))
@@ -1518,6 +1551,10 @@ function UF.ConfigureDetails(frame, cfg)
     local d = frame.details
     local fontSize = cfg.fontSize or cfg.nameFontSize or 12
     local row = frame.detailRow
+    local owner = EC.Appearance:GetOwner(frame)
+    local above = UF.DetailAbove(cfg, owner)
+    frame.detailMarkerInset = above and height > 0 and frame.raidTargetSide == "TOP" and d.showRaidTarget
+        and EC.Px(14) or nil
     if height > 0 then
         if not row then
             row = CreateFrame("Frame", nil, frame)
@@ -1529,13 +1566,18 @@ function UF.ConfigureDetails(frame, cfg)
             row.info:SetJustifyH("LEFT")
             row.info:SetWordWrap(false)
         end
-        local joined = UF.Style(EC.Appearance:GetOwner(frame)).joinedDetails and not UF.IsCompact(cfg)
+        local joined = UF.Style(owner).joinedDetails and not UF.IsCompact(cfg)
         EC.Skin.Flat(row, joined and EC.Skin.colors.surface or nil)
-        row.EverEdges[1]:SetShown(not joined)
+        row.EverEdges[1]:SetShown(not joined or above)
+        row.EverEdges[2]:SetShown(not joined or not above)
         row:ClearAllPoints()
-        -- Flush with the frame, so the row's border lines up with the bars' border above.
-        row:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, 0)
-        row:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+        if above then
+            row:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, 0)
+            row:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, 0)
+        else
+            row:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, 0)
+            row:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+        end
         row:SetHeight(EC.Px(height))
         row:SetClipsChildren(true)
         local powerText, info = row.powerText, row.info
@@ -1623,7 +1665,13 @@ function UF.PlaceRaidTarget(frame)
     elseif side == "RIGHT" then
         icon:SetPoint("LEFT", frame, "RIGHT", EC.Px(2), 0)
     elseif side == "TOP" then
-        icon:SetPoint("CENTER", frame, "TOP", 0, 0)
+        if frame.detailMarkerInset and frame.detailRow then
+            local size = math.min(EC.Px(12), frame.detailRow:GetHeight() - 2 * EC.Px(1))
+            icon:SetSize(size, size)
+            icon:SetPoint("RIGHT", frame.detailRow, "RIGHT", -EC.Px(1), 0)
+        else
+            icon:SetPoint("CENTER", frame, "TOP", 0, 0)
+        end
     else
         icon:SetPoint("RIGHT", frame, "LEFT", -EC.Px(2), 0)
     end

@@ -81,31 +81,33 @@ local function PresetSpots(name, lenient)
         -- frames sit low on the stack there is no room below: the target-of-target moves
         -- beside the target and the pet above the player, so neither leaves the screen.
         local UF = EC.UnitFrame
+        local function Top(cfg) return UF.TopExtraPixels(cfg, "EverFrames") end
+        local function Bottom(cfg) return UF.BottomExtraPixels(cfg, "EverFrames") end
         local function Fits(unit, owner)
             local cfg = f[unit]
-            return y - EC.Px(UF.ExtraHeight(owner) + E.gap + cfg.height + (cfg.powerHeight or 0)
-                + UF.ExtraHeight(cfg)) >= EC.Layout.bottom + EC.Px(4)
+            return y - Bottom(owner) - EC.Px(E.gap) - Top(cfg) - EC.Px(cfg.height + (cfg.powerHeight or 0))
+                - Bottom(cfg) >= EC.Layout.bottom + EC.Px(4)
         end
         if Fits("pet", f.player) then
-            spots.pet = Spot("TOPRIGHT", "BOTTOM", spots.player.x, y - EC.Px(UF.ExtraHeight(f.player) + E.gap))
+            spots.pet = Spot("TOPRIGHT", "BOTTOM", spots.player.x,
+                y - Bottom(f.player) - EC.Px(E.gap) - Top(f.pet))
         else
             spots.pet = Spot("BOTTOMRIGHT", "BOTTOM", spots.player.x,
-                y + EC.Px(f.player.height + E.gap))
+                y + EC.Px(f.player.height + E.gap) + Top(f.player) + Bottom(f.pet))
         end
         if Fits("targettarget", f.target) then
             spots.targettarget = Spot("TOPLEFT", "BOTTOM", spots.target.x,
-                y - EC.Px(UF.ExtraHeight(f.target) + E.gap))
+                y - Bottom(f.target) - EC.Px(E.gap) - Top(f.targettarget))
         else
             -- Beside the target, tops aligned: the shorter frame then reads as part of the row.
             spots.targettarget = Spot("TOPLEFT", "BOTTOM", side + EC.Px(f.target.width + E.gap),
-                y + EC.Px(f.target.height))
+                y + EC.Px(f.target.height) + Top(f.target) - Top(f.targettarget))
         end
         -- Focus sits above the target, its target beside it.
-        local focusY = y + EC.Px(f.target.height + f.target.powerHeight + EC.UnitFrame.ExtraHeight(f.focus)
-            + E.focusGap)
+        local focusY = y + EC.Px(f.target.height + E.focusGap) + Top(f.target) + Bottom(f.focus)
         spots.focus = Spot("BOTTOMLEFT", "BOTTOM", side, focusY)
         spots.focustarget = Spot("TOPLEFT", "BOTTOM", side + EC.Px(f.focus.width + E.gap),
-            focusY + EC.Px(f.focus.height))
+            focusY + EC.Px(f.focus.height) + Top(f.focus) - Top(f.focustarget))
         spots.castbar = Spot("BOTTOM", "BOTTOM", 0, stackTop + EC.Px(E.gap))
     else
         -- Blizzard's spots allow for its art's transparent margins; EverSuit's flat frames
@@ -162,7 +164,8 @@ local function PresetSpots(name, lenient)
             if spots[owner] and o then
                 local w, h = EC.Px(o.width), EC.Px(o.height)
                 local ol, ob = SpotCorner(spots[owner], w, h)
-                local limit = ob - EC.Px(EC.UnitFrame.ExtraHeight(o) + gap)
+                local limit = ob - EC.UnitFrame.BottomExtraPixels(o, "EverFrames") - EC.Px(gap)
+                    - EC.UnitFrame.TopExtraPixels(f[unit], "EverFrames")
                 if c and oc then
                     local dx = (c.boxLeft + c.left) - (oc.boxLeft + oc.left)
                     local dy = (c.boxBottom + c.top) - (oc.boxBottom + (oc.barsTop + oc.barsBottom) / 2)

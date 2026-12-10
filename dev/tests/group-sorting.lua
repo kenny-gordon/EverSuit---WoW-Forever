@@ -123,6 +123,35 @@ check(party.frames[3].cell == 4 and party.frames[5].cell == 5, "absent members f
 EF.db.party.sortBy = "index"
 EF:ApplySettings("party")
 check(party.frames[1].cell == 1 and party.frames[4].cell == 4, "party order is restored")
+
+local UF = EC.UnitFrame
+local pc = EF.db.party
+for _, growth in ipairs({"down", "up"}) do
+    pc.growth = growth
+    EF:ApplySettings("party")
+    local first, second = party.frames[1], party.frames[2]
+    local point = growth == "up" and "BOTTOMLEFT" or "TOPLEFT"
+    local y1, y2 = first.points[point].y, second.points[point].y
+    local top = UF.TopExtraPixels(pc, "EverFrames")
+    local bottom = UF.BottomExtraPixels(pc, "EverFrames")
+    local height, gap = EC.Px(pc.height), EC.Px(pc.spacing)
+    if growth == "down" then
+        check(y2 + top <= y1 - height - bottom - gap + 0.0001,
+            "downward party cells leave space for the next detail header")
+    else
+        check(y2 - bottom >= y1 + height + top + gap - 0.0001,
+            "upward party cells leave space for the previous detail header")
+    end
+end
+pc.growth = "down"
+pc.orientation = "horizontal"
+EF:ApplySettings("party")
+local marked = party.frames[1]
+check(marked.raidTargetSide == "TOP" and marked.raidTarget.points.RIGHT.relative == marked.detailRow
+    and marked.detailMarkerInset and marked.info.points.RIGHT.x <= -marked.detailMarkerInset,
+    "a top raid marker occupies a reserved slot in the detail header")
+pc.orientation = "vertical"
+EF:ApplySettings("party")
 check(#__errors == 0, table.concat(__errors, "; "))
 
 -- Tooltips: party and raid cells stay clear in combat; each grid can choose.
