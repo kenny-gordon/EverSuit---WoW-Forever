@@ -7,6 +7,7 @@ local EC = _G.EverCore
 local defaults = {
     hideBlizzard = true,
     allowGroupConflicts = false,
+    hotPrediction = { enabled = false, mode = "remaining", sync = true },
     -- Player and target: Blizzard's portrait and bars (about 187 x 60, mana bar 10 high).
     -- Focus uses Blizzard's smaller focus frame; pet and target-of-target its 115 x 37 frames.
     frames = {

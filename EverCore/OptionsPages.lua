@@ -331,7 +331,8 @@ local function ModuleResetOptions(info)
         width = 260,
         desc = "Restores every " .. title .. " setting, including its appearance and positions, to "
             .. "defaults in the active profile. Other modules and profiles are unchanged. Settings "
-            .. "lock until you reload the UI.",
+            .. "lock until you reload the UI."
+            .. (info.resetSharedNotice and (" " .. info.resetSharedNotice) or ""),
         disabled = function() return InCombatLockdown() end,
         disabledReason = "Leave combat before resetting a module.",
         func = function()
@@ -345,6 +346,7 @@ local function ModuleResetOptions(info)
                 .. (info.resetPositions and "- Positions only: Reset positions below.\n" or "")
                 .. "- Everything in " .. title .. ": Reset all " .. title .. " settings. It affects every "
                 .. "character using profile '" .. tostring(EC.Database.profile) .. "' and needs a UI reload.\n"
+                .. (info.resetSharedNotice and ("- " .. info.resetSharedNotice .. "\n") or "")
                 .. "- Every module: Profiles > Reset active profile."
         end },
         { type = "buttons", buttons = buttons },

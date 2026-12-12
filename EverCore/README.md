@@ -881,6 +881,32 @@ UI scales, unusually large windows, and third-party layouts may need adjustment.
   retained (unless native fallback was explicitly disabled). Late unit events
   after a pet or other unit disappears clear its display without treating the
   absent unit as a prediction failure.
+- **Healing over time estimate** (EverFrames on Forever, off by default): a separate,
+  clipped overlay estimates your Rejuvenation, Regrowth, Renew and Riptide casts
+  from readable English spell descriptions. Choose all remaining healing or
+  the next tick per effect. It tracks successful casts with an unambiguous,
+  readable target; group effects and other spells are not estimated. The
+  tooltip's amount may exclude spell power and other modifiers, and combat
+  restrictions prevent detecting early dispels or removals, so estimates can
+  be wrong or stale. Healing absorbs not covered by incoming heals are deducted;
+  if either value is restricted or unavailable, the estimate is hidden and its
+  settings report why. Native incoming heals may already include some effects.
+  Group sharing defaults on when enabled and can be turned off separately;
+  group peers' reports are unverified. Sharing pauses when the client restricts
+  addon messages, without queuing casts for later. The settings show its status.
+- **Damage over time estimate** (EverFrames target/focus and EverPlates enemy
+  nameplates on Forever, off by default): a gold lower-half overlay with a
+  bright endpoint estimates Moonfire,
+  Rake, Corruption, Immolate, Shadow Word: Pain and Serpent Sting from readable
+  English spell descriptions. Its shared settings choose all remaining damage or
+  the next tick per effect. Only successful single-target casts with an
+  unambiguous visible hostile target are tracked; multi-target effects are not.
+  A successful cast can miss or be resisted, and spell power, haste, other
+  modifiers, travel time, dispels and early removals can make estimates wrong.
+  Group sharing defaults on when enabled, requires both clients to identify the
+  hostile target, and accepts unverified reports. It pauses when addon messages
+  are restricted without replaying casts later; settings show its status. The
+  settings are shared between the two modules and survive a single-module reset.
 - **Vehicle switching:** the player frame's secure unit attribute switches to
   the vehicle and the pet frame shows the rider while vehicle UI is active.
   Click targeting, health, power, portraits, aura subscriptions and the standalone
@@ -2189,6 +2215,9 @@ API 7 adds `EC.UI.RegisterWindow(frame)` and `EC.UI.FitWindow(frame)` for
 UIParent-parented floating windows. Registration fits immediately and on show
 or display/scale changes; call `FitWindow` after resizing the content. The helper
 preserves anchor offsets in UIParent units while changing the window scale.
+
+API 9 adds `EC.OverTime` periodic-effect helpers and the shared
+`EC.DotPrediction` service used by EverFrames and EverPlates.
 
 API 8 moves every module-specific value out of EverCore into `RegisterModule`
 fields, so EverCore never checks a module's name:

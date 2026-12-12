@@ -7,7 +7,7 @@ EC.name = ADDON
 local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 EC.version = (GetMeta and GetMeta(ADDON, "Version")) or "dev"
 -- Raise when the module-facing API gains something modules may require.
-EC.apiVersion = 8
+EC.apiVersion = 9
 EC.Comm = assert(LibStub("LibEverComm-1.0", true), "EverCore requires LibEverComm-1.0")
 EC.modules = {}
 local databaseInitializationAttempted = false

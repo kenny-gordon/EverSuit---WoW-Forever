@@ -98,6 +98,8 @@ end)
 local function Setup()
     defaults.cornerAuras = defaults.cornerAuras or EF.ClassCorners()
     EF.db = EC:GetModuleDB("EverFrames", defaults)
+    EF.HotPrediction.Start()
+    EC.DotPrediction.Start()
     EF.MigrateGroupSpots(EF.db)
     EF.MigrateSizes(EF.db)
     ApplyNow()
@@ -171,7 +173,8 @@ local function ResetPositions(quiet)
 end
 
 EC:RegisterModule("EverFrames", {
-    minCoreApi = 8,
+    minCoreApi = 9,
+    resetSharedNotice = EC.DotPrediction and EC.DotPrediction.resetNotice,
     title    = "Unit frames",
     category = "Frames",
     setup    = Setup,

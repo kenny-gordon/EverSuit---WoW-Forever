@@ -210,6 +210,7 @@ local function ConfigureCast(f, active)
 end
 
 function EP:Deactivate(f)
+    if EC.DotPrediction then EC.DotPrediction.Untrack(f) end
     f.nativeActive = nil
     f:UnregisterAllEvents()
     ConfigureCast(f, false)
@@ -960,6 +961,7 @@ function EP:SkinPlate(plate, unit)
         return
     end
 
+    if EC.DotPrediction then EC.DotPrediction.Track(f) end
     EC.Auras:SetUnit(f.auras, unit)
     for _, event in ipairs(unitEvents) do
         UF.Try(event, f.RegisterUnitEvent, f, event, unit)

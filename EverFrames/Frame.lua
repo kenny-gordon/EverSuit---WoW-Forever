@@ -19,6 +19,8 @@ EF.PREVIEW_CLASSES = PREVIEW_CLASSES
 function EF.UpdateAll(self)
     UF.UpdateAll(self)
     if self.highlightLayer then EF:UpdateGroupIndicators(self) end
+    if EF.db and EF.db.hotPrediction.enabled and EF.HotPrediction then EF.HotPrediction.Paint(self) end
+    if EC.DotPrediction and EC.DotPrediction.frames[self] then EC.DotPrediction.Paint(self) end
 end
 
 ---------------------------------------------------------------------------
@@ -85,6 +87,16 @@ local function UnitChanged(f, key, value)
     if f:IsShown() then EF.UpdateAll(f) end
 end
 
+local function OnFrameEvent(frame, event, ...)
+    UF.OnEvent(frame, event, ...)
+    if (event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_FOCUS_CHANGED" or event == "UNIT_TARGET"
+        or event == "UNIT_PET" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD")
+        then
+        if EF.db and EF.db.hotPrediction.enabled then EF.HotPrediction.Paint(frame) end
+        if EC.DotPrediction and EC.DotPrediction.frames[frame] then EC.DotPrediction.Paint(frame) end
+    end
+end
+
 -- Raid markers sit on the side away from the screen edge a frame is anchored to. Raid grids and
 -- multi-column party layouts use the top edge (cells sit 2 px apart), and bosses
 -- keep markers on the right, clear of the tracker column and optional side cast bar.
@@ -118,6 +130,10 @@ function EF:ConfigureUnitFrame(f, cfg)
     local h = cfg.highlights
     f.compactBadgeInset = f.opts.roster and h and h.dispelIcon and h.dispel ~= false and EF.BadgeInset(cfg) or nil
     UF.Configure(f, cfg)
+    if EF.HotPrediction then EF.HotPrediction.Track(f) end
+    if EC.DotPrediction and (f.unitToken == "target" or f.unitToken == "focus") then
+        EC.DotPrediction.Track(f)
+    end
     if cfg.highlights and not f.highlightLayer then self:BuildGroupIndicators(f) end
     if f.highlightLayer then
         self:LayoutGroupIndicators(f)
@@ -132,6 +148,8 @@ end
 
 -- Deactivated frames keep their objects (WoW frames cannot be destroyed) but stop all work.
 function EF:DeactivateUnitFrame(f)
+    if EF.HotPrediction then EF.HotPrediction.Untrack(f) end
+    if EC.DotPrediction then EC.DotPrediction.Untrack(f) end
     EC.ClickFrames:Unregister(f)
     if (f.unitToken == "player" or f.unitToken == "pet") and type(UnregisterAttributeDriver) == "function" then
         UnregisterAttributeDriver(f, "unit")
@@ -225,7 +243,7 @@ function EF:CreateUnitFrame(unit, name, cfg, parent, opts)
     f.name, f.missing = UF.BuildTextOverlay(f, health, cfg)
     if opts.roster or cfg.highlights then EF:BuildGroupIndicators(f) end
     EF:RegisterFrameEvents(f)
-    f:SetScript("OnEvent", UF.OnEvent)
+    f:SetScript("OnEvent", OnFrameEvent)
     f:SetScript("OnAttributeChanged", UnitChanged)
     f:SetScript("OnShow", EF.UpdateAll)
 

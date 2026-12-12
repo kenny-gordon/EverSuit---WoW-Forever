@@ -247,6 +247,29 @@ function EF.BuildOptions()
             apply = function() EF:ApplySettings() end,
             desc = "Off by default: Grid2, VuhDo, Cell and HealBot pause only EverFrames' group grids, not solo frames."},
     }
+    if EF.HotPrediction then
+        list[#list + 1] = {type = "header", label = "Healing over time"}
+        list[#list + 1] = {type = "toggle", key = "hotPrediction.enabled", label = "Estimate healing over time",
+            default = false, apply = function() EF.HotPrediction.Refresh() end,
+            desc = "On Forever, approximate Rejuvenation, Regrowth, Renew and Riptide from your casts and readable English spell descriptions. "
+                .. "Modifiers and early removals can make the estimate inaccurate; unknown or restricted casts are skipped."}
+        list[#list + 1] = {type = "select", key = "hotPrediction.mode", label = "HoT estimate",
+            default = "remaining", values = {
+                {value = "remaining", label = "All remaining healing"},
+                {value = "tick", label = "Next tick per effect"},
+            }, apply = function() EF.HotPrediction.Refresh() end}
+        list[#list + 1] = {type = "toggle", key = "hotPrediction.sync", label = "Share HoT estimates with group",
+            default = true, apply = function() EF.HotPrediction.Refresh() end,
+            desc = "Shares unverified estimates with group members running EverFrames when addon messaging is permitted. "
+                .. "Messages are not queued while restricted."}
+        list[#list + 1] = {type = "text", text = function()
+            return "HoT sharing: " .. (EF.HotPrediction.syncStatus or "Not checked yet.")
+        end}
+        list[#list + 1] = {type = "text", text = function()
+            return EF.HotPrediction.estimateStatus or ""
+        end}
+    end
+    if EC.DotPrediction then EC.DotPrediction.AppendOptions(list) end
     local function extras() EF:ApplySettings("extras") end
     for _, opt in ipairs({
         { type = "header", label = "Player cast bar" },

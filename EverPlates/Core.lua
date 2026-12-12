@@ -116,6 +116,7 @@ local function Setup()
         return
     end
     EP.db = EC:GetModuleDB("EverPlates", defaults)
+    EC.DotPrediction.Start()
     EP:NormalizeSettings()
     EP.layoutCfg = EC.DeepCopy(EP.db)
     EP.configVersion = 1
@@ -179,7 +180,8 @@ local roleValues = {
 }
 
 EC:RegisterModule("EverPlates", {
-    minCoreApi = 8,
+    minCoreApi = 9,
+    resetSharedNotice = EC.DotPrediction and EC.DotPrediction.resetNotice,
     title    = "Nameplates",
     category = "Frames",
     setup    = Setup,
@@ -396,3 +398,4 @@ for _, option in ipairs(predictionOptions) do
     end
     options[#options + 1] = option
 end
+if EC.DotPrediction then EC.DotPrediction.AppendOptions(options) end

@@ -66,6 +66,8 @@ Cleaner.lua
 Layout.lua
 Progress.lua
 Probe.lua
+OverTime.lua
+DotPrediction.lua
 Performance.lua
 Widgets.lua
 LogWindow.lua

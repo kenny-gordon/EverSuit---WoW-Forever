@@ -11,6 +11,7 @@ Indicators.lua
 RaidTools.lua
 Frame.lua
 Settings.lua
+HotPrediction.lua
 Groups.lua
 Extras.lua
 ClassPower.lua
